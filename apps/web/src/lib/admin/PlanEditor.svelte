@@ -27,10 +27,16 @@
     Alert,
     Badge,
     Button,
+    DropdownMenu,
     Field,
+    FormFooter,
     Icon,
+    IconButton,
     Input,
     MoneyInput,
+    PageHeader,
+    SettingRow,
+    SettingsGroup,
     Switch,
     Textarea,
     toast,
@@ -38,13 +44,15 @@
   import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
-  import FormAlert from '$lib/auth/FormAlert.svelte';
   import { withStepUp } from './step-up.svelte';
 
   /**
-   * pa09 Plan editor (platform-admin §6, D22, BE-PA-26). Name, description,
+   * pa09 Plan editor (platform-admin §6, D22, BE-PA-26; UI-4g Settings
+   * form): the page header (tier, subscribers, versions; New version and
+   * Archive), grouped rows and the shared `FormFooter`. Name, description,
    * listing and order are always editable. Price (₹, INR), per-business
-   * limits and the Dodo product are frozen once anyone is on the plan:
+   * limits and the payment (Dodo) product are frozen once anyone is on the
+   * plan, and then read as values:
    * "Create a new version" makes `<slug>-v<n>` with its own product, which
    * takes over the public listing while subscribers stay until moved. A
    * price or product change asks for a code (step-up), and the product is
@@ -103,6 +111,40 @@
   let saving = $state(false);
   let error = $state<string | null>(null);
 
+  /** Everything the form holds, to count what differs from what's saved. */
+  const snapshot = (): string[] => [
+    name,
+    slug,
+    displayName,
+    description,
+    price,
+    team,
+    orders,
+    aiMonth,
+    aiTrial,
+    product,
+    String(isPublic),
+    sortOrder,
+  ];
+  let saved = $state<string[]>(untrack(snapshot));
+  const changes = $derived(snapshot().filter((v, i) => v !== saved[i]).length);
+  function discard() {
+    const v = saved;
+    name = v[0] ?? '';
+    slug = v[1] ?? '';
+    displayName = v[2] ?? '';
+    description = v[3] ?? '';
+    price = v[4] ?? '';
+    team = v[5] ?? '';
+    orders = v[6] ?? '';
+    aiMonth = v[7] ?? '';
+    aiTrial = v[8] ?? '';
+    product = v[9] ?? '';
+    isPublic = v[10] === 'true';
+    sortOrder = v[11] ?? '0';
+    error = null;
+  }
+
   async function save() {
     saving = true;
     error = null;
@@ -152,6 +194,7 @@
       const sensitive =
         !frozen && (priceNum !== Number(plan!.priceMonthly) || body.dodoProductId !== undefined);
       await (sensitive ? withStepUp(run) : run());
+      saved = snapshot();
       await queryClient.invalidateQueries({ queryKey: adminConsoleKeys.all });
       toast.success('Plan saved');
     } catch (failure) {
@@ -180,7 +223,7 @@
   }
   async function createVersion() {
     if (!plan) return;
-    if (!vProduct.trim()) throw new UserInputError('Each version needs its own Dodo product.');
+    if (!vProduct.trim()) throw new UserInputError('Each version needs its own payment product.');
     if (vReason.trim().length < 3) throw new UserInputError('Give a reason.');
     const created = await withStepUp(() =>
       createAdminPlanVersion(client, plan.id, {
@@ -209,246 +252,284 @@
     }
   }
 
-  const lockNote = 'Frozen: people are on this plan.';
+  const lockNote = 'Locked: businesses are on this plan.';
+  const limitText = (v: string, unit: string) => planLimitText(limitOut(v), unit);
+  const subscribersLine = $derived(
+    plan
+      ? `${plan.liveSubscribers} ${plan.liveSubscribers === 1 ? 'business' : 'businesses'} on it${plan.trialingSubscribers ? ` (${plan.trialingSubscribers} on trial)` : ''}${plan.scheduledSubscribers ? ` · ${plan.scheduledSubscribers} scheduled` : ''}`
+      : '',
+  );
 </script>
 
+<PageHeader
+  title={plan ? plan.displayName : 'New plan'}
+  description={plan
+    ? undefined
+    : 'A plan is billed per business. It needs a payment product at the same price before owners can buy it.'}
+  back={{ href: '/admin/plans', label: 'Plans' }}
+>
+  {#snippet status()}
+    {#if plan?.status === 'archived'}<Badge tone="neutral">Archived</Badge>
+    {:else if frozen}<Badge tone="info"><Icon name="lock" size={16} /> Locked</Badge>{/if}
+  {/snippet}
+  {#snippet meta()}
+    {#if plan}
+      {TIER_LABELS[tier]} tier · {plan.slug}{plan.version > 1 ? ` · version ${plan.version}` : ''} ·
+      {subscribersLine}
+    {/if}
+  {/snippet}
+  {#snippet actions()}
+    {#if plan && plan.slug !== 'free'}
+      <Button variant="outline" onclick={openVersion}
+        ><Icon name="layers" size={16} /> New version</Button
+      >
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger>
+          {#snippet child({ props })}
+            <IconButton {...props} icon="more" label="More plan actions" variant="outline" />
+          {/snippet}
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content align="end">
+          <DropdownMenu.Item onSelect={toggleArchive}
+            ><Icon name={plan.status === 'archived' ? 'unarchive' : 'archive'} size={16} />
+            {plan.status === 'archived' ? 'Restore plan' : 'Archive plan'}</DropdownMenu.Item
+          >
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
+    {/if}
+  {/snippet}
+</PageHeader>
+
+{#if plan && (plan.supersedes || plan.supersededBy)}
+  <p class="-mt-4 text-sm text-muted-foreground">
+    {#if plan.supersedes}Replaces <a
+        href="/admin/plans/{plan.supersedes.id}"
+        class="inline-flex min-h-11 items-center font-medium text-foreground hover:underline"
+        >{plan.supersedes.displayName} version {plan.supersedes.version}</a
+      >.{/if}
+    {#if plan.supersededBy}Replaced by <a
+        href="/admin/plans/{plan.supersededBy.id}"
+        class="inline-flex min-h-11 items-center font-medium text-foreground hover:underline"
+        >{plan.supersededBy.displayName} version {plan.supersededBy.version}</a
+      >.{/if}
+  </p>
+{/if}
+
+{#if noProduct}
+  <Alert tone="warning" title="No payment product yet, so nobody can buy it">
+    Owners see this plan with “Upgrades open soon” and can’t check out. It goes on sale once it has
+    a product with the payment provider.
+  </Alert>
+{/if}
+
+{#if frozen}
+  <Alert tone="info" title="Price, payment product and limits are locked">
+    {plan?.liveSubscribers ?? 0} business{plan?.liveSubscribers === 1 ? ' is' : 'es are'} on this plan.
+    To change what it costs or includes, create a new version: it gets its own payment product and the
+    public listing; current subscribers stay here until you move them with Change plan.
+  </Alert>
+{/if}
+
 <form
-  class="flex flex-col"
+  class="flex flex-col gap-8"
   onsubmit={(e) => {
     e.preventDefault();
     void save();
   }}
 >
-  {#if plan}
-    <div class="flex flex-wrap items-center gap-2 pb-6 text-sm text-muted-foreground">
-      <Badge tone="primary">{TIER_LABELS[tier]}</Badge>
-      <span class="font-mono">{plan.slug}</span>
-      {#if plan.version > 1}<Badge tone="outline">v{plan.version}</Badge>{/if}
-      <span>·</span>
-      <span class="tabular-nums"
-        >{plan.liveSubscribers} live{plan.trialingSubscribers
-          ? ` (${plan.trialingSubscribers} on trial)`
-          : ''}{plan.scheduledSubscribers ? ` · ${plan.scheduledSubscribers} scheduled` : ''}</span
+  {#if creating}
+    <SettingsGroup title="Identity" description="The slug is what checkout and the API use.">
+      <SettingRow label="Internal name" layout="stacked">
+        {#snippet control()}<Input bind:value={name} placeholder="GROWTH" class="w-64" />{/snippet}
+      </SettingRow>
+      <SettingRow label="Slug" layout="stacked">
+        {#snippet control()}<Input
+            bind:value={slug}
+            placeholder="growth"
+            class="w-64 font-mono"
+          />{/snippet}
+      </SettingRow>
+    </SettingsGroup>
+  {/if}
+
+  <SettingsGroup title="Name and description" description="What owners see on the plan cards.">
+    <SettingRow label="Display name" layout="stacked">
+      {#snippet control()}<Input bind:value={displayName} />{/snippet}
+    </SettingRow>
+    <SettingRow label="Description" layout="stacked">
+      {#snippet control()}<Textarea bind:value={description} rows={2} maxlength={500} />{/snippet}
+    </SettingRow>
+  </SettingsGroup>
+
+  <SettingsGroup
+    title="Price"
+    description="Per business, per month, before GST. INR only at launch."
+  >
+    {#if frozen && plan}
+      <SettingRow label="Monthly price" description={lockNote}>
+        {#snippet control()}<span class="block text-right text-sm text-foreground tabular-nums"
+            >{formatMoney(plan.priceMonthly, plan.currency, { trimZeroFraction: true })}</span
+          >{/snippet}
+      </SettingRow>
+    {:else}
+      <SettingRow
+        label="Monthly price"
+        layout="stacked"
+        description={contactSales
+          ? '0 on a paid tier means custom pricing: the card says “Talk to us”. Enterprise also shows its published “from” price per outlet, which is fixed in the app.'
+          : undefined}
       >
-      {#if plan.supersedes}
-        <span>·</span>
-        <span
-          >Replaces <a href="/admin/plans/{plan.supersedes.id}" class="font-medium hover:underline"
-            >{plan.supersedes.displayName} v{plan.supersedes.version}</a
-          ></span
-        >
-      {/if}
-      {#if plan.supersededBy}
-        <span>·</span>
-        <span
-          >Replaced by <a
-            href="/admin/plans/{plan.supersededBy.id}"
-            class="font-medium hover:underline"
-            >{plan.supersededBy.displayName} v{plan.supersededBy.version}</a
-          ></span
-        >
-      {/if}
-    </div>
-  {/if}
-
-  {#if noProduct}
-    <Alert tone="warning" title="No payment product yet: not sold until Razorpay" class="mb-6">
-      Owners see this plan with “Upgrades open soon” and can’t check out. It goes on sale once it
-      has a product with the new payment provider.
-    </Alert>
-  {/if}
-
-  {#if frozen}
-    <Alert tone="info" title="Price, product and limits are frozen" class="mb-6">
-      {plan?.liveSubscribers ?? 0} business{plan?.liveSubscribers === 1 ? ' is' : 'es are'} on this plan.
-      To change what it costs or includes, create a new version: it gets its own Dodo product and the
-      public listing; current subscribers stay here until you move them.
-      {#snippet actions()}
-        <Button size="sm" onclick={openVersion}
-          ><Icon name="layers" size={16} /> Create new version</Button
-        >
-      {/snippet}
-    </Alert>
-  {/if}
-
-  <div class="flex flex-col divide-y border-y">
-    {#if creating}
-      <div class="grid gap-4 py-5 md:grid-cols-[16rem_minmax(0,1fr)]">
-        <div>
-          <p class="text-sm font-medium">Identity</p>
-          <p class="text-sm text-muted-foreground">The slug is what checkout and the API use.</p>
-        </div>
-        <div class="grid max-w-xl gap-4 sm:grid-cols-2">
-          <Field.Root required>
-            <Field.Label>Internal name</Field.Label>
-            <Input bind:value={name} placeholder="GROWTH" />
-          </Field.Root>
-          <Field.Root required>
-            <Field.Label>Slug</Field.Label>
-            <Input bind:value={slug} placeholder="growth" class="font-mono" />
-          </Field.Root>
-        </div>
-      </div>
+        {#snippet control()}<MoneyInput bind:value={price} currency="INR" class="w-40" />{/snippet}
+      </SettingRow>
     {/if}
-    <div class="grid gap-4 py-5 md:grid-cols-[16rem_minmax(0,1fr)]">
-      <div>
-        <p class="text-sm font-medium">Name and description</p>
-        <p class="text-sm text-muted-foreground">What owners see on the plan cards.</p>
-      </div>
-      <div class="flex max-w-xl flex-col gap-4">
-        <Field.Root required>
-          <Field.Label>Display name</Field.Label>
-          <Input bind:value={displayName} />
-        </Field.Root>
-        <Field.Root>
-          <Field.Label>Description</Field.Label>
-          <Textarea bind:value={description} rows={2} maxlength={500} />
-        </Field.Root>
-      </div>
-    </div>
-    <div class="grid gap-4 py-5 md:grid-cols-[16rem_minmax(0,1fr)]">
-      <div>
-        <p class="text-sm font-medium">Price</p>
-        <p class="text-sm text-muted-foreground">
-          Per business, per month, before GST. INR only at launch.
-        </p>
-      </div>
-      <div class="flex max-w-xl flex-col gap-4">
-        <Field.Root disabled={frozen} class="max-w-56">
-          <Field.Label>Monthly price</Field.Label>
-          <MoneyInput bind:value={price} currency="INR" disabled={frozen} />
-          {#if frozen}<Field.Description>{lockNote}</Field.Description
-            >{:else if contactSales}<Field.Description
-              >0 on a paid tier means custom pricing: the card says “Talk to us”. Enterprise also
-              shows its published “from” price per outlet, which is fixed in the app, not here.</Field.Description
-            >{/if}
-        </Field.Root>
-        {#if plan && tier !== 'FREE'}
-          <div class="flex flex-col gap-1 text-sm" data-testid="plan-yearly">
-            <p class="font-medium text-foreground">Yearly list price</p>
-            <p class="text-muted-foreground tabular-nums">
-              {#if contactSales}
-                None: custom pricing.
-              {:else if plan.priceYearly && Number(plan.priceYearly) > 0}
-                {formatMoney(plan.priceYearly, plan.currency, { trimZeroFraction: true })} a year. Shown
-                on the plan cards only; yearly checkout opens with the new payment provider.
-              {:else}
-                None set. The plan cards show the monthly price only.
-              {/if}
-            </p>
-          </div>
-        {/if}
-        <Field.Root disabled={frozen}>
-          <Field.Label>Dodo product id</Field.Label>
-          <Input bind:value={product} disabled={frozen} class="font-mono" placeholder="pdt_…" />
-          <Field.Description
-            >{frozen
-              ? lockNote
-              : 'Checked at Dodo on save: it must be a subscription product at this price, in INR.'}</Field.Description
-          >
-        </Field.Root>
-      </div>
-    </div>
-    <div class="grid gap-4 py-5 md:grid-cols-[16rem_minmax(0,1fr)]">
-      <div>
-        <p class="text-sm font-medium">Limits</p>
-        <p class="text-sm text-muted-foreground">
-          For each business on the plan. Blank is unlimited; 0 means not included.
-        </p>
-      </div>
-      <div class="grid max-w-xl gap-4 sm:grid-cols-2">
-        <Field.Root disabled={frozen}>
-          <Field.Label>Team members</Field.Label>
-          <Input bind:value={team} inputmode="numeric" disabled={frozen} placeholder="Unlimited" />
-          <Field.Description>{limitPreview(team, 'members')}</Field.Description>
-        </Field.Root>
-        <Field.Root disabled={frozen}>
-          <Field.Label>Orders a month</Field.Label>
-          <Input
+    {#if plan && tier !== 'FREE'}
+      <SettingRow
+        label="Yearly list price"
+        description={contactSales
+          ? 'None: custom pricing.'
+          : plan.priceYearly && Number(plan.priceYearly) > 0
+            ? 'Shown on the plan cards only; yearly checkout opens with the new payment provider.'
+            : 'None set. The plan cards show the monthly price only.'}
+      >
+        {#snippet control()}<span
+            class="block text-right text-sm text-foreground tabular-nums"
+            data-testid="plan-yearly"
+            >{plan.priceYearly && Number(plan.priceYearly) > 0 && !contactSales
+              ? `${formatMoney(plan.priceYearly, plan.currency, { trimZeroFraction: true })} a year`
+              : '—'}</span
+          >{/snippet}
+      </SettingRow>
+    {/if}
+    {#if frozen && plan}
+      <SettingRow label="Payment product id" description={lockNote}>
+        {#snippet control()}<span class="block text-right font-mono text-sm text-foreground"
+            >{plan.dodoProductId ?? 'None'}</span
+          >{/snippet}
+      </SettingRow>
+    {:else}
+      <SettingRow
+        label="Payment product id"
+        layout="stacked"
+        description="Checked with the payment provider (Dodo) on save: it must be a subscription product at this price, in INR."
+      >
+        {#snippet control()}<Input
+            bind:value={product}
+            class="w-72 font-mono"
+            placeholder="pdt_…"
+          />{/snippet}
+      </SettingRow>
+    {/if}
+  </SettingsGroup>
+
+  <SettingsGroup
+    title="Limits"
+    description="For each business on the plan. Blank is unlimited; 0 means not included."
+  >
+    {#if frozen}
+      <SettingRow label="Team members" description={lockNote}>
+        {#snippet control()}<span class="block text-right text-sm text-foreground"
+            >{limitText(team, 'members')}</span
+          >{/snippet}
+      </SettingRow>
+      <SettingRow label="Orders a month" description={lockNote}>
+        {#snippet control()}<span class="block text-right text-sm text-foreground"
+            >{limitText(orders, 'orders')}</span
+          >{/snippet}
+      </SettingRow>
+    {:else}
+      <SettingRow label="Team members" description={limitPreview(team, 'members')}>
+        {#snippet control()}<Input
+            bind:value={team}
+            inputmode="numeric"
+            placeholder="Unlimited"
+            class="w-32 text-right"
+          />{/snippet}
+      </SettingRow>
+      <SettingRow label="Orders a month" description={limitPreview(orders, 'orders')}>
+        {#snippet control()}<Input
             bind:value={orders}
             inputmode="numeric"
-            disabled={frozen}
             placeholder="Unlimited"
-          />
-          <Field.Description>{limitPreview(orders, 'orders')}</Field.Description>
-        </Field.Root>
-      </div>
-    </div>
-    <div class="grid gap-4 py-5 md:grid-cols-[16rem_minmax(0,1fr)]">
-      <div>
-        <p class="text-sm font-medium">Assistant</p>
-        <p class="text-sm text-muted-foreground">
-          Messages each business can send the assistant. One question is one message. Blank is
-          unlimited; 0 means not included. Can be changed while the plan has subscribers.
-        </p>
-      </div>
-      <div class="grid max-w-xl gap-4 sm:grid-cols-2">
-        <Field.Root>
-          <Field.Label>Assistant messages per month</Field.Label>
-          <Input bind:value={aiMonth} inputmode="numeric" placeholder="Unlimited" />
-          <Field.Description>{limitPreview(aiMonth, 'messages a month')}</Field.Description>
-        </Field.Root>
-        <Field.Root>
-          <Field.Label>Assistant messages in the trial</Field.Label>
-          <Input bind:value={aiTrial} inputmode="numeric" placeholder="Unlimited" />
-          <Field.Description>{limitPreview(aiTrial, 'messages for the trial')}</Field.Description>
-        </Field.Root>
-      </div>
-    </div>
-    <div class="grid gap-4 py-5 md:grid-cols-[16rem_minmax(0,1fr)]">
-      <div>
-        <p class="text-sm font-medium">Features</p>
-        <p class="text-sm text-muted-foreground">
-          What the {TIER_LABELS[tier]} tier grants, from the feature registry; not editable here.
-          {#if tier === 'FREE'}A Free business also picks {FREE_PICK_LIMIT} of {pickLabels}.{/if}
-        </p>
-      </div>
-      <ul class="grid max-w-2xl gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
-        {#each features as f (f.slug)}
-          <li class="flex items-center gap-2">
-            <Icon name="check" size={16} class="text-success" />
-            <span>{f.labels.default}</span>
-            {#if f.minimumTier !== 'FREE'}<Badge tone="outline">{TIER_LABELS[f.minimumTier]}</Badge
-              >{/if}
-          </li>
-        {/each}
-      </ul>
-    </div>
-    <div class="grid gap-4 py-5 md:grid-cols-[16rem_minmax(0,1fr)]">
-      <div>
-        <p class="text-sm font-medium">Listing</p>
-        <p class="text-sm text-muted-foreground">
-          Private plans can’t be bought by owners; you can still move a subscription onto one.
-        </p>
-      </div>
-      <div class="flex max-w-xl flex-col gap-4">
-        <Field.Root orientation="horizontal">
-          <Switch bind:checked={isPublic} />
-          <Field.Label>Show on the plan cards</Field.Label>
-        </Field.Root>
-        <Field.Root class="max-w-32">
-          <Field.Label>Order</Field.Label>
-          <Input bind:value={sortOrder} inputmode="numeric" />
-        </Field.Root>
-      </div>
-    </div>
-  </div>
+            class="w-32 text-right"
+          />{/snippet}
+      </SettingRow>
+    {/if}
+  </SettingsGroup>
 
-  <div class="mt-4"><FormAlert message={error} /></div>
-  <div class="flex flex-wrap items-center justify-between gap-3 pt-6">
-    {#if plan && plan.slug !== 'free'}
-      <Button variant="outline" onclick={toggleArchive}
-        ><Icon name={plan.status === 'archived' ? 'unarchive' : 'archive'} size={16} />
-        {plan.status === 'archived' ? 'Restore plan' : 'Archive plan'}</Button
-      >
-    {:else}<span></span>{/if}
-    <div class="flex gap-2">
-      {#if plan && !frozen && plan.slug !== 'free'}
-        <Button variant="outline" onclick={openVersion}>Create new version</Button>
-      {/if}
-      <Button type="submit" loading={saving}>{creating ? 'Create plan' : 'Save changes'}</Button>
-    </div>
-  </div>
+  <SettingsGroup
+    title="Assistant"
+    description="Messages each business can send the assistant; one question is one message. Can be changed while the plan has subscribers."
+  >
+    <SettingRow label="Messages per month" description={limitPreview(aiMonth, 'messages a month')}>
+      {#snippet control()}<Input
+          bind:value={aiMonth}
+          inputmode="numeric"
+          placeholder="Unlimited"
+          class="w-32 text-right"
+        />{/snippet}
+    </SettingRow>
+    <SettingRow
+      label="Messages in the trial"
+      description={limitPreview(aiTrial, 'messages for the trial')}
+    >
+      {#snippet control()}<Input
+          bind:value={aiTrial}
+          inputmode="numeric"
+          placeholder="Unlimited"
+          class="w-32 text-right"
+        />{/snippet}
+    </SettingRow>
+  </SettingsGroup>
+
+  <SettingsGroup
+    title="Features"
+    description="What the {TIER_LABELS[
+      tier
+    ]} tier grants, from the feature registry. Not editable here."
+  >
+    <ul class="grid gap-x-6 gap-y-1.5 py-1 text-sm @[46rem]:grid-cols-2">
+      {#each features as f (f.slug)}
+        <li class="flex items-center gap-2">
+          <Icon name="check" size={16} class="text-success" />
+          <span>{f.labels.default}</span>
+          {#if f.minimumTier !== 'FREE'}<span class="text-xs text-muted-foreground"
+              >{TIER_LABELS[f.minimumTier]}</span
+            >{/if}
+        </li>
+      {/each}
+    </ul>
+    {#snippet footnote()}
+      {#if tier === 'FREE'}A Free business also picks {FREE_PICK_LIMIT} of {pickLabels}.{/if}
+    {/snippet}
+  </SettingsGroup>
+
+  <SettingsGroup
+    title="Listing"
+    description="Private plans can’t be bought by owners; you can still move a subscription onto one."
+  >
+    <SettingRow label="Show on the plan cards">
+      {#snippet control()}<Switch
+          bind:checked={isPublic}
+          aria-label="Show on the plan cards"
+        />{/snippet}
+    </SettingRow>
+    <SettingRow label="Order" description="Lower numbers come first.">
+      {#snippet control()}<Input
+          bind:value={sortOrder}
+          inputmode="numeric"
+          class="w-20 text-right"
+        />{/snippet}
+    </SettingRow>
+  </SettingsGroup>
+
+  <FormFooter
+    {changes}
+    {saving}
+    {error}
+    onSave={() => void save()}
+    onDiscard={discard}
+    saveTestId="plan-save"
+  />
 </form>
 
 {#if plan}
@@ -456,7 +537,7 @@
     bind:open={versionOpen}
     title="New version of {plan.displayName}"
     description="Version {plan.version +
-      1} gets its own Dodo product and the public listing. Businesses on v{plan.version} keep it until you move them with Change plan. Asks for a code."
+      1} gets its own payment product and the public listing. Businesses on version {plan.version} keep it until you move them with Change plan. Asks for a code."
     confirmLabel="Create version"
     onConfirm={createVersion}
   >
@@ -467,7 +548,7 @@
           <MoneyInput bind:value={vPrice} currency="INR" />
         </Field.Root>
         <Field.Root required>
-          <Field.Label>Dodo product id</Field.Label>
+          <Field.Label>Payment product id</Field.Label>
           <Input bind:value={vProduct} class="font-mono" placeholder="pdt_…" />
         </Field.Root>
         <Field.Root>

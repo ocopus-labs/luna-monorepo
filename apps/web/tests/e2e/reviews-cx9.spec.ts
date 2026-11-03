@@ -436,12 +436,15 @@ test('staff (owner): reply, hide with a reason, and the public page follows; pla
   await expect(table).toContainText('Smoky paneer');
   await shot(ap, 'admin-hidden-1280');
   await expectNoA11yViolations(ap);
-  await ap.getByTestId(`restore-${id}`).click();
+  // UI-4g: Restore is in the row's actions menu.
+  const hiddenRow = table.getByRole('row', { name: /Smoky paneer/ });
+  await hiddenRow.getByRole('button', { name: /^Actions for Kesar Kitchen/ }).click();
+  await ap.getByRole('menuitem', { name: 'Restore…' }).click();
   await ap.getByTestId('restore-note').fill('Not spam: a real guest.');
   await ap.getByTestId('restore-confirm').click();
   const stepUpDialog = ap.getByRole('dialog', { name: 'Confirm it’s you' });
   if (await stepUpDialog.isVisible({ timeout: 3000 }).catch(() => false)) await stepUp(ap, admin.secret);
-  await expect(ap.getByTestId(`restore-${id}`)).toHaveCount(0, { timeout: 15_000 });
+  await expect(table.getByText('Smoky paneer')).toHaveCount(0, { timeout: 15_000 });
   await ap.context().close();
   await guest.reload();
   await expect(guest.getByText('Smoky paneer')).toBeVisible();

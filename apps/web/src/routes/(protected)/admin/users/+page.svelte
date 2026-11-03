@@ -1,40 +1,46 @@
 <script lang="ts">
   import {
+    ADMIN_PAGE_SIZE,
     adminConsoleKeys,
     adminExportPath,
     fetchAdminUsers,
+    type AdminUserList,
     type AdminUserQuery,
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
   import {
-    Badge,
     Button,
-    ErrorState,
-    Field,
+    DataTable,
     Icon,
+    PageEmpty,
     PageHeader,
     Select,
-    StatusBadge,
-    Table,
-    TableSkeleton,
+    actionsColumn,
+    countColumn,
+    createDataTable,
+    textColumn,
   } from '@ocopus/ui';
-  import Pager from '$lib/admin/Pager.svelte';
-  import { dateOrDash, roleLabel } from '$lib/admin/format';
-  import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
-  import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
-  import SortHead from '$lib/admin/list/SortHead.svelte';
-  import { exportFilters, listFreshness } from '$lib/admin/list/freshness.svelte';
+  import { dateOrDash } from '$lib/admin/format';
+  import AdminFilters from '$lib/admin/list/AdminFilters.svelte';
+  import {
+    exportFilters,
+    listFreshness,
+    listMeta,
+    updatedWords,
+  } from '$lib/admin/list/freshness.svelte';
   import { AdminList } from '$lib/admin/list/list-state.svelte';
+  import { tableStatus } from '$lib/admin/list/table-status';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
 
   /**
-   * pa04 Users (platform-admin §15.1): every account with its platform
-   * role, ban, 2FA and email state, newest sign-ups first. The server sorts,
-   * filters and pages (role, banned, 2FA, verified, signed up in an IST
-   * range, search over name, email or id); export streams the filtered
-   * list. A row opens pa05.
+   * pa04 Users (platform-admin §15.1; UI-4g List): every account with its
+   * platform role, ban, 2FA and email state, newest sign-ups first. The
+   * server sorts, filters and pages (role, banned, 2FA, verified, signed up
+   * in an IST range, search over name, email or id); export streams the
+   * filtered list. A row opens pa05.
    */
+  type Row = AdminUserList['data'][number];
   const env = publicEnv();
   const client = browserStaffClient();
 
@@ -57,7 +63,7 @@
     queryKey: adminConsoleKeys.users(query),
     queryFn: () => fetchAdminUsers(client, query),
     ...listFreshness,
-    placeholderData: (previous) => previous,
+    placeholderData: (previous: AdminUserList | undefined) => previous,
   }));
   $effect(() => {
     if (result.data && !result.isPlaceholderData) list.remember(result.data.asOf);
@@ -65,6 +71,15 @@
   const section = sectionState(
     () => result,
     () => ({ isEmpty: (r) => r.data.length === 0 }),
+  );
+  const updated = updatedWords(() => result.dataUpdatedAt);
+  const metaLine = $derived(
+    listMeta({
+      total: result.data?.total,
+      noun: ['user', 'users'],
+      filtered: list.view.activeFilters > 0,
+      updated: updated.words,
+    }),
   );
   function refresh() {
     list.release();
@@ -88,152 +103,164 @@
     { value: 'false', label: '2FA off' },
   ];
   const verifiedOptions = [
-    { value: ALL, label: 'Verified or not' },
-    { value: 'true', label: 'Verified' },
-    { value: 'false', label: 'Unverified' },
+    { value: ALL, label: 'Any email' },
+    { value: 'true', label: 'Email verified' },
+    { value: 'false', label: 'Email not verified' },
   ];
   const facet = (k: string) => list.view.facets[k] ?? ALL;
+
+  const rows = $derived(result.data?.data ?? []);
+
+  /** Exceptions only: banned, unverified email, super admin. A normal account says nothing. */
+  const statusTag = (u: Row) =>
+    u.banned ? 'Banned' : !u.emailVerified ? 'Email not verified' : null;
+  const sortable = (id: string) => ({
+    enableSorting: list.sortable(id),
+    sortDescFirst: id === 'createdAt',
+  });
+
+  const model = createDataTable<Row>({
+    get data() {
+      return rows;
+    },
+    get rowCount() {
+      return result.data?.total ?? 0;
+    },
+    getRowId: (u) => u.id,
+    mode: 'server',
+    features: { sorting: true, pagination: { pageSizes: [ADMIN_PAGE_SIZE] } },
+    ...list.table(ADMIN_PAGE_SIZE),
+    columns: [
+      textColumn<Row>({
+        id: 'name',
+        header: 'User',
+        value: (u) => u.name || u.email,
+        sub: (u) => (u.name ? u.email : null),
+        tag: statusTag,
+        primary: true,
+        def: { ...sortable('name'), size: 320 },
+      }),
+      textColumn<Row>({
+        id: 'access',
+        header: 'Access',
+        value: (u) => (u.role === 'super_admin' ? 'Super admin' : 'User'),
+        sub: (u) => (u.twoFactorEnabled ? '2FA on' : '2FA off'),
+        def: { enableSorting: false, size: 140 },
+      }),
+      countColumn<Row>({
+        id: 'owns',
+        header: 'Owns',
+        count: (u) => u._count.ownedRestaurants,
+        def: { enableSorting: false, size: 96 },
+      }),
+      countColumn<Row>({
+        id: 'memberOf',
+        header: 'Member of',
+        count: (u) => u._count.businessUsers,
+        def: { enableSorting: false, size: 110 },
+      }),
+      textColumn<Row>({
+        id: 'createdAt',
+        header: 'Joined',
+        value: (u) => dateOrDash(u.createdAt),
+        def: { ...sortable('createdAt'), size: 130 },
+      }),
+      actionsColumn<Row>({
+        label: (u) => u.name || u.email,
+        actions: (u) => [{ label: 'Open user', href: `/admin/users/${u.id}` }],
+      }),
+    ],
+  });
 
   const exportHref = $derived(adminExportPath('users', exportFilters(list.filterParams)));
 </script>
 
 <svelte:head><title>Users · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
-<div class="flex flex-col">
+<div class="flex flex-col gap-6">
   <PageHeader
-    class="pb-8 sm:pb-10"
     title="Users"
-    description="Every account on the platform. Business roles live on each business; the platform role is user or super admin."
+    description="Every account on the platform. Business roles live on each business; here an account is a user or a super admin."
   >
+    {#snippet meta()}{metaLine}{/snippet}
     {#snippet actions()}
       <Button variant="outline" href={exportHref} download
-        ><Icon name="download" /> Export CSV</Button
+        ><Icon name="download" size={16} /> Export CSV</Button
       >
     {/snippet}
   </PageHeader>
 
-  <ListToolbar
-    {list}
-    label="Filter users"
-    searchPlaceholder="Name, email or id"
-    dateLabel="Joined"
-    total={result.data?.total}
-    noun={['user', 'users']}
-    updatedAt={result.dataUpdatedAt}
-    fetching={result.isFetching}
-    onRefresh={refresh}
-  >
-    {#snippet filters()}
-      <Field.Root class="w-36">
-        <Field.Label>Role</Field.Label>
+  <div class="flex flex-col gap-4">
+    <AdminFilters
+      {list}
+      label="Search users"
+      searchPlaceholder="Name, email or id"
+      dateLabel="Joined"
+      fetching={result.isFetching}
+      onRefresh={refresh}
+    >
+      {#snippet filters()}
         <Select
+          class="w-36"
+          aria-label="Role"
           options={roleOptions}
           value={facet('role')}
           onValueChange={(v) => list.set({ role: v || null })}
         />
-      </Field.Root>
-      <Field.Root class="w-36">
-        <Field.Label>Banned</Field.Label>
         <Select
+          class="w-36"
+          aria-label="Banned"
           options={bannedOptions}
           value={facet('banned')}
           onValueChange={(v) => list.set({ banned: v || null })}
         />
-      </Field.Root>
-      <Field.Root class="w-32">
-        <Field.Label>2FA</Field.Label>
         <Select
+          class="w-32"
+          aria-label="Two-step verification"
           options={twoFactorOptions}
           value={facet('twoFactor')}
           onValueChange={(v) => list.set({ twoFactor: v || null })}
         />
-      </Field.Root>
-      <Field.Root class="w-36">
-        <Field.Label>Email</Field.Label>
         <Select
+          class="w-44"
+          aria-label="Email"
           options={verifiedOptions}
           value={facet('emailVerified')}
           onValueChange={(v) => list.set({ emailVerified: v || null })}
         />
-      </Field.Root>
-    {/snippet}
-  </ListToolbar>
+      {/snippet}
+    </AdminFilters>
 
-  {#if section.current.status === 'loading'}
-    <TableSkeleton
-      label="Loading users"
-      headers={['User', 'Role', '2FA', 'Owns', 'Member of', 'Status', 'Joined']}
-    />
-  {:else if section.current.status === 'error'}
-    <ErrorState
-      level={2}
-      title="Couldn’t load the users"
-      message={section.current.error.message}
+    <DataTable
+      {model}
+      label="Users"
+      status={tableStatus(section.current.status)}
+      errorMessage="Couldn’t load the users. Nothing was changed."
       onRetry={() => result.refetch()}
       retrying={result.isFetching}
-    />
-  {:else if section.current.status === 'empty'}
-    <ListEmpty {list} icon="team" title="No users yet" />
-  {:else if result.data}
-    {@const data = result.data}
-    <Table.Root
-      label="Users, page {data.page} of {Math.max(1, data.totalPages)}"
-      rowNavigation
-      class={result.isFetching ? 'opacity-70 transition-opacity' : ''}
+      rowHref={(u) => `/admin/users/${u.id}`}
+      rowLabel={(u) => u.name || u.email}
+      stickyFirstColumn
+      skeletonRows={10}
+      class={result.isFetching && !result.isPending ? 'opacity-70 transition-opacity' : ''}
     >
-      <Table.Header>
-        <tr class="border-b">
-          <SortHead {list} key="name" label="User" first="asc" />
-          <Table.Head>Role</Table.Head>
-          <Table.Head>2FA</Table.Head>
-          <Table.Head numeric>Owns</Table.Head>
-          <Table.Head numeric>Member of</Table.Head>
-          <Table.Head>Status</Table.Head>
-          <SortHead {list} key="createdAt" label="Joined" />
-        </tr>
-      </Table.Header>
-      <Table.Body>
-        {#each data.data as u (u.id)}
-          <Table.Row>
-            <Table.Cell class="h-14 py-2">
-              <div class="flex flex-col items-start">
-                <a
-                  href="/admin/users/{u.id}"
-                  class="inline-flex min-h-11 items-center text-sm font-medium text-foreground hover:underline"
-                  data-row-primary>{u.name || u.email}</a
-                >
-                {#if u.name}<span class="text-xs text-muted-foreground">{u.email}</span>{/if}
-              </div>
-            </Table.Cell>
-            <Table.Cell>
-              {#if u.role === 'super_admin'}<Badge tone="info">Super admin</Badge>{:else}<span
-                  class="text-sm text-muted-foreground">{roleLabel(u.role)}</span
-                >{/if}
-            </Table.Cell>
-            <Table.Cell class="text-sm"
-              >{#if u.twoFactorEnabled}<span class="inline-flex items-center gap-1"
-                  ><Icon name="check" size={16} class="text-success" /> On</span
-                >{:else}<span class="text-muted-foreground">Off</span>{/if}</Table.Cell
-            >
-            <Table.Cell numeric class="text-sm tabular-nums">{u._count.ownedRestaurants}</Table.Cell
-            >
-            <Table.Cell numeric class="text-sm tabular-nums">{u._count.businessUsers}</Table.Cell>
-            <Table.Cell>
-              {#if u.banned}<StatusBadge
-                  tone="destructive"
-                  label="Banned"
-                />{:else if !u.emailVerified}<StatusBadge
-                  tone="warning"
-                  label="Unverified"
-                />{:else}<StatusBadge tone="success" label="Active" />{/if}
-            </Table.Cell>
-            <Table.Cell class="text-sm text-muted-foreground tabular-nums"
-              >{dateOrDash(u.createdAt)}</Table.Cell
-            >
-          </Table.Row>
-        {/each}
-      </Table.Body>
-    </Table.Root>
-    <Pager page={data.page} totalPages={data.totalPages} onPage={(p) => list.setPage(p)} />
-  {/if}
+      {#snippet empty()}
+        {#if list.view.activeFilters > 0}
+          <PageEmpty
+            kind="filtered"
+            title="No users match these filters"
+            description="Widen the dates or change a filter."
+            onClear={() => list.reset()}
+          />
+        {:else}
+          <PageEmpty
+            kind="first-run"
+            icon="team"
+            title="No users yet"
+            description="Accounts appear here as soon as someone signs up."
+          />
+        {/if}
+      {/snippet}
+    </DataTable>
+  </div>
 </div>

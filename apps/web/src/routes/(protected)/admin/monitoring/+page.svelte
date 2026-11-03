@@ -10,13 +10,16 @@
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
   import {
-    ErrorState,
-    FigureStrip,
+    ActionList,
+    FactList,
     Icon,
+    Kpi,
+    KpiGrid,
     PageHeader,
-    Skeleton,
+    Section,
     StatusBadge,
-    type Figure,
+    type ActionItem,
+    type Fact,
   } from '@ocopus/ui';
   import { BarChart, type BarDatum } from '@ocopus/ui/charts';
   import { onMount } from 'svelte';
@@ -30,6 +33,8 @@
    * (`staleTime`/`gcTime` 0, `no-store` on the wire), and only while this
    * tab is visible: hidden means no requests at all. One failing never
    * stops the other. Today is the IST day; money is per currency.
+   * UI-4g Overview: KpiGrid for today, the hour bars beside the health
+   * facts, then the webhooks of the last 24 hours in one line or a list.
    */
   const env = publicEnv();
   const client = browserStaffClient();
@@ -70,49 +75,83 @@
     () => ({ isEmpty: () => false }),
   );
 
-  const figures = $derived.by((): { lead: Figure; rest: Figure[] } => {
-    const d = live.data;
-    const val = (f: (x: NonNullable<typeof d>) => string) => (d ? f(d) : null);
-    const inr = d?.tenantSalesToday.find((b) => b.currency === 'INR');
-    const others = d?.tenantSalesToday.filter((b) => b.currency !== 'INR') ?? [];
-    return {
-      lead: {
-        id: 'sales',
-        label: 'Tenant sales today',
-        value: val(() => formatMoney(inr?.netSales ?? '0.00', 'INR')),
-        hint: others.length
-          ? `INR · also ${others.map((b) => formatMoney(b.netSales, b.currency)).join(', ')}`
-          : 'INR, each business’s own day',
-        title:
-          'What businesses sold today (invoices minus credit notes). Their money, not platform revenue.',
+  const d = $derived(live.data);
+  const inr = $derived(d?.tenantSalesToday.find((b) => b.currency === 'INR'));
+  const others = $derived(d?.tenantSalesToday.filter((b) => b.currency !== 'INR') ?? []);
+  const liveError = $derived(
+    live.isError && !d
+      ? {
+          message: "Live stats aren't loading.",
+          onRetry: () => void live.refetch(),
+          retrying: live.isFetching,
+        }
+      : null,
+  );
+  const newToday = $derived(d ? d.newUsersToday + d.newBusinessesToday : 0);
+
+  const healthFacts = $derived.by((): Fact[] => {
+    const h = health.data;
+    if (!h) return [];
+    return [
+      {
+        id: 'db',
+        label: 'Database',
+        value: h.database.connected ? `${h.database.latencyMs} ms` : 'Not connected',
+        tone: h.database.connected ? 'default' : 'destructive',
       },
-      rest: [
-        {
-          id: 'orders',
-          label: 'Orders today',
-          value: val((x) => count(x.orders.placed)),
-          hint: d ? `${count(d.orders.cancelled)} cancelled, not counted` : null,
-        },
-        {
-          id: 'active',
-          label: 'Businesses with orders',
-          value: val((x) => count(x.orders.businesses)),
-        },
-        {
-          id: 'users',
-          label: 'New users',
-          value: val((x) => count(x.newUsersToday)),
-          hint: 'Today',
-        },
-        {
-          id: 'biz',
-          label: 'New businesses',
-          value: val((x) => count(x.newBusinessesToday)),
-          hint: 'Today',
-        },
-      ],
-    };
+      { id: 'uptime', label: 'Up for', value: uptime(h.uptimeSeconds) },
+      {
+        id: 'memory',
+        label: 'Memory in use',
+        value: `${h.memory.percentage}%`,
+        sub: `${h.memory.usedMb} of ${h.memory.totalMb} MB`,
+        tone: h.memory.percentage >= 90 ? 'warning' : 'default',
+      },
+      {
+        id: 'hooks',
+        label: 'Webhooks',
+        value: h.failedWebhooks > 0 ? `${count(h.failedWebhooks)} failed` : 'None failed',
+        sub: h.pendingWebhooks > 0 ? `${count(h.pendingWebhooks)} waiting` : null,
+        tone: h.failedWebhooks > 0 ? 'destructive' : 'default',
+      },
+    ];
   });
+
+  const hookFacts = $derived.by((): Fact[] => {
+    const w = d?.webhooks;
+    if (!w) return [];
+    return [
+      { id: 'done', label: 'Processed', value: count(w.processed) },
+      { id: 'wait', label: 'Waiting', value: count(w.pending) },
+      {
+        id: 'failed',
+        label: 'Failed',
+        value: count(w.failed),
+        tone: w.failed > 0 ? 'destructive' : 'default',
+      },
+      {
+        id: 'attention',
+        label: 'Need attention',
+        value: count(w.needsAttention),
+        tone: w.needsAttention > 0 ? 'warning' : 'default',
+      },
+    ];
+  });
+  const hooksQuiet = $derived(
+    !!d &&
+      d.webhooks.processed + d.webhooks.pending + d.webhooks.failed + d.webhooks.needsAttention ===
+        0,
+  );
+  const errors = $derived<ActionItem[]>(
+    (d?.recentErrors ?? []).map((e, i) => ({
+      id: String(i),
+      icon: 'error',
+      title: e.message,
+      detail: `${e.source} · ${formatDateTime(e.timestamp)}`,
+      tone: 'attention',
+      href: '/admin/webhooks?status=needs_attention',
+    })),
+  );
 
   const hours = $derived<BarDatum[]>(
     (live.data?.ordersByHour ?? []).map((h) => ({
@@ -137,177 +176,128 @@
 <div class="flex flex-col gap-10">
   <PageHeader
     title="Monitoring"
-    description="Today across the platform (IST) and the API’s health. Both refresh every 10 seconds while this tab is open."
-    class="pb-0 sm:pb-0"
+    description="Today across the platform (IST) and the API’s health, every 10 seconds while this tab is open."
   >
-    {#snippet actions()}
-      <p class="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
+    {#snippet meta()}
+      <span class="inline-flex items-center gap-2" aria-live="polite">
         {#if !visible}
           <Icon name="pending" size={16} /> Paused while the tab is hidden
-        {:else if live.data}
+        {:else if d}
           <span class="relative flex size-2" aria-hidden="true">
             <span
               class="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-60 motion-reduce:hidden"
             ></span>
             <span class="relative inline-flex size-2 rounded-full bg-success"></span>
           </span>
-          Updated {formatTime(live.data.asOf)}
+          Live · updated {formatTime(d.asOf)}
         {/if}
-      </p>
+      </span>
     {/snippet}
   </PageHeader>
 
-  <FigureStrip
-    label="Today"
-    lead={figures.lead}
-    figures={figures.rest}
-    loading={liveSection.current.status === 'loading'}
-    onRetry={live.isError ? () => live.refetch() : null}
-  />
+  <KpiGrid label="Today" loading={liveSection.current.status === 'loading'} error={liveError}>
+    {#snippet lead()}
+      <Kpi
+        emphasis="lead"
+        label="Tenant sales today"
+        amount={inr?.netSales ?? (d ? '0' : null)}
+        currency="INR"
+        sub={others.length
+          ? `Also ${others.map((b) => formatMoney(b.netSales, b.currency)).join(', ')}`
+          : 'What businesses sold, each on its own day. Not platform revenue.'}
+      />
+    {/snippet}
+    {#if d}
+      <Kpi
+        label="Orders today"
+        value={count(d.orders.placed)}
+        sub={d.orders.cancelled > 0 ? `${count(d.orders.cancelled)} cancelled, not counted` : null}
+      />
+      <Kpi
+        label="Businesses selling"
+        value={count(d.orders.businesses)}
+        sub="With an order today"
+      />
+      <Kpi
+        label="New today"
+        value={count(newToday)}
+        quietLine={newToday === 0 ? 'Nobody signed up today' : null}
+        sub="{count(d.newUsersToday)} {d.newUsersToday === 1 ? 'person' : 'people'} · {count(
+          d.newBusinessesToday,
+        )} {d.newBusinessesToday === 1 ? 'business' : 'businesses'}"
+      />
+    {/if}
+  </KpiGrid>
 
   <div class="grid gap-10 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-    <section aria-labelledby="hours" class="flex flex-col gap-4">
-      <div class="flex items-baseline justify-between gap-3">
-        <h2 id="hours" class="text-base font-semibold text-foreground">Orders, last 24 hours</h2>
-        <span class="text-xs text-muted-foreground">By IST hour, cancelled excluded</span>
-      </div>
-      {#if liveSection.current.status === 'loading'}
-        <Skeleton class="h-56 w-full rounded-lg" />
-      {:else if liveSection.current.status === 'error'}
-        <ErrorState
-          level={3}
-          title="Live stats aren’t loading"
-          message={liveSection.current.error.message}
-          onRetry={() => live.refetch()}
-          retrying={live.isFetching}
-          class="items-start text-left"
-        />
-      {:else}
-        <BarChart
-          label="Orders placed per IST hour, last 24 hours"
-          data={hours}
-          series={[{ key: 'orders', label: 'Orders', tone: 1 }]}
-          formatTick={(n) => count(n)}
-          class="h-56"
-        />
-      {/if}
-    </section>
+    <Section
+      title="Orders, last 24 hours"
+      description="By IST hour; cancelled orders left out."
+      loading={liveSection.current.status === 'loading'}
+      error={liveError}
+    >
+      <BarChart
+        label="Orders placed per IST hour, last 24 hours"
+        data={hours}
+        series={[{ key: 'orders', label: 'Orders', tone: 1 }]}
+        formatTick={(n) => count(n)}
+        class="h-56"
+      />
+    </Section>
 
-    <section aria-labelledby="health" class="flex flex-col gap-4">
-      <div class="flex items-baseline justify-between gap-3">
-        <h2 id="health" class="text-base font-semibold text-foreground">API health</h2>
+    <Section
+      title="API health"
+      loading={healthSection.current.status === 'loading'}
+      error={health.isError && !health.data
+        ? {
+            message: "The API isn't answering.",
+            onRetry: () => void health.refetch(),
+            retrying: health.isFetching,
+          }
+        : null}
+    >
+      {#snippet actions()}
         {#if health.data}
           <StatusBadge
             tone={health.data.status === 'healthy' ? 'success' : 'destructive'}
             label={health.data.status === 'healthy' ? 'Healthy' : 'Degraded'}
           />
         {/if}
-      </div>
-      {#if healthSection.current.status === 'loading'}
-        <div class="flex flex-col divide-y border-y" aria-busy="true">
-          {#each [0, 1, 2, 3, 4] as i (i)}
-            <div class="flex justify-between py-3">
-              <Skeleton class="h-4 w-28" /><Skeleton class="h-4 w-16" />
-            </div>
-          {/each}
-        </div>
-      {:else if healthSection.current.status === 'error'}
-        <ErrorState
-          level={3}
-          title="The API isn’t answering"
-          message={healthSection.current.error.message}
-          onRetry={() => health.refetch()}
-          retrying={health.isFetching}
-          class="items-start text-left"
-        />
-      {:else if health.data}
-        {@const h = health.data}
-        <dl class="flex flex-col divide-y border-y text-sm">
-          <div class="flex items-center justify-between gap-3 py-3">
-            <dt class="text-muted-foreground">Database</dt>
-            <dd
-              class="font-medium tabular-nums {h.database.connected
-                ? 'text-foreground'
-                : 'text-destructive'}"
-            >
-              {h.database.connected ? `${h.database.latencyMs} ms` : 'Not connected'}
-            </dd>
-          </div>
-          <div class="flex items-center justify-between gap-3 py-3">
-            <dt class="text-muted-foreground">Uptime</dt>
-            <dd class="font-medium tabular-nums">{uptime(h.uptimeSeconds)}</dd>
-          </div>
-          <div class="flex items-center justify-between gap-3 py-3">
-            <dt class="text-muted-foreground">Memory (heap)</dt>
-            <dd class="font-medium tabular-nums">
-              {h.memory.usedMb} / {h.memory.totalMb} MB · {h.memory.percentage}%
-            </dd>
-          </div>
-          <div class="flex items-center justify-between gap-3 py-3">
-            <dt class="text-muted-foreground">Webhooks waiting</dt>
-            <dd class="font-medium tabular-nums">{count(h.pendingWebhooks)}</dd>
-          </div>
-          <div class="flex items-center justify-between gap-3 py-3">
-            <dt class="text-muted-foreground">Webhooks failed</dt>
-            <dd class="font-medium tabular-nums {h.failedWebhooks > 0 ? 'text-destructive' : ''}">
-              {#if h.failedWebhooks > 0}
-                <a
-                  href="/admin/webhooks?status=needs_attention"
-                  class="inline-flex min-h-11 items-center hover:underline"
-                  >{count(h.failedWebhooks)}</a
-                >
-              {:else}0{/if}
-            </dd>
-          </div>
-        </dl>
-        <p class="text-xs text-muted-foreground">Checked {formatTime(h.asOf)}</p>
-      {/if}
-    </section>
+      {/snippet}
+      <FactList label="API health" facts={healthFacts} />
+      {#snippet footnote()}
+        {#if health.data}Checked {formatTime(health.data.asOf)}.{/if}
+        {#if health.data && health.data.failedWebhooks > 0}
+          <a
+            href="/admin/webhooks?status=needs_attention"
+            class="inline-flex min-h-11 items-center font-medium text-primary hover:underline"
+            >Review failed webhooks</a
+          >
+        {/if}
+      {/snippet}
+    </Section>
   </div>
 
-  <section aria-labelledby="hooks" class="flex flex-col gap-4">
-    <h2 id="hooks" class="text-base font-semibold text-foreground">Webhooks, last 24 hours</h2>
-    {#if live.data}
-      {@const w = live.data.webhooks}
-      <dl class="grid grid-cols-2 gap-x-8 gap-y-3 border-y py-4 text-sm sm:grid-cols-4">
-        {#each [{ k: 'Processed', v: w.processed, tone: '' }, { k: 'Waiting', v: w.pending, tone: '' }, { k: 'Failed', v: w.failed, tone: w.failed ? 'text-destructive' : '' }, { k: 'Need attention', v: w.needsAttention, tone: w.needsAttention ? 'text-warning' : '' }] as s (s.k)}
-          <div class="flex flex-col gap-0.5">
-            <dt class="text-xs text-muted-foreground">{s.k}</dt>
-            <dd class="text-lg font-semibold tabular-nums {s.tone}">{count(s.v)}</dd>
-          </div>
-        {/each}
-      </dl>
-      {#if live.data.recentErrors.length}
-        <ul class="flex flex-col divide-y border-b" aria-label="Recent webhook errors">
-          {#each live.data.recentErrors as e, i (i)}
-            <li class="flex items-start gap-3 py-3">
-              <Icon name="error" size={16} class="mt-0.5 text-destructive" />
-              <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span class="font-mono text-xs text-muted-foreground">{e.source}</span>
-                <span class="text-sm break-words text-foreground">{e.message}</span>
-              </span>
-              <time class="text-xs text-muted-foreground tabular-nums"
-                >{formatDateTime(e.timestamp)}</time
-              >
-            </li>
-          {/each}
-        </ul>
-      {:else}
-        <p class="flex items-center gap-2 text-sm text-muted-foreground">
-          <Icon name="check-circle" size={16} class="text-success" /> No failed webhooks.
-        </p>
-      {/if}
-    {:else if liveSection.current.status === 'loading'}
-      <Skeleton class="h-20 w-full rounded-lg" />
-    {:else if liveSection.current.status === 'error'}
-      <ErrorState
-        level={3}
-        title="Webhook stats aren’t loading"
-        message={liveSection.current.error.message}
-        onRetry={() => live.refetch()}
-        retrying={live.isFetching}
-        class="items-start text-left"
-      />
+  <Section
+    title="Webhooks, last 24 hours"
+    loading={liveSection.current.status === 'loading'}
+    error={liveError}
+  >
+    {#if hooksQuiet}
+      <p class="border-y py-4 text-sm text-muted-foreground">
+        No webhook arrived in the last 24 hours.
+      </p>
+    {:else}
+      <div class="flex flex-col gap-6">
+        <FactList label="Webhooks, last 24 hours" facts={hookFacts} />
+        {#if errors.length}
+          <ActionList label="Recent webhook errors" items={errors} />
+        {:else}
+          <p class="flex items-center gap-2 text-sm text-muted-foreground">
+            <Icon name="check-circle" size={16} class="text-success" /> No failed webhooks.
+          </p>
+        {/if}
+      </div>
     {/if}
-  </section>
+  </Section>
 </div>

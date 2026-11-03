@@ -2,47 +2,60 @@
   import {
     adminConsoleKeys,
     adminExportPath,
-    auditActionLabel,
+    adminRevenueKeys,
+    fetchAdminDaily,
     fetchPlatformAudit,
     formatDateTime,
+    toPresentedError,
     type PlatformAuditQuery,
     type PlatformAuditRow,
     verifyPlatformAuditChain,
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
   import {
-    Badge,
     Button,
-    ErrorState,
-    Field,
+    DataTable,
     Icon,
-    IconButton,
+    PageEmpty,
     PageHeader,
+    Section,
     Select,
-    Table,
-    type IconName,
-    TableSkeleton,
+    actionsColumn,
+    createDataTable,
+    textColumn,
+    type RowAction,
   } from '@ocopus/ui';
-  import { SvelteSet } from 'svelte/reactivity';
+  import { CalendarHeatmap, type CalendarDay } from '@ocopus/ui/charts';
   import AuditChainCheck from '$lib/admin/AuditChainCheck.svelte';
-  import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
-  import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
-  import SortHead from '$lib/admin/list/SortHead.svelte';
-  import { exportFilters, listFreshness } from '$lib/admin/list/freshness.svelte';
+  import { AuditChain } from '$lib/admin/audit-chain.svelte';
+  import { auditActionWords, auditTargetWords } from '$lib/admin/audit-words';
+  import AdminFilters from '$lib/admin/list/AdminFilters.svelte';
+  import {
+    exportFilters,
+    listFreshness,
+    listMeta,
+    updatedWords,
+  } from '$lib/admin/list/freshness.svelte';
   import { AdminList } from '$lib/admin/list/list-state.svelte';
+  import { tableStatus } from '$lib/admin/list/table-status';
+  import { dayLongLabel, istDay, shiftDay } from '$lib/admin/months';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
 
   /**
-   * pa15 Audit log (platform-admin §8, §15.1): every admin action and
-   * support-session write, newest first (or oldest first from the Time
-   * header): time, who, what, on what, which business, why. The server
+   * pa15 Audit log (platform-admin §8, §15.1; UI-4g List): every admin
+   * action and support-session write, newest first (or oldest first from
+   * the When header): what happened, who, which business, when. The server
    * filters by action, person, business and IST day and counts the match;
-   * pages are cursors on (time, id). A row expands to its before/after (no
-   * personal data is ever stored there). Clicking a person filters by them.
-   * Filters apply before "Export filtered". Admin reads are hidden unless
-   * asked for.
+   * pages are cursors on (time, id). A row expands to its reason, target
+   * and before/after (no personal data is ever stored there). The row menu
+   * filters by its person or business. Above the list, entries per IST day
+   * over a year: a day opens that day. Verify integrity re-checks the hash
+   * chain; the result shows under the header. Filters apply before "Export
+   * filtered". Admin reads are hidden unless asked for.
    */
+  type Row = PlatformAuditRow;
+  const PAGE_SIZE = 50;
   const env = publicEnv();
   const client = browserStaffClient();
 
@@ -85,7 +98,8 @@
     queryKey: adminConsoleKeys.audit({ ...filters, cursor }),
     queryFn: () => fetchPlatformAudit(client, { ...filters, ...(cursor ? { cursor } : {}) }),
     ...listFreshness,
-    placeholderData: (previous) => previous,
+    placeholderData: (previous: Awaited<ReturnType<typeof fetchPlatformAudit>> | undefined) =>
+      previous,
   }));
   const section = sectionState(
     () => result,
@@ -95,7 +109,47 @@
   function refresh() {
     if (cursors.length > 1) cursors = [null];
     else void result.refetch();
+    void volume.refetch();
   }
+  const updated = updatedWords(() => result.dataUpdatedAt);
+  const metaLine = $derived(
+    listMeta({
+      total: result.data?.total,
+      noun: ['entry', 'entries'],
+      filtered: list.view.activeFilters > 0,
+      updated: updated.words,
+    }),
+  );
+  const firstRun = $derived(section.current.status === 'empty' && list.view.activeFilters === 0);
+
+  // ── Entries per IST day, last year ──
+  const to = istDay();
+  const from = shiftDay(to, -364);
+  const volume = createQuery(() => ({
+    queryKey: adminRevenueKeys.daily(from, to),
+    queryFn: () => fetchAdminDaily(client, from, to),
+    ...listFreshness,
+  }));
+  const fmt = new Intl.NumberFormat('en-IN');
+  const days = $derived<CalendarDay[]>(
+    (volume.data?.days ?? []).map((d) => ({
+      date: d.day,
+      value: d.auditEntries,
+      display: `${fmt.format(d.auditEntries)} ${d.auditEntries === 1 ? 'entry' : 'entries'}`,
+      short: String(d.auditEntries),
+    })),
+  );
+  const yearTotal = $derived(days.reduce((a, d) => a + (d.value ?? 0), 0));
+  const pickedDay = $derived(
+    list.view.from && list.view.from === list.view.to ? list.view.from : null,
+  );
+  function pickDay(day: string) {
+    if (pickedDay === day) list.set({ from: null, to: null });
+    else list.set({ from: day, to: day });
+  }
+
+  const chain = new AuditChain();
+  const runChain = () => verifyPlatformAuditChain(client);
 
   const ALL = '';
   const actionOptions = [
@@ -103,246 +157,273 @@
     { value: 'admin.billing', label: 'Billing actions' },
     { value: 'admin.impersonation', label: 'Support sessions' },
     { value: 'impersonation.write', label: 'Changes in support sessions' },
-    { value: 'admin.user', label: 'Users' },
+    { value: 'admin.user', label: 'People' },
     { value: 'admin.business', label: 'Businesses' },
     { value: 'admin.plan', label: 'Plans' },
     { value: 'admin.maintenance', label: 'Maintenance' },
     { value: 'admin.webhook', label: 'Webhook retries' },
-    { value: 'admin.step_up', label: 'Step-up codes' },
+    { value: 'admin.step_up', label: 'Codes confirmed' },
     { value: 'admin.reveal', label: 'Customer reveals' },
     { value: 'admin.export', label: 'Exports' },
     { value: 'admin.read', label: 'Reads of business data' },
   ];
-
   const facet = (k: string) => list.view.facets[k] ?? ALL;
 
-  function iconFor(action: string): IconName {
-    if (action.startsWith('admin.billing')) return 'billing';
-    if (action.includes('impersonation')) return 'eye';
-    if (action.startsWith('admin.user')) return 'profile';
-    if (action.startsWith('admin.business')) return 'businesses';
-    if (action.startsWith('admin.plan')) return 'tag';
-    if (action.startsWith('admin.maintenance')) return 'maintenance';
-    if (action.startsWith('admin.webhook')) return 'link';
-    if (action.startsWith('admin.step_up')) return 'two-factor';
-    if (action.startsWith('admin.reveal')) return 'privacy';
-    if (action.startsWith('admin.export')) return 'download';
-    if (action.startsWith('admin.read')) return 'list';
-    return 'history';
-  }
-
-  const expanded = new SvelteSet<string>();
-  function toggle(id: string) {
-    if (expanded.has(id)) expanded.delete(id);
-    else expanded.add(id);
-  }
   const entries = (o: Record<string, unknown> | null | undefined) => (o ? Object.entries(o) : []);
   const show = (v: unknown) =>
     v === null || v === undefined ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v);
-  const changed = (row: PlatformAuditRow) =>
-    entries(row.before).length > 0 || entries(row.after).length > 0;
+  const businessOf = (r: Row) => r.businessId ?? r.restaurantId ?? null;
+
+  const rows = $derived(result.data?.data ?? []);
+  const model = createDataTable<Row>({
+    get data() {
+      return rows;
+    },
+    getRowId: (r) => r.id,
+    mode: 'server',
+    features: { sorting: true, expanding: true },
+    ...list.table(PAGE_SIZE),
+    getRowCanExpand: () => true,
+    columns: [
+      textColumn<Row>({
+        id: 'action',
+        header: 'What happened',
+        value: (r) => auditActionWords(r.action),
+        sub: (r) => auditTargetWords(r.targetType),
+        tag: (r) => (r.impersonationSessionId ? 'Support session' : null),
+        primary: true,
+        def: { enableSorting: false, size: 290 },
+      }),
+      textColumn<Row>({
+        id: 'actor',
+        header: 'Who',
+        value: (r) => (r.actorUserId ? (r.actorLabel ?? 'Someone removed') : 'Luna, on its own'),
+        def: { enableSorting: false, size: 200 },
+      }),
+      textColumn<Row>({
+        id: 'business',
+        header: 'Business',
+        value: (r) => (businessOf(r) ? (r.businessName ?? 'Unnamed business') : null),
+        def: { enableSorting: false, size: 180 },
+      }),
+      textColumn<Row>({
+        id: 'createdAt',
+        header: 'When',
+        value: (r) => formatDateTime(r.createdAt),
+        def: { enableSorting: list.sortable('createdAt'), sortDescFirst: true, size: 160 },
+      }),
+      actionsColumn<Row>({
+        label: (r) => `${auditActionWords(r.action)}, ${formatDateTime(r.createdAt)}`,
+        actions: (r) => {
+          const out: RowAction[] = [];
+          if (r.actorUserId)
+            out.push({
+              label: `Only ${r.actorLabel ?? 'this person'}`,
+              icon: 'filter',
+              onSelect: () => list.set({ actor: r.actorUserId ?? null }),
+            });
+          const b = businessOf(r);
+          if (b) {
+            out.push({
+              label: 'Only this business',
+              icon: 'filter',
+              onSelect: () => list.set({ businessId: b }),
+            });
+            out.push({ label: 'Open the business', icon: 'businesses', href: `/admin/businesses/${b}` });
+          }
+          if (r.actorUserId)
+            out.push({ label: 'Open the person', icon: 'profile', href: `/admin/users/${r.actorUserId}` });
+          return out;
+        },
+      }),
+    ],
+  });
 
   const exportHref = $derived(adminExportPath('platform-audit', exportFilters(list.filterParams)));
 </script>
 
+{#snippet detail(row: { original: Row })}
+  {@const r = row.original}
+  <div class="flex flex-col gap-4 py-2 text-sm">
+    <dl class="grid gap-x-6 gap-y-2 sm:grid-cols-[9rem_minmax(0,1fr)]">
+      <dt class="text-muted-foreground">Why</dt>
+      <dd>{r.reason ?? 'No reason given'}</dd>
+      <dt class="text-muted-foreground">Recorded as</dt>
+      <dd class="font-mono text-xs break-all">
+        {r.action} · {r.targetType}{r.targetId ? ` ${r.targetId}` : ''}
+      </dd>
+      {#if r.ip}
+        <dt class="text-muted-foreground">From</dt>
+        <dd class="font-mono text-xs">{r.ip}</dd>
+      {/if}
+    </dl>
+    {#if entries(r.before).length > 0 || entries(r.after).length > 0}
+      <div class="grid gap-6 sm:grid-cols-2">
+        {#each [['Before', r.before], ['After', r.after]] as [title, obj] (title)}
+          <div class="flex flex-col gap-1.5">
+            <p class="text-xs font-medium text-muted-foreground">{title}</p>
+            {#if entries(obj as Record<string, unknown> | null).length === 0}
+              <p class="text-muted-foreground">Nothing recorded</p>
+            {:else}
+              <dl class="flex flex-col gap-1">
+                {#each entries(obj as Record<string, unknown> | null) as [k, v] (k)}
+                  <div class="grid grid-cols-[10rem_minmax(0,1fr)] gap-2">
+                    <dt class="text-muted-foreground">{k}</dt>
+                    <dd class="font-mono text-xs break-all">{show(v)}</dd>
+                  </div>
+                {/each}
+              </dl>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
 <svelte:head><title>Audit log · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
-<div class="flex flex-col">
-  <PageHeader
-    class="pb-8 sm:pb-10"
-    title="Audit log"
-    description="Every admin action and every change made in a support session, with who, why and what changed. Nothing here can be edited or deleted."
-  >
-    {#snippet actions()}
-      <Button variant="outline" href={exportHref} download
-        ><Icon name="download" /> Export filtered</Button
-      >
-    {/snippet}
-  </PageHeader>
-
-  <AuditChainCheck subject="the platform audit log" run={() => verifyPlatformAuditChain(client)} />
-
-  <ListToolbar
-    {list}
-    label="Filter the audit log"
-    dateLabel="When"
-    total={result.data?.total}
-    noun={['entry', 'entries']}
-    updatedAt={result.dataUpdatedAt}
-    fetching={result.isFetching}
-    onRefresh={refresh}
-  >
-    {#snippet filters()}
-      <Field.Root class="w-60">
-        <Field.Label>Action</Field.Label>
-        <Select
-          options={actionOptions}
-          value={facet('action')}
-          onValueChange={(v) => list.set({ action: v || null })}
-        />
-      </Field.Root>
-    {/snippet}
-    {#snippet meta()}
-      {#if list.view.facets.actor}
-        <Badge tone="info" class="gap-1.5">
-          By one person
-          <IconButton
-            label="Clear the person filter"
-            icon="close"
-            size="sm"
-            class="-my-1 size-6 after:-inset-2.5"
-            onclick={() => list.set({ actor: null })}
-          />
-        </Badge>
-      {/if}
-      {#if list.view.facets.businessId}
-        <Badge tone="info" class="gap-1.5">
-          One business
-          <IconButton
-            label="Clear the business filter"
-            icon="close"
-            size="sm"
-            class="-my-1 size-6 after:-inset-2.5"
-            onclick={() => list.set({ businessId: null })}
-          />
-        </Badge>
-      {/if}
-    {/snippet}
-  </ListToolbar>
-
-  {#if section.current.status === 'loading'}
-    <TableSkeleton
-      label="Loading the audit log"
-      headers={['Time', 'Who', 'Action', 'Target', 'Business', 'Reason']}
-    />
-  {:else if section.current.status === 'error'}
-    <ErrorState
-      level={2}
-      title="Couldn’t load the audit log"
-      message={section.current.error.message}
-      onRetry={() => result.refetch()}
-      retrying={result.isFetching}
-    />
-  {:else if section.current.status === 'empty'}
-    <ListEmpty {list} icon="history" title="Nothing recorded yet" />
-  {:else if result.data}
-    {@const data = result.data}
-    <Table.Root
-      label="Audit log, {list.view.sortOrder === 'asc' ? 'oldest' : 'newest'} first"
-      class={result.isFetching ? 'opacity-70 transition-opacity' : ''}
+<div class="flex flex-col gap-10">
+  <div class="flex flex-col gap-4">
+    <PageHeader
+      title="Audit log"
+      description="Every admin action and every change made in a support session, with who, why and what changed. Nothing here can be edited or deleted."
     >
-      <Table.Header>
-        <tr class="border-b">
-          <SortHead {list} key="createdAt" label="Time" class="w-44" />
-          <Table.Head>Who</Table.Head>
-          <Table.Head>Action</Table.Head>
-          <Table.Head>Target</Table.Head>
-          <Table.Head>Business</Table.Head>
-          <Table.Head>Reason</Table.Head>
-          <Table.Head><span class="sr-only">Details</span></Table.Head>
-        </tr>
-      </Table.Header>
-      <Table.Body>
-        {#each data.data as row (row.id)}
-          {@const open = expanded.has(row.id)}
-          <Table.Row>
-            <Table.Cell class="h-12 text-sm text-muted-foreground tabular-nums"
-              >{formatDateTime(row.createdAt)}</Table.Cell
+      {#snippet meta()}{#if !firstRun}{metaLine}{/if}{/snippet}
+      {#snippet actions()}
+        <Button variant="outline" loading={chain.busy} onclick={() => chain.check(runChain)}
+          ><Icon name="permission" size={16} />
+          {chain.report ? 'Check again' : 'Verify integrity'}</Button
+        >
+        <Button variant="outline" href={exportHref} download
+          ><Icon name="download" size={16} /> Export filtered</Button
+        >
+      {/snippet}
+    </PageHeader>
+    <AuditChainCheck
+      subject="the platform audit log"
+      run={runChain}
+      {chain}
+      button={false}
+    />
+  </div>
+
+  <Section
+    title="Entries per day"
+    description="The last year, India time. Pick a day to see only its entries."
+  >
+    <CalendarHeatmap
+      label="Audit entries per day, last year"
+      {days}
+      timeZone="Asia/Kolkata"
+      {from}
+      {to}
+      valueLabel="Entries"
+      scale={{ kind: 'count' }}
+      selected={pickedDay}
+      onDayClick={pickDay}
+      loading={volume.isPending}
+      error={volume.isError && !volume.data
+        ? {
+            message: toPresentedError(volume.error).message,
+            onRetry: () => void volume.refetch(),
+          }
+        : null}
+    />
+    {#snippet footnote()}{#if volume.data}{fmt.format(yearTotal)} entries in the last year, reads of business data included{#if pickedDay}
+          · showing {dayLongLabel(pickedDay)}{/if}.{/if}{/snippet}
+  </Section>
+
+  {#if firstRun}
+    <PageEmpty
+      kind="first-run"
+      icon="history"
+      title="Nothing recorded yet"
+      description="Every admin action and every change in a support session is written here as it happens, and can’t be changed afterwards."
+    />
+  {:else}
+    <div class="flex flex-col gap-4">
+      <AdminFilters
+        {list}
+        label="Filter the audit log"
+        dateLabel="When"
+        fetching={result.isFetching}
+        onRefresh={refresh}
+      >
+        {#snippet filters()}
+          <Select
+            class="w-60"
+            aria-label="Action"
+            options={actionOptions}
+            value={facet('action')}
+            onValueChange={(v) => list.set({ action: v || null })}
+          />
+          {#if list.view.facets.actor}
+            <Button variant="outline" size="touch" onclick={() => list.set({ actor: null })}
+              >One person <Icon name="close" size={16} /><span class="sr-only"
+                >: show everyone</span
+              ></Button
             >
-            <Table.Cell class="text-sm">
-              {#if row.actorUserId}
-                <Button
-                  variant="link"
-                  size="sm"
-                  class="h-auto px-0 text-foreground"
-                  onclick={() => list.set({ actor: row.actorUserId })}
-                  >{row.actorLabel ?? 'Unknown'}</Button
-                >
-              {:else}<span class="text-muted-foreground">System</span>{/if}
-            </Table.Cell>
-            <Table.Cell class="text-sm">
-              <span class="inline-flex items-center gap-2 font-medium"
-                ><Icon
-                  name={iconFor(row.action)}
-                  size={16}
-                  class="text-muted-foreground"
-                />{auditActionLabel(row.action)}</span
-              >
-              {#if row.impersonationSessionId}<Badge tone="warning" class="ml-2">Support</Badge
-                >{/if}
-            </Table.Cell>
-            <Table.Cell class="text-sm text-muted-foreground"
-              >{row.targetType.replace(/_/g, ' ')}</Table.Cell
-            >
-            <Table.Cell class="text-sm">
-              {#if row.businessId ?? row.restaurantId}<a
-                  href="/admin/businesses/{row.businessId ?? row.restaurantId}"
-                  class="hover:underline">{row.businessName ?? 'Open'}</a
-                >{:else}<span class="text-muted-foreground">—</span>{/if}
-            </Table.Cell>
-            <Table.Cell class="max-w-xs truncate text-sm" title={row.reason ?? undefined}
-              >{row.reason ?? '—'}</Table.Cell
-            >
-            <Table.Cell class="text-right">
-              {#if changed(row)}
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-expanded={open}
-                  aria-label={open ? 'Hide what changed' : 'Show what changed'}
-                  onclick={() => toggle(row.id)}
-                  ><Icon name={open ? 'chevron-down' : 'chevron-right'} size={16} /></Button
-                >
-              {/if}
-            </Table.Cell>
-          </Table.Row>
-          {#if open}
-            <tr class="border-b bg-muted/40">
-              <td colspan="7" class="px-4 py-3">
-                <div class="grid gap-6 text-sm sm:grid-cols-2">
-                  {#each [['Before', row.before], ['After', row.after]] as [title, obj] (title)}
-                    <div class="flex flex-col gap-1.5">
-                      <p class="text-xs font-semibold text-muted-foreground uppercase">{title}</p>
-                      {#if entries(obj as Record<string, unknown> | null).length === 0}
-                        <p class="text-muted-foreground">Nothing recorded</p>
-                      {:else}
-                        <dl class="flex flex-col gap-1">
-                          {#each entries(obj as Record<string, unknown> | null) as [k, v] (k)}
-                            <div class="grid grid-cols-[10rem_minmax(0,1fr)] gap-2">
-                              <dt class="text-muted-foreground">{k}</dt>
-                              <dd class="font-mono text-xs break-all">{show(v)}</dd>
-                            </div>
-                          {/each}
-                        </dl>
-                      {/if}
-                    </div>
-                  {/each}
-                </div>
-                {#if row.ip}<p class="mt-2 text-xs text-muted-foreground">From {row.ip}</p>{/if}
-              </td>
-            </tr>
           {/if}
-        {/each}
-      </Table.Body>
-    </Table.Root>
-    <nav class="flex items-center justify-between gap-3 border-t pt-4" aria-label="Pages">
-      <p class="text-sm text-muted-foreground">
-        {list.view.sortOrder === 'asc' ? 'Oldest' : 'Newest'} first, 50 at a time · page {cursors.length}
-      </p>
-      <div class="flex gap-2">
-        <Button
-          variant="outline"
-          disabled={cursors.length <= 1}
-          onclick={() => (cursors = cursors.slice(0, -1))}
-          ><Icon name="chevron-left" size={16} /> Previous</Button
+          {#if list.view.facets.businessId}
+            <Button variant="outline" size="touch" onclick={() => list.set({ businessId: null })}
+              >One business <Icon name="close" size={16} /><span class="sr-only"
+                >: show every business</span
+              ></Button
+            >
+          {/if}
+        {/snippet}
+      </AdminFilters>
+
+      <DataTable
+        {model}
+        label="Audit log, {list.view.sortOrder === 'asc' ? 'oldest' : 'newest'} first"
+        status={tableStatus(section.current.status)}
+        errorMessage="Couldn’t load the audit log. Entries keep being written."
+        onRetry={() => result.refetch()}
+        retrying={result.isFetching}
+        rowLabel={(r) => `${auditActionWords(r.action)}, ${formatDateTime(r.createdAt)}`}
+        {detail}
+        stickyFirstColumn
+        skeletonRows={10}
+        class={result.isFetching && !result.isPending ? 'opacity-70 transition-opacity' : ''}
+      >
+        {#snippet empty()}
+          <PageEmpty
+            kind="filtered"
+            title="No entries match these filters"
+            description="Widen the dates or change a filter."
+            onClear={() => list.reset()}
+          />
+        {/snippet}
+      </DataTable>
+
+      {#if result.data && section.current.status !== 'empty'}
+        {@const data = result.data}
+        <nav
+          class="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground"
+          aria-label="Pages"
         >
-        <Button
-          variant="outline"
-          disabled={!data.nextCursor}
-          onclick={() => (cursors = [...cursors, data.nextCursor])}
-          >Next <Icon name="chevron-right" size={16} /></Button
-        >
-      </div>
-    </nav>
+          <p>
+            {list.view.sortOrder === 'asc' ? 'Oldest' : 'Newest'} first, {PAGE_SIZE} at a time · page
+            {cursors.length}
+          </p>
+          <div class="flex gap-2">
+            <Button
+              variant="outline"
+              disabled={cursors.length <= 1}
+              onclick={() => (cursors = cursors.slice(0, -1))}
+              ><Icon name="chevron-left" size={16} /> Previous</Button
+            >
+            <Button
+              variant="outline"
+              disabled={!data.nextCursor}
+              onclick={() => (cursors = [...cursors, data.nextCursor])}
+              >Next <Icon name="chevron-right" size={16} /></Button
+            >
+          </div>
+        </nav>
+      {/if}
+    </div>
   {/if}
 </div>

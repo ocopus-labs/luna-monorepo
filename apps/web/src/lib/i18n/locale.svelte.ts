@@ -15,6 +15,7 @@ import {
   guestLocaleCookie,
   localeCookie,
 } from './keys';
+import { isAdminPath } from './admin-path';
 
 /**
  * The UI language in the browser (i18n-plan §3.2). One rune holds it, and
@@ -45,6 +46,12 @@ interface LocaleState {
    * device). Null on every staff screen.
    */
   guest: LunaLocale | null;
+  /**
+   * In the platform admin console: always English (user 2026-11-03, "admin
+   * will always be in English"), whatever the device or person chose.
+   * Nothing is saved: leaving the console restores the chain.
+   */
+  admin: boolean;
   locale: LunaLocale;
 }
 
@@ -69,19 +76,29 @@ function write(key: string, value: LunaLocale | null): void {
 }
 
 function initial(): LocaleState {
-  if (!browser) return { device: null, user: null, business: null, guest: null, locale: BASE_LOCALE };
+  if (!browser)
+    return {
+      device: null,
+      user: null,
+      business: null,
+      guest: null,
+      admin: false,
+      locale: BASE_LOCALE,
+    };
   const device = read(DEVICE_LOCALE_KEY);
   const user = read(USER_LOCALE_KEY);
   const business = read(BUSINESS_LOCALE_KEY);
   // What the first paint used (the server's cookie, or the SPA bootstrap), so
   // hydration renders the same words; `start()` then applies the chain.
   const painted = toLunaLocale(document.documentElement.lang);
+  const admin = isAdminPath(location.pathname);
   return {
     device,
     user,
     business,
     guest: null,
-    locale: painted ?? resolveLocale({ device, user, business }),
+    admin,
+    locale: admin ? BASE_LOCALE : (painted ?? resolveLocale({ device, user, business })),
   };
 }
 
@@ -95,13 +112,17 @@ if (browser) overwriteGetLocale(() => state.locale);
 function apply(): void {
   const next =
     state.guest ??
-    resolveLocale({ device: state.device, user: state.user, business: state.business });
+    (state.admin
+      ? BASE_LOCALE
+      : resolveLocale({ device: state.device, user: state.user, business: state.business }));
   if (state.locale !== next) state.locale = next;
   if (!browser) return;
   document.documentElement.lang = next;
   // A guest's choice has its own cookie (`chooseGuest`); the staff cookie
   // keeps the staff language.
-  if (!state.guest) document.cookie = localeCookie(next, location.protocol === 'https:');
+  // The admin console's English isn't anyone's choice: the cookie keeps it.
+  if (!state.guest && !state.admin)
+    document.cookie = localeCookie(next, location.protocol === 'https:');
 }
 
 export const i18n = {
@@ -179,6 +200,25 @@ export const i18n = {
   setDeviceOverride(locale: LunaLocale | null): void {
     state.device = locale;
     write(DEVICE_LOCALE_KEY, locale);
+    apply();
+  },
+
+  /** In the admin console (always English). */
+  get inAdmin(): boolean {
+    return state.admin;
+  },
+
+  /** The admin console opened: English until `leaveAdmin()`. */
+  enterAdmin(): void {
+    if (!browser || state.admin) return;
+    state.admin = true;
+    apply();
+  },
+
+  /** Back out of the admin console: the device / person chain again. */
+  leaveAdmin(): void {
+    if (!browser || !state.admin) return;
+    state.admin = false;
     apply();
   },
 

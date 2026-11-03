@@ -89,9 +89,11 @@ export class AdminList {
    * The shared `DataTable` (server mode) bound to this list: sorting and the
    * page come from the URL, and a header click or a pager button writes the
    * URL back, so the server sorts, filters and pages, never the client.
-   * Spread into `createDataTable({ mode: 'server', ...list.table(25) })`.
+   * Spread into `createDataTable({ mode: 'server', ...list.table(25) })`;
+   * pass a getter (`() => result.data?.limit ?? 20`) to follow the page
+   * size the API reports.
    */
-  table(pageSize: number): {
+  table(pageSize: number | (() => number)): {
     state: Partial<TableState>;
     onStateChange: (next: TableState, previous: TableState) => void;
   } {
@@ -104,7 +106,10 @@ export class AdminList {
           return [{ id: v.sortBy, desc: v.sortOrder === 'desc' }];
         },
         get pagination() {
-          return { pageIndex: list.view.page - 1, pageSize };
+          return {
+            pageIndex: list.view.page - 1,
+            pageSize: typeof pageSize === 'function' ? pageSize() : pageSize,
+          };
         },
       },
       onStateChange(next) {

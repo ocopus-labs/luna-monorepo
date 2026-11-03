@@ -7,6 +7,7 @@ import { serverConfig } from '$lib/server/env';
 import { ingestUpstream } from '$lib/env-schema';
 import { routeByHost } from '$lib/server/host-routing';
 import { rememberWorkspace } from '$lib/server/launch';
+import { pinAdminLocale } from '$lib/server/admin-locale';
 import { hostConfig } from '$lib/host-config';
 import { resolveHost } from '$lib/hosts';
 import {
@@ -65,8 +66,10 @@ export const handle: Handle = async ({ event, resolve }) => {
   // keeps in step with its resolved language, so the first paint is already
   // in it. Messages rendered during this request read it from Paraglide's
   // per-request AsyncLocalStorage, never a global.
-  const response = await paraglideMiddleware(event.request, ({ locale }) =>
-    resolve(event, {
+  const response = await paraglideMiddleware(event.request, ({ locale }) => {
+    // The admin console is English only, whatever the cookie says.
+    pinAdminLocale(event);
+    return resolve(event, {
       // What openapi-fetch reads off a response a universal load fetched.
       filterSerializedResponseHeaders: serializedLoadHeader,
       // The business palette (captured from the tenant and setup loads' API
@@ -88,8 +91,8 @@ export const handle: Handle = async ({ event, resolve }) => {
               .filter(Boolean)
               .join(' '),
           ),
-    }),
-  );
+    });
+  });
   response.headers.set('x-content-type-options', 'nosniff');
   const path = event.url.pathname;
   // By route id as well as path: on the guest host the store pages have

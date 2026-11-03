@@ -154,7 +154,7 @@
     getRowId: (b) => b.id,
     mode: 'server',
     features: { sorting: true, selection: true, pagination: { pageSizes: [PAGE_SIZE] } },
-    ...list.table(PAGE_SIZE),
+    ...list.table(() => result.data?.limit ?? PAGE_SIZE),
     columns: [
       textColumn<Row>({
         id: 'name',

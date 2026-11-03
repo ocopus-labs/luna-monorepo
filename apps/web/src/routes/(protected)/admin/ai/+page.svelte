@@ -16,30 +16,36 @@
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import {
     Alert,
-    Badge,
     Button,
-    ErrorState,
+    DataTable,
     Icon,
+    IconButton,
+    PageEmpty,
     PageHeader,
-    StatusBadge,
+    Section,
     Switch,
-    Table,
-    TableSkeleton,
+    actionsColumn,
+    countColumn,
+    createDataTable,
+    renderSnippet,
+    textColumn,
     toast,
+    type ColumnDef,
   } from '@ocopus/ui';
-  import UpdatedStamp from '$lib/admin/list/UpdatedStamp.svelte';
-  import { listFreshness } from '$lib/admin/list/freshness.svelte';
+  import { listFreshness, updatedWords } from '$lib/admin/list/freshness.svelte';
+  import { tableStatus } from '$lib/admin/list/table-status';
   import { count } from '$lib/billing/copy';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
 
   /**
-   * pa17 AI providers (PRD 18 ADM-FR-26): which providers and models the
-   * assistant may use, for every business. Keys live in the API's
-   * environment (only the variable's name is shown); every change is
-   * audited and followed by an uncached re-read, so a default-model side
-   * effect shows at once. Newly synced OpenRouter models arrive switched on
-   * (AI-11), which the sync copy says.
+   * pa17 AI providers (PRD 18 ADM-FR-26; UI-4g List): which providers and
+   * models the assistant may use, for every business. Keys live in the
+   * API's environment: the page says whether one is configured, and names
+   * the variable only in the footnote, for the engineer who sets it. Every
+   * change is audited and followed by an uncached re-read, so a
+   * default-model side effect shows at once. Newly synced OpenRouter models
+   * arrive switched on (AI-11), which the sync copy says.
    */
   const env = publicEnv();
   const client = browserStaffClient();
@@ -65,6 +71,12 @@
   );
   // Every change is audited: re-read every admin list, the audit log too.
   const reread = () => queryClient.invalidateQueries({ queryKey: ['admin'] });
+  const updated = updatedWords(() => Math.min(providers.dataUpdatedAt, models.dataUpdatedAt));
+  const fetching = $derived(providers.isFetching || models.isFetching);
+  function refreshAll() {
+    void providers.refetch();
+    void models.refetch();
+  }
 
   let busy = $state<Record<string, boolean>>({});
   async function toggleProvider(p: AiProviderView, enabled: boolean) {
@@ -80,20 +92,20 @@
     }
   }
 
-  let testing = $state<Record<string, boolean>>({});
   async function test(p: AiProviderView) {
-    testing = { ...testing, [p.slug]: true };
+    const id = toast.info(`Testing ${p.label}…`);
     try {
       const r = await testAiProvider(client, p.slug);
+      toast.dismiss(id);
       if (r.ok) toast.success(`${p.label} answered`);
       else
         toast.error(`${p.label} didn’t answer`, {
           description: r.error ?? AI_STATUS[r.status]?.label ?? r.status,
         });
     } catch (error) {
+      toast.dismiss(id);
       toast.error(`Couldn’t test ${p.label}`, { description: toPresentedError(error).message });
     } finally {
-      testing = { ...testing, [p.slug]: false };
       await reread();
     }
   }
@@ -126,234 +138,245 @@
     }
   }
 
-  const providerLabel = $derived(
-    new Map((providers.data?.providers ?? []).map((p) => [p.slug, p.label])),
-  );
-  const grouped = $derived.by(() => {
-    const out: Array<[string, AiModel[]]> = [];
-    for (const m of models.data ?? []) {
-      const g = out.find(([slug]) => slug === m.providerSlug);
-      if (g) g[1].push(m);
-      else out.push([m.providerSlug, [m]]);
-    }
-    return out;
+  const providerRows = $derived(providers.data?.providers ?? []);
+  const providerLabel = $derived(new Map(providerRows.map((p) => [p.slug, p.label])));
+  const missingKeys = $derived(providerRows.filter((p) => !p.hasKey));
+  const statusWord = (p: AiProviderView) => AI_STATUS[p.status]?.label ?? p.status;
+  /** A short reason, cut on a word: the full error is in the test toast. */
+  const shortError = (e: string) => (e.length > 70 ? `${e.slice(0, 68).replace(/\s+\S*$/, '')}…` : e);
+
+  const providerModel = createDataTable<AiProviderView>({
+    get data() {
+      return providerRows;
+    },
+    getRowId: (p) => p.slug,
+    columns: [
+      textColumn<AiProviderView>({
+        id: 'label',
+        header: 'Provider',
+        value: (p) => p.label,
+        sub: (p) =>
+          p.modalities.map((x, i) => (i === 0 ? x.charAt(0).toUpperCase() + x.slice(1) : x)).join(', '),
+        primary: true,
+        def: { enableSorting: false, size: 220 },
+      }),
+      textColumn<AiProviderView>({
+        id: 'status',
+        header: 'Status',
+        value: (p) => (p.hasKey ? statusWord(p) : 'Not configured'),
+        sub: (p) =>
+          p.lastError && p.status === 'ERROR'
+            ? shortError(p.lastError)
+            : p.lastCheckAt
+              ? `Checked ${formatDateTime(p.lastCheckAt)}`
+              : p.hasKey
+                ? 'Never checked'
+                : 'No key on the server',
+        def: { enableSorting: false, size: 300 },
+      }),
+      countColumn<AiProviderView>({
+        id: 'models',
+        header: 'Models',
+        count: (p) => p.modelCount,
+        def: { enableSorting: false, size: 100 },
+      }),
+      {
+        id: 'enabled',
+        header: 'On',
+        enableSorting: false,
+        size: 72,
+        meta: { label: 'On' },
+        cell: ({ row }) => renderSnippet(providerSwitch, row.original),
+      } satisfies ColumnDef<AiProviderView>,
+      actionsColumn<AiProviderView>({
+        label: (p) => p.label,
+        actions: (p) =>
+          p.hasKey ? [{ label: 'Test now', icon: 'refresh', onSelect: () => void test(p) }] : [],
+      }),
+    ],
   });
+
+  const modelRows = $derived(models.data ?? []);
   const tokens = (n: number | null) =>
     n === null
-      ? '—'
+      ? null
       : n >= 1_000_000
-        ? `${(n / 1_000_000).toLocaleString('en-IN', { maximumFractionDigits: 1 })}M`
+        ? `${(n / 1_000_000).toLocaleString('en-IN', { maximumFractionDigits: 1 })}M tokens`
         : n >= 1000
-          ? `${Math.round(n / 1000).toLocaleString('en-IN')}k`
-          : String(n);
+          ? `${Math.round(n / 1000).toLocaleString('en-IN')}k tokens`
+          : `${n} tokens`;
+  const modelModel = createDataTable<AiModel>({
+    get data() {
+      return modelRows;
+    },
+    getRowId: (m) => m.id,
+    features: { sorting: true },
+    columns: [
+      textColumn<AiModel>({
+        id: 'label',
+        header: 'Model',
+        value: (m) => m.label,
+        sub: (m) => `${providerLabel.get(m.providerSlug) ?? m.providerSlug} · ${m.modelId}`,
+        tag: (m) => (m.isDefault ? 'Default' : null),
+        primary: true,
+        def: { size: 360 },
+      }),
+      textColumn<AiModel>({
+        id: 'modality',
+        header: 'Kind',
+        value: (m) => m.modality.charAt(0).toUpperCase() + m.modality.slice(1),
+        sub: (m) =>
+          [m.isFree ? 'Free' : null, m.supportsTools ? null : 'No tools'].filter(Boolean).join(' · ') ||
+          null,
+        def: { size: 140 },
+      }),
+      textColumn<AiModel>({
+        id: 'contextWindow',
+        header: 'Context',
+        value: (m) => tokens(m.contextWindow),
+        def: {
+          size: 140,
+          sortingFn: (a, b) => (a.original.contextWindow ?? 0) - (b.original.contextWindow ?? 0),
+          meta: { label: 'Context', align: 'end' },
+        },
+      }),
+      {
+        id: 'enabled',
+        header: 'On',
+        enableSorting: false,
+        size: 72,
+        meta: { label: 'On' },
+        cell: ({ row }) => renderSnippet(modelSwitch, row.original),
+      } satisfies ColumnDef<AiModel>,
+    ],
+  });
 </script>
+
+{#snippet providerSwitch(p: AiProviderView)}
+  <Switch
+    checked={p.enabled}
+    disabled={busy[p.slug]}
+    aria-label="{p.label} on"
+    onCheckedChange={(v) => toggleProvider(p, v)}
+  />
+{/snippet}
+
+{#snippet modelSwitch(m: AiModel)}
+  <Switch
+    checked={m.enabled}
+    disabled={busy[m.id]}
+    aria-label="{m.label} on"
+    onCheckedChange={(v) => toggleModel(m, v)}
+  />
+{/snippet}
 
 <svelte:head><title>AI providers · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
 <div class="flex flex-col gap-10">
   <PageHeader
     title="AI providers"
-    description="The providers and models the assistant can use, for every business. Keys are set in the API’s environment, never here."
-    class="pb-0 sm:pb-0"
+    description="The providers and models the assistant can use, for every business. Keys are set on the server, never here."
   >
+    {#snippet meta()}{updated.words}{/snippet}
     {#snippet actions()}
-      <UpdatedStamp
-        updatedAt={Math.min(providers.dataUpdatedAt, models.dataUpdatedAt)}
-        fetching={providers.isFetching || models.isFetching}
-        onRefresh={() => {
-          void providers.refetch();
-          void models.refetch();
-        }}
+      <IconButton
+        icon="refresh"
+        label={fetching ? 'Refreshing' : 'Refresh'}
+        variant="ghost"
+        size="md"
+        disabled={fetching}
+        onclick={refreshAll}
       />
     {/snippet}
   </PageHeader>
 
   {#if providers.data && !providers.data.gateway.configured}
-    <Alert tone="warning" title="The AI gateway isn’t set up">
-      Set <code class="font-mono">{providers.data.gateway.accountEnv}</code> and
-      <code class="font-mono">{providers.data.gateway.gatewayEnv}</code> in the API’s environment. Until
-      then the assistant can’t reach any provider.
+    <Alert tone="warning" title="The AI gateway isn’t configured">
+      Until an engineer configures it on the server, the assistant can’t reach any provider. The
+      settings it needs are in the note under Providers.
     </Alert>
   {/if}
 
-  <section aria-labelledby="providers" class="flex flex-col gap-3">
-    <h2 id="providers" class="text-base font-semibold text-foreground">Providers</h2>
-    {#if providerSection.current.status === 'loading'}
-      <TableSkeleton
-        label="Loading providers"
-        headers={['Provider', 'Status', 'Key', 'Models', 'Last check', 'On', '']}
-        rows={4}
-      />
-    {:else if providerSection.current.status === 'error'}
-      <ErrorState
-        level={3}
-        title="Couldn’t load the providers"
-        message={providerSection.current.error.message}
-        onRetry={() => providers.refetch()}
-        retrying={providers.isFetching}
-        class="items-start text-left"
-      />
-    {:else if providers.data}
-      <Table.Root label="AI providers, in fallback order">
-        <Table.Header>
-          <tr class="border-b">
-            <Table.Head>Provider</Table.Head>
-            <Table.Head>Status</Table.Head>
-            <Table.Head>Key</Table.Head>
-            <Table.Head numeric>Models</Table.Head>
-            <Table.Head>Last check</Table.Head>
-            <Table.Head>On</Table.Head>
-            <Table.Head><span class="sr-only">Test</span></Table.Head>
-          </tr>
-        </Table.Header>
-        <Table.Body>
-          {#each providers.data.providers as p (p.slug)}
-            {@const st = AI_STATUS[p.status] ?? { label: p.status, tone: 'neutral' as const }}
-            <Table.Row>
-              <Table.Cell class="h-16 py-2">
-                <span class="flex flex-col gap-0.5">
-                  <span class="text-sm font-medium text-foreground">{p.label}</span>
-                  <span class="text-xs text-muted-foreground">{p.modalities.join(' · ')}</span>
-                </span>
-              </Table.Cell>
-              <Table.Cell>
-                <span class="flex flex-col gap-1">
-                  <StatusBadge tone={st.tone} label={st.label} />
-                  {#if p.lastError && p.status === 'ERROR'}
-                    <span class="max-w-56 truncate text-xs text-destructive" title={p.lastError}
-                      >{p.lastError}</span
-                    >
-                  {/if}
-                </span>
-              </Table.Cell>
-              <Table.Cell>
-                {#if p.hasKey}
-                  <span class="flex items-center gap-1.5 text-sm"
-                    ><Icon name="check-circle" size={16} class="text-success" /> Set</span
-                  >
-                {:else}
-                  <span class="flex flex-col gap-0.5 text-xs">
-                    <span class="text-muted-foreground"
-                      >Set <code class="font-mono text-foreground">{p.envVar}</code></span
-                    >
-                    <a
-                      href={p.keyUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="inline-flex min-h-11 items-center text-primary hover:underline"
-                      >Get a key</a
-                    >
-                  </span>
-                {/if}
-              </Table.Cell>
-              <Table.Cell numeric class="text-sm tabular-nums">{count(p.modelCount)}</Table.Cell>
-              <Table.Cell class="text-xs text-muted-foreground tabular-nums"
-                >{p.lastCheckAt ? formatDateTime(p.lastCheckAt) : 'Never'}</Table.Cell
+  <Section
+    title="Providers"
+    count={providers.data ? providerRows.length : null}
+    description="Tried in this order. A provider is used only when it’s on and its key is configured."
+  >
+    <DataTable
+      model={providerModel}
+      label="AI providers, in fallback order"
+      status={tableStatus(providerSection.current.status)}
+      errorMessage="Couldn’t load the providers. The assistant keeps using the ones that were on."
+      onRetry={() => providers.refetch()}
+      retrying={providers.isFetching}
+      skeletonRows={4}
+    >
+      {#snippet empty()}
+        <PageEmpty
+          kind="first-run"
+          title="No providers"
+          description="The server lists no AI providers, so the assistant is off for every business."
+        />
+      {/snippet}
+    </DataTable>
+    {#snippet footnote()}
+      {#if providers.data && (missingKeys.length > 0 || !providers.data.gateway.configured)}
+        <span class="flex flex-col gap-1">
+          <span>For the engineer, in the API’s environment:</span>
+          {#if !providers.data.gateway.configured}
+            <span
+              >Gateway: <code class="font-mono text-foreground"
+                >{providers.data.gateway.accountEnv}</code
               >
-              <Table.Cell>
-                <Switch
-                  checked={p.enabled}
-                  disabled={busy[p.slug]}
-                  aria-label="{p.label} on"
-                  onCheckedChange={(v) => toggleProvider(p, v)}
-                />
-              </Table.Cell>
-              <Table.Cell class="text-right">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  loading={testing[p.slug]}
-                  disabled={!p.hasKey}
-                  onclick={() => test(p)}>Test</Button
-                >
-              </Table.Cell>
-            </Table.Row>
+              and
+              <code class="font-mono text-foreground">{providers.data.gateway.gatewayEnv}</code
+              ></span
+            >
+          {/if}
+          {#each missingKeys as p (p.slug)}
+            <span
+              >{p.label}: <code class="font-mono text-foreground">{p.envVar}</code> ·
+              <a
+                href={p.keyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-primary underline-offset-2 hover:underline">get a key</a
+              ></span
+            >
           {/each}
-        </Table.Body>
-      </Table.Root>
-    {/if}
-  </section>
+        </span>
+      {/if}
+    {/snippet}
+  </Section>
 
-  <section aria-labelledby="models" class="flex flex-col gap-3">
-    <div class="flex flex-wrap items-end justify-between gap-3">
-      <div class="flex flex-col gap-1">
-        <h2 id="models" class="text-base font-semibold text-foreground">Models</h2>
-        <p class="text-sm text-muted-foreground">
-          Sync pulls OpenRouter’s free models that can use tools. New ones are switched on; ones no
-          longer free are switched off.
-        </p>
-      </div>
-      <Button variant="outline" size="sm" loading={syncing} onclick={sync}>
+  <Section
+    title="Models"
+    count={models.data ? modelRows.length : null}
+    description="Sync pulls OpenRouter’s free models that can use tools. New ones are switched on; ones no longer free are switched off."
+  >
+    {#snippet actions()}
+      <Button variant="outline" loading={syncing} onclick={sync}>
         <Icon name="refresh" size={16} /> Sync models
       </Button>
-    </div>
-    {#if modelSection.current.status === 'loading'}
-      <TableSkeleton
-        label="Loading models"
-        headers={['Model', 'Kind', 'Context', 'Tools', 'On']}
-        rows={6}
-      />
-    {:else if modelSection.current.status === 'error'}
-      <ErrorState
-        level={3}
-        title="Couldn’t load the models"
-        message={modelSection.current.error.message}
-        onRetry={() => models.refetch()}
-        retrying={models.isFetching}
-        class="items-start text-left"
-      />
-    {:else if modelSection.current.status === 'empty'}
-      <p class="border-y py-4 text-sm text-muted-foreground">
-        No models yet. Sync to fetch the catalog.
-      </p>
-    {:else}
-      {#each grouped as [slug, list] (slug)}
-        <div class="flex flex-col gap-2">
-          <h3 class="text-sm font-medium text-muted-foreground">
-            {providerLabel.get(slug) ?? slug} · {count(list.length)}
-          </h3>
-          <Table.Root label="{providerLabel.get(slug) ?? slug} models">
-            <Table.Header>
-              <tr class="border-b">
-                <Table.Head>Model</Table.Head>
-                <Table.Head>Kind</Table.Head>
-                <Table.Head numeric>Context</Table.Head>
-                <Table.Head>Tools</Table.Head>
-                <Table.Head>On</Table.Head>
-              </tr>
-            </Table.Header>
-            <Table.Body>
-              {#each list as m (m.id)}
-                <Table.Row>
-                  <Table.Cell class="h-14 py-2">
-                    <span class="flex flex-col gap-0.5">
-                      <span class="flex items-center gap-2 text-sm font-medium text-foreground">
-                        {m.label}
-                        {#if m.isDefault}<Badge tone="outline">Default</Badge>{/if}
-                        {#if m.isFree}<Badge tone="success">Free</Badge>{/if}
-                      </span>
-                      <span class="font-mono text-xs text-muted-foreground">{m.modelId}</span>
-                    </span>
-                  </Table.Cell>
-                  <Table.Cell class="text-sm capitalize">{m.modality}</Table.Cell>
-                  <Table.Cell numeric class="text-sm tabular-nums"
-                    >{tokens(m.contextWindow)}</Table.Cell
-                  >
-                  <Table.Cell class="text-sm">{m.supportsTools ? 'Yes' : 'No'}</Table.Cell>
-                  <Table.Cell>
-                    <Switch
-                      checked={m.enabled}
-                      disabled={busy[m.id]}
-                      aria-label="{m.label} on"
-                      onCheckedChange={(v) => toggleModel(m, v)}
-                    />
-                  </Table.Cell>
-                </Table.Row>
-              {/each}
-            </Table.Body>
-          </Table.Root>
-        </div>
-      {/each}
-    {/if}
-  </section>
+    {/snippet}
+    <DataTable
+      model={modelModel}
+      label="AI models"
+      status={tableStatus(modelSection.current.status)}
+      errorMessage="Couldn’t load the models. The assistant keeps using the ones that were on."
+      onRetry={() => models.refetch()}
+      retrying={models.isFetching}
+      stickyFirstColumn
+      skeletonRows={6}
+    >
+      {#snippet empty()}
+        <PageEmpty
+          kind="first-run"
+          title="No models yet"
+          description="Sync to fetch OpenRouter’s free models. The assistant needs at least one model that’s on."
+          action={{ label: 'Sync models', icon: 'refresh', onclick: sync }}
+        />
+      {/snippet}
+    </DataTable>
+  </Section>
 </div>

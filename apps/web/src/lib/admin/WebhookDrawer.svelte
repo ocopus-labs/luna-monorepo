@@ -10,7 +10,8 @@
     type PolicyClient,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Button, ErrorState, Icon, Sheet, Skeleton, StatusBadge, toast } from '@ocopus/ui';
+  import { Button, ErrorState, FactList, Icon, Sheet, Skeleton, toast, type Fact } from '@ocopus/ui';
+  import { providerLabel, webhookEventLabel } from './webhook-words';
 
   /**
    * pa14 Webhook detail: what arrived, how often it ran, why it failed, the
@@ -82,49 +83,51 @@
     {:else if detail.data}
       {@const e = detail.data}
       {@const status = webhookStatus(e.status)}
+      {@const facts = [
+        {
+          id: 'status',
+          label: 'Status',
+          value: status.label,
+          tone:
+            e.status === 'failed'
+              ? 'destructive'
+              : e.status === 'needs_attention'
+                ? 'warning'
+                : 'default',
+          sub: `${e.attempts} ${e.attempts === 1 ? 'run' : 'runs'}`,
+        },
+        {
+          id: 'received',
+          label: 'Received',
+          value: formatDateTime(e.createdAt),
+          sub: providerLabel(e.provider),
+        },
+      ] satisfies Fact[]}
       <Sheet.Header class="pr-12">
-        <Sheet.Title class="font-mono text-base">{e.eventType}</Sheet.Title>
-        <Sheet.Description class="font-mono text-xs break-all">{e.eventId}</Sheet.Description>
+        <Sheet.Title>{webhookEventLabel(e.eventType)}</Sheet.Title>
+        <Sheet.Description class="font-mono text-xs break-all"
+          >{e.eventType} · {e.eventId}</Sheet.Description
+        >
       </Sheet.Header>
 
-      <dl class="grid grid-cols-2 gap-x-6 gap-y-4 border-y py-4 sm:grid-cols-3">
-        <div class="flex flex-col items-start gap-1">
-          <dt class="text-xs text-muted-foreground">Status</dt>
-          <dd><StatusBadge tone={status.tone} label={status.label} /></dd>
-        </div>
-        <div class="flex flex-col gap-1">
-          <dt class="text-xs text-muted-foreground">Attempts</dt>
-          <dd class="text-sm font-medium tabular-nums">{e.attempts}</dd>
-        </div>
-        <div class="flex flex-col gap-1">
-          <dt class="text-xs text-muted-foreground">Received</dt>
-          <dd class="text-sm font-medium tabular-nums">{formatDateTime(e.createdAt)}</dd>
-        </div>
-        <div class="flex flex-col gap-1">
-          <dt class="text-xs text-muted-foreground">Provider</dt>
-          <dd class="text-sm font-medium">{e.provider}</dd>
-        </div>
-        <div class="flex flex-col gap-1">
-          <dt class="text-xs text-muted-foreground">Business</dt>
-          <dd class="text-sm font-medium">
-            {#if e.businessId ?? e.restaurantId}<a
-                href="/admin/businesses/{e.businessId ?? e.restaurantId}"
-                class="inline-flex min-h-11 items-center hover:underline"
-                >{e.businessName ?? 'Open'}</a
-              >{:else}—{/if}
-          </dd>
-        </div>
-        <div class="flex flex-col gap-1">
-          <dt class="text-xs text-muted-foreground">Subscription</dt>
-          <dd class="text-sm font-medium">
-            {#if e.subscription}<a
-                href="/admin/subscriptions?open={e.subscription.id}"
-                class="hover:underline"
-                >{e.subscription.plan.displayName} · {e.subscription.status}</a
-              >{:else}—{/if}
-          </dd>
-        </div>
-      </dl>
+      <FactList label="Webhook event" {facts} />
+      {#if e.businessId ?? e.restaurantId ?? e.subscription}
+        <p class="flex flex-wrap gap-x-4 text-sm">
+          {#if e.businessId ?? e.restaurantId}<a
+              href="/admin/businesses/{e.businessId ?? e.restaurantId}"
+              class="inline-flex min-h-10 items-center hover:underline"
+              >{e.businessName ?? 'The business'}</a
+            >{/if}
+          {#if e.subscription}<a
+              href="/admin/subscriptions?open={e.subscription.id}"
+              class="inline-flex min-h-10 items-center hover:underline"
+              >{e.subscription.plan.displayName} subscription · {e.subscription.status.replace(
+                /_/g,
+                ' ',
+              )}</a
+            >{/if}
+        </p>
+      {/if}
 
       {#if e.errorMessage}
         <div class="flex flex-col gap-1">
@@ -138,7 +141,7 @@
           <p class="text-sm text-muted-foreground">
             Retry runs the handler again from the stored payload, in the same claim as a delivery.
           </p>
-          <Button size="sm" loading={retrying} onclick={retry}
+          <Button variant="outline" loading={retrying} onclick={retry}
             ><Icon name="refresh" size={16} /> Retry</Button
           >
         </div>

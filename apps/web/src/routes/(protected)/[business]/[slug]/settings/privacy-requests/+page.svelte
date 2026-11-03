@@ -30,12 +30,12 @@
     FilterBar,
     Icon,
     Input,
+    FactList,
     PageEmpty,
     PageHeader,
     Section,
     Select,
     Sheet,
-    Skeleton,
     createDataTable,
     renderComponent,
     renderSnippet,
@@ -45,7 +45,8 @@
   import { onMount } from 'svelte';
   import { listFreshness } from '$lib/admin/list/freshness.svelte';
   import { AdminList } from '$lib/admin/list/list-state.svelte';
-  import PrivacyRequestPanel from '$lib/privacy/PrivacyRequestPanel.svelte';
+  import RequestActions from '$lib/privacy/RequestActions.svelte';
+  import { contactFacts, contactNote, requestFacts } from '$lib/privacy/request-facts';
   import { customersHrefForRequest } from '$lib/customers/privacy-handoff';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
 
@@ -369,12 +370,30 @@
       <Sheet.Description>{m.privacy_settings_sheet_desc()}</Sheet.Description>
     </Sheet.Header>
     {#if detail.data}
-      <PrivacyRequestPanel
-        request={detail.data}
-        {canEdit}
-        onUpdate={update}
-        customersHref={customersHrefForRequest(ws.tenant, detail.data)}
-      />
+      {@const r = detail.data}
+      <div class="flex flex-col gap-8">
+        <FactList label={m.privacy_settings_sheet_title()} facts={requestFacts(r)} />
+        {#if r.contact}
+          <Section title={m.privacy_panel_what_they_wrote()} description={contactNote(r)} level={3}>
+            <div class="flex flex-col gap-3">
+              <FactList label={m.privacy_panel_what_they_wrote()} facts={contactFacts(r)} />
+              {#if r.contact.message}
+                <p class="text-sm leading-6 whitespace-pre-line">{r.contact.message}</p>
+              {/if}
+            </div>
+          </Section>
+        {/if}
+        {#if canEdit && (r.status === 'open' || r.status === 'in_progress')}
+          <Section title={m.privacy_panel_answer_it()} level={3}>
+            <RequestActions
+              request={r}
+              {canEdit}
+              onUpdate={update}
+              customersHref={customersHrefForRequest(ws.tenant, r)}
+            />
+          </Section>
+        {/if}
+      </div>
     {:else if detail.isError}
       <ErrorState
         level={3}
@@ -384,15 +403,12 @@
         retrying={detail.isFetching}
       />
     {:else}
-      <div
-        class="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-4 gap-y-3 sm:grid-cols-[9rem_minmax(0,1fr)]"
-        aria-busy="true"
-        aria-label={m.privacy_settings_detail_loading()}
-      >
-        {#each Array.from({ length: 8 }, (_, i) => i) as i (i)}
-          <Skeleton class="h-4 w-20" /><Skeleton class="h-4 {i % 3 === 0 ? 'w-40' : 'w-28'}" />
-        {/each}
-      </div>
+      <FactList
+        label={m.privacy_settings_detail_loading()}
+        facts={[]}
+        loading
+        skeleton={5}
+      />
     {/if}
   </Sheet.Content>
 </Sheet.Root>
