@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locateDevice, locateFailureMessage } from './locate-device';
   import { onMount } from 'svelte';
   import { Button, Icon, Spinner } from '@ocopus/ui';
   import type { Map as LeafletMap, Marker } from 'leaflet';
@@ -120,26 +121,18 @@
     };
   });
 
-  function locate() {
-    if (!('geolocation' in navigator)) {
-      locateError = m.store_location_unsupported();
-      return;
-    }
+  async function locate() {
     locating = true;
     locateError = null;
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        locating = false;
-        const at = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        if (map && !marker) map.fire('click', { latlng: at });
-        else set(at);
-      },
-      () => {
-        locating = false;
-        locateError = m.store_location_failed();
-      },
-      { enableHighAccuracy: true, timeout: 10_000 },
-    );
+    const r = await locateDevice();
+    locating = false;
+    if (!r.ok) {
+      locateError = locateFailureMessage(r.reason);
+      return;
+    }
+    const at = { lat: r.lat, lng: r.lng };
+    if (map && !marker) map.fire('click', { latlng: at });
+    else set(at);
   }
 
   function nudge(e: KeyboardEvent) {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locateDevice, locateFailureMessage } from './locate-device';
   import { untrack } from 'svelte';
   import { Button, Icon, Sheet, cn } from '@ocopus/ui';
   import {
@@ -158,29 +159,21 @@
     runCheck(at);
   }
 
-  function locate() {
-    if (!('geolocation' in navigator)) {
-      locateError = m.store_location_unsupported();
-      return;
-    }
+  async function locate() {
     locating = true;
     locateError = null;
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        locating = false;
+    const r = await locateDevice();
+    locating = false;
+    if (!r.ok) {
+      locateError = locateFailureMessage(r.reason);
+      return;
+    }
         const at = {
-          lat: Math.round(pos.coords.latitude * 1e6) / 1e6,
-          lng: Math.round(pos.coords.longitude * 1e6) / 1e6,
+          lat: Math.round(r.lat * 1e6) / 1e6,
+          lng: Math.round(r.lng * 1e6) / 1e6,
         };
         center = at;
         moved(at);
-      },
-      () => {
-        locating = false;
-        locateError = m.store_location_failed();
-      },
-      { enableHighAccuracy: true, timeout: 10_000 },
-    );
   }
 
   function pickup() {
