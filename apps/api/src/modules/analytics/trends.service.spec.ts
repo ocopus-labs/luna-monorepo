@@ -152,7 +152,10 @@ beforeAll(async () => {
       deleted_at timestamp(3), currency text NOT NULL DEFAULT 'INR', status text NOT NULL,
       payment_status text NOT NULL, order_source text NOT NULL DEFAULT 'pos', staff_id text, sales_staff_id text,
       customer_id text, pricing jsonb NOT NULL, items jsonb NOT NULL DEFAULT '[]');
-    CREATE TABLE payments (id text PRIMARY KEY, business_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
+    CREATE TABLE payments (id text PRIMARY KEY, business_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3),
+      -- UI-4h: the overview's paid-by tile reads these (defaults: not money received, so parity is unchanged).
+      method text NOT NULL DEFAULT 'cash', status text NOT NULL DEFAULT 'pending', amount numeric(10,2) NOT NULL DEFAULT 0,
+      currency text NOT NULL DEFAULT 'INR', verification text, created_at timestamp(3) NOT NULL DEFAULT now());
     CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL, credit_note_taxable numeric(10,2), credit_note_tax numeric(10,2));
     CREATE TABLE customers (id text PRIMARY KEY, business_id text NOT NULL, merged_into_id text);
