@@ -449,7 +449,10 @@ export function activeSection(pathname: string, base: string): RailItem | null {
  */
 const FOOD_SERVICE_ONLY: ReadonlySet<SettingsSectionId> = new Set(['order-board']);
 
-export function visibleRail(access: SettingsAccess, vertical: Vertical = 'restaurant'): RailGroup[] {
+export function visibleRail(
+  access: SettingsAccess,
+  vertical: Vertical = 'restaurant',
+): RailGroup[] {
   return SETTINGS_RAIL.map((g) => ({
     ...g,
     items: g.items
@@ -463,7 +466,7 @@ export function visibleRail(access: SettingsAccess, vertical: Vertical = 'restau
 
 /** "UPI and QR ordering" only where QR ordering exists; else just "UPI payments". */
 export function paymentsLabel(access: SettingsAccess): string {
-  return access.qrOrdering.read ? m.settings_rail_payments() : m.set_u4_rail_upi();
+  return access.qrOrdering.read ? m.settings_rail_payments() : m.settings_u4_rail_upi();
 }
 
 /**

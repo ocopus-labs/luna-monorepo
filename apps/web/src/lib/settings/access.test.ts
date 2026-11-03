@@ -37,7 +37,8 @@ function access(qr: boolean): SettingsAccess {
   };
 }
 
-const ids = (groups: ReturnType<typeof visibleRail>) => groups.flatMap((g) => g.items.map((i) => i.id));
+const ids = (groups: ReturnType<typeof visibleRail>) =>
+  groups.flatMap((g) => g.items.map((i) => i.id));
 
 describe('settings rail by vertical (UI-4f)', () => {
   it('a restaurant keeps the order board', () => {

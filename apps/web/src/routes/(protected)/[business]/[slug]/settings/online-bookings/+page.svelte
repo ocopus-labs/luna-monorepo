@@ -248,27 +248,27 @@
   const summary = $derived.by(() => {
     const s = form.baseline;
     if (!s) return [];
-    if (!s.enabled) return [m.settings_booking_enabled_off()];
+    if (!s.enabled) return []; // Off: the switch says so; nothing to repeat.
     const lead = Number(s.leadMinutes);
     const cutoff = Number(s.cancelCutoffMinutes);
     const step = minutesWords(Number(s.slotMinutes));
     return [
-      s.mode === 'instant' ? m.set_u4o_book_sum_instant() : m.set_u4o_book_sum_request(),
+      s.mode === 'instant' ? m.settings_u4o_book_sum_instant() : m.settings_u4o_book_sum_request(),
       lead > 0
-        ? m.set_u4o_book_sum_times({
+        ? m.settings_u4o_book_sum_times({
             step,
             notice: minutesWords(lead),
             days: s.maxDaysAhead,
           })
-        : m.set_u4o_book_sum_times_now({ step, days: s.maxDaysAhead }),
-      m.set_u4o_book_sum_party({
+        : m.settings_u4o_book_sum_times_now({ step, days: s.maxDaysAhead }),
+      m.settings_u4o_book_sum_party({
         min: s.minPartySize,
         max: s.maxPartySize,
         slots: s.maxBookingsPerSlot,
       }),
       cutoff > 0
-        ? m.set_u4o_book_sum_cancel({ duration: minutesWords(cutoff) })
-        : m.set_u4o_book_sum_cancel_any(),
+        ? m.settings_u4o_book_sum_cancel({ duration: minutesWords(cutoff) })
+        : m.settings_u4o_book_sum_cancel_any(),
     ];
   });
 </script>
@@ -315,23 +315,25 @@
     {#if ro}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
     <ConflictAlert {form} />
 
-    <section
-      aria-labelledby="booking-summary"
-      class="rounded-2xl border bg-card px-5 py-4"
-      data-testid="booking-summary"
-    >
-      <h2 id="booking-summary" class="text-sm font-semibold text-foreground">
-        {m.settings_inv_summary_title({ business: ws.name })}
-      </h2>
-      <ul class="mt-3 flex flex-col gap-2 text-[0.8125rem] leading-5 text-foreground">
-        {#each summary as line, i (i)}
-          <li class="flex items-start gap-2">
-            <Icon name="check-circle" size={16} class="mt-0.5 shrink-0 text-success" />
-            <span class="text-pretty">{line}</span>
-          </li>
-        {/each}
-      </ul>
-    </section>
+    {#if summary.length > 0}
+      <section
+        aria-labelledby="booking-summary"
+        class="rounded-2xl border bg-card px-5 py-4"
+        data-testid="booking-summary"
+      >
+        <h2 id="booking-summary" class="text-sm font-semibold text-foreground">
+          {m.settings_inv_summary_title({ business: ws.name })}
+        </h2>
+        <ul class="mt-3 flex flex-col gap-2 text-[0.8125rem] leading-5 text-foreground">
+          {#each summary as line, i (i)}
+            <li class="flex items-start gap-2">
+              <Icon name="check-circle" size={16} class="mt-0.5 shrink-0 text-success" />
+              <span class="text-pretty">{line}</span>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
 
     <div class="flex flex-col gap-8">
       <SettingsGroup
@@ -341,7 +343,9 @@
       >
         <SettingRow
           label={m.settings_booking_enabled()}
-          description={d.enabled ? m.settings_booking_enabled_on() : m.settings_booking_enabled_off()}
+          description={d.enabled
+            ? m.settings_booking_enabled_on()
+            : m.settings_booking_enabled_off()}
         >
           {#snippet control()}
             <Switch bind:checked={d.enabled} disabled={ro} data-testid="booking-enabled" />
@@ -394,10 +398,18 @@
           </SettingRow>
           <SettingRow label={m.settings_booking_ahead_label()}>
             {#snippet control()}
-              <Select options={daysOptions} bind:value={d.maxDaysAhead} disabled={ro} class="w-56" />
+              <Select
+                options={daysOptions}
+                bind:value={d.maxDaysAhead}
+                disabled={ro}
+                class="w-56"
+              />
             {/snippet}
           </SettingRow>
-          <SettingRow label={m.settings_booking_last()} description={m.settings_booking_last_hint()}>
+          <SettingRow
+            label={m.settings_booking_last()}
+            description={m.settings_booking_last_hint()}
+          >
             {#snippet control()}
               <Select
                 options={lastSeatingOptions}
@@ -573,7 +585,7 @@
         >
           <SettingRow
             layout="stacked"
-            label={m.set_u4o_book_link()}
+            label={m.settings_u4o_book_link()}
             description={savedOn ? undefined : m.settings_booking_share_off()}
           >
             {#snippet control()}
@@ -604,7 +616,7 @@
               </div>
             {/snippet}
           </SettingRow>
-          <SettingRow layout="stacked" label={m.set_u4o_online_qr()}>
+          <SettingRow layout="stacked" label={m.settings_u4o_online_qr()}>
             {#snippet control()}
               <div class="flex flex-wrap items-end gap-4" bind:this={qrWrap}>
                 <QrCode

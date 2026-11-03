@@ -11,7 +11,16 @@
     type NotificationPreferences,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Button, ErrorState, Field, PageHeader, SettingsGroup, Skeleton, Switch, toast } from '@ocopus/ui';
+  import {
+    Button,
+    ErrorState,
+    Field,
+    PageHeader,
+    SettingsGroup,
+    Skeleton,
+    Switch,
+    toast,
+  } from '@ocopus/ui';
   import { beforeNavigate } from '$app/navigation';
   import { m } from '@ocopus/i18n/messages';
   import FormAlert from '$lib/auth/FormAlert.svelte';
@@ -199,7 +208,6 @@
 
 <form class="flex flex-col gap-8" novalidate onsubmit={save}>
   <PageHeader
-   
     title={m.account_notif_title()}
     description={m.account_notif_lead({ email: data.user.email })}
   />
@@ -215,42 +223,42 @@
     description={m.account_notif_email_description()}
   >
     <div class="flex min-w-0 flex-col gap-5">
-    {#if prefsSection.current.status === 'loading' || !draft}
-      {#if prefsSection.current.status === 'error'}
-        <ErrorState
-          level={3}
-          title={m.account_notif_load_failed()}
-          message={prefsSection.current.error.message}
-          onRetry={() => prefs.refetch()}
-          retrying={prefs.isFetching}
-        />
+      {#if prefsSection.current.status === 'loading' || !draft}
+        {#if prefsSection.current.status === 'error'}
+          <ErrorState
+            level={3}
+            title={m.account_notif_load_failed()}
+            message={prefsSection.current.error.message}
+            onRetry={() => prefs.refetch()}
+            retrying={prefs.isFetching}
+          />
+        {:else}
+          {@render rowSkeleton(5)}
+        {/if}
       {:else}
-        {@render rowSkeleton(5)}
-      {/if}
-    {:else}
-      <ul class="flex flex-col divide-y border-y">
-        {@render toggleRow(
-          m.account_notif_email_label(),
-          draft.emailNotifications ? m.account_notif_email_on() : m.account_notif_email_off(),
-          draft.emailNotifications,
-          (v) => setAlert('emailNotifications', v),
-        )}
-      </ul>
-      <ul
-        class="-mt-5 flex flex-col divide-y border-b pl-0 sm:pl-6"
-        aria-label={m.account_notif_alerts_list()}
-      >
-        {#each ALERTS as alert (alert.key)}
+        <ul class="flex flex-col divide-y border-y">
           {@render toggleRow(
-            alert.label(),
-            alert.description(),
-            draft[alert.key],
-            (v) => setAlert(alert.key, v),
-            !draft.emailNotifications,
+            m.account_notif_email_label(),
+            draft.emailNotifications ? m.account_notif_email_on() : m.account_notif_email_off(),
+            draft.emailNotifications,
+            (v) => setAlert('emailNotifications', v),
           )}
-        {/each}
-      </ul>
-    {/if}
+        </ul>
+        <ul
+          class="-mt-5 flex flex-col divide-y border-b pl-0 sm:pl-6"
+          aria-label={m.account_notif_alerts_list()}
+        >
+          {#each ALERTS as alert (alert.key)}
+            {@render toggleRow(
+              alert.label(),
+              alert.description(),
+              draft[alert.key],
+              (v) => setAlert(alert.key, v),
+              !draft.emailNotifications,
+            )}
+          {/each}
+        </ul>
+      {/if}
     </div>
   </SettingsGroup>
 
@@ -260,26 +268,26 @@
     description={m.account_notif_marketing_description()}
   >
     <div class="flex min-w-0 flex-col gap-5">
-    {#if consentSection.current.status === 'error'}
-      <ErrorState
-        level={3}
-        title={m.account_notif_marketing_failed()}
-        message={consentSection.current.error.message}
-        onRetry={() => consent.refetch()}
-        retrying={consent.isFetching}
-      />
-    {:else if marketing === null}
-      {@render rowSkeleton(1)}
-    {:else}
-      <ul class="flex flex-col divide-y border-y">
-        {@render toggleRow(
-          m.account_notif_marketing_label(),
-          m.account_notif_marketing_row(),
-          marketing,
-          (v) => (marketing = v),
-        )}
-      </ul>
-    {/if}
+      {#if consentSection.current.status === 'error'}
+        <ErrorState
+          level={3}
+          title={m.account_notif_marketing_failed()}
+          message={consentSection.current.error.message}
+          onRetry={() => consent.refetch()}
+          retrying={consent.isFetching}
+        />
+      {:else if marketing === null}
+        {@render rowSkeleton(1)}
+      {:else}
+        <ul class="flex flex-col divide-y border-y">
+          {@render toggleRow(
+            m.account_notif_marketing_label(),
+            m.account_notif_marketing_row(),
+            marketing,
+            (v) => (marketing = v),
+          )}
+        </ul>
+      {/if}
     </div>
   </SettingsGroup>
 

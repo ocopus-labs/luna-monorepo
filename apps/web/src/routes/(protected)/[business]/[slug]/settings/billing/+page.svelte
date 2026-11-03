@@ -503,7 +503,7 @@
           ? m.billing_page_plans_desc_dodo()
           : food
             ? m.billing_page_plans_desc()
-            : m.set_u4m_billing_plans_desc()}
+            : m.settings_u4m_billing_plans_desc()}
       loading={plansSection.current.status === 'loading'}
       class="scroll-mt-6"
     >

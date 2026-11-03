@@ -238,7 +238,10 @@
 >
 
 <div class="flex flex-col gap-10">
-  <PageHeader title={m.settings_rail_api_keys()} description={m.set_u4o_keys_lead({ name: ws.name })}>
+  <PageHeader
+    title={m.settings_rail_api_keys()}
+    description={m.settings_u4o_keys_lead({ name: ws.name })}
+  >
     {#snippet actions()}
       {#if access.apiKeysCreate && list && !planOff && active.length > 0}
         <Button
@@ -501,7 +504,11 @@
       </Section>
     {/if}
 
-    <Section id="mcp" title={m.settings_keys_connect_ai()} description={m.set_u4o_keys_ai_desc()}>
+    <Section
+      id="mcp"
+      title={m.settings_keys_connect_ai()}
+      description={m.settings_u4o_keys_ai_desc()}
+    >
       <details class="group text-sm" data-testid="mcp-setup">
         <summary
           class="flex min-h-11 cursor-pointer list-none items-center gap-2 font-medium text-foreground [&::-webkit-details-marker]:hidden"
@@ -511,7 +518,7 @@
             size={16}
             class="transition-transform group-open:rotate-90 motion-reduce:transition-none"
           />
-          {m.set_u4o_keys_ai_setup()}
+          {m.settings_u4o_keys_ai_setup()}
         </summary>
         <div class="flex max-w-2xl flex-col gap-4 pt-2 pb-2">
           <p class="text-muted-foreground">{m.settings_keys_mcp_desc()}</p>

@@ -213,7 +213,7 @@
       <Dialog.Header>
         <Dialog.Title>{m.settings_dev_pair()}</Dialog.Title>
         <Dialog.Description>
-          {m.set_u4o_dev_pair_desc({ vertical })}
+          {m.settings_u4o_dev_pair_desc({ vertical })}
         </Dialog.Description>
       </Dialog.Header>
 

@@ -120,7 +120,7 @@
       <SettingsGroup
         id="board"
         title={m.settings_board_board()}
-        description={m.set_u4o_board_board_desc({ vertical })}
+        description={m.settings_u4o_board_board_desc({ vertical })}
       >
         <SettingRow label={m.settings_board_public()} description={m.settings_board_public_hint()}>
           {#snippet control()}

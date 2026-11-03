@@ -6,7 +6,18 @@
     validateName,
     type PresentedError,
   } from '@ocopus/client-core';
-  import { Avatar, Badge, Button, Field, Icon, Input, PageHeader, RadioGroup, SettingsGroup, toast } from '@ocopus/ui';
+  import {
+    Avatar,
+    Badge,
+    Button,
+    Field,
+    Icon,
+    Input,
+    PageHeader,
+    RadioGroup,
+    SettingsGroup,
+    toast,
+  } from '@ocopus/ui';
   import { cloudImage } from '$lib/media/image';
   import { onMount } from 'svelte';
   import { invalidate } from '$app/navigation';
@@ -78,11 +89,7 @@
 <svelte:head><title>{m.account_profile_head({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
 
 <div class="flex flex-col gap-8">
-  <PageHeader
-   
-    title={m.account_profile_title()}
-    description={m.account_profile_lead()}
-  />
+  <PageHeader title={m.account_profile_title()} description={m.account_profile_lead()} />
 
   <SettingsGroup
     id="identity"
@@ -90,45 +97,47 @@
     description={m.account_profile_identity_desc()}
   >
     <div class="flex min-w-0 flex-col gap-5">
-    <form class="flex flex-col gap-5" novalidate onsubmit={saveName}>
-      <FormAlert message={failure?.message} />
-      <div class="flex items-center gap-4">
-        {#if ACCOUNT_API.photoUpload}
-          <ProfilePhoto name={data.user.name || data.user.email} image={data.user.image} />
-        {:else}
-          <Avatar
-            name={data.user.name || data.user.email}
-            src={cloudImage(data.user.image, 'avatar')}
-            size="xl"
+      <form class="flex flex-col gap-5" novalidate onsubmit={saveName}>
+        <FormAlert message={failure?.message} />
+        <div class="flex items-center gap-4">
+          {#if ACCOUNT_API.photoUpload}
+            <ProfilePhoto name={data.user.name || data.user.email} image={data.user.image} />
+          {:else}
+            <Avatar
+              name={data.user.name || data.user.email}
+              src={cloudImage(data.user.image, 'avatar')}
+              size="xl"
+            />
+            <p class="max-w-xs text-sm leading-6 text-muted-foreground">
+              {data.user.image
+                ? m.account_profile_photo_google()
+                : m.account_profile_photo_initial()}
+            </p>
+          {/if}
+        </div>
+        <Field.Root required>
+          <Field.Label>{m.account_profile_full_name()}</Field.Label>
+          <Input
+            name="name"
+            autocomplete="name"
+            bind:value={name.value}
+            bind:ref={name.ref}
+            onblur={name.blur}
+            class="max-w-md"
           />
-          <p class="max-w-xs text-sm leading-6 text-muted-foreground">
-            {data.user.image ? m.account_profile_photo_google() : m.account_profile_photo_initial()}
-          </p>
-        {/if}
-      </div>
-      <Field.Root required>
-        <Field.Label>{m.account_profile_full_name()}</Field.Label>
-        <Input
-          name="name"
-          autocomplete="name"
-          bind:value={name.value}
-          bind:ref={name.ref}
-          onblur={name.blur}
-          class="max-w-md"
-        />
-        <Field.Error message={name.error} />
-      </Field.Root>
-      <div class="flex items-center gap-3">
-        <Button type="submit" loading={saving}
-          >{saving ? m.common_saving() : m.account_profile_save_name()}</Button
-        >
-        {#if dirty && !saving}
-          <Button variant="ghost" onclick={() => name.reset(data.user.name)}
-            >{m.common_discard()}</Button
+          <Field.Error message={name.error} />
+        </Field.Root>
+        <div class="flex items-center gap-3">
+          <Button type="submit" loading={saving}
+            >{saving ? m.common_saving() : m.account_profile_save_name()}</Button
           >
-        {/if}
-      </div>
-    </form>
+          {#if dirty && !saving}
+            <Button variant="ghost" onclick={() => name.reset(data.user.name)}
+              >{m.common_discard()}</Button
+            >
+          {/if}
+        </div>
+      </form>
     </div>
   </SettingsGroup>
 
@@ -138,29 +147,29 @@
     description={m.account_profile_email_desc()}
   >
     <div class="flex min-w-0 flex-col gap-5">
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <span class="text-base font-medium break-all text-foreground">{data.user.email}</span>
-      {#if data.user.emailVerified}
-        <Badge tone="success"
-          ><Icon name="check-circle" size={16} />
-          {m.account_profile_verified()}</Badge
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span class="text-base font-medium break-all text-foreground">{data.user.email}</span>
+        {#if data.user.emailVerified}
+          <Badge tone="success"
+            ><Icon name="check-circle" size={16} />
+            {m.account_profile_verified()}</Badge
+          >
+        {:else}
+          <Badge tone="warning"
+            ><Icon name="warning" size={16} />
+            {m.account_profile_not_verified()}</Badge
+          >
+        {/if}
+      </div>
+      <p class="text-sm leading-6 text-muted-foreground">
+        <RichText text={m.account_profile_email_change({ link: slot('link') })}
+          >{#snippet part()}<a
+              class="font-medium text-primary underline-offset-4 hover:underline"
+              href="mailto:{supportEmail}?subject=Change%20my%20sign-in%20email"
+              >{m.account_profile_email_link({ address: supportEmail })}</a
+            >{/snippet}</RichText
         >
-      {:else}
-        <Badge tone="warning"
-          ><Icon name="warning" size={16} />
-          {m.account_profile_not_verified()}</Badge
-        >
-      {/if}
-    </div>
-    <p class="text-sm leading-6 text-muted-foreground">
-      <RichText text={m.account_profile_email_change({ link: slot('link') })}
-        >{#snippet part()}<a
-            class="font-medium text-primary underline-offset-4 hover:underline"
-            href="mailto:{supportEmail}?subject=Change%20my%20sign-in%20email"
-            >{m.account_profile_email_link({ address: supportEmail })}</a
-          >{/snippet}</RichText
-      >
-    </p>
+      </p>
     </div>
   </SettingsGroup>
 
@@ -171,7 +180,7 @@
       description={m.account_language_description()}
     >
       <div class="flex min-w-0 flex-col gap-5">
-      <AccountLanguage />
+        <AccountLanguage />
       </div>
     </SettingsGroup>
 
@@ -181,7 +190,7 @@
       description={m.account_profile_region_desc()}
     >
       <div class="flex min-w-0 flex-col gap-5">
-      <DisplayPreferences />
+        <DisplayPreferences />
       </div>
     </SettingsGroup>
   {/if}
@@ -192,17 +201,17 @@
     description={m.account_profile_appearance_desc()}
   >
     <div class="flex min-w-0 flex-col gap-5">
-    <RadioGroup
-      aria-label={m.account_profile_theme()}
-      options={THEME_OPTIONS}
-      bind:value={
-        () => theme,
-        (v) => {
-          theme = v as ThemeMode;
-          setThemeMode(theme);
+      <RadioGroup
+        aria-label={m.account_profile_theme()}
+        options={THEME_OPTIONS}
+        bind:value={
+          () => theme,
+          (v) => {
+            theme = v as ThemeMode;
+            setThemeMode(theme);
+          }
         }
-      }
-    />
+      />
     </div>
   </SettingsGroup>
 </div>

@@ -228,8 +228,8 @@
         >
           <SettingRow
             layout="stacked"
-            label={m.set_u4m_delivery_fee_places()}
-            description={m.set_u4m_delivery_fee_places_desc()}
+            label={m.settings_u4m_delivery_fee_places()}
+            description={m.settings_u4m_delivery_fee_places_desc()}
           >
             {#snippet control()}
               <span class="flex flex-wrap gap-2">
@@ -267,7 +267,7 @@
         >
           <SettingRow
             layout="stacked"
-            label={m.set_u4m_delivery_eta_row()}
+            label={m.settings_u4m_delivery_eta_row()}
             description={m.settings_delivery_eta_body({
               minutes: String(store.data?.estimatedPrepTime ?? 30),
             })}
@@ -283,7 +283,7 @@
 
       <SettingsGroup
         id="cod"
-        title={d.acceptsDelivery ? m.settings_delivery_cod() : m.set_u4m_delivery_pay_pickup()}
+        title={d.acceptsDelivery ? m.settings_delivery_cod() : m.settings_u4m_delivery_pay_pickup()}
         description={m.settings_delivery_cod_desc()}
       >
         {#if d.acceptsDelivery}
@@ -331,7 +331,7 @@
           <div data-testid="cod-verified-phone" class="py-4 last:pb-0">
             <SettingRow
               indent
-              label={m.set_u4m_delivery_cod_phone()}
+              label={m.settings_u4m_delivery_cod_phone()}
               description={m.settings_delivery_cod_phone_desc()}
             >
               {#snippet control()}<Switch
@@ -432,7 +432,10 @@
           >
             {#snippet control()}<Switch bind:checked={d.liveLocation} disabled={ro} />{/snippet}
           </SettingRow>
-          <SettingRow label={m.settings_delivery_sms()} description={m.set_u4m_delivery_sms_desc()}>
+          <SettingRow
+            label={m.settings_delivery_sms()}
+            description={m.settings_u4m_delivery_sms_desc()}
+          >
             {#snippet control()}<Switch bind:checked={d.riderSms} disabled={ro} />{/snippet}
           </SettingRow>
         </SettingsGroup>

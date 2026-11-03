@@ -23,19 +23,21 @@
         id: 'payment-methods' as const,
         href: `${ws.base}/payment-methods`,
         label: m.settings_rail_payment_methods(),
-        description: m.set_u4m_links_methods(),
+        description: m.settings_u4m_links_methods(),
       },
       {
         id: 'payments' as const,
         href: `${ws.base}/payments`,
         label: paymentsLabel(ws.access),
-        description: ws.access.qrOrdering.read ? m.set_u4m_links_upi_qr() : m.set_u4m_links_upi(),
+        description: ws.access.qrOrdering.read
+          ? m.settings_u4m_links_upi_qr()
+          : m.settings_u4m_links_upi(),
       },
       {
         id: 'credentials' as const,
         href: `${ws.base}/payments/credentials`,
         label: m.settings_rail_credentials(),
-        description: m.set_u4m_links_gateways(),
+        description: m.settings_u4m_links_gateways(),
       },
     ].filter((l) => l.id !== current && ws.access.sections[l.id].read),
   );
@@ -44,8 +46,8 @@
 {#if links.length > 0}
   <SettingsGroup
     id="payment-links"
-    title={m.set_u4m_links_title()}
-    description={m.set_u4m_links_desc()}
+    title={m.settings_u4m_links_title()}
+    description={m.settings_u4m_links_desc()}
   >
     {#each links as link (link.id)}
       <a

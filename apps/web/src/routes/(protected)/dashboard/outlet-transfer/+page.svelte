@@ -7,7 +7,17 @@
     type TransferConsent,
   } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Button, Checkbox, Field, Input, PageHeader, RadioGroup, SettingsGroup, toast } from '@ocopus/ui';
+  import {
+    Alert,
+    Button,
+    Checkbox,
+    Field,
+    Input,
+    PageHeader,
+    RadioGroup,
+    SettingsGroup,
+    toast,
+  } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
@@ -76,103 +86,104 @@
   description={m.account_outlet_transfer_lead()}
 />
 
-<SettingsGroup class="pb-8"
+<SettingsGroup
+  class="pb-8"
   id="outlet-transfer"
   title={consent
     ? m.account_outlet_transfer_review({ business: consent.business.name })
     : m.account_outlet_transfer_code_title()}
 >
   <div class="flex min-w-0 flex-col gap-5">
-  {#if !consent}
-    <form
-      class="flex flex-col gap-4 sm:flex-row sm:items-end"
-      onsubmit={(e) => {
-        e.preventDefault();
-        void preview();
-      }}
-    >
-      <Field.Root class="sm:w-60">
-        <Field.Label>{m.settings_brand_code_label()}</Field.Label>
-        <Input
-          data-private
-          bind:value={code}
-          autocomplete="off"
-          autocapitalize="characters"
-          spellcheck={false}
-          maxlength={12}
-          class="font-mono tracking-wider uppercase"
-        />
-        <Field.Description>{m.account_outlet_transfer_code_hint()}</Field.Description>
-      </Field.Root>
-      <Button type="submit" disabled={busy || code.trim().length < 8} loading={busy}
-        >{m.settings_brand_code_continue()}</Button
+    {#if !consent}
+      <form
+        class="flex flex-col gap-4 sm:flex-row sm:items-end"
+        onsubmit={(e) => {
+          e.preventDefault();
+          void preview();
+        }}
       >
-    </form>
-  {:else}
-    <div class="flex flex-col gap-6">
-      <p class="max-w-prose text-sm leading-6 text-muted-foreground">
-        {consent.relationAfter === 'company'
-          ? m.account_outlet_transfer_company({
-              business: consent.business.name,
-              brand: consent.brand.name,
-            })
-          : m.account_outlet_transfer_franchisee({
-              business: consent.business.name,
-              brand: consent.brand.name,
-            })}
-      </p>
-
-      {#if consent.relationAfter === 'franchisee'}
-        <ConsentSummary sees={consent.hqSees} neverSees={consent.hqNeverSees} />
-        <Field.Root>
-          <Field.Label>{m.settings_brand_access_title()}</Field.Label>
-          <RadioGroup
-            aria-label={m.settings_brand_access_title()}
-            options={hqAccessOptions()}
-            value={hqAccess}
-            onValueChange={(v) => (hqAccess = v === 'manager' ? 'manager' : 'console')}
-          />
-        </Field.Root>
-      {/if}
-
-      <Field.Root orientation="horizontal" class="min-h-11 flex-nowrap items-center gap-3">
-        <Checkbox checked={keepPrevious} onCheckedChange={(v) => (keepPrevious = v === true)} />
-        <Field.Label class="text-sm font-normal text-foreground"
-          >{m.account_outlet_transfer_keep_previous()}</Field.Label
-        >
-      </Field.Root>
-
-      {#if consent.twoFactorRequired}
         <Field.Root class="sm:w-60">
-          <Field.Label>{m.settings_brand_two_factor_label()}</Field.Label>
+          <Field.Label>{m.settings_brand_code_label()}</Field.Label>
           <Input
             data-private
-            bind:value={twoFactorCode}
-            inputmode="numeric"
-            autocomplete="one-time-code"
-            maxlength={24}
+            bind:value={code}
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck={false}
+            maxlength={12}
+            class="font-mono tracking-wider uppercase"
           />
+          <Field.Description>{m.account_outlet_transfer_code_hint()}</Field.Description>
         </Field.Root>
-      {/if}
+        <Button type="submit" disabled={busy || code.trim().length < 8} loading={busy}
+          >{m.settings_brand_code_continue()}</Button
+        >
+      </form>
+    {:else}
+      <div class="flex flex-col gap-6">
+        <p class="max-w-prose text-sm leading-6 text-muted-foreground">
+          {consent.relationAfter === 'company'
+            ? m.account_outlet_transfer_company({
+                business: consent.business.name,
+                brand: consent.brand.name,
+              })
+            : m.account_outlet_transfer_franchisee({
+                business: consent.business.name,
+                brand: consent.brand.name,
+              })}
+        </p>
 
-      <div class="flex flex-wrap gap-3">
-        <Button
-          onclick={accept}
-          disabled={busy || (consent.twoFactorRequired && !twoFactorCode.trim())}
-          loading={busy}
-          >{m.account_outlet_transfer_accept({ business: consent.business.name })}</Button
-        >
-        <Button
-          variant="outline"
-          disabled={busy}
-          onclick={() => {
-            consent = null;
-            error = null;
-          }}>{m.common_cancel()}</Button
-        >
+        {#if consent.relationAfter === 'franchisee'}
+          <ConsentSummary sees={consent.hqSees} neverSees={consent.hqNeverSees} />
+          <Field.Root>
+            <Field.Label>{m.settings_brand_access_title()}</Field.Label>
+            <RadioGroup
+              aria-label={m.settings_brand_access_title()}
+              options={hqAccessOptions()}
+              value={hqAccess}
+              onValueChange={(v) => (hqAccess = v === 'manager' ? 'manager' : 'console')}
+            />
+          </Field.Root>
+        {/if}
+
+        <Field.Root orientation="horizontal" class="min-h-11 flex-nowrap items-center gap-3">
+          <Checkbox checked={keepPrevious} onCheckedChange={(v) => (keepPrevious = v === true)} />
+          <Field.Label class="text-sm font-normal text-foreground"
+            >{m.account_outlet_transfer_keep_previous()}</Field.Label
+          >
+        </Field.Root>
+
+        {#if consent.twoFactorRequired}
+          <Field.Root class="sm:w-60">
+            <Field.Label>{m.settings_brand_two_factor_label()}</Field.Label>
+            <Input
+              data-private
+              bind:value={twoFactorCode}
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength={24}
+            />
+          </Field.Root>
+        {/if}
+
+        <div class="flex flex-wrap gap-3">
+          <Button
+            onclick={accept}
+            disabled={busy || (consent.twoFactorRequired && !twoFactorCode.trim())}
+            loading={busy}
+            >{m.account_outlet_transfer_accept({ business: consent.business.name })}</Button
+          >
+          <Button
+            variant="outline"
+            disabled={busy}
+            onclick={() => {
+              consent = null;
+              error = null;
+            }}>{m.common_cancel()}</Button
+          >
+        </div>
       </div>
-    </div>
-  {/if}
-  {#if error}<Alert tone="destructive" class="mt-4">{error}</Alert>{/if}
+    {/if}
+    {#if error}<Alert tone="destructive" class="mt-4">{error}</Alert>{/if}
   </div>
 </SettingsGroup>

@@ -131,9 +131,9 @@
     };
   }
   const RULE_TEXT = $derived([
-    ['tax', m.set_u4m_apps_rule_tax()],
+    ['tax', m.settings_u4m_apps_rule_tax()],
     ['receipts', m.settings_apps_rule_receipts()],
-    ['reports', m.set_u4m_apps_rule_reports()],
+    ['reports', m.settings_u4m_apps_rule_reports()],
     ['payments', m.settings_apps_rule_payments()],
   ] as const);
 </script>
@@ -144,12 +144,12 @@
   ></svelte:head
 >
 
-{#snippet legal()}{m.set_u4m_apps_legal()}{/snippet}
+{#snippet legal()}{m.settings_u4m_apps_legal()}{/snippet}
 
 <div class="flex flex-col gap-10">
   <PageHeader
     title={m.settings_rail_online_apps()}
-    description={food ? m.settings_apps_lead() : m.set_u4m_apps_lead_shop()}
+    description={food ? m.settings_apps_lead() : m.settings_u4m_apps_lead_shop()}
   />
 
   {#if !form.loaded && settings.isError}
@@ -167,15 +167,17 @@
     {#if ro}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
     <ConflictAlert {form} />
     {#if strays.length > 0}
-      <Alert tone="warning" title={m.set_u4m_apps_strays_title()}>
-        {m.set_u4m_apps_strays_body({
+      <Alert tone="warning" title={m.settings_u4m_apps_strays_title()}>
+        {m.settings_u4m_apps_strays_body({
           apps: strays
             .map((c) => appName(c.channel))
             .reduce((first, second) => m.settings_list_and({ first, second })),
         })}
         {#snippet actions()}
           {#if !ro}
-            <Button variant="outline" onclick={turnOffStrays}>{m.set_u4m_apps_strays_off()}</Button>
+            <Button variant="outline" onclick={turnOffStrays}
+              >{m.settings_u4m_apps_strays_off()}</Button
+            >
           {/if}
         {/snippet}
       </Alert>
@@ -198,8 +200,8 @@
             {#if row.enabled}
               <SettingRow
                 indent
-                label={m.set_u4m_apps_gstin()}
-                description={m.set_u4m_apps_gstin_hint({ payee: operator(row.channel) })}
+                label={m.settings_u4m_apps_gstin()}
+                description={m.settings_u4m_apps_gstin_hint({ payee: operator(row.channel) })}
                 error={errors[`${row.channel}.gstin`]}
               >
                 {#snippet control()}

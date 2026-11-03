@@ -243,7 +243,7 @@
 </script>
 
 {#snippet eventsNote()}
-  {m.set_u4m_gw_events_names({ name, events: eventNames.join(', ') })}
+  {m.settings_u4m_gw_events_names({ name, events: eventNames.join(', ') })}
 {/snippet}
 
 {#snippet text(value: string)}
@@ -254,7 +254,7 @@
   id="gateway-{provider}"
   title={name}
   description={provider === 'razorpay'
-    ? m.set_u4m_gw_desc_razorpay()
+    ? m.settings_u4m_gw_desc_razorpay()
     : m.settings_pay_gw_desc_stripe()}
   footnote={credential ? eventsNote : undefined}
 >
@@ -375,9 +375,9 @@
     {/if}
 
     <div class="flex min-h-12 flex-col gap-2 py-4 last:pb-0" data-testid="webhook-panel-{provider}">
-      <span class="text-sm font-medium text-foreground">{m.set_u4m_gw_webhook_address()}</span>
+      <span class="text-sm font-medium text-foreground">{m.settings_u4m_gw_webhook_address()}</span>
       <p class="text-[0.8125rem] leading-5 text-pretty text-muted-foreground">
-        {hook ? m.set_u4m_gw_webhook_how({ name }) : m.set_u4m_gw_no_address({ name })}
+        {hook ? m.settings_u4m_gw_webhook_how({ name }) : m.settings_u4m_gw_no_address({ name })}
       </p>
       {#if hook}
         <div class="flex flex-col items-start gap-2">
@@ -394,15 +394,15 @@
           />
         </div>
         {#if originIsDevFallback && import.meta.env.DEV}
-          <p class="text-xs text-muted-foreground">{m.set_u4m_gw_dev_address()}</p>
+          <p class="text-xs text-muted-foreground">{m.settings_u4m_gw_dev_address()}</p>
         {/if}
       {/if}
     </div>
 
     {#if isBusiness && (ws.access.credentialsVerify || ws.access.credentialsDelete)}
       <SettingRow
-        label={m.set_u4m_gw_check()}
-        description={verifyResult?.ok ? verifyResult.text : m.set_u4m_gw_check_desc({ name })}
+        label={m.settings_u4m_gw_check()}
+        description={verifyResult?.ok ? verifyResult.text : m.settings_u4m_gw_check_desc({ name })}
         error={verifyResult && !verifyResult.ok ? verifyResult.text : null}
       >
         {#snippet control()}
@@ -434,7 +434,7 @@
 <ConfirmDialog
   bind:open={confirmDelete}
   title={m.settings_pay_gw_delete_q({ name })}
-  description={m.set_u4m_gw_delete_desc({ name })}
+  description={m.settings_u4m_gw_delete_desc({ name })}
   confirmLabel={m.settings_pay_gw_delete()}
   tone="destructive"
   busy={deleting}

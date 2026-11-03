@@ -65,7 +65,8 @@
   <Icon name="arrow-left" size={16} />{m.device_page_title()}
 </a>
 
-<PageHeader class="pb-8 sm:pb-10"
+<PageHeader
+  class="pb-8 sm:pb-10"
   title={m.device_page_dedicated_link()}
   description={m.device_dedicated_lead({ app: appName })}
 />
@@ -78,194 +79,205 @@
   </p>
 {/if}
 
-<SettingsGroup class="pb-8"
+<SettingsGroup
+  class="pb-8"
   id="guide-pin"
   title={m.device_dedicated_pin_title()}
   description={m.device_dedicated_pin_description()}
 >
   <div class="flex min-w-0 flex-col gap-5">
-  <ol class="ml-5 flex list-decimal flex-col gap-2 text-sm leading-6 text-muted-foreground">
-    <li>
-      <RichText
-        text={m.device_dedicated_pin_step1({
-          kitchen: slot('kitchen'),
-          counter: slot('counter'),
-          pin: slot('pin'),
-        })}
-        part={term}
-      />
-    </li>
-    <li><RichText text={m.device_dedicated_pin_step2({ pin: slot('android_pin') })} part={term} /></li>
-    <li>
-      <RichText
-        text={m.device_dedicated_pin_step3({ pinning: slot('app_pinning'), ask: slot('ask_pin') })}
-        part={term}
-      />
-    </li>
-    <li>
-      <RichText text={m.device_dedicated_pin_step4({ leave: slot('leave') })} part={term} />
-    </li>
-  </ol>
-  {#if kiosk}
-    <Button
-      variant="outline"
-      class="self-start"
-      loading={opening === 'security'}
-      onclick={() => open('security')}
-    >
-      {m.device_dedicated_open_security()}
-    </Button>
-  {/if}
+    <ol class="ml-5 flex list-decimal flex-col gap-2 text-sm leading-6 text-muted-foreground">
+      <li>
+        <RichText
+          text={m.device_dedicated_pin_step1({
+            kitchen: slot('kitchen'),
+            counter: slot('counter'),
+            pin: slot('pin'),
+          })}
+          part={term}
+        />
+      </li>
+      <li>
+        <RichText text={m.device_dedicated_pin_step2({ pin: slot('android_pin') })} part={term} />
+      </li>
+      <li>
+        <RichText
+          text={m.device_dedicated_pin_step3({
+            pinning: slot('app_pinning'),
+            ask: slot('ask_pin'),
+          })}
+          part={term}
+        />
+      </li>
+      <li>
+        <RichText text={m.device_dedicated_pin_step4({ leave: slot('leave') })} part={term} />
+      </li>
+    </ol>
+    {#if kiosk}
+      <Button
+        variant="outline"
+        class="self-start"
+        loading={opening === 'security'}
+        onclick={() => open('security')}
+      >
+        {m.device_dedicated_open_security()}
+      </Button>
+    {/if}
   </div>
 </SettingsGroup>
 
-<SettingsGroup class="pb-8"
+<SettingsGroup
+  class="pb-8"
   id="guide-owner"
   title={m.device_dedicated_owner_title()}
   description={m.device_dedicated_owner_description({ app: appName })}
 >
   <div class="flex min-w-0 flex-col gap-5">
-  {#if kiosk}
-    <div class="flex items-center gap-2">
-      <span class="text-sm text-muted-foreground">{m.device_dedicated_this_device()}</span>
-      <StatusBadge
-        tone={kiosk.deviceOwner ? 'success' : 'neutral'}
-        label={kiosk.deviceOwner
-          ? m.device_dedicated_is_owner({ app: appName })
-          : m.device_dedicated_not_set_up()}
-      />
-    </div>
-  {/if}
-  <ol class="ml-5 flex list-decimal flex-col gap-2 text-sm leading-6 text-muted-foreground">
-    <li>{m.device_dedicated_owner_step1()}</li>
-    <li>
-      <RichText
-        text={m.device_dedicated_owner_step2({ app: appName, usb: slot('usb') })}
-        part={term}
-      />
-    </li>
-    <li>{m.device_dedicated_owner_step3()}</li>
-  </ol>
-  {#if ownerCommand}
-    <div class="flex flex-col gap-2">
-      <pre
-        class="overflow-x-auto rounded-lg bg-muted px-4 py-3 font-mono text-[0.8125rem] leading-5 text-foreground">{ownerCommand}</pre>
-      <CopyButton
-        value={ownerCommand}
-        label={m.device_dedicated_copy_command()}
-        size="sm"
-        variant="outline"
-        class="self-start"
-      />
-    </div>
-  {:else}
-    <p class="text-sm text-pretty text-muted-foreground">
-      <RichText text={m.device_dedicated_command_web({ command: slot('command') })}
-        >{#snippet part()}<span class="font-mono text-foreground">{OWNER_COMMAND}</span
-          >{/snippet}</RichText
-      >
-    </p>
-  {/if}
-  <ol
-    start={4}
-    class="ml-5 flex list-decimal flex-col gap-2 text-sm leading-6 text-muted-foreground"
-  >
-    <li>{m.device_dedicated_owner_step4({ app: appName })}</li>
-    <li>{m.device_dedicated_owner_step5()}</li>
-  </ol>
+    {#if kiosk}
+      <div class="flex items-center gap-2">
+        <span class="text-sm text-muted-foreground">{m.device_dedicated_this_device()}</span>
+        <StatusBadge
+          tone={kiosk.deviceOwner ? 'success' : 'neutral'}
+          label={kiosk.deviceOwner
+            ? m.device_dedicated_is_owner({ app: appName })
+            : m.device_dedicated_not_set_up()}
+        />
+      </div>
+    {/if}
+    <ol class="ml-5 flex list-decimal flex-col gap-2 text-sm leading-6 text-muted-foreground">
+      <li>{m.device_dedicated_owner_step1()}</li>
+      <li>
+        <RichText
+          text={m.device_dedicated_owner_step2({ app: appName, usb: slot('usb') })}
+          part={term}
+        />
+      </li>
+      <li>{m.device_dedicated_owner_step3()}</li>
+    </ol>
+    {#if ownerCommand}
+      <div class="flex flex-col gap-2">
+        <pre
+          class="overflow-x-auto rounded-lg bg-muted px-4 py-3 font-mono text-[0.8125rem] leading-5 text-foreground">{ownerCommand}</pre>
+        <CopyButton
+          value={ownerCommand}
+          label={m.device_dedicated_copy_command()}
+          size="sm"
+          variant="outline"
+          class="self-start"
+        />
+      </div>
+    {:else}
+      <p class="text-sm text-pretty text-muted-foreground">
+        <RichText text={m.device_dedicated_command_web({ command: slot('command') })}
+          >{#snippet part()}<span class="font-mono text-foreground">{OWNER_COMMAND}</span
+            >{/snippet}</RichText
+        >
+      </p>
+    {/if}
+    <ol
+      start={4}
+      class="ml-5 flex list-decimal flex-col gap-2 text-sm leading-6 text-muted-foreground"
+    >
+      <li>{m.device_dedicated_owner_step4({ app: appName })}</li>
+      <li>{m.device_dedicated_owner_step5()}</li>
+    </ol>
   </div>
 </SettingsGroup>
 
-<SettingsGroup class="pb-8"
+<SettingsGroup
+  class="pb-8"
   id="guide-awake"
   title={m.device_dedicated_awake_title()}
   description={m.device_dedicated_awake_description()}
 >
   <div class="flex min-w-0 flex-col gap-5">
-  <ul class="flex flex-col divide-y text-sm">
-    <li class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-4 first:pt-0">
-      <div class="flex max-w-prose min-w-0 flex-1 flex-col gap-0.5">
-        <p class="font-medium text-foreground">{m.device_dedicated_battery_title()}</p>
-        <p class="text-pretty text-muted-foreground">
-          <RichText
-            text={m.device_dedicated_battery_body({
-              app: appName,
-              dont: slot('dont_optimise'),
-              unrestricted: slot('unrestricted'),
-            })}
-            part={term}
-          />
-        </p>
-      </div>
-      {#if kiosk}
-        <div class="flex items-center gap-3">
-          <StatusBadge
-            tone={kiosk.ignoringBatteryOptimizations ? 'success' : 'warning'}
-            label={kiosk.ignoringBatteryOptimizations
-              ? m.device_dedicated_not_optimised()
-              : m.device_dedicated_optimised()}
-          />
+    <ul class="flex flex-col divide-y text-sm">
+      <li class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-4 first:pt-0">
+        <div class="flex max-w-prose min-w-0 flex-1 flex-col gap-0.5">
+          <p class="font-medium text-foreground">{m.device_dedicated_battery_title()}</p>
+          <p class="text-pretty text-muted-foreground">
+            <RichText
+              text={m.device_dedicated_battery_body({
+                app: appName,
+                dont: slot('dont_optimise'),
+                unrestricted: slot('unrestricted'),
+              })}
+              part={term}
+            />
+          </p>
+        </div>
+        {#if kiosk}
+          <div class="flex items-center gap-3">
+            <StatusBadge
+              tone={kiosk.ignoringBatteryOptimizations ? 'success' : 'warning'}
+              label={kiosk.ignoringBatteryOptimizations
+                ? m.device_dedicated_not_optimised()
+                : m.device_dedicated_optimised()}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              loading={opening === 'battery'}
+              onclick={() => open('battery')}>{m.common_open()}</Button
+            >
+          </div>
+        {/if}
+      </li>
+      <li class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-4">
+        <div class="flex max-w-prose min-w-0 flex-1 flex-col gap-0.5">
+          <p class="font-medium text-foreground">{m.device_dedicated_maker_title()}</p>
+          <p class="text-pretty text-muted-foreground">
+            <RichText
+              text={m.device_dedicated_maker_body({
+                app: appName,
+                autostart: slot('autostart'),
+                sleeping: slot('sleeping'),
+                saver: slot('saver'),
+              })}
+              part={term}
+            />
+          </p>
+        </div>
+        {#if kiosk}
           <Button
             variant="outline"
             size="sm"
-            loading={opening === 'battery'}
-            onclick={() => open('battery')}>{m.common_open()}</Button
+            loading={opening === 'app'}
+            onclick={() => open('app')}>{m.device_dedicated_app_settings()}</Button
           >
+        {/if}
+      </li>
+      <li class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-4">
+        <div class="flex max-w-prose min-w-0 flex-1 flex-col gap-0.5">
+          <p class="font-medium text-foreground">{m.device_dedicated_restart_title()}</p>
+          <p class="text-pretty text-muted-foreground">
+            <RichText
+              text={m.device_dedicated_restart_body({
+                app: appName,
+                boot: slot('boot'),
+                overlay: slot('overlay'),
+              })}
+              part={term}
+            />
+          </p>
         </div>
-      {/if}
-    </li>
-    <li class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-4">
-      <div class="flex max-w-prose min-w-0 flex-1 flex-col gap-0.5">
-        <p class="font-medium text-foreground">{m.device_dedicated_maker_title()}</p>
-        <p class="text-pretty text-muted-foreground">
-          <RichText
-            text={m.device_dedicated_maker_body({
-              app: appName,
-              autostart: slot('autostart'),
-              sleeping: slot('sleeping'),
-              saver: slot('saver'),
-            })}
-            part={term}
-          />
-        </p>
-      </div>
-      {#if kiosk}
-        <Button variant="outline" size="sm" loading={opening === 'app'} onclick={() => open('app')}
-          >{m.device_dedicated_app_settings()}</Button
-        >
-      {/if}
-    </li>
-    <li class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-4">
-      <div class="flex max-w-prose min-w-0 flex-1 flex-col gap-0.5">
-        <p class="font-medium text-foreground">{m.device_dedicated_restart_title()}</p>
-        <p class="text-pretty text-muted-foreground">
-          <RichText
-            text={m.device_dedicated_restart_body({
-              app: appName,
-              boot: slot('boot'),
-              overlay: slot('overlay'),
-            })}
-            part={term}
-          />
-        </p>
-      </div>
-      {#if kiosk && !kiosk.deviceOwner}
-        <div class="flex items-center gap-3">
-          <StatusBadge
-            tone={kiosk.canDrawOverlays ? 'success' : 'neutral'}
-            label={kiosk.canDrawOverlays
-              ? m.device_dedicated_allowed()
-              : m.device_dedicated_not_allowed()}
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            loading={opening === 'overlay'}
-            onclick={() => open('overlay')}>{m.common_open()}</Button
-          >
-        </div>
-      {/if}
-    </li>
-  </ul>
+        {#if kiosk && !kiosk.deviceOwner}
+          <div class="flex items-center gap-3">
+            <StatusBadge
+              tone={kiosk.canDrawOverlays ? 'success' : 'neutral'}
+              label={kiosk.canDrawOverlays
+                ? m.device_dedicated_allowed()
+                : m.device_dedicated_not_allowed()}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              loading={opening === 'overlay'}
+              onclick={() => open('overlay')}>{m.common_open()}</Button
+            >
+          </div>
+        {/if}
+      </li>
+    </ul>
   </div>
 </SettingsGroup>

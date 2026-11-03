@@ -1044,8 +1044,6 @@
   "billing_page_upgrading": "Upgrading…",
   "billing_page_usage": "Usage",
   "billing_page_usage_desc": "What {name} uses now, against its plan’s limits.",
-  "billing_page_usage_error": "Couldn’t load the usage",
-  "billing_page_usage_loading": "Loading usage",
   "billing_per_business": "Per business.",
   "billing_per_business_gst": "Per business, before {rate}% GST.",
   "billing_per_mo": "/mo",
@@ -12254,21 +12252,16 @@
   "settings_appearance_palette": "Palette",
   "settings_appearance_palette_desc": "Pick one to preview it here. It changes for the whole team when you save.",
   "settings_apps_app_desc": "Orders taken on {app}, keyed in with their order id.",
-  "settings_apps_ca_note": "Confirm this treatment, and how packaging charges are billed on app orders, with your CA.",
   "settings_apps_commission": "Commission (%)",
   "settings_apps_commission_hint": "Estimated net in reports only.",
   "settings_apps_desc": "Each app that's on appears under Online app in the till's order type menu.",
   "settings_apps_err_gstin": "Enter the 15-character GSTIN.",
   "settings_apps_err_pct": "Enter 0 to {max}.",
-  "settings_apps_gstin_hint": "For your state, from the GST invoice {payee} sends you. GSTR-1 Table 14(b) is reported against it.",
   "settings_apps_lead": "Swiggy and Zomato orders you key in at the till, so the kitchen gets a ticket and your books get the sale right.",
   "settings_apps_noun": "the online app settings",
-  "settings_apps_operator_gstin": "Operator GSTIN",
   "settings_apps_other_desc": "magicpin, ONDC buyer apps and other e-commerce operators.",
   "settings_apps_rule_payments": "They are recorded as paid to the app, never as cash. Refunds go back to the app.",
   "settings_apps_rule_receipts": "They don't take a number from your tax invoice series. The app invoices its customer.",
-  "settings_apps_rule_reports": "The GST export lists them in GSTR-1 Table 14(b), one row per operator GSTIN, not in B2C or HSN.",
-  "settings_apps_rule_tax": "No GST is added. Swiggy, Zomato and other e-commerce operators pay the 5% under section 9(5).",
   "settings_apps_rules_desc": "The rules the server applies to every order keyed in as an online app order.",
   "settings_apps_rules_title": "How app orders are booked",
   "settings_apps_the_app": "the app",
@@ -12295,7 +12288,6 @@
   "settings_assistant_who_hint": "Owners always can. Accountants never do.",
   "settings_board_address": "Board address",
   "settings_board_board": "Board",
-  "settings_board_board_desc": "Preparing and Ready numbers, updated as the kitchen works.",
   "settings_board_copy_aria": "Copy the board address",
   "settings_board_lead": "Show order numbers on a screen by the counter, so customers know when to collect.",
   "settings_board_minutes": "{minutes} minutes",
@@ -12464,7 +12456,6 @@
   "settings_delivery_cod_desc": "Paying at the door (cash or card). Paying online through your own gateway is never limited.",
   "settings_delivery_cod_first": "First order must be paid online",
   "settings_delivery_cod_first_desc": "A guest's first delivery order here is prepaid; cash on delivery opens after one paid order.",
-  "settings_delivery_cod_phone": "Require a verified phone for cash on delivery",
   "settings_delivery_cod_phone_desc": "Only guests signed in with this phone number verified can pay at the door. Cuts fake orders; others pay online.",
   "settings_delivery_cod_takeaway": "Pay at pickup",
   "settings_delivery_cod_takeaway_desc": "Guests can pay when they collect a pickup order.",
@@ -12497,7 +12488,6 @@
   "settings_delivery_rider": "Riders",
   "settings_delivery_rider_desc": "What the rider link can do.",
   "settings_delivery_sms": "Text the rider link",
-  "settings_delivery_sms_desc": "Sends the link by SMS once text messages are set up for your business (DLT registration). Until then, share it from the board.",
   "settings_delivery_store_off": "Your online store is switched off, so guests won't see delivery until you turn it on in Online store.",
   "settings_delivery_take": "Take delivery orders",
   "settings_delivery_take_off": "Only pickup is offered online.",
@@ -12510,11 +12500,9 @@
   "settings_dev_code_expired": "This code has expired.",
   "settings_dev_connected_to": "The device is connected to {name}.",
   "settings_dev_copy_code": "Copy code",
-  "settings_dev_count_desc": "{active} of {limit}. Online means it checked in within the last 5 minutes.",
   "settings_dev_device": "Device",
   "settings_dev_edit_desc": "The device switches over the next time it checks in.",
   "settings_dev_edit_title": "Edit device",
-  "settings_dev_empty_desc": "Pair the billing counter, a kitchen screen or a waiter’s phone. You’ll get a code to enter in the app on that device.",
   "settings_dev_empty_title": "No devices yet",
   "settings_dev_enter_code": "Enter this code on the device",
   "settings_dev_enter_code_desc": "Scan the QR with the device’s camera to open the app on it, or open the app, choose {pair} and type the code. It works once.",
@@ -12557,11 +12545,8 @@
   "settings_dev_hub_set_toast": "{name} is now the hub",
   "settings_dev_hub_stopped": "Stopped",
   "settings_dev_hub_waiting": "Waiting for the hub PC to start",
-  "settings_dev_kitchen_hub": "Kitchen hub",
-  "settings_dev_kitchen_hub_desc": "A Windows PC in the shop that stays on, wired to the router. Tills and kitchen screens in the app send and receive orders through it over the shop’s network. Browsers don’t use it.",
   "settings_dev_kot_here": "Also print kitchen tickets here when offline",
   "settings_dev_kot_here_desc": "When the internet is down, the kitchen screens still get every order through the hub. Turn this on to also print a paper ticket on this device’s printer. If the hub can’t be reached, tickets always print at the till.",
-  "settings_dev_lead": "Tills, kitchen screens and waiter phones running the app for {name}. Pair a device once; after that, your team signs in on it with their own accounts.",
   "settings_dev_limit_body": "{name} has {active} of {limit} devices. Remove one to pair another.",
   "settings_dev_limit_title": "Device limit reached",
   "settings_dev_link_clients": [
@@ -12610,10 +12595,8 @@
   "settings_dev_link_starting": "This PC is the hub. Starting…",
   "settings_dev_link_unsupported": "This device can’t be the hub. Make a wired Windows PC the hub instead.",
   "settings_dev_link_via_hub": "The internet is down, so orders go through the hub.",
-  "settings_dev_loading": "Loading devices…",
   "settings_dev_lose_them": "Remove it anyway and lose them",
   "settings_dev_make_hub": "Make this the hub",
-  "settings_dev_make_hub_desc": "Use a PC that stays on and is plugged into the router with a cable. Tills and kitchen screens on the shop’s network connect to it.",
   "settings_dev_make_hub_q": "Make {name} the hub?",
   "settings_dev_mode_captain": "Waiter phone",
   "settings_dev_mode_captain_desc": "Opens tables first. For waiters taking orders at the table.",
@@ -12625,7 +12608,6 @@
   "settings_dev_never_connected": "Not connected yet",
   "settings_dev_new_code": "New code",
   "settings_dev_no_hub": "No hub",
-  "settings_dev_no_hub_manage": "Make a wired Windows till or kitchen PC the hub from its actions menu. Without one, every device talks to the cloud directly, as now.",
   "settings_dev_no_hub_other": "Every device talks to the cloud directly.",
   "settings_dev_no_one": "No one signed in",
   "settings_dev_noun": "devices",
@@ -12635,7 +12617,6 @@
   "settings_dev_opens_as": "It will open as {mode}. You can change it later.",
   "settings_dev_opens_as_named": "It will open as {mode}, named “{name}”. You can change both later.",
   "settings_dev_pair": "Pair a device",
-  "settings_dev_pair_desc": "A till, kitchen screen or waiter phone with the app installed. You’ll get a code to enter on it.",
   "settings_dev_paired": "Paired",
   "settings_dev_paired_desc": "It opens as {mode}. Anyone on your team can now sign in on it with their own account.",
   "settings_dev_paired_devices": "Paired devices",
@@ -12660,7 +12641,6 @@
   "settings_dev_signed_in": "Signed in",
   "settings_dev_status": "Status",
   "settings_dev_stop_hub": "Stop using as the hub",
-  "settings_dev_stop_hub_desc": "Tills and kitchen screens go back to talking to the cloud directly.",
   "settings_dev_stop_hub_q": "Stop using {name} as the hub?",
   "settings_dev_team_member": "A team member",
   "settings_dev_unsent_body": [
@@ -12681,7 +12661,6 @@
   "settings_dev_unsent_title": "This till has sales it hasn't sent",
   "settings_dev_waiting": "Waiting for the device…",
   "settings_dev_what_for": "What it’s for",
-  "settings_discard_changes": "Discard changes",
   "settings_err_max_chars": "Keep it to {max} characters.",
   "settings_feature_accounting_integrations": "Accounting integrations",
   "settings_feature_ai_assistant": "Assistant",
@@ -12758,7 +12737,6 @@
   "settings_features_also_off": "This also turns off {list}, which need it.",
   "settings_features_also_on": "This also turns on {list}.",
   "settings_features_also_turns_off_short": "Also turns off {list}",
-  "settings_features_always_on": "Always on",
   "settings_features_appears": "It appears in the menu for everyone who can use it.",
   "settings_features_change": "Change",
   "settings_features_change_to": "Change to",
@@ -12781,8 +12759,6 @@
   "settings_features_nothing_swap": "Nothing can be swapped out for this one.",
   "settings_features_noun": "features",
   "settings_features_owners": "Only owners can turn features on or off.",
-  "settings_features_part_of": "Part of {tier} and above.",
-  "settings_features_part_of_ask": "Part of {tier} and above. Ask the owner to upgrade.",
   "settings_features_picks_full_choose": "Both Free picks are in use. Choose one to replace.",
   "settings_features_picks_full_hint": "Both Free picks are in use. Turning on the third lets you swap it for one you have.",
   "settings_features_picks_used": "{used} of {limit} picks used",
@@ -12831,7 +12807,6 @@
   "settings_general_address": "Address",
   "settings_general_business_name": "Business name",
   "settings_general_city": "City",
-  "settings_general_country": "Country",
   "settings_general_defaults": "Defaults",
   "settings_general_defaults_desc": "The business clock and the fallback tax rate. Dates on every screen use this time zone.",
   "settings_general_description": "Description",
@@ -12849,7 +12824,6 @@
   "settings_general_err_staff_return_limit": "Enter an amount with up to two decimals.",
   "settings_general_err_timezone": "Choose a time zone.",
   "settings_general_err_url": "Enter the full address, starting with https://",
-  "settings_general_flat_rate": "Flat tax rate",
   "settings_general_flat_rate_pct": "Flat tax rate (%)",
   "settings_general_identity": "Identity",
   "settings_general_identity_desc": "Name, address and contact, printed on receipts and shown on your online store.",
@@ -12869,7 +12843,6 @@
     }
   ],
   "settings_general_inactive_never": "Never (keep guests until you erase them)",
-  "settings_general_india": "India",
   "settings_general_language_hint": "The app language for team members who haven't picked their own, and for their emails, alerts and daily summaries. Anyone can still choose theirs in Account › Language.",
   "settings_general_language_label": "Staff language",
   "settings_general_lead": "How {name} appears on receipts, the storefront and to your team.",
@@ -12884,7 +12857,6 @@
   "settings_general_order_type_auto": "By business type ({type})",
   "settings_general_order_type_hint": "Each till remembers the last type picked on it, so a counter set to Takeaway stays on Takeaway between sales.",
   "settings_general_order_type_label": "New sales on the till start as",
-  "settings_general_own_notice": "Your own notice",
   "settings_general_own_notice_hint": "If you have one, we link to it from the guest page.",
   "settings_general_own_notice_label": "Your own privacy notice",
   "settings_general_pin": "Map pin",
@@ -12896,7 +12868,6 @@
   "settings_general_privacy_email_hint": "Shown publicly on your guest privacy page.",
   "settings_general_privacy_phone": "Privacy phone",
   "settings_general_rate_gst_off": "Charged on every order when GST is off. Items with their own rate keep it.",
-  "settings_general_rate_gst_on": "Not used while GST is on: the GST default rate applies.",
   "settings_general_returns": "Returns",
   "settings_general_returns_desc": "How much staff can give back on a return at the till.",
   "settings_general_staff_return_hint": "Staff can give back up to this much on one bill, to the original payment or as exchange credit. Leave it empty and only managers make returns.",
@@ -12977,19 +12948,10 @@
   "settings_guest_cover_wide": "Larger screens",
   "settings_guest_edit_details": "Edit business details",
   "settings_guest_edit_hours": "Edit opening hours",
-  "settings_guest_featured": "Featured dishes",
-  "settings_guest_featured_add": "Add a dish",
   "settings_guest_featured_full": "That’s {max}, the most you can feature. Remove one to add another.",
   "settings_guest_featured_hint": "Up to {max}. Drag to change the order.",
-  "settings_guest_featured_lead": "Your picks, in a row above the menu. With none picked, the row shows popular dishes.",
-  "settings_guest_featured_list": "Featured dishes, in order",
-  "settings_guest_featured_loading": "Loading your menu…",
-  "settings_guest_featured_menu_error": "We couldn’t load your menu, so dishes can’t be picked right now.",
-  "settings_guest_featured_missing": "Removed from the menu",
   "settings_guest_featured_missing_hint": "Remove it to save",
-  "settings_guest_featured_none": "No dishes match",
   "settings_guest_featured_remove": "Remove {name}",
-  "settings_guest_featured_search": "Search your menu",
   "settings_guest_featured_show": "Show the row on",
   "settings_guest_featured_show_hint": "Turned off, the page shows no recommended row at all.",
   "settings_guest_featured_sold_out": "Sold out",
@@ -13036,9 +12998,7 @@
   "settings_guest_languages_default_hint": "For guests whose phone language you don’t offer.",
   "settings_guest_languages_lead": "The languages guests can read your menu and guest pages in. A guest whose phone is set to one you offer sees it straight away; everyone else gets the default. Guests can switch from the top of the page.",
   "settings_guest_languages_min": "Offer at least one language.",
-  "settings_guest_languages_names_hint": "Dish names in Hindi and Marathi are added in Menu, on each item.",
   "settings_guest_languages_offered": "Offer these languages",
-  "settings_guest_lead": "How your QR table menu and online store look and read. Guests see changes once you save.",
   "settings_guest_link_add": "Add link",
   "settings_guest_link_count": "{n} of {max}",
   "settings_guest_link_goes": "Guests go to {url}",
@@ -13053,7 +13013,6 @@
   "settings_guest_link_url": "Link",
   "settings_guest_link_url_placeholder": "https://",
   "settings_guest_links": "Extra links",
-  "settings_guest_links_lead": "Up to three, like a full menu PDF, table booking or a wine list. Shown in the About sheet and the footer.",
   "settings_guest_logo": "Logo",
   "settings_guest_logo_alt": "{name} logo",
   "settings_guest_logo_now": "Saved as soon as you choose it, everywhere it appears.",
@@ -13120,7 +13079,6 @@
   "settings_guest_surface_online": "Online store",
   "settings_guest_surface_table": "QR table menu",
   "settings_guest_surprise": "“Surprise me” button",
-  "settings_guest_surprise_hint": "Above the online menu: jumps to a random dish.",
   "settings_guest_theme": "Theme",
   "settings_guest_theme_lead": "Colours, light or dark, and the font for headings.",
   "settings_guest_title": "Guest pages",
@@ -13136,7 +13094,6 @@
   "settings_hours_day_open": "{day} open",
   "settings_hours_day_opens": "{day} opens",
   "settings_hours_lead": "When {name} is open. Your online store and table ordering follow these hours.",
-  "settings_hours_next_day": "next day",
   "settings_hours_not_set": "Hours not set",
   "settings_hours_not_set_body": "Until you save hours, the store and table ordering don't know when you're open.",
   "settings_hours_noun": "your opening hours",
@@ -13178,7 +13135,6 @@
   "settings_kds_inactive": "Inactive",
   "settings_kds_lead": "Which kitchen station prints each order ticket. Every category the kitchen makes should reach one.",
   "settings_kds_list_aria": "Kitchen stations",
-  "settings_kds_loading": "Loading kitchen stations…",
   "settings_kds_menu_categories": "Menu › Categories",
   "settings_kds_move_down": "Move {name} down",
   "settings_kds_move_up": "Move {name} up",
@@ -13243,7 +13199,6 @@
   "settings_keys_activity": "Recent key activity",
   "settings_keys_activity_desc": "Who created, rotated and revoked keys.",
   "settings_keys_activity_error": "Couldn’t load the activity.",
-  "settings_keys_activity_loading": "Loading activity…",
   "settings_keys_area_permissions": "{area} permissions",
   "settings_keys_areas": "Areas",
   "settings_keys_areas_hint": "What the key can reach. Areas whose feature is off are skipped.",
@@ -13308,9 +13263,7 @@
   "settings_keys_key": "Key",
   "settings_keys_last_day": "Last day",
   "settings_keys_last_used": "Last used",
-  "settings_keys_lead": "Keys let other software and AI tools act on {name} through the API and MCP. Actions are recorded as the person who created the key. Give each key only what it needs.",
   "settings_keys_limit_title": "Key limit reached",
-  "settings_keys_loading": "Loading API keys…",
   "settings_keys_mcp_address": "MCP address",
   "settings_keys_mcp_client": "MCP client",
   "settings_keys_mcp_config": "{label} config",
@@ -13398,7 +13351,6 @@
   "settings_keys_table_label": "Active API keys",
   "settings_keys_type_to_confirm": "Type {name} to confirm",
   "settings_keys_used": "Used {when}",
-  "settings_layout_back": "Back to the business",
   "settings_layout_forbidden_devices": "Devices are paired and removed by the owner and managers.",
   "settings_layout_forbidden_role": "Your role in this business doesn't include this section. Ask an owner if you need access.",
   "settings_layout_forbidden_title": "You can't open {section}",
@@ -13406,7 +13358,6 @@
   "settings_layout_off_body_owner": "Turn the feature on in Features to set it up here.",
   "settings_layout_off_title": "{section} is turned off",
   "settings_layout_open_features": "Open Features",
-  "settings_layout_open_settings": "Open settings",
   "settings_layout_plan_body_other": "The owner's plan doesn't include it. Ask them to upgrade.",
   "settings_layout_plan_body_owner": "Compare the plans to see which one adds it.",
   "settings_layout_plan_title": "{section} isn't on your plan",
@@ -13430,8 +13381,6 @@
   "settings_methods_inr": "Indian Rupee (INR)",
   "settings_methods_lead": "What the till offers when you take a payment.",
   "settings_methods_noun": "your payment methods",
-  "settings_methods_related": "Online and UPI",
-  "settings_methods_related_desc": "Where UPI collection and online payment gateways are set up.",
   "settings_methods_set_it_up": "Set it up",
   "settings_methods_tenders_desc": "Only the methods you switch on appear on the POS payment screen.",
   "settings_methods_tenders_title": "At the till",
@@ -13473,7 +13422,6 @@
   "settings_notif_include": "Include",
   "settings_notif_invite_notice": "We’ll ask {name} to add their WhatsApp number in their account, by email and in the app. Only they can enter the code, so the summary only reaches a number they confirmed themselves.",
   "settings_notif_lead": "What the business tells you without opening the app, and who it tells.",
-  "settings_notif_loading_recipients": "Loading recipients",
   "settings_notif_member": "Member",
   "settings_notif_needs_feature": "Needs {feature} ({tier})",
   "settings_notif_no_match": "No owner, manager or accountant matches",
@@ -13486,7 +13434,6 @@
   "settings_notif_note_not_member": "They're no longer a member, so nothing is sent.",
   "settings_notif_note_role": "Now {role}, so nothing is sent: sales figures go to owners, managers and the accountant only.",
   "settings_notif_note_stopped": "They stopped the summaries. Add the number again to restart.",
-  "settings_notif_noun_recipients": "the recipients",
   "settings_notif_noun_settings": "the daily summary settings",
   "settings_notif_plan_line": "WhatsApp summaries are on Starter and up. You get this summary by email.",
   "settings_notif_preview": "Preview",
@@ -13520,7 +13467,6 @@
   "settings_notif_send_code": "Send code",
   "settings_notif_send_test": "Send me a test",
   "settings_notif_sender": "Daily summary · {name}",
-  "settings_notif_server_no_whatsapp": "WhatsApp isn’t connected on this server yet. Until it is, every summary goes by email.",
   "settings_notif_status_active": "Active",
   "settings_notif_status_email_fallback": "Sent by email last time",
   "settings_notif_status_failed": "Failed last time",
@@ -13567,7 +13513,6 @@
   "settings_off_allow_off": "Off. Without the internet, devices only show what they saved.",
   "settings_off_allow_on": "On. Devices stay usable in an outage; everything syncs when the internet is back.",
   "settings_off_approvals": "Manager approvals offline",
-  "settings_off_approvals_desc": "Staff can give up to {pct}% off on their own. Above that, a manager approves on the till with their own device PIN, within these limits. The same approval covers voiding a line the kitchen already has, cancelling such an order, and a payment over the till’s offline limit. Anything beyond these limits waits for the connection.",
   "settings_off_before_tax": "Of the order, before tax.",
   "settings_off_days": [
     {
@@ -13589,8 +13534,6 @@
   "settings_off_err_pct": "Enter 0 to 100.",
   "settings_off_err_tenders": "Allow at least one way to pay.",
   "settings_off_hours": "{count} hours",
-  "settings_off_lead": "Keep the tills, kitchen screens and waiter phones in the app working when the internet drops.",
-  "settings_off_max_discount": "Largest discount",
   "settings_off_max_discount_pct": "Largest discount (%)",
   "settings_off_noun": "the offline settings",
   "settings_off_payments": "Payments offline",
@@ -13621,7 +13564,6 @@
   "settings_online_err_methods": "Choose at least one way to pay.",
   "settings_online_err_min": "Enter an amount up to 1,00,000.",
   "settings_online_err_prep": "Enter whole minutes from 1 to 300.",
-  "settings_online_err_takeaway": "Turn on takeaway to open the store.",
   "settings_online_google": "Google sign-in",
   "settings_online_google_desc": "Customers sign in with Google so they can see past orders and reorder.",
   "settings_online_guest": "Guest checkout",
@@ -13629,22 +13571,18 @@
   "settings_online_hint_card": "Card at the counter on pickup.",
   "settings_online_hint_cash": "Paid at the counter when the order is picked up.",
   "settings_online_hint_online": "Paid on the storefront through your payment gateway.",
-  "settings_online_lead": "Your own takeaway storefront: customers order ahead and pick up from the counter.",
   "settings_online_method_card": "Card on pickup",
   "settings_online_method_cash": "Cash on pickup",
   "settings_online_method_online": "Pay online",
   "settings_online_methods_desc": "How customers can pay for an online order.",
   "settings_online_min_hint": "Leave empty for no minimum.",
   "settings_online_min_order": "Minimum order",
-  "settings_online_no_gateway": "No payment gateway ready.",
   "settings_online_no_service": "Online orders carry no service charge.",
   "settings_online_noun": "the online store settings",
   "settings_online_open_desc": "Open. Customers can order from your store link.",
   "settings_online_open_store": "Open store",
-  "settings_online_prep": "Preparation time",
   "settings_online_prep_hint": "Minutes, shown to customers as the pickup estimate.",
   "settings_online_pricing": "Pricing",
-  "settings_online_pricing_desc": "Online prices are your menu prices.",
   "settings_online_qr_label": "QR code for {name}'s online store",
   "settings_online_share": "Share your store",
   "settings_online_share_desc": "Put the link on social profiles and the QR on flyers and the counter.",
@@ -13652,8 +13590,6 @@
   "settings_online_store": "Store",
   "settings_online_store_desc": "Open the storefront and choose how customers check out.",
   "settings_online_take_orders": "Take online orders",
-  "settings_online_takeaway": "Takeaway",
-  "settings_online_takeaway_desc": "Customers pick their order up from the counter.",
   "settings_online_webhook_missing": "Webhook secret missing.",
   "settings_owners_only": "Only owners can change this.",
   "settings_palette_default": "{description} · Default",
@@ -13662,22 +13598,17 @@
   "settings_palette_luna": "Lime on ink and chalk",
   "settings_palette_stone": "Near-black on warm stone",
   "settings_paren_optional": "(optional)",
-  "settings_paren_recommended": "(recommended)",
   "settings_pay_accept": "Accept UPI",
   "settings_pay_err_vpa": "Enter a UPI ID like yourshop@okhdfcbank.",
   "settings_pay_err_vpa_required": "Enter your UPI ID to turn UPI on.",
   "settings_pay_gw_connected": "Connected",
   "settings_pay_gw_copy_aria": "Copy the {name} webhook address",
   "settings_pay_gw_delete": "Delete keys",
-  "settings_pay_gw_delete_desc": "Online payments and prepaid QR orders will stop working for this business.",
   "settings_pay_gw_delete_q": "Delete the {name} keys?",
   "settings_pay_gw_deleted": "{name} keys deleted",
-  "settings_pay_gw_desc_razorpay": "Cards, UPI and netbanking for online and QR orders, settled into your Razorpay account.",
   "settings_pay_gw_desc_stripe": "Card payments settled into your Stripe account.",
-  "settings_pay_gw_dev_address": "Development address (set PUBLIC_BACKEND_URL in production).",
   "settings_pay_gw_err_key_id": "Paste the key ID to turn Razorpay on.",
   "settings_pay_gw_err_secret": "Paste the secret key to turn {name} on.",
-  "settings_pay_gw_events_aria": "Events to subscribe to",
   "settings_pay_gw_issue_disabled": "Switched off",
   "settings_pay_gw_issue_not_verified": "Not verified yet",
   "settings_pay_gw_issue_secret_missing": "Secret key missing",
@@ -13685,18 +13616,15 @@
   "settings_pay_gw_issue_webhook_missing": "Webhook secret missing, so payments won't be confirmed",
   "settings_pay_gw_key_id": "Key ID",
   "settings_pay_gw_key_secret": "Key secret",
-  "settings_pay_gw_lead": "Connect your own Razorpay or Stripe account to take online and prepaid QR payments.",
   "settings_pay_gw_live": "Live",
   "settings_pay_gw_mode": "Mode",
   "settings_pay_gw_mode_hint": "Test keys take no real money. Use Live keys to take payments.",
   "settings_pay_gw_never_confirmed": "Without it, payments are never confirmed.",
   "settings_pay_gw_never_confirmed_stripe": "Without it, payments are never confirmed: Stripe payments only settle by webhook.",
-  "settings_pay_gw_no_address": "The webhook address isn't available yet. Contact support to set it up.",
   "settings_pay_gw_not_connected": "Not connected",
   "settings_pay_gw_not_ready_body": "Customers can't pay online until a gateway is connected. Cash and counter payments still work.",
   "settings_pay_gw_noun_keys": "your gateway keys",
   "settings_pay_gw_off_keeps": "Off keeps the keys but stops using them.",
-  "settings_pay_gw_optional": "· optional",
   "settings_pay_gw_owners_keys": "Only owners can change gateway keys.",
   "settings_pay_gw_publishable": "Publishable key",
   "settings_pay_gw_saved": "Saved",
@@ -13705,7 +13633,6 @@
   "settings_pay_gw_saved_replace_last4": "Saved ••••{last4}, paste a new one to replace it.",
   "settings_pay_gw_secret_key": "Secret key",
   "settings_pay_gw_shown_once": "Shown once in your {name} dashboard. We store it encrypted and never show it again.",
-  "settings_pay_gw_status": "Status",
   "settings_pay_gw_switched_live": "Switched to Live: that is a live key.",
   "settings_pay_gw_switched_test": "Switched to Test: that is a test key.",
   "settings_pay_gw_take_with": "Take payments with {name}",
@@ -13715,9 +13642,7 @@
   "settings_pay_gw_verify": "Verify keys",
   "settings_pay_gw_verify_ok": "{name} accepted the keys.",
   "settings_pay_gw_verify_refused": "The gateway refused the keys.",
-  "settings_pay_gw_webhook": "Webhook",
   "settings_pay_gw_webhook_body": "Paste the webhook signing secret below. Without it, gateway payments are never confirmed.",
-  "settings_pay_gw_webhook_how": "In your {name} dashboard, add a webhook to this address, subscribe to the events below and paste its signing secret above.",
   "settings_pay_gw_webhook_secret": "Webhook secret",
   "settings_pay_gw_webhook_signing": "Webhook signing secret",
   "settings_pay_lead": "Collect UPI payments with your own UPI ID, and set the rules for ordering from a table QR.",
@@ -13751,9 +13676,7 @@
   "settings_pay_upi": "UPI",
   "settings_pay_upi_desc": "Customers pay straight to your UPI ID from any UPI app; staff confirm the payment.",
   "settings_pay_upi_id": "UPI ID",
-  "settings_pay_upi_id_hint": "The UPI ID payments go to. Check it with a {amount} test before turning UPI on.",
   "settings_pay_upi_off": "Off. No UPI QR is shown.",
-  "settings_pay_upi_on": "On. The till and QR orders can show your UPI QR.",
   "settings_rail_api_keys": "API keys",
   "settings_rail_api_keys_desc": "Keys for integrations and the assistant",
   "settings_rail_appearance": "Appearance",
@@ -13810,17 +13733,14 @@
   "settings_rail_ready": "Ready",
   "settings_rail_tax": "Tax and charges",
   "settings_rail_tax_desc": "GST and the service charge",
-  "settings_save_changes": "Save changes",
   "settings_save_conflict": "Someone else saved {sections} since you opened it. Reload that section to see their changes.",
   "settings_save_unsaved": "You have unsaved changes.",
   "settings_saved_toast": "Settings saved",
   "settings_section_error_body": "{message} Saving is off until it loads.",
   "settings_section_error_title": "Couldn't load {what}",
   "settings_see_plans": "See plans",
-  "settings_tax_aato": "Annual turnover (AATO)",
   "settings_tax_aato_10cr_plus": "₹10 crore or more",
   "settings_tax_aato_5cr_to_10cr": "₹5 crore to ₹10 crore",
-  "settings_tax_aato_hint": "From ₹10 crore the e-invoice portal takes an invoice only within 30 days. We alert you at day 20.",
   "settings_tax_aato_under_5cr": "Under ₹5 crore",
   "settings_tax_aato_unset": "Not set",
   "settings_tax_auto": "Generate automatically",
@@ -13833,7 +13753,6 @@
   "settings_tax_composition": "Composition scheme",
   "settings_tax_composition_hint": "You pay a fixed rate on turnover and don't charge GST separately.",
   "settings_tax_default_gst_rate": "Default GST rate",
-  "settings_tax_default_rate": "Default rate",
   "settings_tax_einvoicing": "E-invoicing",
   "settings_tax_einvoicing_hint": "Generate and check e-invoices from each order.",
   "settings_tax_err_gstin": "Enter the 15-character GSTIN, for example 29ABCDE1234F1Z5.",
@@ -13848,7 +13767,6 @@
   "settings_tax_inter_state": "Other state: IGST on each bill.",
   "settings_tax_intra_state": "Same state: CGST + SGST on each bill.",
   "settings_tax_invalid_gstin": "Not a valid GSTIN",
-  "settings_tax_invoice_numbers": "Invoice numbers",
   "settings_tax_invoice_prefix": "Invoice prefix",
   "settings_tax_keep_priced": "Orders placed before a change keep the tax they were priced with.",
   "settings_tax_lead": "GST on every bill and the service charge on POS orders.",
@@ -13884,7 +13802,6 @@
   "settings_tax_service_desc": "A percentage added to every dine-in bill, from the till or a table QR. Takeaway, online and delivery orders carry no service charge.",
   "settings_tax_service_hint": "Added to dine-in bills after discounts and taxed with the order. Enter 0 for none.",
   "settings_tax_service_pct": "Service charge (%)",
-  "settings_tax_state": "State",
   "settings_tax_state_reg": "State of registration",
   "settings_tax_unknown_regime": "Unknown tax regime '{regime}'. Choose GST.",
   "settings_tax_unknown_regime_body": "This regime isn't offered here, so nothing can be saved until you switch to GST.",
@@ -18853,11 +18770,9 @@
   "settings_promo_archive_desc": "The till stops applying it. Bills already rung up keep what they were charged.",
   "settings_promo_archived": "{name} removed",
   "settings_promo_brand_title": "From your brand",
-  "settings_promo_brand_desc": "Head office sets these for every outlet on the brand menu. They apply here while Promotions is on.",
   "settings_promo_empty_title": "No promotions yet",
   "settings_promo_empty_desc": "Set up an offer once and the till applies it to every bill it fits.",
   "settings_promo_list_aria": "Promotions",
-  "settings_promo_loading": "Loading promotions",
   "settings_promo_noun": "promotions",
   "settings_promo_rules_order": "When offers overlap, each item gets the one that saves the customer most; one bill offer applies on top of the items without one.",
   "settings_promo_rules_staff": "Offers are prices, not staff discounts: they don’t count towards a team member’s discount limit.",
@@ -22795,27 +22710,27 @@
   "mkt_u4_loyalty_worth": "Worth {amount} at today’s point value",
   "mkt_u4_loyalty_lead_short": "Points, tiers and bonus points.",
   "mkt_u4_loyalty_plan_body": "Reward repeat customers with points, tiers and bonus points.",
-  "set_u4_rail_upi": "UPI payments",
-  "set_u4_general_country": "Country: India",
-  "set_u4_general_pin_tap": "Tap the map where your outlet is",
-  "set_u4_hours_lead": "When {name} is open. Your online store follows these hours.",
-  "set_u4_hours_not_set_body": "Until you save hours, your online store doesn't know when you're open.",
-  "set_u4_brand_not_covered": "Not covered",
-  "set_u4_brand_access_level": "What HQ can open",
-  "set_u4_features_picks": "Free picks",
-  "set_u4_features_picks_none": "None picked yet.",
-  "set_u4_features_always_on": "Always on: {list}.",
-  "set_u4_features_always_on_more": "Always on: {list} and {count} more.",
-  "set_u4_features_show_all": "Show all",
-  "set_u4_features_show_less": "Show fewer",
-  "set_u4_features_extras_desc": "Turn on what this business uses. Each one adds its pages to the menu.",
-  "set_u4_features_other_plans": "On other plans",
-  "set_u4_features_other_plans_owner": "These come with a bigger plan. Compare the plans to add them.",
-  "set_u4_features_other_plans_other": "These come with a bigger plan. The owner can upgrade.",
-  "set_u4_features_catalog_retail": "Products, sizes, colours and prices.",
-  "set_u4_tags_blank_uses": "Left blank, the tag prints: {value}",
-  "set_u4o_unit_min": "min",
-  "set_u4o_online_lead": [
+  "settings_u4_rail_upi": "UPI payments",
+  "settings_u4_general_country": "Country: India",
+  "settings_u4_general_pin_tap": "Tap the map where your outlet is",
+  "settings_u4_hours_lead": "When {name} is open. Your online store follows these hours.",
+  "settings_u4_hours_not_set_body": "Until you save hours, your online store doesn't know when you're open.",
+  "settings_u4_brand_not_covered": "Not covered",
+  "settings_u4_brand_access_level": "What HQ can open",
+  "settings_u4_features_picks": "Free picks",
+  "settings_u4_features_picks_none": "None picked yet.",
+  "settings_u4_features_always_on": "Always on: {list}.",
+  "settings_u4_features_always_on_more": "Always on: {list} and {count} more.",
+  "settings_u4_features_show_all": "Show all",
+  "settings_u4_features_show_less": "Show fewer",
+  "settings_u4_features_extras_desc": "Turn on what this business uses. Each one adds its pages to the menu.",
+  "settings_u4_features_other_plans": "On other plans",
+  "settings_u4_features_other_plans_owner": "These come with a bigger plan. Compare the plans to add them.",
+  "settings_u4_features_other_plans_other": "These come with a bigger plan. The owner can upgrade.",
+  "settings_u4_features_catalog_retail": "Products, sizes, colours and prices.",
+  "settings_u4_tags_blank_uses": "Left blank, the tag prints: {value}",
+  "settings_u4o_unit_min": "min",
+  "settings_u4o_online_lead": [
     {
       "declarations": [
         "input vertical"
@@ -22829,7 +22744,7 @@
       }
     }
   ],
-  "set_u4o_online_takeaway": [
+  "settings_u4o_online_takeaway": [
     {
       "declarations": [
         "input vertical"
@@ -22843,7 +22758,7 @@
       }
     }
   ],
-  "set_u4o_online_takeaway_desc": [
+  "settings_u4o_online_takeaway_desc": [
     {
       "declarations": [
         "input vertical"
@@ -22857,7 +22772,7 @@
       }
     }
   ],
-  "set_u4o_online_err_takeaway": [
+  "settings_u4o_online_err_takeaway": [
     {
       "declarations": [
         "input vertical"
@@ -22871,7 +22786,7 @@
       }
     }
   ],
-  "set_u4o_online_prep": [
+  "settings_u4o_online_prep": [
     {
       "declarations": [
         "input vertical"
@@ -22885,7 +22800,7 @@
       }
     }
   ],
-  "set_u4o_online_pricing_desc": [
+  "settings_u4o_online_pricing_desc": [
     {
       "declarations": [
         "input vertical"
@@ -22901,8 +22816,7 @@
       }
     }
   ],
-  "set_u4o_online_sum_closed": "The store is closed: your store link says you aren't taking orders.",
-  "set_u4o_online_sum_open": [
+  "settings_u4o_online_sum_open": [
     {
       "declarations": [
         "input vertical"
@@ -22916,15 +22830,15 @@
       }
     }
   ],
-  "set_u4o_online_sum_guest": "They check out with a name and phone number, no account.",
-  "set_u4o_online_sum_google": "They sign in with Google, so they can see past orders and reorder.",
-  "set_u4o_online_sum_pay": "They can pay by {methods}.",
-  "set_u4o_online_sum_ready": "They're told it will be ready in {minutes} minutes.",
-  "set_u4o_online_sum_min": "Orders start at {amount}.",
-  "set_u4o_online_no_gateway": "Pay online needs a payment gateway first.",
-  "set_u4o_online_link": "Store link",
-  "set_u4o_online_qr": "QR code",
-  "set_u4o_board_board_desc": [
+  "settings_u4o_online_sum_guest": "They check out with a name and phone number, no account.",
+  "settings_u4o_online_sum_google": "They sign in with Google, so they can see past orders and reorder.",
+  "settings_u4o_online_sum_pay": "They can pay by {methods}.",
+  "settings_u4o_online_sum_ready": "They're told it will be ready in {minutes} minutes.",
+  "settings_u4o_online_sum_min": "Orders start at {amount}.",
+  "settings_u4o_online_no_gateway": "Pay online needs a payment gateway first.",
+  "settings_u4o_online_link": "Store link",
+  "settings_u4o_online_qr": "QR code",
+  "settings_u4o_board_board_desc": [
     {
       "declarations": [
         "input vertical"
@@ -22938,17 +22852,17 @@
       }
     }
   ],
-  "set_u4o_book_link": "Booking link",
-  "set_u4o_book_sum_request": "Guests book from your guest pages, and each request waits in Reservations until someone confirms it.",
-  "set_u4o_book_sum_instant": "Guests book from your guest pages, and a free time is confirmed on the spot.",
-  "set_u4o_book_sum_times": "Times are offered every {step}, at least {notice} ahead and up to {days} days ahead.",
-  "set_u4o_book_sum_times_now": "Times are offered every {step}, up to {days} days ahead.",
-  "set_u4o_book_sum_party": "Parties of {min} to {max} can book, up to {slots} bookings at a time.",
-  "set_u4o_book_sum_cancel": "Guests can cancel online until {duration} before.",
-  "set_u4o_book_sum_cancel_any": "Guests can cancel online up to the booked time.",
-  "set_u4o_kds_stations": "Stations",
-  "set_u4o_kds_tips": "Good to know",
-  "set_u4o_dev_lead": [
+  "settings_u4o_book_link": "Booking link",
+  "settings_u4o_book_sum_request": "Guests book from your guest pages, and each request waits in Reservations until someone confirms it.",
+  "settings_u4o_book_sum_instant": "Guests book from your guest pages, and a free time is confirmed on the spot.",
+  "settings_u4o_book_sum_times": "Times are offered every {step}, at least {notice} ahead and up to {days} days ahead.",
+  "settings_u4o_book_sum_times_now": "Times are offered every {step}, up to {days} days ahead.",
+  "settings_u4o_book_sum_party": "Parties of {min} to {max} can book, up to {slots} bookings at a time.",
+  "settings_u4o_book_sum_cancel": "Guests can cancel online until {duration} before.",
+  "settings_u4o_book_sum_cancel_any": "Guests can cancel online up to the booked time.",
+  "settings_u4o_kds_stations": "Stations",
+  "settings_u4o_kds_tips": "Good to know",
+  "settings_u4o_dev_lead": [
     {
       "declarations": [
         "input vertical",
@@ -22963,7 +22877,7 @@
       }
     }
   ],
-  "set_u4o_dev_empty_desc": [
+  "settings_u4o_dev_empty_desc": [
     {
       "declarations": [
         "input vertical"
@@ -22977,7 +22891,7 @@
       }
     }
   ],
-  "set_u4o_dev_pair_desc": [
+  "settings_u4o_dev_pair_desc": [
     {
       "declarations": [
         "input vertical"
@@ -22991,11 +22905,11 @@
       }
     }
   ],
-  "set_u4o_dev_online_note": "Online means it checked in within the last 5 minutes.",
-  "set_u4o_dev_in_use": "Devices in use",
-  "set_u4o_dev_in_use_of": "{active} of {limit} devices on your plan",
-  "set_u4o_dev_this_device": "This device",
-  "set_u4o_dev_hub_title": [
+  "settings_u4o_dev_online_note": "Online means it checked in within the last 5 minutes.",
+  "settings_u4o_dev_in_use": "Devices in use",
+  "settings_u4o_dev_in_use_of": "{active} of {limit} devices on your plan",
+  "settings_u4o_dev_this_device": "This device",
+  "settings_u4o_dev_hub_title": [
     {
       "declarations": [
         "input vertical"
@@ -23009,7 +22923,7 @@
       }
     }
   ],
-  "set_u4o_dev_hub_desc": [
+  "settings_u4o_dev_hub_desc": [
     {
       "declarations": [
         "input vertical"
@@ -23023,7 +22937,7 @@
       }
     }
   ],
-  "set_u4o_dev_no_hub_manage": [
+  "settings_u4o_dev_no_hub_manage": [
     {
       "declarations": [
         "input vertical"
@@ -23037,7 +22951,7 @@
       }
     }
   ],
-  "set_u4o_dev_make_hub_desc": [
+  "settings_u4o_dev_make_hub_desc": [
     {
       "declarations": [
         "input vertical"
@@ -23051,7 +22965,7 @@
       }
     }
   ],
-  "set_u4o_dev_stop_hub_desc": [
+  "settings_u4o_dev_stop_hub_desc": [
     {
       "declarations": [
         "input vertical"
@@ -23065,7 +22979,7 @@
       }
     }
   ],
-  "set_u4o_off_lead": [
+  "settings_u4o_off_lead": [
     {
       "declarations": [
         "input vertical"
@@ -23079,7 +22993,7 @@
       }
     }
   ],
-  "set_u4o_off_sum_window": [
+  "settings_u4o_off_sum_window": [
     {
       "declarations": [
         "input vertical",
@@ -23094,10 +23008,10 @@
       }
     }
   ],
-  "set_u4o_off_sum_pay": "Offline they take: {tenders}, up to {amount} per device per outage.",
-  "set_u4o_off_sum_approve": "A manager can approve up to {pct}% off: {order} per order and {outage} per device per outage.",
-  "set_u4o_off_approvals_desc": "Staff can give up to {pct}% off on their own. Above that, a manager approves on the till with their own device PIN, within these limits.",
-  "set_u4o_off_approvals_note": [
+  "settings_u4o_off_sum_pay": "Offline they take: {tenders}, up to {amount} per device per outage.",
+  "settings_u4o_off_sum_approve": "A manager can approve up to {pct}% off: {order} per order and {outage} per device per outage.",
+  "settings_u4o_off_approvals_desc": "Staff can give up to {pct}% off on their own. Above that, a manager approves on the till with their own device PIN, within these limits.",
+  "settings_u4o_off_approvals_note": [
     {
       "declarations": [
         "input vertical"
@@ -23111,13 +23025,13 @@
       }
     }
   ],
-  "set_u4o_notif_try": "Try it",
-  "set_u4o_notif_try_desc": "See what the summary looks like, or send yourself a test.",
-  "set_u4o_notif_no_whatsapp": "WhatsApp summaries aren’t available yet, so for now every summary goes by email.",
-  "set_u4o_keys_lead": "Keys let other software and AI tools work with {name}. What a key does is recorded as the person who made it, so give each key only what it needs.",
-  "set_u4o_keys_ai_desc": "AI assistants such as Claude or Cursor can look up and update your business with one of your keys. Whoever sets up the assistant needs the details below.",
-  "set_u4o_keys_ai_setup": "Setup details",
-  "set_u4o_guest_lead": [
+  "settings_u4o_notif_try": "Try it",
+  "settings_u4o_notif_try_desc": "See what the summary looks like, or send yourself a test.",
+  "settings_u4o_notif_no_whatsapp": "WhatsApp summaries aren’t available yet, so for now every summary goes by email.",
+  "settings_u4o_keys_lead": "Keys let other software and AI tools work with {name}. What a key does is recorded as the person who made it, so give each key only what it needs.",
+  "settings_u4o_keys_ai_desc": "AI assistants such as Claude or Cursor can look up and update your business with one of your keys. Whoever sets up the assistant needs the details below.",
+  "settings_u4o_keys_ai_setup": "Setup details",
+  "settings_u4o_guest_lead": [
     {
       "declarations": [
         "input vertical"
@@ -23131,7 +23045,7 @@
       }
     }
   ],
-  "set_u4o_guest_names_hint": [
+  "settings_u4o_guest_names_hint": [
     {
       "declarations": [
         "input vertical"
@@ -23145,7 +23059,7 @@
       }
     }
   ],
-  "set_u4o_guest_links_lead": [
+  "settings_u4o_guest_links_lead": [
     {
       "declarations": [
         "input vertical"
@@ -23159,7 +23073,7 @@
       }
     }
   ],
-  "set_u4o_guest_featured": [
+  "settings_u4o_guest_featured": [
     {
       "declarations": [
         "input vertical"
@@ -23173,7 +23087,7 @@
       }
     }
   ],
-  "set_u4o_guest_featured_lead": [
+  "settings_u4o_guest_featured_lead": [
     {
       "declarations": [
         "input vertical"
@@ -23187,7 +23101,7 @@
       }
     }
   ],
-  "set_u4o_guest_featured_menu_error": [
+  "settings_u4o_guest_featured_menu_error": [
     {
       "declarations": [
         "input vertical"
@@ -23201,7 +23115,7 @@
       }
     }
   ],
-  "set_u4o_guest_featured_list": [
+  "settings_u4o_guest_featured_list": [
     {
       "declarations": [
         "input vertical"
@@ -23215,7 +23129,7 @@
       }
     }
   ],
-  "set_u4o_guest_featured_add": [
+  "settings_u4o_guest_featured_add": [
     {
       "declarations": [
         "input vertical"
@@ -23229,7 +23143,7 @@
       }
     }
   ],
-  "set_u4o_guest_featured_search": [
+  "settings_u4o_guest_featured_search": [
     {
       "declarations": [
         "input vertical"
@@ -23243,7 +23157,7 @@
       }
     }
   ],
-  "set_u4o_guest_featured_loading": [
+  "settings_u4o_guest_featured_loading": [
     {
       "declarations": [
         "input vertical"
@@ -23257,7 +23171,7 @@
       }
     }
   ],
-  "set_u4o_guest_featured_none": [
+  "settings_u4o_guest_featured_none": [
     {
       "declarations": [
         "input vertical"
@@ -23271,7 +23185,7 @@
       }
     }
   ],
-  "set_u4o_guest_featured_missing": [
+  "settings_u4o_guest_featured_missing": [
     {
       "declarations": [
         "input vertical"
@@ -23285,7 +23199,7 @@
       }
     }
   ],
-  "set_u4o_guest_featured_ph": [
+  "settings_u4o_guest_featured_ph": [
     {
       "declarations": [
         "input vertical"
@@ -23299,7 +23213,7 @@
       }
     }
   ],
-  "set_u4o_guest_surprise_hint": [
+  "settings_u4o_guest_surprise_hint": [
     {
       "declarations": [
         "input vertical"
@@ -23313,65 +23227,65 @@
       }
     }
   ],
-  "set_u4o_guest_show_online": "Show on your online store",
-  "set_u4m_links_title": "Other payment settings",
-  "set_u4m_links_desc": "Payments are set up on more than one page. The others are here.",
-  "set_u4m_links_methods": "What the till accepts: cash, card, UPI and wallets.",
-  "set_u4m_links_upi_qr": "Your UPI ID for scan-to-pay, and the rules for ordering from a table QR.",
-  "set_u4m_links_upi": "Your UPI ID, so customers can scan to pay.",
-  "set_u4m_links_gateways": "Your Razorpay or Stripe keys, for payments taken online.",
-  "set_u4m_methods_summary": "The till takes {list}.",
-  "set_u4m_currency_fixed": "Prices, bills and reports are in rupees. This can't be changed yet.",
-  "set_u4m_pay_lead_upi": "Take UPI payments straight to your own UPI ID.",
-  "set_u4m_upi_on": "On. The till can show your UPI QR for the customer to scan.",
-  "set_u4m_upi_id_hint": "The UPI ID payments go to. After you save, show a test QR to check it.",
-  "set_u4m_upi_name_hint": "The name customers see in their UPI app before they pay.",
-  "set_u4m_upi_test": "Check your UPI ID",
-  "set_u4m_gw_lead": "Connect your own Razorpay or Stripe account to take payments online.",
-  "set_u4m_gw_desc_razorpay": "Cards, UPI and netbanking for payments taken online, settled into your Razorpay account.",
-  "set_u4m_gw_webhook_step_title": "One step left: add the webhook signing secret",
-  "set_u4m_gw_webhook_address": "Webhook address",
-  "set_u4m_gw_webhook_how": "In your {name} dashboard, add a webhook to this address with the payment events named below, then paste its signing secret above.",
-  "set_u4m_gw_no_address": "Your webhook address appears here once online payments are set up for your account. Ask support and we'll send it to you.",
-  "set_u4m_gw_events_names": "Events to tick in {name}: {events}.",
-  "set_u4m_gw_dev_address": "This is the app's own address, for development only.",
-  "set_u4m_gw_check": "Check the keys",
-  "set_u4m_gw_check_desc": "Asks {name} whether it accepts the saved keys.",
-  "set_u4m_gw_delete_desc": "Customers can't pay online with {name} until keys are added again.",
-  "set_u4m_apps_lead_shop": "Orders from marketplace apps like ONDC or magicpin that you key in at the till, so your books get the sale right.",
-  "set_u4m_apps_strays_title": "Food delivery apps are still on",
-  "set_u4m_apps_strays_body": "{apps} were turned on earlier, so the till still offers them. They are for food orders. Turn them off and save.",
-  "set_u4m_apps_strays_off": "Turn them off",
-  "set_u4m_apps_gstin": "The app's GSTIN",
-  "set_u4m_apps_gstin_hint": "For your state, from the GST invoice {payee} sends you. Your GST export reports these sales against it.",
-  "set_u4m_apps_rule_tax": "No GST is added to the bill. The app pays the GST on these orders, not you.",
-  "set_u4m_apps_rule_reports": "Your GST export lists them on their own, one line per app, not with your counter sales.",
-  "set_u4m_apps_legal": "In GST law the apps are e-commerce operators: they pay the 5% under section 9(5), and the sales go in GSTR-1 Table 14(b) against each operator GSTIN. Confirm this, and how packaging charges are billed on app orders, with your CA.",
-  "set_u4m_delivery_fee_places": "Fees by distance or area",
-  "set_u4m_delivery_fee_places_desc": "Each distance band or zone you draw on the map has its own fee and minimum order.",
-  "set_u4m_delivery_eta_row": "How the window is worked out",
-  "set_u4m_delivery_pay_pickup": "Paying at pickup",
-  "set_u4m_delivery_cod_phone": "Only verified phones can pay later",
-  "set_u4m_delivery_sms_desc": "Sends the rider the link by SMS once text messages are set up for your business. Until then, share it from the delivery board.",
-  "set_u4m_tax_lead_shop": "GST on every bill, and how your invoices are numbered.",
-  "set_u4m_tax_charge_on_shop": "GST is added to every bill.",
-  "set_u4m_tax_legal_missing_title": "E-invoices need your legal name",
-  "set_u4m_tax_legal_missing_body": "E-invoicing is on, but the legal name is empty. Enter it as on your GST certificate, or the portal will refuse your e-invoices.",
-  "set_u4m_tax_g_invoices": "Rates and invoice numbers",
-  "set_u4m_tax_g_invoices_desc": "How GST is worked out on a bill, and how its invoice is numbered.",
-  "set_u4m_tax_g_einvoice_desc": "For bills to GST-registered buyers. The government portal gives each one a reference number.",
-  "set_u4m_tax_rate_desc": "For items without a rate of their own.",
-  "set_u4m_tax_aato": "Last year's turnover",
-  "set_u4m_tax_aato_hint": "All sales across every GSTIN on your PAN in the last financial year. From ₹10 crore the portal takes an e-invoice only within 30 days of the bill, so we remind you at day 20.",
-  "set_u4m_tax_aato_note": "GST calls last year's turnover the aggregate annual turnover (AATO).",
-  "set_u4m_promo_own_title": "Your offers",
-  "set_u4m_promo_own_desc": "The till applies these to every bill they fit.",
-  "set_u4m_promo_brand_desc": "Head office sets these for every outlet. They apply here while Promotions is on, and only head office can change them.",
-  "set_u4m_promo_set_by": "Set by {brand} HQ",
-  "set_u4m_promo_set_by_hq": "Set by head office",
-  "set_u4m_promo_report_desc": "How each offer did: the bills it was on, units and the discount it gave.",
-  "set_u4m_promo_report_link": "Open the offers report",
-  "set_u4m_offers_empty_desc": "Bills that got an offer at the till show up here. Coupon codes aren't offers: they are counted separately.",
-  "set_u4m_offers_coupons_note": "Only offers the till applies by itself are counted here. Discounts from coupon codes are counted separately, with your coupons.",
-  "set_u4m_billing_plans_desc": "What each plan adds for this business. Every plan includes GST billing."
+  "settings_u4o_guest_show_online": "Show on your online store",
+  "settings_u4m_links_title": "Other payment settings",
+  "settings_u4m_links_desc": "Payments are set up on more than one page. The others are here.",
+  "settings_u4m_links_methods": "What the till accepts: cash, card, UPI and wallets.",
+  "settings_u4m_links_upi_qr": "Your UPI ID for scan-to-pay, and the rules for ordering from a table QR.",
+  "settings_u4m_links_upi": "Your UPI ID, so customers can scan to pay.",
+  "settings_u4m_links_gateways": "Your Razorpay or Stripe keys, for payments taken online.",
+  "settings_u4m_methods_summary": "The till takes {list}.",
+  "settings_u4m_currency_fixed": "Prices, bills and reports are in rupees. This can't be changed yet.",
+  "settings_u4m_pay_lead_upi": "Take UPI payments straight to your own UPI ID.",
+  "settings_u4m_upi_on": "On. The till can show your UPI QR for the customer to scan.",
+  "settings_u4m_upi_id_hint": "The UPI ID payments go to. After you save, show a test QR to check it.",
+  "settings_u4m_upi_name_hint": "The name customers see in their UPI app before they pay.",
+  "settings_u4m_upi_test": "Check your UPI ID",
+  "settings_u4m_gw_lead": "Connect your own Razorpay or Stripe account to take payments online.",
+  "settings_u4m_gw_desc_razorpay": "Cards, UPI and netbanking for payments taken online, settled into your Razorpay account.",
+  "settings_u4m_gw_webhook_step_title": "One step left: add the webhook signing secret",
+  "settings_u4m_gw_webhook_address": "Webhook address",
+  "settings_u4m_gw_webhook_how": "In your {name} dashboard, add a webhook to this address with the payment events named below, then paste its signing secret above.",
+  "settings_u4m_gw_no_address": "Your webhook address appears here once online payments are set up for your account. Ask support and we'll send it to you.",
+  "settings_u4m_gw_events_names": "Events to tick in {name}: {events}.",
+  "settings_u4m_gw_dev_address": "This is the app's own address, for development only.",
+  "settings_u4m_gw_check": "Check the keys",
+  "settings_u4m_gw_check_desc": "Asks {name} whether it accepts the saved keys.",
+  "settings_u4m_gw_delete_desc": "Customers can't pay online with {name} until keys are added again.",
+  "settings_u4m_apps_lead_shop": "Orders from marketplace apps like ONDC or magicpin that you key in at the till, so your books get the sale right.",
+  "settings_u4m_apps_strays_title": "Food delivery apps are still on",
+  "settings_u4m_apps_strays_body": "{apps} were turned on earlier, so the till still offers them. They are for food orders. Turn them off and save.",
+  "settings_u4m_apps_strays_off": "Turn them off",
+  "settings_u4m_apps_gstin": "The app's GSTIN",
+  "settings_u4m_apps_gstin_hint": "For your state, from the GST invoice {payee} sends you. Your GST export reports these sales against it.",
+  "settings_u4m_apps_rule_tax": "No GST is added to the bill. The app pays the GST on these orders, not you.",
+  "settings_u4m_apps_rule_reports": "Your GST export lists them on their own, one line per app, not with your counter sales.",
+  "settings_u4m_apps_legal": "In GST law the apps are e-commerce operators: they pay the 5% under section 9(5), and the sales go in GSTR-1 Table 14(b) against each operator GSTIN. Confirm this, and how packaging charges are billed on app orders, with your CA.",
+  "settings_u4m_delivery_fee_places": "Fees by distance or area",
+  "settings_u4m_delivery_fee_places_desc": "Each distance band or zone you draw on the map has its own fee and minimum order.",
+  "settings_u4m_delivery_eta_row": "How the window is worked out",
+  "settings_u4m_delivery_pay_pickup": "Paying at pickup",
+  "settings_u4m_delivery_cod_phone": "Only verified phones can pay later",
+  "settings_u4m_delivery_sms_desc": "Sends the rider the link by SMS once text messages are set up for your business. Until then, share it from the delivery board.",
+  "settings_u4m_tax_lead_shop": "GST on every bill, and how your invoices are numbered.",
+  "settings_u4m_tax_charge_on_shop": "GST is added to every bill.",
+  "settings_u4m_tax_legal_missing_title": "E-invoices need your legal name",
+  "settings_u4m_tax_legal_missing_body": "E-invoicing is on, but the legal name is empty. Enter it as on your GST certificate, or the portal will refuse your e-invoices.",
+  "settings_u4m_tax_g_invoices": "Rates and invoice numbers",
+  "settings_u4m_tax_g_invoices_desc": "How GST is worked out on a bill, and how its invoice is numbered.",
+  "settings_u4m_tax_g_einvoice_desc": "For bills to GST-registered buyers. The government portal gives each one a reference number.",
+  "settings_u4m_tax_rate_desc": "For items without a rate of their own.",
+  "settings_u4m_tax_aato": "Last year's turnover",
+  "settings_u4m_tax_aato_hint": "All sales across every GSTIN on your PAN in the last financial year. From ₹10 crore the portal takes an e-invoice only within 30 days of the bill, so we remind you at day 20.",
+  "settings_u4m_tax_aato_note": "GST calls last year's turnover the aggregate annual turnover (AATO).",
+  "settings_u4m_promo_own_title": "Your offers",
+  "settings_u4m_promo_own_desc": "The till applies these to every bill they fit.",
+  "settings_u4m_promo_brand_desc": "Head office sets these for every outlet. They apply here while Promotions is on, and only head office can change them.",
+  "settings_u4m_promo_set_by": "Set by {brand} HQ",
+  "settings_u4m_promo_set_by_hq": "Set by head office",
+  "settings_u4m_promo_report_desc": "How each offer did: the bills it was on, units and the discount it gave.",
+  "settings_u4m_promo_report_link": "Open the offers report",
+  "settings_u4m_offers_empty_desc": "Bills that got an offer at the till show up here. Coupon codes aren't offers: they are counted separately.",
+  "settings_u4m_offers_coupons_note": "Only offers the till applies by itself are counted here. Discounts from coupon codes are counted separately, with your coupons.",
+  "settings_u4m_billing_plans_desc": "What each plan adds for this business. Every plan includes GST billing."
 }

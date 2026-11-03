@@ -280,7 +280,12 @@
                 <TimeInput bind:value={d.sendAt} step={900} disabled={ro} class="w-36" />
               {/snippet}
             </SettingRow>
-            <SettingRow indent layout="stacked" label={m.settings_notif_include()} error={errors.sections}>
+            <SettingRow
+              indent
+              layout="stacked"
+              label={m.settings_notif_include()}
+              error={errors.sections}
+            >
               {#snippet control()}
                 <div class="grid gap-x-6 sm:grid-cols-2" data-summary-sections>
                   {#each DAILY_SUMMARY_SECTIONS as section (section)}
@@ -316,9 +321,9 @@
             </SettingRow>
           {/if}
           <SettingRow
-            label={m.set_u4o_notif_try()}
+            label={m.settings_u4o_notif_try()}
             description={mine || !recipients.data
-              ? m.set_u4o_notif_try_desc()
+              ? m.settings_u4o_notif_try_desc()
               : m.settings_notif_test_hint()}
           >
             {#snippet control()}
@@ -348,7 +353,7 @@
                 {/if}
               </p>
             {:else if !whatsappAvailable}
-              {m.set_u4o_notif_no_whatsapp()}
+              {m.settings_u4o_notif_no_whatsapp()}
             {/if}
           {/snippet}
         </SettingsGroup>
@@ -390,7 +395,9 @@
           description={whatsappOnPlan
             ? m.settings_notif_empty_whatsapp()
             : m.settings_notif_empty_email()}
-          action={canEdit ? { label: m.settings_notif_add(), icon: 'user-add', onclick: openAdd } : null}
+          action={canEdit
+            ? { label: m.settings_notif_add(), icon: 'user-add', onclick: openAdd }
+            : null}
         />
       {:else}
         <ul class="flex flex-col divide-y border-y" data-recipients>

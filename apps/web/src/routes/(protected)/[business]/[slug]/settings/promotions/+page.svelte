@@ -187,8 +187,8 @@
   }));
   const setBy = $derived(
     brandCatalog.data?.brandName
-      ? m.set_u4m_promo_set_by({ brand: brandCatalog.data.brandName })
-      : m.set_u4m_promo_set_by_hq(),
+      ? m.settings_u4m_promo_set_by({ brand: brandCatalog.data.brandName })
+      : m.settings_u4m_promo_set_by_hq(),
   );
 </script>
 
@@ -260,7 +260,8 @@
   <a
     href="{ws.base}/promotions/report"
     class="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline"
-    data-offers-report-link><Icon name="analytics" size={16} />{m.set_u4m_promo_report_link()}</a
+    data-offers-report-link
+    ><Icon name="analytics" size={16} />{m.settings_u4m_promo_report_link()}</a
   >
 {/snippet}
 
@@ -283,7 +284,7 @@
       retrying={promotions.isFetching}
     />
   {:else if !promotions.data}
-    <Section title={m.set_u4m_promo_own_title()} loading>
+    <Section title={m.settings_u4m_promo_own_title()} loading>
       <ListSkeleton rows={3} plain />
     </Section>
   {:else}
@@ -299,9 +300,9 @@
       />
     {:else}
       <Section
-        title={m.set_u4m_promo_own_title()}
+        title={m.settings_u4m_promo_own_title()}
         count={own.length}
-        description={m.set_u4m_promo_own_desc()}
+        description={m.settings_u4m_promo_own_desc()}
         footnote={rulesNote}
       >
         <ul class="flex flex-col divide-y border-y" aria-label={m.settings_promo_list_aria()}>
@@ -314,7 +315,7 @@
       <Section
         title={m.settings_promo_brand_title()}
         count={brand.length}
-        description={m.set_u4m_promo_brand_desc()}
+        description={m.settings_u4m_promo_brand_desc()}
         footnote={own.length === 0 ? rulesNote : undefined}
       >
         <ul class="flex flex-col divide-y border-y" aria-label={m.settings_promo_brand_title()}>
@@ -324,7 +325,7 @@
     {/if}
 
     {#if own.length > 0 || brand.length > 0}
-      <Section title={m.settings_offers_title()} description={m.set_u4m_promo_report_desc()}>
+      <Section title={m.settings_offers_title()} description={m.settings_u4m_promo_report_desc()}>
         {@render reportLink()}
       </Section>
     {/if}

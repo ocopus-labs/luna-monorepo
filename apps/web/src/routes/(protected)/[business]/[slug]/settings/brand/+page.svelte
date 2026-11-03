@@ -189,7 +189,7 @@
               {:else}
                 <span class="flex items-center gap-1.5 text-sm text-warning-ink">
                   <span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>
-                  {m.set_u4_brand_not_covered()}
+                  {m.settings_u4_brand_not_covered()}
                 </span>
               {/if}
             {/snippet}
@@ -205,7 +205,7 @@
           : m.settings_brand_access_franchisee_desc()}
       >
         {#if isOwner && data.relation === 'franchisee'}
-          <SettingRow label={m.set_u4_brand_access_level()} layout="stacked">
+          <SettingRow label={m.settings_u4_brand_access_level()} layout="stacked">
             {#snippet control()}
               <RadioGroup
                 aria-label={m.settings_brand_access_title()}
@@ -217,7 +217,7 @@
             {/snippet}
           </SettingRow>
         {:else}
-          <SettingRow label={m.set_u4_brand_access_level()}>
+          <SettingRow label={m.settings_u4_brand_access_level()}>
             {#snippet control()}{@render value(hqAccessLabel(data.hqAccess))}{/snippet}
           </SettingRow>
         {/if}

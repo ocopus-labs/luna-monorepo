@@ -9,7 +9,19 @@
   } from '@ocopus/client-core';
   import { OFFLINE_PIN_LENGTH, offlinePinProblem } from '@ocopus/domain/browser';
   import type { OfflineWriteGate } from '@ocopus/client-core';
-  import { Alert, Button, Checkbox, ConfirmDialog, Field, Icon, Input, PageHeader, SettingsGroup, StatusBadge, toast } from '@ocopus/ui';
+  import {
+    Alert,
+    Button,
+    Checkbox,
+    ConfirmDialog,
+    Field,
+    Icon,
+    Input,
+    PageHeader,
+    SettingsGroup,
+    StatusBadge,
+    toast,
+  } from '@ocopus/ui';
   import { onMount } from 'svelte';
   import AccountShell from '$lib/account/AccountShell.svelte';
   import { appLock } from '$lib/device/app-lock.svelte';
@@ -203,7 +215,8 @@
       body={m.device_pin_app_only_body()}
     />
   {:else}
-    <SettingsGroup class="pb-8"
+    <SettingsGroup
+      class="pb-8"
       id="pin"
       title="PIN"
       description={m.device_pin_section_description({ length: OFFLINE_PIN_LENGTH })}
@@ -212,94 +225,97 @@
         {#if mine}<StatusBadge tone="success" label={m.device_pin_set_badge()} />{/if}
       {/snippet}
       <div class="flex min-w-0 flex-col gap-5">
-
-      <p class="sr-only" role="status" aria-live="assertive">{error ?? ''}</p>
-      {#if otherActive}
-        <Alert tone="warning" title={m.device_pin_other_active_title()}>
-          {m.device_pin_other_active_body()}
-        </Alert>
-      {:else if mine && !showForm}
-        <div class="flex items-start gap-3">
-          <Icon name="lock" class="mt-0.5 shrink-0 text-muted-foreground" />
-          <p class="text-sm text-pretty text-muted-foreground">
-            {mine.keep ? m.device_pin_kept() : m.device_pin_not_kept()}
-            {m.device_pin_lock_rule()}
-          </p>
-        </div>
-        <div class="flex flex-wrap gap-2">
-          <Button size="touch" variant="outline" onclick={() => (editing = true)}
-            >{m.device_pin_change()}</Button
-          >
-          <Button size="touch" variant="outline" onclick={lockNow} loading={busy === 'lock'}>
-            <Icon name="lock" size={20} />{m.device_pin_lock_now()}
-          </Button>
-          <Button
-            size="touch"
-            variant="ghost"
-            onclick={() => (confirmRemove = true)}
-            loading={busy === 'remove'}>{m.device_pin_remove()}</Button
-          >
-        </div>
-      {:else}
-        <form
-          class="flex max-w-sm flex-col gap-5"
-          onsubmit={save}
-          novalidate
-          autocomplete="off"
-          data-private="pause"
-        >
-          <Field.Root required invalid={!!error}>
-            <Field.Label>{mine ? m.device_pin_new() : 'PIN'}</Field.Label>
-            <Input
-              type="password"
-              inputmode="numeric"
-              autocomplete="off"
-              data-1p-ignore
-              data-lpignore="true"
-              maxlength={OFFLINE_PIN_LENGTH}
-              bind:value={pin}
-              oninput={(e) => (pin = digits(e.currentTarget.value))}
-              class="h-12 text-lg tracking-[0.4em]"
-            />
-          </Field.Root>
-          <Field.Root required invalid={!!error}>
-            <Field.Label>{m.device_pin_again()}</Field.Label>
-            <Input
-              type="password"
-              inputmode="numeric"
-              autocomplete="off"
-              data-1p-ignore
-              data-lpignore="true"
-              maxlength={OFFLINE_PIN_LENGTH}
-              bind:value={confirm}
-              oninput={(e) => (confirm = digits(e.currentTarget.value))}
-              class="h-12 text-lg tracking-[0.4em]"
-            />
-            {#if error}<Field.Error message={error} />{/if}
-          </Field.Root>
-          <Field.Root orientation="horizontal" class="min-h-12 flex-nowrap items-start gap-3">
-            <Checkbox checked={keep} onCheckedChange={(v) => (keep = v === true)} class="mt-0.5" />
-            <div class="flex min-w-0 flex-col">
-              <Field.Label class="text-sm font-normal text-foreground"
-                >{m.device_pin_keep_label()}</Field.Label
-              >
-              <Field.Description>
-                {m.device_pin_keep_description()}
-              </Field.Description>
-            </div>
-          </Field.Root>
-          <div class="flex flex-wrap gap-2">
-            <Button type="submit" size="touch" loading={busy === 'save'}
-              >{m.device_pin_save()}</Button
-            >
-            {#if mine}
-              <Button size="touch" variant="ghost" onclick={() => (editing = false)}
-                >{m.common_cancel()}</Button
-              >
-            {/if}
+        <p class="sr-only" role="status" aria-live="assertive">{error ?? ''}</p>
+        {#if otherActive}
+          <Alert tone="warning" title={m.device_pin_other_active_title()}>
+            {m.device_pin_other_active_body()}
+          </Alert>
+        {:else if mine && !showForm}
+          <div class="flex items-start gap-3">
+            <Icon name="lock" class="mt-0.5 shrink-0 text-muted-foreground" />
+            <p class="text-sm text-pretty text-muted-foreground">
+              {mine.keep ? m.device_pin_kept() : m.device_pin_not_kept()}
+              {m.device_pin_lock_rule()}
+            </p>
           </div>
-        </form>
-      {/if}
+          <div class="flex flex-wrap gap-2">
+            <Button size="touch" variant="outline" onclick={() => (editing = true)}
+              >{m.device_pin_change()}</Button
+            >
+            <Button size="touch" variant="outline" onclick={lockNow} loading={busy === 'lock'}>
+              <Icon name="lock" size={20} />{m.device_pin_lock_now()}
+            </Button>
+            <Button
+              size="touch"
+              variant="ghost"
+              onclick={() => (confirmRemove = true)}
+              loading={busy === 'remove'}>{m.device_pin_remove()}</Button
+            >
+          </div>
+        {:else}
+          <form
+            class="flex max-w-sm flex-col gap-5"
+            onsubmit={save}
+            novalidate
+            autocomplete="off"
+            data-private="pause"
+          >
+            <Field.Root required invalid={!!error}>
+              <Field.Label>{mine ? m.device_pin_new() : 'PIN'}</Field.Label>
+              <Input
+                type="password"
+                inputmode="numeric"
+                autocomplete="off"
+                data-1p-ignore
+                data-lpignore="true"
+                maxlength={OFFLINE_PIN_LENGTH}
+                bind:value={pin}
+                oninput={(e) => (pin = digits(e.currentTarget.value))}
+                class="h-12 text-lg tracking-[0.4em]"
+              />
+            </Field.Root>
+            <Field.Root required invalid={!!error}>
+              <Field.Label>{m.device_pin_again()}</Field.Label>
+              <Input
+                type="password"
+                inputmode="numeric"
+                autocomplete="off"
+                data-1p-ignore
+                data-lpignore="true"
+                maxlength={OFFLINE_PIN_LENGTH}
+                bind:value={confirm}
+                oninput={(e) => (confirm = digits(e.currentTarget.value))}
+                class="h-12 text-lg tracking-[0.4em]"
+              />
+              {#if error}<Field.Error message={error} />{/if}
+            </Field.Root>
+            <Field.Root orientation="horizontal" class="min-h-12 flex-nowrap items-start gap-3">
+              <Checkbox
+                checked={keep}
+                onCheckedChange={(v) => (keep = v === true)}
+                class="mt-0.5"
+              />
+              <div class="flex min-w-0 flex-col">
+                <Field.Label class="text-sm font-normal text-foreground"
+                  >{m.device_pin_keep_label()}</Field.Label
+                >
+                <Field.Description>
+                  {m.device_pin_keep_description()}
+                </Field.Description>
+              </div>
+            </Field.Root>
+            <div class="flex flex-wrap gap-2">
+              <Button type="submit" size="touch" loading={busy === 'save'}
+                >{m.device_pin_save()}</Button
+              >
+              {#if mine}
+                <Button size="touch" variant="ghost" onclick={() => (editing = false)}
+                  >{m.common_cancel()}</Button
+                >
+              {/if}
+            </div>
+          </form>
+        {/if}
       </div>
     </SettingsGroup>
 
@@ -316,57 +332,59 @@
     />
 
     {#if data.shared}
-      <SettingsGroup class="pb-8"
+      <SettingsGroup
+        class="pb-8"
         id="offline"
         title={m.device_pin_offline_title()}
         description={m.device_pin_offline_shared_description()}
       >
         <div class="flex min-w-0 flex-col gap-5">
-        {#if !mine}
-          <p class="text-sm text-pretty text-muted-foreground">
-            {m.device_pin_offline_set_first()}
-          </p>
-        {:else if gate?.ok || (inGrant && gate && !gate.ok && gate.reason !== 'grant-expired')}
-          <div class="flex items-start gap-3">
-            <Icon name="wifi-off" class="mt-0.5 shrink-0 text-muted-foreground" />
-            <p class="text-sm text-pretty text-muted-foreground" data-offline-access="ready">
-              {grantUntil
-                ? m.device_pin_offline_ready_until({ time: grantUntil })
-                : m.device_pin_offline_ready()}
+          {#if !mine}
+            <p class="text-sm text-pretty text-muted-foreground">
+              {m.device_pin_offline_set_first()}
             </p>
-          </div>
-        {:else if offlineWrite.lastRefresh?.kind === 'refused' && offlineWrite.lastRefresh.code === 'OFFLINE_GRANT_DISABLED'}
-          <Alert tone="info">{m.device_pin_offline_off()}</Alert>
-        {:else}
-          <p class="text-sm text-pretty text-muted-foreground" data-offline-access="pending">
-            {m.device_pin_offline_pending()}
-          </p>
-        {/if}
-        <Button
-          size="touch"
-          variant="outline"
-          class="self-start"
-          onclick={refreshGrant}
-          loading={busy === 'refresh'}
-        >
-          <Icon name="refresh" size={20} />{m.device_pin_refresh_now()}
-        </Button>
+          {:else if gate?.ok || (inGrant && gate && !gate.ok && gate.reason !== 'grant-expired')}
+            <div class="flex items-start gap-3">
+              <Icon name="wifi-off" class="mt-0.5 shrink-0 text-muted-foreground" />
+              <p class="text-sm text-pretty text-muted-foreground" data-offline-access="ready">
+                {grantUntil
+                  ? m.device_pin_offline_ready_until({ time: grantUntil })
+                  : m.device_pin_offline_ready()}
+              </p>
+            </div>
+          {:else if offlineWrite.lastRefresh?.kind === 'refused' && offlineWrite.lastRefresh.code === 'OFFLINE_GRANT_DISABLED'}
+            <Alert tone="info">{m.device_pin_offline_off()}</Alert>
+          {:else}
+            <p class="text-sm text-pretty text-muted-foreground" data-offline-access="pending">
+              {m.device_pin_offline_pending()}
+            </p>
+          {/if}
+          <Button
+            size="touch"
+            variant="outline"
+            class="self-start"
+            onclick={refreshGrant}
+            loading={busy === 'refresh'}
+          >
+            <Icon name="refresh" size={20} />{m.device_pin_refresh_now()}
+          </Button>
         </div>
       </SettingsGroup>
     {:else}
       <!-- OFF-04b: an owner's or manager's own device sells offline too. -->
-      <SettingsGroup class="pb-8"
+      <SettingsGroup
+        class="pb-8"
         id="offline"
         title={m.device_pin_offline_title()}
         description={m.device_pin_offline_personal_description()}
       >
         <div class="flex min-w-0 flex-col gap-5">
-        <div class="flex items-start gap-3">
-          <Icon name="wifi-off" class="mt-0.5 shrink-0 text-muted-foreground" />
-          <p class="text-sm text-pretty text-muted-foreground" data-offline-access="personal">
-            {mine ? m.device_pin_personal_on() : m.device_pin_personal_set_first()}
-          </p>
-        </div>
+          <div class="flex items-start gap-3">
+            <Icon name="wifi-off" class="mt-0.5 shrink-0 text-muted-foreground" />
+            <p class="text-sm text-pretty text-muted-foreground" data-offline-access="personal">
+              {mine ? m.device_pin_personal_on() : m.device_pin_personal_set_first()}
+            </p>
+          </div>
         </div>
       </SettingsGroup>
     {/if}

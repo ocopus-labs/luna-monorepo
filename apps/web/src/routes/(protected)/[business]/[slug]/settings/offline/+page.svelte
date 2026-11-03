@@ -27,6 +27,7 @@
     SettingRow,
     SettingsGroup,
     Switch,
+    moneyText,
   } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
   import { businessVertical } from '$lib/i18n/vertical';
@@ -93,6 +94,9 @@
     MONEY.test(v.trim()) && Number(v) >= r.min && Number(v) <= r.max;
   const currency = $derived(settings.data?.currency ?? ws.currency);
   const money = (v: string | number) => formatMoney(Number(v), currency);
+  /** Whole amounts in sentences ("₹50,000", not "₹50,000.00"). */
+  const plain = (v: string | number) =>
+    moneyText(String(v), currency, { compactFrom: Infinity })?.short ?? money(v);
 
   const forms = new PageForms();
   const form = forms.add(
@@ -176,15 +180,15 @@
   const summary = $derived.by(() => {
     const s = form.baseline;
     if (!s) return [];
-    if (!s.enabled) return [m.settings_off_allow_off()];
+    if (!s.enabled) return []; // Off: the switch says so; nothing to repeat.
     const lines = [
-      m.set_u4o_off_sum_window({ vertical, window: dayLabel(Number(s.windowHours)) }),
+      m.settings_u4o_off_sum_window({ vertical, window: dayLabel(Number(s.windowHours)) }),
     ];
     if (s.tenders.length > 0) {
       const tenders = s.tenders
         .map((t) => tenderLabel(t))
         .reduce((first, second) => m.settings_list_and({ first, second }));
-      lines.push(m.set_u4o_off_sum_pay({ tenders, amount: money(s.cashPerPeriod) }));
+      lines.push(m.settings_u4o_off_sum_pay({ tenders, amount: plain(s.cashPerPeriod) }));
     }
     const off =
       Number(s.approveMaxPct) === 0 ||
@@ -193,10 +197,10 @@
     lines.push(
       off
         ? m.settings_off_zero_off({ pct: STAFF_PCT })
-        : m.set_u4o_off_sum_approve({
+        : m.settings_u4o_off_sum_approve({
             pct: s.approveMaxPct,
-            order: money(s.approveMaxPerOrder),
-            outage: money(s.approvePerPeriod),
+            order: plain(s.approveMaxPerOrder),
+            outage: plain(s.approvePerPeriod),
           }),
     );
     return lines;
@@ -216,7 +220,10 @@
 >
 
 <div class="flex flex-col gap-10">
-  <PageHeader title={m.settings_rail_offline()} description={m.set_u4o_off_lead({ vertical })} />
+  <PageHeader
+    title={m.settings_rail_offline()}
+    description={m.settings_u4o_off_lead({ vertical })}
+  />
 
   {#if settings.isError && !settings.data}
     <ErrorState
@@ -237,23 +244,25 @@
     {#if ro}<ReadOnlyNote text={OWNERS_ONLY} />{/if}
     <ConflictAlert {form} />
 
-    <section
-      aria-labelledby="offline-summary"
-      class="rounded-2xl border bg-card px-5 py-4"
-      data-testid="offline-summary"
-    >
-      <h2 id="offline-summary" class="text-sm font-semibold text-foreground">
-        {m.settings_inv_summary_title({ business: ws.name })}
-      </h2>
-      <ul class="mt-3 flex flex-col gap-2 text-[0.8125rem] leading-5 text-foreground">
-        {#each summary as line, i (i)}
-          <li class="flex items-start gap-2">
-            <Icon name="check-circle" size={16} class="mt-0.5 shrink-0 text-success" />
-            <span class="text-pretty">{line}</span>
-          </li>
-        {/each}
-      </ul>
-    </section>
+    {#if summary.length > 0}
+      <section
+        aria-labelledby="offline-summary"
+        class="rounded-2xl border bg-card px-5 py-4"
+        data-testid="offline-summary"
+      >
+        <h2 id="offline-summary" class="text-sm font-semibold text-foreground">
+          {m.settings_inv_summary_title({ business: ws.name })}
+        </h2>
+        <ul class="mt-3 flex flex-col gap-2 text-[0.8125rem] leading-5 text-foreground">
+          {#each summary as line, i (i)}
+            <li class="flex items-start gap-2">
+              <Icon name="check-circle" size={16} class="mt-0.5 shrink-0 text-success" />
+              <span class="text-pretty">{line}</span>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
 
     <div class="flex flex-col gap-8">
       <SettingsGroup
@@ -368,7 +377,7 @@
         <SettingsGroup
           id="offline-approvals"
           title={m.settings_off_approvals()}
-          description={m.set_u4o_off_approvals_desc({ pct: STAFF_PCT })}
+          description={m.settings_u4o_off_approvals_desc({ pct: STAFF_PCT })}
         >
           <SettingRow
             label={m.settings_off_max_discount_pct()}
@@ -424,7 +433,7 @@
           </SettingRow>
           {#snippet footnote()}
             {#if approvalsOff}{m.settings_off_zero_off({ pct: STAFF_PCT })}
-            {/if}{m.set_u4o_off_approvals_note({ vertical })}
+            {/if}{m.settings_u4o_off_approvals_note({ vertical })}
           {/snippet}
         </SettingsGroup>
       {/if}

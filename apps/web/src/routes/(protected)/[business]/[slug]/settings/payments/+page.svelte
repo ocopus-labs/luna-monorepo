@@ -201,7 +201,7 @@
 <div class="flex flex-col gap-10">
   <PageHeader
     {title}
-    description={access.qrOrdering.read ? m.settings_pay_lead() : m.set_u4m_pay_lead_upi()}
+    description={access.qrOrdering.read ? m.settings_pay_lead() : m.settings_u4m_pay_lead_upi()}
   />
 
   {#if readOnly}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
@@ -225,7 +225,7 @@
         <ConflictAlert form={upi} />
         {@render toggle(
           m.settings_pay_accept(),
-          d.enabled ? m.set_u4m_upi_on() : m.settings_pay_upi_off(),
+          d.enabled ? m.settings_u4m_upi_on() : m.settings_pay_upi_off(),
           d.enabled,
           (v) => (upi.draft!.enabled = v),
           !upi.editable,
@@ -235,7 +235,7 @@
             indent
             layout="stacked"
             label={m.settings_pay_upi_id()}
-            description={m.set_u4m_upi_id_hint()}
+            description={m.settings_u4m_upi_id_hint()}
             error={ue.vpa}
           >
             {#snippet control()}
@@ -253,7 +253,7 @@
             indent
             layout="stacked"
             label={m.settings_pay_merchant()}
-            description={m.set_u4m_upi_name_hint()}
+            description={m.settings_u4m_upi_name_hint()}
             error={ue.merchantName}
           >
             {#snippet control()}
@@ -268,7 +268,7 @@
           {#if upiQuery.data?.enabled && upiQuery.data.vpa && !upi.dirty}
             <SettingRow
               indent
-              label={m.set_u4m_upi_test()}
+              label={m.settings_u4m_upi_test()}
               description={m.settings_pay_test_caption({ amount: one })}
               error={testError}
             >

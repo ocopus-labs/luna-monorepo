@@ -50,11 +50,11 @@
 >
 
 <div class="flex flex-col gap-10">
-  <PageHeader title={m.settings_rail_credentials()} description={m.set_u4m_gw_lead()} />
+  <PageHeader title={m.settings_rail_credentials()} description={m.settings_u4m_gw_lead()} />
 
   {#if missingWebhook}
     <div data-testid="readiness-strip">
-      <Alert tone="warning" title={m.set_u4m_gw_webhook_step_title()} role="status">
+      <Alert tone="warning" title={m.settings_u4m_gw_webhook_step_title()} role="status">
         {m.settings_pay_gw_webhook_body()}
       </Alert>
     </div>

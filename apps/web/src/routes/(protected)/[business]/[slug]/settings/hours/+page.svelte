@@ -157,7 +157,7 @@
     title={m.settings_rail_hours()}
     description={vertical === 'restaurant'
       ? m.settings_hours_lead({ name: ws.name })
-      : m.set_u4_hours_lead({ name: ws.name })}
+      : m.settings_u4_hours_lead({ name: ws.name })}
   />
 
   {#if business.isError && !business.data}
@@ -175,7 +175,7 @@
       title={m.settings_hours_not_set()}
       description={vertical === 'restaurant'
         ? m.settings_hours_not_set_body()
-        : m.set_u4_hours_not_set_body()}
+        : m.settings_u4_hours_not_set_body()}
       action={hours.editable ? { label: m.settings_hours_typical(), onclick: startTypical } : null}
     />
     {#if !hours.editable}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}

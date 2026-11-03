@@ -92,7 +92,7 @@
     if (!b) return '';
     const on = PAYMENT_TENDERS.filter((t) => b[t]).map((t) => tenderLabel(t).toLowerCase());
     const list = on.reduce((first, second) => m.settings_list_and({ first, second }));
-    return m.set_u4m_methods_summary({ list });
+    return m.settings_u4m_methods_summary({ list });
   });
 </script>
 
@@ -165,7 +165,10 @@
         title={m.settings_methods_currency()}
         description={m.settings_methods_currency_desc()}
       >
-        <SettingRow label={m.settings_methods_currency()} description={m.set_u4m_currency_fixed()}>
+        <SettingRow
+          label={m.settings_methods_currency()}
+          description={m.settings_u4m_currency_fixed()}
+        >
           {#snippet control()}
             <span class="block text-right text-sm text-foreground">{m.settings_methods_inr()}</span>
           {/snippet}

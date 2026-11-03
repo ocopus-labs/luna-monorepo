@@ -211,7 +211,7 @@
       class="items-start text-left"
     />
   {:else if !stations.data || !categories.data}
-    <Section title={m.set_u4o_kds_stations()} loading>
+    <Section title={m.settings_u4o_kds_stations()} loading>
       <ListSkeleton rows={3} mark="round" />
     </Section>
   {:else}
@@ -221,7 +221,9 @@
         icon="kitchen"
         title={m.settings_kds_empty_title()}
         description={m.settings_kds_empty_desc()}
-        action={canEdit ? { label: m.settings_kds_add_station(), onclick: () => openSheet(null) } : null}
+        action={canEdit
+          ? { label: m.settings_kds_add_station(), onclick: () => openSheet(null) }
+          : null}
       />
     {:else}
       {#if (unassigned.data?.length ?? 0) > 0}
@@ -231,7 +233,7 @@
         </Alert>
       {/if}
 
-      <Section title={m.set_u4o_kds_stations()} count={active.length}>
+      <Section title={m.settings_u4o_kds_stations()} count={active.length}>
         <ul class="flex flex-col divide-y border-y" aria-label={m.settings_kds_list_aria()}>
           {#each active as station, index (station.id)}
             {@const cats = categoryNames(station)}
@@ -319,7 +321,7 @@
     {/if}
 
     <!-- Where the two kitchen settings live, so nobody builds a station for bottled water. -->
-    <Section title={m.set_u4o_kds_tips()}>
+    <Section title={m.settings_u4o_kds_tips()}>
       <div class="flex max-w-2xl flex-col gap-3 text-sm leading-6 text-muted-foreground">
         <p>
           <RichText text={m.settings_kds_other_counter({ lead: slot('lead'), link: slot('link') })}>

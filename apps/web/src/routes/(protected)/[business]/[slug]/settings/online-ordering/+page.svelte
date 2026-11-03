@@ -101,7 +101,7 @@
         if (!Number.isInteger(prep) || prep < 1 || prep > 300)
           e.estimatedPrepTime = m.settings_online_err_prep();
         if (d.enabled && !d.acceptsTakeaway)
-          e.acceptsTakeaway = m.set_u4o_online_err_takeaway({ vertical: businessVertical() });
+          e.acceptsTakeaway = m.settings_u4o_online_err_takeaway({ vertical: businessVertical() });
         if (d.enabled && d.methods.length === 0) e.methods = m.settings_online_err_methods();
         return e;
       },
@@ -172,19 +172,21 @@
   const summary = $derived.by(() => {
     const s = form.baseline;
     if (!s) return [];
-    if (!s.enabled) return [m.set_u4o_online_sum_closed()];
-    const lines: string[] = [m.set_u4o_online_sum_open({ vertical })];
-    lines.push(s.authEnabled ? m.set_u4o_online_sum_google() : m.set_u4o_online_sum_guest());
+    if (!s.enabled) return []; // Off: the switch says so; nothing to repeat.
+    const lines: string[] = [m.settings_u4o_online_sum_open({ vertical })];
+    lines.push(
+      s.authEnabled ? m.settings_u4o_online_sum_google() : m.settings_u4o_online_sum_guest(),
+    );
     if (s.methods.length > 0) {
       const methods = s.methods
         .map((x) => onlineMethodLabel(x).toLowerCase())
         .reduce((first, second) => m.settings_list_and({ first, second }));
-      lines.push(m.set_u4o_online_sum_pay({ methods }));
+      lines.push(m.settings_u4o_online_sum_pay({ methods }));
     }
     const min = Number(s.minOrderAmount || 0);
     lines.push(
-      `${m.set_u4o_online_sum_ready({ minutes: s.estimatedPrepTime })}${
-        min > 0 ? ` ${m.set_u4o_online_sum_min({ amount: money(s.minOrderAmount) })}` : ''
+      `${m.settings_u4o_online_sum_ready({ minutes: s.estimatedPrepTime })}${
+        min > 0 ? ` ${m.settings_u4o_online_sum_min({ amount: money(s.minOrderAmount) })}` : ''
       }`,
     );
     return lines;
@@ -209,7 +211,7 @@
 <div class="flex flex-col gap-10">
   <PageHeader
     title={m.settings_rail_online_ordering()}
-    description={m.set_u4o_online_lead({ vertical })}
+    description={m.settings_u4o_online_lead({ vertical })}
   />
 
   {#if storedOnlineBroken && readiness.data}
@@ -242,23 +244,25 @@
     {#if ro}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
     <ConflictAlert {form} />
 
-    <section
-      aria-labelledby="online-summary"
-      class="rounded-2xl border bg-card px-5 py-4"
-      data-testid="online-summary"
-    >
-      <h2 id="online-summary" class="text-sm font-semibold text-foreground">
-        {m.settings_inv_summary_title({ business: ws.name })}
-      </h2>
-      <ul class="mt-3 flex flex-col gap-2 text-[0.8125rem] leading-5 text-foreground">
-        {#each summary as line, i (i)}
-          <li class="flex items-start gap-2">
-            <Icon name="check-circle" size={16} class="mt-0.5 shrink-0 text-success" />
-            <span class="text-pretty">{line}</span>
-          </li>
-        {/each}
-      </ul>
-    </section>
+    {#if summary.length > 0}
+      <section
+        aria-labelledby="online-summary"
+        class="rounded-2xl border bg-card px-5 py-4"
+        data-testid="online-summary"
+      >
+        <h2 id="online-summary" class="text-sm font-semibold text-foreground">
+          {m.settings_inv_summary_title({ business: ws.name })}
+        </h2>
+        <ul class="mt-3 flex flex-col gap-2 text-[0.8125rem] leading-5 text-foreground">
+          {#each summary as line, i (i)}
+            <li class="flex items-start gap-2">
+              <Icon name="check-circle" size={16} class="mt-0.5 shrink-0 text-success" />
+              <span class="text-pretty">{line}</span>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
 
     <div class="flex flex-col gap-8">
       <SettingsGroup
@@ -277,8 +281,8 @@
         {#if d.enabled}
           <SettingRow
             indent
-            label={m.set_u4o_online_takeaway({ vertical })}
-            description={m.set_u4o_online_takeaway_desc({ vertical })}
+            label={m.settings_u4o_online_takeaway({ vertical })}
+            description={m.settings_u4o_online_takeaway_desc({ vertical })}
             error={fe.acceptsTakeaway}
           >
             {#snippet control()}
@@ -314,7 +318,7 @@
           </SettingRow>
           <SettingRow
             indent
-            label={m.set_u4o_online_prep({ vertical })}
+            label={m.settings_u4o_online_prep({ vertical })}
             description={m.settings_online_prep_hint()}
             error={fe.estimatedPrepTime}
           >
@@ -327,7 +331,7 @@
                   disabled={ro}
                   class="w-20 text-right tabular-nums"
                 />
-                <span class="text-sm text-muted-foreground">{m.set_u4o_unit_min()}</span>
+                <span class="text-sm text-muted-foreground">{m.settings_u4o_unit_min()}</span>
               </span>
             {/snippet}
           </SettingRow>
@@ -360,7 +364,11 @@
           {/each}
           {#snippet footnote()}
             {#if fe.methods}
-              <p id="online-methods-error" class="text-sm font-medium text-destructive" role="alert">
+              <p
+                id="online-methods-error"
+                class="text-sm font-medium text-destructive"
+                role="alert"
+              >
                 {fe.methods}
               </p>
             {/if}
@@ -369,7 +377,7 @@
                 <span
                   >{readiness.data.status === 'webhook_secret_missing'
                     ? m.settings_online_webhook_missing()
-                    : m.set_u4o_online_no_gateway()}</span
+                    : m.settings_u4o_online_no_gateway()}</span
                 >
                 <a
                   href="{ws.base}/payments/credentials"
@@ -385,7 +393,7 @@
       <SettingsGroup
         id="pricing"
         title={m.settings_online_pricing()}
-        description={m.set_u4o_online_pricing_desc({ vertical })}
+        description={m.settings_u4o_online_pricing_desc({ vertical })}
       >
         <div class="flex flex-col gap-2">
           <RateInEffect
@@ -402,7 +410,7 @@
         title={m.settings_online_share()}
         description={m.settings_online_share_desc()}
       >
-        <SettingRow layout="stacked" label={m.set_u4o_online_link()}>
+        <SettingRow layout="stacked" label={m.settings_u4o_online_link()}>
           {#snippet control()}
             <div class="flex flex-col gap-3">
               <code
@@ -425,7 +433,7 @@
             </div>
           {/snippet}
         </SettingRow>
-        <SettingRow layout="stacked" label={m.set_u4o_online_qr()}>
+        <SettingRow layout="stacked" label={m.settings_u4o_online_qr()}>
           {#snippet control()}
             <div class="flex flex-wrap items-end gap-4" bind:this={qrWrap}>
               <QrCode

@@ -161,7 +161,7 @@
     // The catalog's registry line says "menu"; a shop reads its own words.
     const d = (
       f.slug === 'menu' && ws.type === 'retail'
-        ? m.set_u4_features_catalog_retail()
+        ? m.settings_u4_features_catalog_retail()
         : featureDescription(f.slug, f.description)
     ).trim();
     const bits = [stop(d)];
@@ -400,11 +400,13 @@
         </SettingRow>
         {#if free}
           <SettingRow
-            label={m.set_u4_features_picks()}
-            description={picksOn.length ? list(picksOn) : m.set_u4_features_picks_none()}
+            label={m.settings_u4_features_picks()}
+            description={picksOn.length ? list(picksOn) : m.settings_u4_features_picks_none()}
           >
             {#snippet control()}
-              <span class="text-sm font-medium text-foreground tabular-nums" data-testid="feature-slots"
+              <span
+                class="text-sm font-medium text-foreground tabular-nums"
+                data-testid="feature-slots"
                 >{m.settings_features_picks_used({ used: picksUsed, limit: pickLimit })}</span
               >
             {/snippet}
@@ -414,15 +416,17 @@
           <div class="flex flex-col items-start gap-2">
             <p>
               {alwaysOnAll.length > alwaysOnShown.length
-                ? m.set_u4_features_always_on_more({
+                ? m.settings_u4_features_always_on_more({
                     list: list(alwaysOnShown),
                     count: alwaysOnAll.length - alwaysOnShown.length,
                   })
-                : m.set_u4_features_always_on({ list: list(alwaysOnShown) })}
+                : m.settings_u4_features_always_on({ list: list(alwaysOnShown) })}
             </p>
             {#if alwaysOnAll.length > ALWAYS_ON_SHOWN}
               <Button variant="ghost" class="-mx-3" onclick={() => (allAlwaysOn = !allAlwaysOn)}>
-                {allAlwaysOn ? m.set_u4_features_show_less() : m.set_u4_features_show_all()}
+                {allAlwaysOn
+                  ? m.settings_u4_features_show_less()
+                  : m.settings_u4_features_show_all()}
               </Button>
             {/if}
             {#if !canToggle}<ReadOnlyNote text={FEATURES_OWNERS} />{/if}
@@ -433,7 +437,7 @@
       <SettingsGroup
         id="extras"
         title={m.settings_features_extras()}
-        description={m.set_u4_features_extras_desc()}
+        description={m.settings_u4_features_extras_desc()}
       >
         <div class="flex flex-col divide-y" data-testid="feature-list">
           {#each optional as f (f.slug)}
@@ -471,16 +475,18 @@
       {#if locked.length > 0}
         <SettingsGroup
           id="other-plans"
-          title={m.set_u4_features_other_plans()}
+          title={m.settings_u4_features_other_plans()}
           description={access.isOwner
-            ? m.set_u4_features_other_plans_owner()
-            : m.set_u4_features_other_plans_other()}
+            ? m.settings_u4_features_other_plans_owner()
+            : m.settings_u4_features_other_plans_other()}
         >
           {#each locked as f (f.slug)}
             <div data-feature={f.slug} data-locked class="py-4 first:pt-0 last:pb-0">
               <SettingRow label={f.label} description={sentence(f.description)}>
                 {#snippet control()}
-                  <span class="flex items-center gap-1.5 text-sm whitespace-nowrap text-muted-foreground">
+                  <span
+                    class="flex items-center gap-1.5 text-sm whitespace-nowrap text-muted-foreground"
+                  >
                     <Icon name="lock" size={16} />
                     {tierLabel(f.tier)}
                   </span>

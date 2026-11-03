@@ -2,7 +2,12 @@
   import { onMount } from 'svelte';
   import { SegmentedControl, Skeleton, cn } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
-  import { PREVIEW_MESSAGE, PREVIEW_READY, type PreviewPayload, type PreviewView } from './preview-protocol';
+  import {
+    PREVIEW_MESSAGE,
+    PREVIEW_READY,
+    type PreviewPayload,
+    type PreviewView,
+  } from './preview-protocol';
 
   /**
    * The live preview of Settings › Guest pages (GC3, plan §7.2): the guest
@@ -78,7 +83,8 @@
 
   onMount(() => {
     const onMessage = (event: MessageEvent) => {
-      if (event.origin !== location.origin || !frame || event.source !== frame.contentWindow) return;
+      if (event.origin !== location.origin || !frame || event.source !== frame.contentWindow)
+        return;
       if ((event.data as { type?: unknown })?.type === PREVIEW_READY) ready = true;
     };
     window.addEventListener('message', onMessage);
@@ -113,15 +119,32 @@
   });
   const deviceOptions = $derived([
     { value: 'phone', label: m.settings_guest_preview_phone(), icon: 'device-phone' as const },
-    { value: 'desktop', label: m.settings_guest_preview_desktop(), icon: 'device-desktop' as const },
+    {
+      value: 'desktop',
+      label: m.settings_guest_preview_desktop(),
+      icon: 'device-desktop' as const,
+    },
   ]);
   const modeOptions = $derived([
-    { value: 'light', label: m.settings_guest_preview_light(), icon: 'light' as const, disabled: !!forcedMode },
-    { value: 'dark', label: m.settings_guest_preview_dark(), icon: 'theme' as const, disabled: !!forcedMode },
+    {
+      value: 'light',
+      label: m.settings_guest_preview_light(),
+      icon: 'light' as const,
+      disabled: !!forcedMode,
+    },
+    {
+      value: 'dark',
+      label: m.settings_guest_preview_dark(),
+      icon: 'theme' as const,
+      disabled: !!forcedMode,
+    },
   ]);
 </script>
 
-<div class={cn('flex min-h-0 flex-col gap-3', fill && 'flex-1', className)} data-testid="guest-preview">
+<div
+  class={cn('flex min-h-0 flex-col gap-3', fill && 'flex-1', className)}
+  data-testid="guest-preview"
+>
   <div class={cn('flex flex-wrap items-center gap-2', !fill && 'justify-between')}>
     <SegmentedControl
       bind:value={() => surface, (v) => (surface = v as PreviewView)}

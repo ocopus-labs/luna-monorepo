@@ -158,7 +158,7 @@
 
   /** What a blank field prints (the business's own detail), said, not shown as a placeholder. */
   const blankUses = (v: string | null | undefined) =>
-    v ? m.set_u4_tags_blank_uses({ value: v }) : m.settings_tags_blank_uses_business();
+    v ? m.settings_u4_tags_blank_uses({ value: v }) : m.settings_tags_blank_uses_business();
 
   function addSize() {
     if (!form.draft || form.draft.sizes.length >= L.sizeChartEntries) return;
@@ -340,7 +340,10 @@
         >
           {#snippet control()}<Switch bind:checked={d.showPrice} disabled={ro} />{/snippet}
         </SettingRow>
-        <SettingRow label={m.settings_tags_packaged()} description={m.settings_tags_packaged_hint()}>
+        <SettingRow
+          label={m.settings_tags_packaged()}
+          description={m.settings_tags_packaged_hint()}
+        >
           {#snippet control()}<Switch bind:checked={d.packaged} disabled={ro} />{/snippet}
         </SettingRow>
         {#if d.packaged}

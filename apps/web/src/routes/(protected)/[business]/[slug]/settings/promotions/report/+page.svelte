@@ -95,7 +95,7 @@
           kind="first-run"
           icon="tag"
           title={m.settings_offers_empty_title()}
-          description={m.set_u4m_offers_empty_desc()}
+          description={m.settings_u4m_offers_empty_desc()}
         />
       {/snippet}
       {#snippet data(d)}
@@ -106,7 +106,7 @@
       class="text-xs leading-[1.125rem] text-pretty text-muted-foreground"
       data-offers-coupons-note
     >
-      {m.set_u4m_offers_coupons_note()}
+      {m.settings_u4m_offers_coupons_note()}
     </p>
   </div>
 </div>

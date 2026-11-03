@@ -337,7 +337,7 @@
   <span class="block text-right text-sm text-foreground">{text}</span>
 {/snippet}
 {#snippet pricedNote()}{m.settings_tax_keep_priced()}{/snippet}
-{#snippet aatoNote()}{m.set_u4m_tax_aato_note()}{/snippet}
+{#snippet aatoNote()}{m.settings_u4m_tax_aato_note()}{/snippet}
 {#snippet chargeNote()}
   <span class="text-warning-ink">{m.settings_tax_not_decided_note()}</span>
 {/snippet}
@@ -345,7 +345,7 @@
 <div class="flex flex-col gap-10">
   <PageHeader
     title={m.settings_rail_tax()}
-    description={food ? m.settings_tax_lead() : m.set_u4m_tax_lead_shop()}
+    description={food ? m.settings_tax_lead() : m.settings_u4m_tax_lead_shop()}
   />
 
   {#if gstForm.loaded && !gstForm.editable}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
@@ -380,8 +380,8 @@
         </Alert>
       {/if}
       {#if legalNameMissing}
-        <Alert tone="warning" title={m.set_u4m_tax_legal_missing_title()} role="status">
-          {m.set_u4m_tax_legal_missing_body()}
+        <Alert tone="warning" title={m.settings_u4m_tax_legal_missing_title()} role="status">
+          {m.settings_u4m_tax_legal_missing_body()}
         </Alert>
       {/if}
 
@@ -403,7 +403,7 @@
           description={d.enabled
             ? food
               ? m.settings_tax_charge_on()
-              : m.set_u4m_tax_charge_on_shop()
+              : m.settings_u4m_tax_charge_on_shop()
             : m.settings_tax_charge_off()}
         >
           {#snippet control()}
@@ -515,12 +515,12 @@
       {#if d.enabled}
         <SettingsGroup
           id="invoices"
-          title={m.set_u4m_tax_g_invoices()}
-          description={m.set_u4m_tax_g_invoices_desc()}
+          title={m.settings_u4m_tax_g_invoices()}
+          description={m.settings_u4m_tax_g_invoices_desc()}
         >
           <SettingRow
             label={m.settings_tax_default_gst_rate()}
-            description={m.set_u4m_tax_rate_desc()}
+            description={m.settings_u4m_tax_rate_desc()}
           >
             {#snippet control()}
               {#if ro}
@@ -603,7 +603,7 @@
         <SettingsGroup
           id="einvoice"
           title={m.settings_tax_einvoicing()}
-          description={m.set_u4m_tax_g_einvoice_desc()}
+          description={m.settings_u4m_tax_g_einvoice_desc()}
           footnote={d.eInvoiceEnabled ? aatoNote : undefined}
         >
           <SettingRow
@@ -615,7 +615,11 @@
             {/snippet}
           </SettingRow>
           {#if d.eInvoiceEnabled}
-            <SettingRow indent label={m.set_u4m_tax_aato()} description={m.set_u4m_tax_aato_hint()}>
+            <SettingRow
+              indent
+              label={m.settings_u4m_tax_aato()}
+              description={m.settings_u4m_tax_aato_hint()}
+            >
               {#snippet control()}
                 {#if ro}
                   {@render value(

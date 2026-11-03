@@ -492,7 +492,7 @@
                 <Field.Error message={ie.postalCode} />
               </Field.Root>
             </div>
-            <p class="text-xs text-muted-foreground">{m.set_u4_general_country()}</p>
+            <p class="text-xs text-muted-foreground">{m.settings_u4_general_country()}</p>
           </div>
           <div class="flex flex-col gap-2 py-4">
             <p class="text-sm font-medium text-foreground">{m.settings_general_pin()}</p>
@@ -503,7 +503,7 @@
               value={identity.draft.pin}
               onChange={(at) => identity.draft && (identity.draft.pin = at)}
               label={m.settings_general_pin()}
-              hint={m.set_u4_general_pin_tap()}
+              hint={m.settings_u4_general_pin_tap()}
               class="h-56"
             />
           </div>

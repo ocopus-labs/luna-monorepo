@@ -88,7 +88,9 @@
   });
 </script>
 
-<svelte:head><title>{m.account_privacy_page_title({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
+<svelte:head
+  ><title>{m.account_privacy_page_title({ app: env.PUBLIC_APP_NAME })}</title></svelte:head
+>
 
 <div class="flex flex-col gap-8">
   <PageHeader title={m.account_privacy_title()} description={m.account_privacy_lead()} />
@@ -99,7 +101,7 @@
     description={m.account_privacy_consent_description()}
   >
     <div class="flex min-w-0 flex-col gap-5">
-    <ConsentSection />
+      <ConsentSection />
     </div>
   </SettingsGroup>
 
@@ -109,21 +111,21 @@
     description={m.account_privacy_data_description()}
   >
     <div class="flex min-w-0 flex-col gap-5">
-    <div class="flex flex-col gap-2">
-      <div class="flex flex-wrap items-center gap-3">
-        <Button variant="outline" loading={exporting} disabled={building} onclick={exportData}>
-          <Icon name="data-export" size={16} />
-          {building ? m.account_privacy_preparing() : m.account_privacy_email_copy()}
-        </Button>
-        {#if exportNote}<p class="text-sm text-destructive" role="alert">{exportNote}</p>{/if}
+      <div class="flex flex-col gap-2">
+        <div class="flex flex-wrap items-center gap-3">
+          <Button variant="outline" loading={exporting} disabled={building} onclick={exportData}>
+            <Icon name="data-export" size={16} />
+            {building ? m.account_privacy_preparing() : m.account_privacy_email_copy()}
+          </Button>
+          {#if exportNote}<p class="text-sm text-destructive" role="alert">{exportNote}</p>{/if}
+        </div>
+        <p class="text-sm text-muted-foreground empty:hidden" aria-live="polite">
+          {statusLine ?? ''}
+        </p>
+        <p class="text-xs text-muted-foreground">
+          {m.account_privacy_link_hours({ hours: String(DATA_EXPORT_LINK_HOURS) })}
+        </p>
       </div>
-      <p class="text-sm text-muted-foreground empty:hidden" aria-live="polite">
-        {statusLine ?? ''}
-      </p>
-      <p class="text-xs text-muted-foreground">
-        {m.account_privacy_link_hours({ hours: String(DATA_EXPORT_LINK_HOURS) })}
-      </p>
-    </div>
     </div>
   </SettingsGroup>
 
@@ -133,7 +135,7 @@
     description={m.account_privacy_delete_description()}
   >
     <div class="flex min-w-0 flex-col gap-5">
-    <DeletionSection userId={data.user.id} {pending} onExport={exportData} {exporting} />
+      <DeletionSection userId={data.user.id} {pending} onExport={exportData} {exporting} />
     </div>
   </SettingsGroup>
 </div>

@@ -277,7 +277,7 @@
 <div class="flex flex-col gap-10">
   <PageHeader
     title={m.settings_rail_devices()}
-    description={m.set_u4o_dev_lead({ vertical, name: ws.name })}
+    description={m.settings_u4o_dev_lead({ vertical, name: ws.name })}
   >
     {#snippet actions()}
       {#if canManage && list && active.length > 0}
@@ -319,18 +319,18 @@
     <Section
       id="paired-devices"
       title={m.settings_dev_paired_devices()}
-      description={active.length ? m.set_u4o_dev_online_note() : undefined}
+      description={active.length ? m.settings_u4o_dev_online_note() : undefined}
     >
       {#snippet actions()}
         {#if active.length > 0 && showRing}
           <ProgressRing
             size="kpi"
-            label={m.set_u4o_dev_in_use()}
+            label={m.settings_u4o_dev_in_use()}
             value={list.activeCount}
             max={list.limit}
             display={String(list.activeCount)}
             maxDisplay={String(list.limit)}
-            caption={m.set_u4o_dev_in_use_of({ active: list.activeCount, limit: list.limit })}
+            caption={m.settings_u4o_dev_in_use_of({ active: list.activeCount, limit: list.limit })}
             tone={atCap ? 'warning' : 'primary'}
           />
         {/if}
@@ -340,8 +340,10 @@
           kind="first-run"
           icon="device-tablet"
           title={m.settings_dev_empty_title()}
-          description={m.set_u4o_dev_empty_desc({ vertical })}
-          action={canManage ? { label: m.settings_dev_pair(), onclick: () => (pairOpen = true) } : null}
+          description={m.settings_u4o_dev_empty_desc({ vertical })}
+          action={canManage
+            ? { label: m.settings_dev_pair(), onclick: () => (pairOpen = true) }
+            : null}
         />
       {:else}
         <div class="hidden md:block" data-testid="device-table">
@@ -459,8 +461,8 @@
     <div data-testid="hub-section">
       <SettingsGroup
         id="lan-hub"
-        title={m.set_u4o_dev_hub_title({ vertical })}
-        description={m.set_u4o_dev_hub_desc({ vertical })}
+        title={m.settings_u4o_dev_hub_title({ vertical })}
+        description={m.settings_u4o_dev_hub_desc({ vertical })}
       >
         {#if hub}
           {@const status = hubStatusText(hub, now)}
@@ -476,59 +478,59 @@
           <SettingRow
             label={m.settings_dev_no_hub()}
             description={canManage
-              ? m.set_u4o_dev_no_hub_manage({ vertical })
+              ? m.settings_u4o_dev_no_hub_manage({ vertical })
               : m.settings_dev_no_hub_other()}
           >
             {#snippet control()}{/snippet}
           </SettingRow>
         {/if}
         {#if linkText}
-          <SettingRow label={m.set_u4o_dev_this_device()} description={linkText}>
-              {#snippet control()}{/snippet}
+          <SettingRow label={m.settings_u4o_dev_this_device()} description={linkText}>
+            {#snippet control()}{/snippet}
+          </SettingRow>
+          {#if kitchen && link && link.state !== 'none'}
+            <SettingRow
+              indent
+              label={m.settings_dev_kot_here()}
+              description={m.settings_dev_kot_here_desc()}
+            >
+              {#snippet control()}
+                <Switch bind:checked={() => kotsWithHub, (v) => changeKotsWithHub(v)} />
+              {/snippet}
             </SettingRow>
-            {#if kitchen && link && link.state !== 'none'}
-              <SettingRow
-                indent
-                label={m.settings_dev_kot_here()}
-                description={m.settings_dev_kot_here_desc()}
-              >
-                {#snippet control()}
-                  <Switch bind:checked={() => kotsWithHub, (v) => changeKotsWithHub(v)} />
-                {/snippet}
-              </SettingRow>
-            {/if}
-            {#if link && link.state !== 'self' && link.source !== 'local'}
-              <SettingRow
-                indent
-                layout="stacked"
-                label={m.settings_dev_hub_address()}
-                description={m.settings_dev_hub_address_hint()}
-                error={addressError}
-              >
-                {#snippet control()}
-                  <form
-                    class="flex max-w-md gap-2"
-                    onsubmit={(e) => {
-                      e.preventDefault();
-                      void saveAddress();
-                    }}
+          {/if}
+          {#if link && link.state !== 'self' && link.source !== 'local'}
+            <SettingRow
+              indent
+              layout="stacked"
+              label={m.settings_dev_hub_address()}
+              description={m.settings_dev_hub_address_hint()}
+              error={addressError}
+            >
+              {#snippet control()}
+                <form
+                  class="flex max-w-md gap-2"
+                  onsubmit={(e) => {
+                    e.preventDefault();
+                    void saveAddress();
+                  }}
+                >
+                  <Input
+                    bind:value={typedAddress}
+                    placeholder="192.168.1.20"
+                    inputmode="url"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck={false}
+                    class="w-48"
+                  />
+                  <Button type="submit" variant="outline" loading={addressSaving}
+                    >{m.common_save()}</Button
                   >
-                    <Input
-                      bind:value={typedAddress}
-                      placeholder="192.168.1.20"
-                      inputmode="url"
-                      autocomplete="off"
-                      autocapitalize="off"
-                      spellcheck={false}
-                      class="w-48"
-                    />
-                    <Button type="submit" variant="outline" loading={addressSaving}
-                      >{m.common_save()}</Button
-                    >
-                  </form>
-                {/snippet}
-              </SettingRow>
-            {/if}
+                </form>
+              {/snippet}
+            </SettingRow>
+          {/if}
         {/if}
       </SettingsGroup>
     </div>
@@ -610,10 +612,10 @@
     ? hubClearing
       ? m.settings_dev_stop_hub_q({ name: hubTarget.name })
       : m.settings_dev_make_hub_q({ name: hubTarget.name })
-    : m.set_u4o_dev_hub_title({ vertical })}
+    : m.settings_u4o_dev_hub_title({ vertical })}
   description={hubClearing
-    ? m.set_u4o_dev_stop_hub_desc({ vertical })
-    : m.set_u4o_dev_make_hub_desc({ vertical })}
+    ? m.settings_u4o_dev_stop_hub_desc({ vertical })
+    : m.settings_u4o_dev_make_hub_desc({ vertical })}
   confirmLabel={hubClearing ? m.settings_dev_stop_hub() : m.settings_dev_make_hub()}
   busy={hubBusy}
   onConfirm={saveHub}
