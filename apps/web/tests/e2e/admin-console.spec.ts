@@ -71,7 +71,10 @@ test('read-only support session: banner, writes refused, stop returns to the con
     expect.arrayContaining(['admin.impersonation.start', 'admin.impersonation.stop']),
   );
 
-  // The target sees it on their Security page.
+  // The target sees it on their Security page. Leave the console first: with
+  // the cookies gone, its live reads (rightly) send the tab to /login on
+  // their own, and that redirect would race the sign-in below.
+  await page.goto('about:blank');
   await page.context().clearCookies();
   await signIn(page, target.email);
   await passConsent(page);

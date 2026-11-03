@@ -28,10 +28,15 @@ test('revenue: MRR, movement and this month’s churned business from the ledger
   await signInAdmin(page, admin);
   await page.goto('/admin/revenue');
   await expect(page.getByRole('heading', { name: 'Revenue', level: 1 })).toBeVisible();
+  // The seed is October 2026's ledger: look at that month whatever today is.
+  await page.getByRole('button', { name: 'Month' }).click();
+  await page.getByRole('option', { name: /^October 2026/ }).click();
   await expect(page.getByText('Karim’s Jama Masjid')).toBeVisible();
   await expect(page.getByText('Toit Brewpub')).toBeVisible(); // a reconcile finding
-  // The month's movement adds up: net new is shown with its sign.
-  await expect(page.getByText(/^Net new, Oct$/)).toBeVisible();
+  // UI-4g: the month's movement is a waterfall from the 1st to the month's end.
+  await expect(
+    page.getByRole('region', { name: /How MRR moved in October 2026/ }),
+  ).toBeVisible();
 });
 
 test('monitoring: two uncached pollers every 10 s, none while hidden', async ({ page }) => {
@@ -71,7 +76,8 @@ test('announcements: create and delete, each audited', async ({ page }) => {
   const since = new Date();
   await signInAdmin(page, admin);
   await page.goto('/admin/announcements');
-  await expect(page.getByText('Planned maintenance on Sunday, 19 Oct')).toBeVisible();
+  // A seeded notice with no end date (the 19 Oct one has ended by now).
+  await expect(page.getByText('Online ordering now supports table QR codes')).toBeVisible();
   await page.waitForLoadState('networkidle');
   await page.getByRole('button', { name: 'New announcement' }).first().click();
   const sheet = page.getByRole('dialog');

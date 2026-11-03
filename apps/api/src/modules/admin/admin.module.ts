@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AdminController } from './admin.controller';
 import { AdminMetricsController } from './admin-metrics.controller';
+import { AdminPlatformChartsService } from './admin-platform-charts.service';
 import { AdminMetricsService } from './admin-metrics.service';
 import { AdminImpersonationController } from './admin-impersonation.controller';
 import { AdminStorefrontController } from './admin-storefront.controller';
@@ -32,6 +33,7 @@ import { ReviewModule } from 'src/modules/review';
   providers: [
     AdminService,
     AdminMetricsService,
+    AdminPlatformChartsService,
     AdminStepUpService,
     AdminImpersonationService,
     AdminTwoFactorGuard,

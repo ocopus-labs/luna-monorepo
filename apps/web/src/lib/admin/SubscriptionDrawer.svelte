@@ -20,7 +20,9 @@
   import {
     Badge,
     Button,
+    CopyButton,
     ErrorState,
+    FactList,
     Field,
     Icon,
     Input,
@@ -28,22 +30,25 @@
     Select,
     Sheet,
     Skeleton,
-    StatusBadge,
     Textarea,
     toast,
+    type Fact,
   } from '@ocopus/ui';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import { billingDate, paise } from '$lib/billing/copy';
+  import { statusWords } from './format';
 
   /**
-   * pa07, the subscription drawer (phase A, read only): the strip (plan,
-   * status, MRR, renews or ends, source), the billing details with the GSTIN
-   * masked by the server, and the timeline newest first (MRR movements,
-   * webhook events, payments, admin actions).
+   * pa07, the subscription drawer (phase A, read only; UI-4g): the facts
+   * (plan, status, MRR, renews or ends, source) as the shared `FactList`,
+   * the payment provider's subscription id as a copyable line, the billing
+   * details with the GSTIN masked by the server, and the timeline newest
+   * first (MRR movements, webhook events, payments, admin actions).
    *
    * Phase B actions (§4 step 15): cancel (at period end, or now), change
    * plan, extend trial, comp. Each goes through the owner's billing service
-   * and Dodo, needs a reason, and lands on this timeline.
+   * and the payment provider (Dodo), needs a reason, and lands on this
+   * timeline.
    */
   interface Props {
     open: boolean;
@@ -112,7 +117,7 @@
         done =
           r.result === 'scheduled'
             ? 'Downgrade scheduled for the next billing date'
-            : 'Plan change sent to Dodo';
+            : 'Plan change sent to the payment provider';
         break;
       }
       case 'extend-trial': {
@@ -142,13 +147,13 @@
       title: 'Cancel this plan',
       confirm: 'Cancel plan',
       description:
-        'At the end of the period is the owner’s own cancel: the plan runs until then. Cancelling now stops billing at Dodo at once and moves the business to Free, with no refund or proration.',
+        'At the end of the period is the owner’s own cancel: the plan runs until then. Cancelling now stops billing at the payment provider at once and moves the business to Free, with no refund or proration.',
     },
     'change-plan': {
       title: 'Change the plan',
       confirm: 'Change plan',
       description:
-        'The same rules as the owner’s: an upgrade is charged now (prorated) and switches when Dodo confirms; a downgrade waits for the next billing date.',
+        'The same rules as the owner’s: an upgrade is charged now (prorated) and switches when the payment provider confirms; a downgrade waits for the next billing date.',
     },
     'extend-trial': {
       title: 'Extend the trial',
@@ -159,7 +164,7 @@
       title: 'Give a complimentary plan',
       confirm: 'Set complimentary plan',
       description:
-        'The business gets the plan free until the date, with no Dodo subscription. Then it moves to Free unless the owner subscribes.',
+        'The business gets the plan free until the date, with no paid subscription. Then it moves to Free unless the owner subscribes.',
     },
   };
 
@@ -173,6 +178,35 @@
     () => detail,
     () => ({ isEmpty: () => false }),
   );
+
+  /** "Dodo" is the payment provider: people read the source as "Paid". */
+  const sourceWords = (source: string) => (source === 'dodo' ? 'Paid' : sourceLabel(source));
+  const facts = $derived.by((): Fact[] => {
+    const s = detail.data?.subscription;
+    if (!s) return [];
+    const status = adminStatusView(s);
+    const renewal = adminRenewal(s);
+    return [
+      { id: 'plan', label: 'Plan', value: s.plan.displayName, sub: sourceWords(s.source) },
+      {
+        id: 'status',
+        label: 'Status',
+        value: status.label,
+        tone:
+          status.tone === 'destructive'
+            ? 'destructive'
+            : status.tone === 'warning'
+              ? 'warning'
+              : 'default',
+      },
+      { id: 'mrr', label: 'MRR', value: s.mrrPaise > 0 ? paise(s.mrrPaise, s.currency) : '—' },
+      {
+        id: 'renewal',
+        label: renewal?.label ?? 'Renews or ends',
+        value: renewal ? billingDate(renewal.at) : '—',
+      },
+    ];
+  });
 
   const stateName = (code: string | null) =>
     code ? (INDIAN_STATES.find((s) => s.gstCode === code)?.name ?? code) : null;
@@ -224,46 +258,32 @@
       />
     {:else if detail.data}
       {@const s = detail.data.subscription}
-      {@const status = adminStatusView(s)}
-      {@const renewal = adminRenewal(s)}
       <Sheet.Header class="pr-12">
         <Sheet.Title>{s.businessName ?? 'No business yet'}</Sheet.Title>
-        <Sheet.Description class="flex flex-wrap items-baseline gap-x-2">
-          <span>{s.payerEmailMasked ?? 'No payer'}</span>
-          {#if s.dodoSubscriptionId}<span class="font-mono text-xs break-all"
-              >{s.dodoSubscriptionId}</span
-            >{/if}
+        <Sheet.Description>
+          {s.payerEmailMasked ? `Paid by ${s.payerEmailMasked}` : 'The payer has no email on file'} ·
+          <a
+            href="/admin/users/{s.payerId}"
+            class="inline-flex min-h-10 items-center font-medium text-foreground hover:underline"
+            >Open payer</a
+          >
         </Sheet.Description>
         {#if s.needsBusiness}<Badge tone="warning" class="mt-1 self-start">Needs a business</Badge
           >{/if}
       </Sheet.Header>
 
-      <dl class="grid grid-cols-2 gap-x-6 gap-y-4 border-y py-4 sm:grid-cols-3">
-        <div class="flex flex-col gap-1">
-          <dt class="text-xs text-muted-foreground">Plan</dt>
-          <dd class="text-sm font-medium">{s.plan.displayName}</dd>
-        </div>
-        <div class="flex flex-col items-start gap-1">
-          <dt class="text-xs text-muted-foreground">Status</dt>
-          <dd><StatusBadge tone={status.tone} label={status.label} /></dd>
-        </div>
-        <div class="flex flex-col gap-1">
-          <dt class="text-xs text-muted-foreground">MRR</dt>
-          <dd class="text-sm font-medium tabular-nums">
-            {s.mrrPaise > 0 ? paise(s.mrrPaise, s.currency) : '—'}
-          </dd>
-        </div>
-        <div class="flex flex-col gap-1">
-          <dt class="text-xs text-muted-foreground">{renewal?.label ?? 'Renews or ends'}</dt>
-          <dd class="text-sm font-medium tabular-nums">
-            {renewal ? billingDate(renewal.at) : '—'}
-          </dd>
-        </div>
-        <div class="flex flex-col gap-1">
-          <dt class="text-xs text-muted-foreground">Source</dt>
-          <dd class="text-sm font-medium">{sourceLabel(s.source)}</dd>
-        </div>
-      </dl>
+      <FactList label="Subscription" {facts} />
+      {#if s.dodoSubscriptionId}
+        <p class="-mt-3 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+          <span class="shrink-0">Payment provider id</span>
+          <span class="min-w-0 truncate font-mono">{s.dodoSubscriptionId}</span>
+          <CopyButton
+            value={s.dodoSubscriptionId}
+            variant="ghost"
+            aria-label="Copy the payment provider id"
+          />
+        </p>
+      {/if}
 
       {@const can = adminBillingActionsFor(s)}
       {#if can.cancel || can.changePlan || can.extendTrial || can.comp}
@@ -287,8 +307,7 @@
               >{/if}
             {#if can.cancel}<Button
                 size="sm"
-                variant="outline"
-                class="text-destructive"
+                variant="destructive-ghost"
                 onclick={() => startAction('cancel')}
                 ><Icon name="x-circle" size={16} /> Cancel plan</Button
               >{/if}
@@ -333,7 +352,9 @@
                     >{/if}
                   {#if item.error}<span class="text-sm text-destructive">{item.error}</span>{/if}
                   <time class="text-xs text-muted-foreground tabular-nums" datetime={item.at}
-                    >{formatDateTime(item.at)}{item.status ? ` · ${item.status}` : ''}</time
+                    >{formatDateTime(item.at)}{item.status
+                      ? ` · ${statusWords({ status: item.status })}`
+                      : ''}</time
                   >
                 </div>
               </li>
@@ -374,7 +395,8 @@
                   {
                     value: 'immediate',
                     label: 'Now',
-                    description: 'Dodo stops billing now; the business moves to Free. No refund.',
+                    description:
+                      'The payment provider stops billing now; the business moves to Free. No refund.',
                   },
                 ]
               : [

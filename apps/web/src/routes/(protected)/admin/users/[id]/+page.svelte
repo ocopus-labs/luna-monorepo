@@ -1,5 +1,4 @@
 <script lang="ts">
-  import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import {
     BAN_DURATIONS,
     adminBillingView,
@@ -7,6 +6,7 @@
     adminUserAction,
     banAdminUser,
     deleteAdminUser,
+    describeUserAgent,
     fetchAdminUser,
     fetchAdminUserSessions,
     formatDateTime,
@@ -14,19 +14,31 @@
     setAdminUserRole,
     toPresentedError,
     UserInputError,
+    type AdminUserDetail,
+    type AdminUserSession,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import {
     Badge,
     Button,
+    DataTable,
+    DropdownMenu,
     ErrorState,
+    FactList,
     Field,
     Icon,
+    IconButton,
+    PageEmpty,
+    PageHeader,
+    Section,
     Select,
-    Skeleton,
-    StatusBadge,
+    SettingRow,
+    SettingsGroup,
     Textarea,
+    createDataTable,
+    textColumn,
     toast,
+    type Fact,
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -34,15 +46,17 @@
   import ImpersonateDialog from '$lib/admin/ImpersonateDialog.svelte';
   import { businessStatusView, businessTypeLabel, dateOrDash, roleLabel } from '$lib/admin/format';
   import { withStepUp } from '$lib/admin/step-up.svelte';
+  import { roleLabel as businessRoleLabel } from '$lib/team/format';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
 
   /**
-   * pa05 User detail (platform-admin §15.1): who they are, the businesses
-   * they own (each with its own plan) and belong to, their sessions, and the
-   * account actions: verify email, send a reset code, turn off 2FA, ban
-   * (timed, ≤ 1 year), role (granting super admin asks for a code),
-   * impersonate, delete (refused while they own or pay for anything).
+   * pa05 User detail (platform-admin §15.1; UI-4g Detail): who they are,
+   * the businesses they own (each with its own plan) and belong to, their
+   * sessions as devices in words, and the account actions: verify email,
+   * send a reset code, turn off 2FA, ban (timed, ≤ 1 year), role (granting
+   * super admin asks for a code), impersonate, delete (refused while they
+   * own or pay for anything).
    */
   const env = publicEnv();
   const client = browserStaffClient();
@@ -63,6 +77,159 @@
     queryFn: () => fetchAdminUserSessions(client, id),
     staleTime: 0,
   }));
+
+  type Owned = AdminUserDetail['ownedRestaurants'][number];
+  interface Member {
+    id: string;
+    name: string;
+    role: string;
+    status: string;
+  }
+
+  const facts = $derived.by((): Fact[] => {
+    const u = detail.data;
+    if (!u) return [];
+    return [
+      {
+        id: 'email',
+        label: 'Email',
+        value: u.emailVerified ? 'Verified' : 'Not verified',
+        sub: u.email,
+        tone: u.emailVerified ? 'default' : 'warning',
+      },
+      { id: '2fa', label: 'Two-step verification', value: u.twoFactorEnabled ? 'On' : 'Off' },
+      { id: 'role', label: 'Platform role', value: roleLabel(u.role) },
+      { id: 'joined', label: 'Joined', value: dateOrDash(u.createdAt) },
+      {
+        id: 'last',
+        label: 'Last sign-in',
+        value: u.lastLogin ? formatDateTime(u.lastLogin) : 'Never',
+      },
+      ...(u.banned
+        ? [
+            {
+              id: 'ban',
+              label: 'Banned',
+              value: u.banExpires ? `Until ${formatDateTime(u.banExpires)}` : 'Permanent',
+              sub: u.banReason ?? 'No reason given',
+              tone: 'destructive' as const,
+            },
+          ]
+        : []),
+    ];
+  });
+
+  /** Why the account can't be deleted yet, or null when it can. */
+  const deleteBlocked = $derived.by(() => {
+    const u = detail.data;
+    if (!u || (u.ownedRestaurants.length === 0 && u.paidSubscriptions === 0)) return null;
+    const own = u.ownedRestaurants.length;
+    const paid = u.paidSubscriptions;
+    const parts = [
+      own > 0 ? `own ${own} ${own === 1 ? 'business' : 'businesses'}` : null,
+      paid > 0 ? `pay for ${paid} ${paid === 1 ? 'plan' : 'plans'}` : null,
+    ].filter(Boolean);
+    return `They ${parts.join(' and ')}: transfer${own > 0 && paid > 0 ? ' and cancel' : paid > 0 ? ' or cancel' : ''} ${own + paid === 1 ? 'it' : 'those'} first.`;
+  });
+
+  const owned = $derived(detail.data?.ownedRestaurants ?? []);
+  const ownedModel = createDataTable<Owned>({
+    get data() {
+      return owned;
+    },
+    getRowId: (b) => b.id,
+    columns: [
+      textColumn<Owned>({
+        id: 'name',
+        header: 'Business',
+        value: (b) => b.name,
+        sub: (b) => businessTypeLabel(b.type),
+        tag: (b) => (b.status === 'active' ? null : businessStatusView(b.status).label),
+        primary: true,
+        def: { size: 320 },
+      }),
+      textColumn<Owned>({
+        id: 'plan',
+        header: 'Plan',
+        value: (b) => b.billing.plan,
+        sub: (b) => {
+          const v = adminBillingView(b.billing);
+          return v.label === b.billing.plan ? null : v.label === 'Active' ? 'Paying' : v.label;
+        },
+        def: { size: 200 },
+      }),
+    ],
+  });
+
+  const members = $derived(
+    (detail.data?.businessUsers ?? []).map((m): Member => {
+      const b = m.business ?? m.restaurant;
+      return { id: b.id, name: b.name, role: m.role, status: m.status };
+    }),
+  );
+  const statusWords = (r: string) =>
+    r.charAt(0).toUpperCase() + r.slice(1).toLowerCase().replace(/_/g, ' ');
+  const memberModel = createDataTable<Member>({
+    get data() {
+      return members;
+    },
+    getRowId: (m) => m.id,
+    columns: [
+      textColumn<Member>({
+        id: 'name',
+        header: 'Business',
+        value: (m) => m.name,
+        tag: (m) => (m.status === 'active' ? null : statusWords(m.status)),
+        primary: true,
+        def: { size: 320 },
+      }),
+      textColumn<Member>({
+        id: 'role',
+        header: 'Role',
+        value: (m) => businessRoleLabel(m.role),
+        def: { size: 200 },
+      }),
+    ],
+  });
+
+  /** "Chrome on Windows"; a script's user agent ("node", "undici") reads as one. */
+  function deviceWords(ua: string | null): string {
+    if (ua && /^(node|undici|curl|axios|python|okhttp|go-http)/i.test(ua.trim())) {
+      return 'Script or API client';
+    }
+    return describeUserAgent(ua).label;
+  }
+  const sessionRows = $derived(sessions.data ?? []);
+  const sessionModel = createDataTable<AdminUserSession>({
+    get data() {
+      return sessionRows;
+    },
+    getRowId: (s) => s.id,
+    // Newest first from the API; ten at a time so a busy account doesn't bury the actions.
+    features: { pagination: { pageSizes: [10] } },
+    columns: [
+      textColumn<AdminUserSession>({
+        id: 'device',
+        header: 'Device',
+        value: (s) => deviceWords(s.userAgent),
+        tag: (s) => (s.impersonatedBy ? 'Support session' : null),
+        primary: true,
+        def: { size: 320 },
+      }),
+      textColumn<AdminUserSession>({
+        id: 'signedIn',
+        header: 'Signed in',
+        value: (s) => formatDateTime(s.createdAt),
+        def: { size: 200 },
+      }),
+      textColumn<AdminUserSession>({
+        id: 'expires',
+        header: 'Ends',
+        value: (s) => formatDateTime(s.expiresAt),
+        def: { size: 200 },
+      }),
+    ],
+  });
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: adminConsoleKeys.all });
 
@@ -118,226 +285,181 @@
 >
 
 <div class="flex flex-col gap-8">
-  <a
-    href="/admin/users"
-    class="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-    ><Icon name="arrow-left" size={16} /> Users</a
-  >
-
   {#if section.current.status === 'loading'}
-    <div class="flex flex-col gap-3" aria-busy="true" aria-label="Loading the user">
-      <Skeleton class="h-9 w-64" /><Skeleton class="h-4 w-80" /><Skeleton
-        class="mt-6 h-40 w-full"
-      />
-    </div>
+    <PageHeader title="User" back={{ href: '/admin/users', label: 'Users' }} />
+    <FactList label="About this user" facts={[]} loading skeleton={5} />
   {:else if section.current.status === 'error'}
+    <PageHeader title="User" back={{ href: '/admin/users', label: 'Users' }} />
     <ErrorState
       level={2}
       title="Couldn’t load this user"
-      message={section.current.error.message}
+      message="{section.current.error.message} Nothing about the account was changed."
       onRetry={() => detail.refetch()}
       retrying={detail.isFetching}
     />
   {:else if detail.data}
     {@const u = detail.data}
     {@const admin = u.role === 'super_admin'}
-    <header class="flex flex-wrap items-end justify-between gap-4">
-      <div class="flex min-w-0 flex-col gap-2">
-        <h1
-          class="text-[1.75rem] leading-tight font-semibold tracking-[-0.03em] text-foreground sm:text-[2rem]"
-        >
-          {u.name || u.email}
-        </h1>
-        <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          {#if u.name}<span>{u.email}</span>{/if}
-          {#if admin}<Badge tone="info">Super admin</Badge>{/if}
-          {#if u.banned}<StatusBadge tone="destructive" label="Banned" />{/if}
-          {#if !u.emailVerified}<StatusBadge tone="warning" label="Email not verified" />{/if}
-          <span
-            >2FA {u.twoFactorEnabled ? 'on' : 'off'} · joined {dateOrDash(u.createdAt)} · last sign-in
-            {u.lastLogin ? formatDateTime(u.lastLogin) : 'never'}</span
+    {@const cannotDelete = u.ownedRestaurants.length > 0 || u.paidSubscriptions > 0}
+    <PageHeader title={u.name || u.email} back={{ href: '/admin/users', label: 'Users' }}>
+      {#snippet status()}
+        {#if u.banned}<Badge tone="destructive">Banned</Badge>
+        {:else if admin}<Badge tone="info">Super admin</Badge>{/if}
+      {/snippet}
+      {#snippet meta()}{u.name ? u.email : 'No name set'}{/snippet}
+      {#snippet actions()}
+        {#if !admin && !u.banned && !u.deletionRequestedAt}
+          <Button variant="outline" onclick={() => (impersonateOpen = true)}
+            ><Icon name="eye" size={16} /> Impersonate</Button
           >
-        </div>
-      </div>
-      {#if !admin && !u.banned && !u.deletionRequestedAt}
-        <Button variant="outline" onclick={() => (impersonateOpen = true)}
-          ><Icon name="eye" /> Impersonate</Button
-        >
-      {/if}
-    </header>
-
-    <section aria-labelledby="owned" class="flex flex-col gap-3">
-      <h2 id="owned" class="text-base font-semibold">Businesses they own</h2>
-      <ul class="flex flex-col divide-y border-y">
-        {#each u.ownedRestaurants as b (b.id)}
-          {@const billing = adminBillingView(b.billing)}
-          {@const status = businessStatusView(b.status)}
-          <li>
-            <a
-              href="/admin/businesses/{b.id}"
-              class="-mx-2 flex min-h-12 items-center gap-3 rounded-lg px-2 py-2 hover:bg-muted/60"
-            >
-              <BusinessMark name={b.name} logo={b.logo} size="sm" />
-              <span class="flex min-w-0 flex-1 flex-col">
-                <span class="truncate text-sm font-medium">{b.name}</span>
-                <span class="text-xs text-muted-foreground">{businessTypeLabel(b.type)}</span>
-              </span>
-              <span class="text-sm font-medium">{b.billing.plan}</span>
-              <StatusBadge tone={billing.tone} label={billing.label} />
-              {#if b.status !== 'active'}<StatusBadge
-                  tone={status.tone}
-                  label={status.label}
-                />{/if}
-              <Icon name="chevron-right" size={16} class="text-muted-foreground" />
-            </a>
-          </li>
-        {:else}
-          <li class="py-3 text-sm text-muted-foreground">They don’t own a business.</li>
-        {/each}
-      </ul>
-    </section>
-
-    {#if u.businessUsers.length > 0}
-      <section aria-labelledby="member" class="flex flex-col gap-3">
-        <h2 id="member" class="text-base font-semibold">Member of</h2>
-        <ul class="flex flex-col divide-y border-y">
-          {#each u.businessUsers as m ((m.business ?? m.restaurant).id)}
-            {@const b = m.business ?? m.restaurant}
-            <li class="flex items-center gap-3 py-2.5 text-sm">
-              <a
-                href="/admin/businesses/{b.id}"
-                class="inline-flex min-h-11 items-center font-medium hover:underline">{b.name}</a
+        {/if}
+        {#if !admin}
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>
+              {#snippet child({ props })}
+                <IconButton {...props} icon="more" label="More actions" variant="outline" />
+              {/snippet}
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align="end">
+              {#if u.banned}
+                <DropdownMenu.Item onSelect={() => simple('unban', 'Ban lifted')}
+                  ><Icon name="reactivate" size={16} /> Lift ban</DropdownMenu.Item
+                >
+              {/if}
+              <DropdownMenu.Separator />
+              {#if !u.banned}
+                <DropdownMenu.Item variant="destructive" onSelect={() => (banOpen = true)}
+                  ><Icon name="suspend" size={16} /> Ban</DropdownMenu.Item
+                >
+              {/if}
+              <DropdownMenu.Item
+                variant="destructive"
+                disabled={cannotDelete}
+                onSelect={() => (deleteOpen = true)}
+                ><Icon name="trash" size={16} /> Delete account</DropdownMenu.Item
               >
-              <Badge tone="neutral">{m.role.replace(/_/g, ' ')}</Badge>
-              {#if m.status !== 'active'}<Badge tone="warning">{m.status}</Badge>{/if}
-            </li>
-          {/each}
-        </ul>
-      </section>
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
+        {/if}
+      {/snippet}
+    </PageHeader>
+
+    <FactList label="About this user" {facts} />
+    {#if !admin && deleteBlocked}
+      <p class="-mt-4 text-xs text-muted-foreground">Can’t be deleted yet. {deleteBlocked}</p>
     {/if}
 
-    <section aria-labelledby="sessions" class="flex flex-col gap-3">
-      <div class="flex items-center justify-between gap-3">
-        <h2 id="sessions" class="text-base font-semibold">Sessions</h2>
+    <Section
+      title="Businesses they own"
+      count={u.ownedRestaurants.length || null}
+      description="Each business has its own plan and billing."
+    >
+      <DataTable
+        model={ownedModel}
+        label="Businesses they own"
+        rowHref={(b) => `/admin/businesses/${b.id}`}
+        rowLabel={(b) => b.name}
+        stickyFirstColumn
+      >
+        {#snippet empty()}
+          <PageEmpty kind="first-run" level={3} title="They don’t own a business" />
+        {/snippet}
+      </DataTable>
+    </Section>
+
+    {#if u.businessUsers.length > 0}
+      <Section title="Member of" count={u.businessUsers.length}>
+        <DataTable
+          model={memberModel}
+          label="Businesses they belong to"
+          rowHref={(m) => `/admin/businesses/${m.id}`}
+          rowLabel={(m) => m.name}
+          stickyFirstColumn
+        />
+      </Section>
+    {/if}
+
+    <Section
+      title="Sessions"
+      count={sessions.data?.length || null}
+      description="Where they are signed in now."
+    >
+      {#snippet actions()}
         {#if (sessions.data?.length ?? 0) > 0}
           <Button size="sm" variant="outline" onclick={() => (signOutOpen = true)}
             ><Icon name="logout" size={16} /> Sign out everywhere</Button
           >
         {/if}
-      </div>
-      <ul class="flex flex-col divide-y border-y">
-        {#if sessions.data}
-          {#each sessions.data as s (s.id)}
-            <li class="flex items-center gap-3 py-2.5 text-sm">
-              <Icon name="device-unknown" size={16} class="text-muted-foreground" />
-              <span class="min-w-0 flex-1 truncate text-muted-foreground"
-                >{s.userAgent ?? 'Unknown device'}</span
-              >
-              <span class="text-xs text-muted-foreground tabular-nums"
-                >Signed in {formatDateTime(s.createdAt)}</span
-              >
-            </li>
-          {:else}
-            <li class="py-3 text-sm text-muted-foreground">No active sessions.</li>
-          {/each}
-        {:else}
-          {#each [0, 1] as i (i)}<li class="py-3"><Skeleton class="h-4 w-72" /></li>{/each}
-        {/if}
-      </ul>
-    </section>
+      {/snippet}
+      <DataTable
+        model={sessionModel}
+        label="Sessions"
+        status={sessions.isPending ? 'loading' : sessions.isError ? 'error' : 'data'}
+        errorMessage="Couldn’t load the sessions."
+        onRetry={() => sessions.refetch()}
+        retrying={sessions.isFetching}
+        skeletonRows={2}
+      >
+        {#snippet empty()}
+          <PageEmpty kind="first-run" level={3} title="Not signed in anywhere" />
+        {/snippet}
+      </DataTable>
+    </Section>
 
-    <section aria-labelledby="account-actions" class="flex flex-col gap-3">
-      <h2 id="account-actions" class="text-base font-semibold">Account</h2>
-      <div class="flex flex-col divide-y border-y">
-        {#if !u.emailVerified}
-          <div class="flex flex-wrap items-center justify-between gap-3 py-4">
-            <div class="flex flex-col">
-              <p class="text-sm font-medium">Email not verified</p>
-              <p class="text-sm text-muted-foreground">
-                Mark it verified if you’ve confirmed it another way.
-              </p>
-            </div>
+    <SettingsGroup
+      title="Account"
+      description="Changes take effect at once and are written to the audit log."
+    >
+      {#if !u.emailVerified}
+        <SettingRow
+          label="Email not verified"
+          description="Mark it verified if you’ve confirmed it another way."
+        >
+          {#snippet control()}
             <Button
               variant="outline"
               onclick={() => simple('verify-email', 'Email marked verified')}>Mark verified</Button
             >
-          </div>
-        {/if}
-        <div class="flex flex-wrap items-center justify-between gap-3 py-4">
-          <div class="flex flex-col">
-            <p class="text-sm font-medium">Password reset</p>
-            <p class="text-sm text-muted-foreground">
-              Emails them a code to set a new password. You never see the password.
-            </p>
-          </div>
+          {/snippet}
+        </SettingRow>
+      {/if}
+      <SettingRow
+        label="Password reset"
+        description="Emails them a code to set a new password. You never see the password."
+      >
+        {#snippet control()}
           <Button variant="outline" onclick={() => simple('send-reset-code', 'Reset code sent')}
             >Send reset code</Button
           >
-        </div>
-        {#if u.twoFactorEnabled}
-          <div class="flex flex-wrap items-center justify-between gap-3 py-4">
-            <div class="flex flex-col">
-              <p class="text-sm font-medium">Two-step verification is on</p>
-              <p class="text-sm text-muted-foreground">
-                Turn it off only after confirming who they are, e.g. they lost their phone.
-              </p>
-            </div>
+        {/snippet}
+      </SettingRow>
+      {#if u.twoFactorEnabled}
+        <SettingRow
+          label="Two-step verification is on"
+          description="Turn it off only after confirming who they are, for example when they lost their phone."
+        >
+          {#snippet control()}
             <Button
               variant="outline"
               onclick={() => simple('disable-2fa', 'Two-step verification turned off')}
               >Turn off 2FA</Button
             >
-          </div>
-        {/if}
-        <div class="flex flex-wrap items-center justify-between gap-3 py-4">
-          <div class="flex flex-col">
-            <p class="text-sm font-medium">Platform role: {roleLabel(u.role)}</p>
-            <p class="text-sm text-muted-foreground">
-              {admin
-                ? 'A super admin can use this console. You can’t change your own role, or remove the last super admin.'
-                : 'Granting super admin asks for a code from your authenticator app.'}
-            </p>
-          </div>
+          {/snippet}
+        </SettingRow>
+      {/if}
+      <SettingRow
+        label="Platform role: {roleLabel(u.role)}"
+        description={admin
+          ? 'A super admin can use this console. You can’t change your own role, or remove the last super admin.'
+          : 'Granting super admin asks for a code from your authenticator app.'}
+      >
+        {#snippet control()}
           <Button variant="outline" onclick={() => (roleOpen = true)}
             >{admin ? 'Make a regular user' : 'Make super admin'}</Button
           >
-        </div>
-        {#if !admin}
-          <div class="flex flex-wrap items-center justify-between gap-3 py-4">
-            <div class="flex flex-col">
-              <p class="text-sm font-medium">{u.banned ? 'Banned' : 'Ban'}</p>
-              <p class="text-sm text-muted-foreground">
-                {u.banned
-                  ? `${u.banReason ?? 'No reason given'}${u.banExpires ? ` · until ${formatDateTime(u.banExpires)}` : ' · permanent'}`
-                  : 'Signs them out everywhere and blocks sign-in. Their businesses keep running.'}
-              </p>
-            </div>
-            {#if u.banned}
-              <Button variant="outline" onclick={() => simple('unban', 'Ban lifted')}
-                >Lift ban</Button
-              >
-            {:else}
-              <Button variant="destructive" onclick={() => (banOpen = true)}>Ban</Button>
-            {/if}
-          </div>
-          <div class="flex flex-wrap items-center justify-between gap-3 py-4">
-            <div class="flex flex-col">
-              <p class="text-sm font-medium">Delete account</p>
-              <p class="text-sm text-muted-foreground">
-                {u.ownedRestaurants.length > 0 || u.paidSubscriptions > 0
-                  ? `Not possible yet: they own ${u.ownedRestaurants.length} ${u.ownedRestaurants.length === 1 ? 'business' : 'businesses'} and pay for ${u.paidSubscriptions} ${u.paidSubscriptions === 1 ? 'plan' : 'plans'}. Transfer and cancel those first.`
-                  : 'Anonymises the account: sign-in, sessions and memberships go; orders and audit history keep an id.'}
-              </p>
-            </div>
-            <Button
-              variant="destructive"
-              disabled={u.ownedRestaurants.length > 0 || u.paidSubscriptions > 0}
-              onclick={() => (deleteOpen = true)}><Icon name="trash" size={16} /> Delete</Button
-            >
-          </div>
-        {/if}
-      </div>
-    </section>
+        {/snippet}
+      </SettingRow>
+    </SettingsGroup>
 
     <ConfirmDialog
       bind:open={banOpen}
@@ -394,7 +516,7 @@
     <ConfirmDialog
       bind:open={deleteOpen}
       title="Delete {u.name || u.email}?"
-      description="This can’t be undone. The account is anonymised: name, email and sign-in methods go."
+      description="This can’t be undone. The account is anonymised: sign-in, sessions and memberships go; orders and audit history keep an id. An account that owns a business or pays for a plan can’t be deleted until those are transferred and cancelled."
       confirmLabel="Delete account"
       tone="destructive"
       onConfirm={remove}

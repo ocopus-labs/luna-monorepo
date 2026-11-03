@@ -229,6 +229,20 @@ export const zAdminCreateFeatureGrantDto = z.object({
     ])
 });
 
+export const zAdminDailyRowDto = z.object({
+    auditEntries: z.number(),
+    day: z.string(),
+    webhooksFailed: z.number(),
+    webhooksReceived: z.number()
+});
+
+export const zAdminDailyDto = z.object({
+    asOf: z.iso.datetime(),
+    days: z.array(zAdminDailyRowDto),
+    from: z.string(),
+    to: z.string()
+});
+
 export const zAdminExtendTrialDto = z.object({
     days: z.number().gte(1).lte(16),
     reason: z.string().min(3).max(500)
@@ -248,6 +262,13 @@ export const zAdminFeatureGrantDto = z.object({
 
 export const zAdminFeatureGrantListDto = z.object({
     grants: z.array(zAdminFeatureGrantDto)
+});
+
+export const zAdminFunnelDto = z.object({
+    created: z.number(),
+    days: z.number(),
+    firstSale: z.number(),
+    paying: z.number()
 });
 
 export const zAdminHealthDatabaseDto = z.object({
@@ -437,6 +458,12 @@ export const zAdminPlanListDto = z.object({
     plans: z.array(zAdminPlanDto)
 });
 
+export const zAdminPlanMixRowDto = z.object({
+    businesses: z.number(),
+    name: z.string(),
+    slug: z.string()
+});
+
 export const zAdminPlanVersionRefDto = z.object({
     displayName: z.string(),
     id: z.string(),
@@ -585,6 +612,18 @@ export const zAdminResetStorefrontResponseDto = z.object({
 
 export const zAdminRevokeFeatureGrantDto = z.object({
     reason: z.string().min(3).max(500)
+});
+
+export const zAdminStateMixRowDto = z.object({
+    businesses: z.number(),
+    state: z.string().nullable()
+});
+
+export const zAdminPlatformMixDto = z.object({
+    asOf: z.iso.datetime(),
+    byPlan: z.array(zAdminPlanMixRowDto),
+    byState: z.array(zAdminStateMixRowDto),
+    funnel: zAdminFunnelDto
 });
 
 export const zAdminSubscriptionBillingDetailsDto = z.object({
@@ -19269,6 +19308,13 @@ export const zAdminMetricsControllerCollectedQuery = z.object({
 
 export const zAdminMetricsControllerCollectedResponse = zMetricsCollectedDto;
 
+export const zAdminMetricsControllerDailyQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+});
+
+export const zAdminMetricsControllerDailyResponse = zAdminDailyDto;
+
 export const zAdminMetricsControllerMrrQuery = z.object({
     from: z.string().optional(),
     to: z.string().optional(),
@@ -19282,6 +19328,8 @@ export const zAdminMetricsControllerOverviewQuery = z.object({
 });
 
 export const zAdminMetricsControllerOverviewResponse = zMetricsOverviewDto;
+
+export const zAdminMetricsControllerPlatformMixResponse = zAdminPlatformMixDto;
 
 export const zAdminMetricsControllerTenantSalesQuery = z.object({
     from: z.string().optional(),

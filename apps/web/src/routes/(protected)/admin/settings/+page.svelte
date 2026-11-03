@@ -7,15 +7,17 @@
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import {
-    Button,
+    Badge,
     ErrorState,
-    Field,
+    FormFooter,
+    FormSkeleton,
     Input,
     PageHeader,
-    Skeleton,
-    StatusBadge,
+    SettingRow,
+    SettingsGroup,
     Switch,
     Textarea,
+    TimeInput,
     toast,
   } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
@@ -25,11 +27,13 @@
   import { browserStaffClient } from '$lib/session/staff';
 
   /**
-   * pa18 Settings: maintenance only (D17, BE-38). On: every API route
-   * answers 503 to everyone except super admins on their own session, live
-   * connections are refused, and the web shows `/maintenance` with the
-   * message and expected end. Webhooks keep flowing. Turning it on asks for
-   * a code; the change reaches every server within about 5 seconds.
+   * pa18 Settings: maintenance only (D17, BE-38; UI-4g Settings form). On:
+   * every API route answers 503 to everyone except super admins on their
+   * own session, live connections are refused, and the web shows
+   * `/maintenance` with the message and expected end. Webhooks keep flowing.
+   * Turning it on asks for a code; the change reaches every server within
+   * about 5 seconds. Times are India time, entered as a day and a 24-hour
+   * time; the planned start and the message show only while they matter.
    */
   const env = publicEnv();
   const client = browserStaffClient();
@@ -47,145 +51,180 @@
 
   let on = $state(false);
   let message = $state('');
-  let until = $state('');
-  let startsAt = $state('');
+  let untilDay = $state('');
+  let untilTime = $state('');
+  let startDay = $state('');
+  let startTime = $state('');
   let seeded = $state(false);
-  $effect(() => {
-    if (seeded || !setting.data) return;
+
+  /** ISO → `YYYY-MM-DD` and `HH:mm` in IST. */
+  function split(iso: string | null | undefined): [string, string] {
+    if (!iso) return ['', ''];
+    const d = new Date(new Date(iso).getTime() + 330 * 60_000).toISOString();
+    return [d.slice(0, 10), d.slice(11, 16)];
+  }
+  /** IST day + time → ISO; a day alone means 00:00. */
+  const join = (day: string, time: string) =>
+    day ? new Date(`${day}T${time || '00:00'}:00+05:30`).toISOString() : null;
+  const iso = (v: string | null | undefined) => (v ? new Date(v).toISOString() : null);
+
+  function reset() {
+    if (!setting.data) return;
     on = setting.data.on;
     message = setting.data.message ?? '';
-    until = setting.data.until ? toLocalInput(setting.data.until) : '';
-    startsAt = setting.data.startsAt ? toLocalInput(setting.data.startsAt) : '';
+    [untilDay, untilTime] = split(setting.data.until);
+    [startDay, startTime] = split(setting.data.startsAt);
+  }
+  $effect(() => {
+    if (seeded || !setting.data) return;
+    reset();
     seeded = true;
   });
 
-  /** ISO → `YYYY-MM-DDTHH:mm` in IST for the datetime field. */
-  function toLocalInput(iso: string): string {
-    const d = new Date(new Date(iso).getTime() + 330 * 60_000);
-    return d.toISOString().slice(0, 16);
-  }
-  const fromLocalInput = (v: string) => (v ? new Date(`${v}:00+05:30`).toISOString() : null);
-
-  const dirty = $derived(
-    !!setting.data &&
-      (on !== setting.data.on ||
-        (message.trim() || null) !== (setting.data.message ?? null) ||
-        fromLocalInput(until) !==
-          (setting.data.until ? new Date(setting.data.until).toISOString() : null) ||
-        fromLocalInput(startsAt) !==
-          (setting.data.startsAt ? new Date(setting.data.startsAt).toISOString() : null)),
-  );
+  const until = $derived(join(untilDay, untilTime));
+  const startsAt = $derived(join(startDay, startTime));
+  const changes = $derived.by(() => {
+    const d = setting.data;
+    if (!d) return 0;
+    return [
+      on !== d.on,
+      (message.trim() || null) !== (d.message ?? null),
+      until !== iso(d.until),
+      startsAt !== iso(d.startsAt),
+    ].filter(Boolean).length;
+  });
   // A planned start must come before the expected end (the API refuses it too).
   const windowError = $derived(
-    startsAt && until && fromLocalInput(until)! <= fromLocalInput(startsAt)!
-      ? 'The expected end must be after the planned start.'
-      : null,
+    startsAt && until && until <= startsAt ? 'The expected end must be after the planned start.' : null,
   );
 
   let confirmOpen = $state(false);
+  let saving = $state(false);
   async function save() {
-    const body = {
-      on,
-      message: message.trim() || null,
-      until: fromLocalInput(until),
-      startsAt: fromLocalInput(startsAt),
-    };
+    const body = { on, message: message.trim() || null, until, startsAt };
     const run = () => setAdminMaintenance(client, body);
-    const next = await (on ? withStepUp(run) : run());
-    await queryClient.setQueryData(adminConsoleKeys.maintenance(), next);
-    await queryClient.invalidateQueries({ queryKey: adminConsoleKeys.all });
-    await invalidate('admin:shell');
-    toast.success(next.on ? 'Maintenance is on' : 'Maintenance is off');
+    saving = true;
+    try {
+      const next = await (on ? withStepUp(run) : run());
+      await queryClient.setQueryData(adminConsoleKeys.maintenance(), next);
+      await queryClient.invalidateQueries({ queryKey: adminConsoleKeys.all });
+      await invalidate('admin:shell');
+      toast.success(next.on ? 'Maintenance is on' : 'Maintenance is off');
+    } finally {
+      saving = false;
+    }
   }
+
+  const summaryLine = $derived.by(() => {
+    const d = setting.data;
+    if (!d) return null;
+    if (d.on)
+      return d.until
+        ? `Maintenance is on. People are told to expect it back around ${formatDateTime(d.until)}.`
+        : 'Maintenance is on. Only super admins can use the product.';
+    if (d.startsAt)
+      return `Maintenance is off. Staff see a notice about the one planned for ${formatDateTime(d.startsAt)}.`;
+    return 'Maintenance is off. Everyone can use the product.';
+  });
 </script>
 
 <svelte:head><title>Maintenance · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
-<div class="flex flex-col">
+<div class="flex max-w-[68rem] flex-col gap-10">
   <PageHeader
-    class="pb-8 sm:pb-10"
     title="Maintenance"
-    description="The only platform setting. While it’s on, everyone except super admins sees the maintenance page; payment webhooks keep arriving so billing stays current."
-  />
+    description="While it’s on, everyone except super admins sees the maintenance page; payment webhooks keep arriving so billing stays current."
+  >
+    {#snippet status()}
+      {#if setting.data?.on}<Badge tone="warning">On</Badge>{/if}
+    {/snippet}
+    {#snippet meta()}{#if summaryLine}{summaryLine}{/if}{/snippet}
+  </PageHeader>
 
   {#if section.current.status === 'loading'}
-    <div class="flex flex-col gap-4" aria-busy="true" aria-label="Loading">
-      <Skeleton class="h-16 w-full" /><Skeleton class="h-28 w-full" />
-    </div>
+    <FormSkeleton rows={4} toggles />
   {:else if section.current.status === 'error'}
     <ErrorState
       level={2}
       title="Couldn’t load the maintenance setting"
-      message={section.current.error.message}
+      message="{section.current.error
+        .message} Nothing was changed: the product stays as it was."
       onRetry={() => setting.refetch()}
       retrying={setting.isFetching}
     />
   {:else if setting.data}
-    <form
-      class="flex flex-col"
-      onsubmit={(e) => {
-        e.preventDefault();
-        confirmOpen = true;
-      }}
-    >
-      <div class="flex flex-col divide-y border-y">
-        <div class="grid gap-4 py-5 md:grid-cols-[16rem_minmax(0,1fr)]">
-          <div class="flex flex-col gap-1">
-            <p class="text-sm font-medium">Status</p>
-            <p class="text-sm text-muted-foreground">
-              Now <StatusBadge
-                tone={setting.data.on ? 'warning' : 'success'}
-                label={setting.data.on ? 'On' : 'Off'}
-              />
-            </p>
-          </div>
-          <Field.Root orientation="horizontal">
-            <Switch bind:checked={on} />
-            <Field.Label>Maintenance mode</Field.Label>
-            <Field.Description
-              >Turning it on asks for a code from your authenticator app.</Field.Description
-            >
-          </Field.Root>
-        </div>
-        <div class="grid gap-4 py-5 md:grid-cols-[16rem_minmax(0,1fr)]">
-          <div>
-            <p class="text-sm font-medium">What people see</p>
-            <p class="text-sm text-muted-foreground">On the maintenance page and in the app.</p>
-          </div>
-          <div class="flex max-w-xl flex-col gap-4">
-            <Field.Root>
-              <Field.Label>Message</Field.Label>
-              <Textarea
-                bind:value={message}
-                rows={3}
-                maxlength={200}
-                placeholder="We’re upgrading our servers. Orders already placed are safe."
-              />
-              <Field.Description>{200 - message.length} characters left.</Field.Description>
-            </Field.Root>
-            <Field.Root class="max-w-64">
-              <Field.Label>Planned start (IST)</Field.Label>
-              <Input type="datetime-local" bind:value={startsAt} />
-              <Field.Description
-                >Staff see a notice in the app from 24 hours before. It doesn’t turn maintenance on
-                by itself.</Field.Description
-              >
-            </Field.Root>
-            <Field.Root class="max-w-64">
-              <Field.Label>Expected back (IST)</Field.Label>
-              <Input type="datetime-local" bind:value={until} />
-              <Field.Description
-                >Shown to people; maintenance stays on until you turn it off.</Field.Description
-              >
-              <Field.Error message={windowError} />
-            </Field.Root>
-          </div>
-        </div>
-      </div>
-      <div class="flex justify-end pt-6">
-        <Button type="submit" disabled={!dirty || !!windowError}>Save</Button>
-      </div>
-    </form>
+    <div class="flex flex-col">
+      <SettingsGroup
+        title="Maintenance mode"
+        description="Turning it on asks for a code from your authenticator app. Every server follows within about 5 seconds."
+      >
+        <SettingRow
+          label="Maintenance mode"
+          description={on
+            ? 'Everyone except super admins sees the maintenance page.'
+            : 'Everyone can use the product.'}
+        >
+          {#snippet control()}
+            <Switch bind:checked={on} aria-label="Maintenance mode" />
+          {/snippet}
+        </SettingRow>
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="What people see"
+        description="On the maintenance page, and as a notice in the app before a planned start. India time."
+        class="pt-8"
+      >
+        <SettingRow
+          label="Message"
+          description="{200 - message.length} characters left."
+          layout="stacked"
+        >
+          {#snippet control()}
+            <Textarea
+              bind:value={message}
+              rows={3}
+              maxlength={200}
+              aria-label="Message"
+              placeholder="For example: We’re upgrading our servers. Orders already placed are safe."
+            />
+          {/snippet}
+        </SettingRow>
+        {#if !on}
+          <SettingRow
+            label="Planned start"
+            description="Staff see a notice in the app from 24 hours before. It doesn’t turn maintenance on by itself."
+          >
+            {#snippet control()}
+              <div class="flex items-center gap-2">
+                <Input type="date" bind:value={startDay} aria-label="Planned start day" class="w-40" />
+                <TimeInput bind:value={startTime} aria-label="Planned start time" class="w-28" />
+              </div>
+            {/snippet}
+          </SettingRow>
+        {/if}
+        <SettingRow
+          label="Expected back"
+          description="Shown to people; maintenance stays on until you turn it off."
+          error={windowError}
+        >
+          {#snippet control()}
+            <div class="flex items-center gap-2">
+              <Input type="date" bind:value={untilDay} aria-label="Expected back day" class="w-40" />
+              <TimeInput bind:value={untilTime} aria-label="Expected back time" class="w-28" />
+            </div>
+          {/snippet}
+        </SettingRow>
+      </SettingsGroup>
+
+      <FormFooter
+        changes={windowError ? 0 : changes}
+        {saving}
+        error={windowError}
+        onSave={() => (confirmOpen = true)}
+        onDiscard={reset}
+      />
+    </div>
     <ConfirmDialog
       bind:open={confirmOpen}
       title={on
@@ -196,11 +235,11 @@
             ? 'Save the maintenance plan?'
             : 'Save the message?'}
       description={on
-        ? `Within about 5 seconds every API answers "maintenance" to everyone except super admins, open live connections are refused on reconnect, and people see the maintenance page${until ? ` until about ${formatDateTime(fromLocalInput(until)!)}` : ''}.`
+        ? `Within about 5 seconds every API answers "maintenance" to everyone except super admins, open live connections are refused on reconnect, and people see the maintenance page${until ? ` until about ${formatDateTime(until)}` : ''}.`
         : setting.data.on
           ? 'Everyone can use the product again within about 5 seconds.'
           : startsAt
-            ? `Maintenance stays off. Staff see a notice in the app from 24 hours before ${formatDateTime(fromLocalInput(startsAt)!)} (IST).`
+            ? `Maintenance stays off. Staff see a notice in the app from 24 hours before ${formatDateTime(startsAt)} (India time).`
             : 'Maintenance stays off.'}
       confirmLabel={on ? 'Turn on' : setting.data.on ? 'Turn off' : 'Save'}
       tone={on ? 'destructive' : 'primary'}

@@ -1675,6 +1675,61 @@
         ],
         "type": "object"
       },
+      "AdminDailyDto": {
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "days": {
+            "description": "Every day of the range, oldest first, zeros included.",
+            "items": {
+              "$ref": "#/components/schemas/AdminDailyRowDto"
+            },
+            "type": "array"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "asOf",
+          "from",
+          "to",
+          "days"
+        ],
+        "type": "object"
+      },
+      "AdminDailyRowDto": {
+        "properties": {
+          "auditEntries": {
+            "description": "Platform audit log entries written that day.",
+            "type": "number"
+          },
+          "day": {
+            "description": "IST calendar day, `YYYY-MM-DD`.",
+            "type": "string"
+          },
+          "webhooksFailed": {
+            "description": "Of those, the ones that failed or need attention now.",
+            "type": "number"
+          },
+          "webhooksReceived": {
+            "description": "Webhook deliveries received that day (every provider).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "auditEntries",
+          "webhooksReceived",
+          "webhooksFailed"
+        ],
+        "type": "object"
+      },
       "AdminExtendTrialDto": {
         "properties": {
           "days": {
@@ -1760,6 +1815,32 @@
         },
         "required": [
           "grants"
+        ],
+        "type": "object"
+      },
+      "AdminFunnelDto": {
+        "properties": {
+          "created": {
+            "type": "number"
+          },
+          "days": {
+            "description": "The cohort: businesses created in the last `days` days.",
+            "type": "number"
+          },
+          "firstSale": {
+            "description": "Made at least one invoiced sale.",
+            "type": "number"
+          },
+          "paying": {
+            "description": "Of those with a sale, paying through the payment provider now (active or past due).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "days",
+          "created",
+          "firstSale",
+          "paying"
         ],
         "type": "object"
       },
@@ -2515,6 +2596,26 @@
         ],
         "type": "object"
       },
+      "AdminPlanMixRowDto": {
+        "properties": {
+          "businesses": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "description": "Plan slug (`free` for a business with no live subscription).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "businesses"
+        ],
+        "type": "object"
+      },
       "AdminPlanMutationResponseDto": {
         "properties": {
           "message": {
@@ -2725,6 +2826,38 @@
           "sgstPaise",
           "igstPaise",
           "totalPaise"
+        ],
+        "type": "object"
+      },
+      "AdminPlatformMixDto": {
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "byPlan": {
+            "description": "Businesses (not deleted) by live plan, largest first.",
+            "items": {
+              "$ref": "#/components/schemas/AdminPlanMixRowDto"
+            },
+            "type": "array"
+          },
+          "byState": {
+            "description": "Businesses (not deleted) by address state, largest first.",
+            "items": {
+              "$ref": "#/components/schemas/AdminStateMixRowDto"
+            },
+            "type": "array"
+          },
+          "funnel": {
+            "$ref": "#/components/schemas/AdminFunnelDto"
+          }
+        },
+        "required": [
+          "asOf",
+          "byPlan",
+          "byState",
+          "funnel"
         ],
         "type": "object"
       },
@@ -2963,6 +3096,23 @@
         },
         "required": [
           "reason"
+        ],
+        "type": "object"
+      },
+      "AdminStateMixRowDto": {
+        "properties": {
+          "businesses": {
+            "type": "number"
+          },
+          "state": {
+            "description": "The state on the business address as written (a code or a name), or null.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "businesses"
         ],
         "type": "object"
       },
@@ -70874,6 +71024,49 @@
         ]
       }
     },
+    "/api/v1/admin/metrics/daily": {
+      "get": {
+        "operationId": "AdminMetricsController_daily",
+        "parameters": [
+          {
+            "description": "`YYYY-MM-DD` (IST), inclusive; default 29 days before `to`.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "`YYYY-MM-DD` (IST), inclusive; default today; at most 366 days after `from`.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDailyDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "UI-4g: counts per IST day (audit entries, webhooks received/failed), ≤ 366 days.",
+        "tags": [
+          "AdminMetrics"
+        ]
+      }
+    },
     "/api/v1/admin/metrics/mrr": {
       "get": {
         "operationId": "AdminMetricsController_mrr",
@@ -70954,6 +71147,28 @@
           }
         },
         "summary": "P1, P3, P7, P8, P10, P12 + webhook health and open reconcile findings.",
+        "tags": [
+          "AdminMetrics"
+        ]
+      }
+    },
+    "/api/v1/admin/metrics/platform-mix": {
+      "get": {
+        "operationId": "AdminMetricsController_platformMix",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPlatformMixDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "UI-4g: businesses by plan and by state, and the 90-day signup funnel.",
         "tags": [
           "AdminMetrics"
         ]

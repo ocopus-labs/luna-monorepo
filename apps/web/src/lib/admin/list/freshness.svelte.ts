@@ -1,4 +1,9 @@
-import { ADMIN_LIST_STALE_MS, ADMIN_LIVE_POLL_MS } from '@ocopus/client-core';
+import {
+  ADMIN_LIST_STALE_MS,
+  ADMIN_LIVE_POLL_MS,
+  formatRelative,
+  resultCount,
+} from '@ocopus/client-core';
 import { onMount } from 'svelte';
 
 /**
@@ -45,4 +50,42 @@ export function livePoll(visible: boolean, every = ADMIN_LIVE_POLL_MS) {
     refetchInterval: visible ? every : (false as const),
     refetchIntervalInBackground: false,
   };
+}
+
+/**
+ * "Updated 2 minutes ago" for a query's `dataUpdatedAt` (ms), ticking every
+ * 15 s; empty before the first read. Call during component init. It goes
+ * on a header's meta line or a list's count line, beside a Refresh button.
+ */
+export function updatedWords(updatedAt: () => number): { readonly words: string } {
+  let now = $state(Date.now());
+  onMount(() => {
+    const tick = setInterval(() => (now = Date.now()), 15_000);
+    return () => clearInterval(tick);
+  });
+  return {
+    get words() {
+      const at = updatedAt();
+      return at ? `Updated ${formatRelative(at, Math.max(now, at))}` : '';
+    },
+  };
+}
+
+/**
+ * A list's meta line for its page header (archetypes.md §1: "9 outlets ·
+ * Updated 10:42"): the count (with "match" while filtered), any extra fact,
+ * and when the rows were read. `null` before the first read.
+ */
+export function listMeta(options: {
+  total: number | null | undefined;
+  noun: readonly [string, string];
+  filtered: boolean;
+  updated: string;
+  extra?: string | null;
+}): string | null {
+  const { total, noun, filtered, updated, extra } = options;
+  if (total === null || total === undefined) return updated || null;
+  return [`${resultCount(total, noun)}${filtered ? ' match' : ''}`, extra, updated]
+    .filter(Boolean)
+    .join(' · ');
 }

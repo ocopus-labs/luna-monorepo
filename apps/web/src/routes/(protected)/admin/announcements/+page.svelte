@@ -16,39 +16,34 @@
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import {
     Button,
-    DropdownMenu,
-    EmptyState,
-    ErrorState,
-    Field,
+    DataTable,
     Icon,
-    IconButton,
+    PageEmpty,
     PageHeader,
     Select,
-    StatusBadge,
-    Table,
-    TableSkeleton,
+    actionsColumn,
+    countColumn,
+    createDataTable,
+    textColumn,
     toast,
   } from '@ocopus/ui';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import AnnouncementEditor from '$lib/admin/AnnouncementEditor.svelte';
-  import Pager from '$lib/admin/Pager.svelte';
   import { dateOrDash } from '$lib/admin/format';
-  import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
-  import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
-  import SortHead from '$lib/admin/list/SortHead.svelte';
-  import { listFreshness } from '$lib/admin/list/freshness.svelte';
+  import AdminFilters from '$lib/admin/list/AdminFilters.svelte';
+  import { listFreshness, listMeta, updatedWords } from '$lib/admin/list/freshness.svelte';
   import { AdminList } from '$lib/admin/list/list-state.svelte';
-  import { count } from '$lib/billing/copy';
+  import { tableStatus } from '$lib/admin/list/table-status';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
 
   /**
-   * pa16 Announcements (platform-admin §11, PRD 18 ADM-FR-25): in-app
-   * notices to everyone, business owners, or managers and staff (targeting
-   * reads each person's business roles, BE-PA-33). No email broadcast
-   * (D18). Newest first; the server filters by type, audience, state,
-   * created day (IST) and title. Every change is audited and followed by a
-   * re-read of every admin list.
+   * pa16 Announcements (platform-admin §11, PRD 18 ADM-FR-25; UI-4g List):
+   * in-app notices to everyone, business owners, or managers and staff
+   * (targeting reads each person's business roles, BE-PA-33). No email
+   * broadcast (D18). Newest first; the server filters by type, audience,
+   * state, created day (IST) and title. Every change is audited and
+   * followed by a re-read of every admin list.
    */
   const env = publicEnv();
   const client = browserStaffClient();
@@ -71,7 +66,8 @@
     queryKey: adminRevenueKeys.announcements(query),
     queryFn: () => fetchAnnouncements(client, query),
     ...listFreshness,
-    placeholderData: (previous) => previous,
+    placeholderData: (previous: Awaited<ReturnType<typeof fetchAnnouncements>> | undefined) =>
+      previous,
   }));
   $effect(() => {
     if (result.data && !result.isPlaceholderData) list.remember(result.data.asOf);
@@ -84,12 +80,27 @@
     list.release();
     void result.refetch();
   }
+  const updated = updatedWords(() => result.dataUpdatedAt);
+  const metaLine = $derived(
+    listMeta({
+      total: result.data?.total,
+      noun: ['announcement', 'announcements'],
+      filtered: list.view.activeFilters > 0,
+      updated: updated.words,
+    }),
+  );
+  /** Nothing yet and no filters: the empty state carries "New announcement". */
+  const firstRun = $derived(
+    section.current.status === 'empty' && list.view.activeFilters === 0,
+  );
 
   const ALL = '';
   const typeOptions = [{ value: ALL, label: 'Any type' }, ...ANNOUNCEMENT_TYPE_OPTIONS];
   const audienceOptions = [
     { value: ALL, label: 'Any audience' },
-    ...Object.entries(ANNOUNCEMENT_TARGET_LABEL).map(([value, label]) => ({ value, label })),
+    ...Object.entries(ANNOUNCEMENT_TARGET_LABEL)
+      .filter(([value]) => value !== 'specific_plan')
+      .map(([value, label]) => ({ value, label })),
   ];
   const stateOptions = [
     { value: ALL, label: 'Any state' },
@@ -100,24 +111,13 @@
   ];
   const facet = (k: string) => list.view.facets[k] ?? ALL;
 
-  const STATE = {
-    draft: { label: 'Unpublished', tone: 'neutral' },
-    scheduled: { label: 'Scheduled', tone: 'info' },
-    live: { label: 'Live', tone: 'success' },
-    ended: { label: 'Ended', tone: 'neutral' },
+  const STATE_WORD = {
+    draft: 'Unpublished',
+    scheduled: 'Scheduled',
+    live: 'Live',
+    ended: 'Ended',
   } as const;
-  const TYPE_ICON = {
-    info: 'info',
-    warning: 'warning',
-    critical: 'error',
-    maintenance: 'maintenance',
-  } as const;
-  const TYPE_TONE: Record<string, string> = {
-    info: 'text-info',
-    warning: 'text-warning',
-    critical: 'text-destructive',
-    maintenance: 'text-warning',
-  };
+  const typeWord = (t: string) => ANNOUNCEMENT_TYPE_OPTIONS.find((o) => o.value === t)?.label ?? t;
 
   let editorOpen = $state(false);
   let editing = $state<Announcement | null>(null);
@@ -147,178 +147,163 @@
     await refresh();
   }
 
+  /** When it shows: "From 3 Nov, 8:30 pm · no end". */
   const windowText = (a: Announcement) => {
-    const s = a.publishAt ? formatDateTime(a.publishAt) : 'Now';
-    const e = a.expiresAt ? formatDateTime(a.expiresAt) : 'no end';
-    return `${s} → ${e}`;
+    const s = a.publishAt ? `From ${formatDateTime(a.publishAt)}` : 'From publishing';
+    const e = a.expiresAt ? `until ${formatDateTime(a.expiresAt)}` : 'no end';
+    return `${s} · ${e}`;
   };
+
+  const rows = $derived(result.data?.data ?? []);
+  const model = createDataTable<Announcement>({
+    get data() {
+      return rows;
+    },
+    get rowCount() {
+      return result.data?.total ?? 0;
+    },
+    getRowId: (a) => a.id,
+    mode: 'server',
+    // The API's page size (`limit`), never a guess: it differs per list.
+    features: { sorting: true, pagination: { pageSizes: [20] } },
+    ...list.table(() => result.data?.limit ?? 20),
+    columns: [
+      textColumn<Announcement>({
+        id: 'title',
+        header: 'Announcement',
+        value: (a) => a.title,
+        sub: (a) =>
+          `${typeWord(a.type)} · ${ANNOUNCEMENT_TARGET_LABEL[a.target] ?? a.target}`,
+        tag: (a) => (a.isPinned ? 'Pinned' : null),
+        primary: true,
+        def: { enableSorting: false, size: 300 },
+      }),
+      textColumn<Announcement>({
+        id: 'publishAt',
+        header: 'Showing',
+        value: (a) => STATE_WORD[announcementState(a)],
+        sub: windowText,
+        def: { enableSorting: list.sortable('publishAt'), sortDescFirst: true, size: 260 },
+      }),
+      countColumn<Announcement>({
+        id: 'dismissals',
+        header: 'Dismissed',
+        count: (a) => a.dismissals ?? 0,
+        def: { enableSorting: false, size: 110 },
+      }),
+      textColumn<Announcement>({
+        id: 'createdAt',
+        header: 'Created',
+        value: (a) => dateOrDash(a.createdAt),
+        def: { enableSorting: list.sortable('createdAt'), sortDescFirst: true, size: 130 },
+      }),
+      actionsColumn<Announcement>({
+        label: (a) => a.title,
+        actions: (a) => [
+          { label: 'Edit', icon: 'edit', onSelect: () => edit(a) },
+          {
+            label: a.isActive ? 'Unpublish' : 'Publish',
+            icon: a.isActive ? 'eye-off' : 'eye',
+            onSelect: () => void toggle(a),
+          },
+          {
+            label: 'Delete',
+            icon: 'trash',
+            variant: 'destructive',
+            separatorBefore: true,
+            onSelect: () => {
+              removing = a;
+              removeOpen = true;
+            },
+          },
+        ],
+      }),
+    ],
+  });
 </script>
 
 <svelte:head><title>Announcements · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
-<PageHeader
-  class="pb-8 sm:pb-10"
-  title="Announcements"
-  description="In-app notices for everyone, business owners, or managers and staff. People can dismiss them; nothing is emailed."
->
-  {#snippet actions()}
-    <Button onclick={() => edit(null)}><Icon name="plus" size={16} /> New announcement</Button>
-  {/snippet}
-</PageHeader>
-
-<ListToolbar
-  {list}
-  label="Filter announcements"
-  searchPlaceholder="Title"
-  dateLabel="Created"
-  total={result.data?.total}
-  noun={['announcement', 'announcements']}
-  updatedAt={result.dataUpdatedAt}
-  fetching={result.isFetching}
-  onRefresh={reread}
->
-  {#snippet filters()}
-    <Field.Root class="w-36">
-      <Field.Label>State</Field.Label>
-      <Select
-        options={stateOptions}
-        value={facet('state')}
-        onValueChange={(v) => list.set({ state: v || null })}
-      />
-    </Field.Root>
-    <Field.Root class="w-40">
-      <Field.Label>Type</Field.Label>
-      <Select
-        options={typeOptions}
-        value={facet('type')}
-        onValueChange={(v) => list.set({ type: v || null })}
-      />
-    </Field.Root>
-    <Field.Root class="w-48">
-      <Field.Label>Audience</Field.Label>
-      <Select
-        options={audienceOptions}
-        value={facet('target')}
-        onValueChange={(v) => list.set({ target: v || null })}
-      />
-    </Field.Root>
-  {/snippet}
-</ListToolbar>
-
-{#if section.current.status === 'loading'}
-  <TableSkeleton
-    label="Loading announcements"
-    headers={['Announcement', 'Audience', 'Status', 'Showing', 'Dismissed', 'Created', '']}
-    rows={5}
-  />
-{:else if section.current.status === 'error'}
-  <ErrorState
-    level={2}
-    title="Couldn’t load the announcements"
-    message={section.current.error.message}
-    onRetry={() => result.refetch()}
-    retrying={result.isFetching}
-  />
-{:else if section.current.status === 'empty' && list.view.activeFilters > 0}
-  <ListEmpty {list} icon="bell" title="No announcements yet" />
-{:else if section.current.status === 'empty'}
-  <EmptyState
-    align="start"
-    level={2}
-    icon="bell"
-    title="No announcements yet"
-    description="Tell businesses about planned maintenance, a new feature or a change to plans."
+<div class="flex flex-col gap-6">
+  <PageHeader
+    title="Announcements"
+    description="In-app notices for everyone, business owners, or managers and staff. People can dismiss them; nothing is emailed."
   >
+    {#snippet meta()}{#if !firstRun}{metaLine}{/if}{/snippet}
     {#snippet actions()}
-      <Button onclick={() => edit(null)}>New announcement</Button>
+      {#if !firstRun}
+        <Button onclick={() => edit(null)}><Icon name="plus" size={16} /> New announcement</Button>
+      {/if}
     {/snippet}
-  </EmptyState>
-{:else if result.data}
-  {@const data = result.data}
-  <Table.Root
-    label="Announcements, page {data.page} of {Math.max(1, data.totalPages)}"
-    class={result.isFetching ? 'opacity-70 transition-opacity' : ''}
-  >
-    <Table.Header>
-      <tr class="border-b">
-        <Table.Head>Announcement</Table.Head>
-        <Table.Head>Audience</Table.Head>
-        <Table.Head>Status</Table.Head>
-        <SortHead {list} key="publishAt" label="Showing" />
-        <Table.Head numeric>Dismissed</Table.Head>
-        <SortHead {list} key="createdAt" label="Created" />
-        <Table.Head><span class="sr-only">Actions</span></Table.Head>
-      </tr>
-    </Table.Header>
-    <Table.Body>
-      {#each data.data as a (a.id)}
-        {@const st = STATE[announcementState(a)]}
-        <Table.Row>
-          <Table.Cell class="h-16 py-2">
-            <span class="flex items-start gap-3">
-              <Icon
-                name={TYPE_ICON[a.type as keyof typeof TYPE_ICON] ?? 'info'}
-                size={20}
-                class="mt-0.5 shrink-0 {TYPE_TONE[a.type] ?? 'text-muted-foreground'}"
-              />
-              <span class="flex min-w-0 flex-col gap-0.5">
-                <span class="flex items-center gap-2 text-sm font-medium text-foreground">
-                  <span class="truncate">{a.title}</span>
-                  {#if a.isPinned}<Icon name="pin" size={16} class="text-muted-foreground" /><span
-                      class="sr-only">Pinned</span
-                    >{/if}
-                </span>
-                <span class="line-clamp-1 max-w-md text-xs text-muted-foreground">{a.content}</span>
-              </span>
-            </span>
-          </Table.Cell>
-          <Table.Cell class="text-sm">{ANNOUNCEMENT_TARGET_LABEL[a.target] ?? a.target}</Table.Cell>
-          <Table.Cell><StatusBadge tone={st.tone} label={st.label} /></Table.Cell>
-          <Table.Cell class="text-xs text-muted-foreground tabular-nums">{windowText(a)}</Table.Cell
-          >
-          <Table.Cell numeric class="text-sm tabular-nums">{count(a.dismissals ?? 0)}</Table.Cell>
-          <Table.Cell class="text-sm text-muted-foreground tabular-nums"
-            >{dateOrDash(a.createdAt)}</Table.Cell
-          >
-          <Table.Cell class="text-right">
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger>
-                {#snippet child({ props })}
-                  <IconButton
-                    {...props}
-                    icon="more"
-                    label="Actions for {a.title}"
-                    variant="ghost"
-                  />
-                {/snippet}
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Content align="end">
-                <DropdownMenu.Item onSelect={() => edit(a)}>
-                  <Icon name="edit" size={16} /> Edit
-                </DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={() => toggle(a)}>
-                  <Icon name={a.isActive ? 'eye-off' : 'eye'} size={16} />
-                  {a.isActive ? 'Unpublish' : 'Publish'}
-                </DropdownMenu.Item>
-                <DropdownMenu.Separator />
-                <DropdownMenu.Item
-                  class="text-destructive"
-                  onSelect={() => {
-                    removing = a;
-                    removeOpen = true;
-                  }}
-                >
-                  <Icon name="trash" size={16} /> Delete
-                </DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Root>
-          </Table.Cell>
-        </Table.Row>
-      {/each}
-    </Table.Body>
-  </Table.Root>
-  <Pager page={data.page} totalPages={data.totalPages} onPage={(p) => list.setPage(p)} />
-{/if}
+  </PageHeader>
+
+  {#if firstRun}
+    <PageEmpty
+      kind="first-run"
+      icon="bell"
+      title="No announcements yet"
+      description="Tell businesses about planned maintenance, a new feature or a change to plans. It shows in their app until they dismiss it."
+      action={{ label: 'New announcement', icon: 'plus', onclick: () => edit(null) }}
+    />
+  {:else}
+    <div class="flex flex-col gap-4">
+      <AdminFilters
+        {list}
+        label="Search announcements by title"
+        searchPlaceholder="Title"
+        dateLabel="Created"
+        fetching={result.isFetching}
+        onRefresh={reread}
+      >
+        {#snippet filters()}
+          <Select
+            class="w-36"
+            aria-label="State"
+            options={stateOptions}
+            value={facet('state')}
+            onValueChange={(v) => list.set({ state: v || null })}
+          />
+          <Select
+            class="w-40"
+            aria-label="Type"
+            options={typeOptions}
+            value={facet('type')}
+            onValueChange={(v) => list.set({ type: v || null })}
+          />
+          <Select
+            class="w-48"
+            aria-label="Audience"
+            options={audienceOptions}
+            value={facet('target')}
+            onValueChange={(v) => list.set({ target: v || null })}
+          />
+        {/snippet}
+      </AdminFilters>
+
+      <DataTable
+        {model}
+        label="Announcements"
+        status={tableStatus(section.current.status)}
+        errorMessage="Couldn’t load the announcements. Live ones keep showing in the app."
+        onRetry={() => result.refetch()}
+        retrying={result.isFetching}
+        rowLabel={(a) => a.title}
+        stickyFirstColumn
+        skeletonRows={5}
+        class={result.isFetching && !result.isPending ? 'opacity-70 transition-opacity' : ''}
+      >
+        {#snippet empty()}
+          <PageEmpty
+            kind="filtered"
+            title="No announcements match these filters"
+            description="Widen the dates or change a filter."
+            onClear={() => list.reset()}
+          />
+        {/snippet}
+      </DataTable>
+    </div>
+  {/if}
+</div>
 
 <AnnouncementEditor bind:open={editorOpen} announcement={editing} onSaved={refresh} />
 

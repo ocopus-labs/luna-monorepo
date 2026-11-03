@@ -1,3 +1,4 @@
+import type { SortingState, TableState } from '@ocopus/ui';
 import { page } from '$app/state';
 import { setUrlParams } from '../url';
 import {
@@ -6,6 +7,7 @@ import {
   readList,
   resetFilters,
   sortChange,
+  sortTo as sortToUrl,
   toUrl,
   type ListSpec,
   type ListView,
@@ -76,6 +78,62 @@ export class AdminList {
 
   sort(key: string, first: SortOrder): void {
     setUrlParams(page.url, sortChange(this.view, this.spec, key, first), true);
+  }
+
+  /** Whether the server can sort by this column (the DTO's allowlist). */
+  sortable(id: string): boolean {
+    return this.spec.sortKeys.includes(id);
+  }
+
+  /**
+   * The shared `DataTable` (server mode) bound to this list: sorting and the
+   * page come from the URL, and a header click or a pager button writes the
+   * URL back, so the server sorts, filters and pages, never the client.
+   * Spread into `createDataTable({ mode: 'server', ...list.table(25) })`;
+   * pass a getter (`() => result.data?.limit ?? 20`) to follow the page
+   * size the API reports.
+   */
+  table(pageSize: number | (() => number)): {
+    state: Partial<TableState>;
+    onStateChange: (next: TableState, previous: TableState) => void;
+  } {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const list = this;
+    return {
+      state: {
+        get sorting(): SortingState {
+          const v = list.view;
+          return [{ id: v.sortBy, desc: v.sortOrder === 'desc' }];
+        },
+        get pagination() {
+          return {
+            pageIndex: list.view.page - 1,
+            pageSize: typeof pageSize === 'function' ? pageSize() : pageSize,
+          };
+        },
+      },
+      onStateChange(next) {
+        const v = list.view;
+        const s = next.sorting[0];
+        const sortNow = s ? `${s.id}:${s.desc ? 'desc' : 'asc'}` : '';
+        if (sortNow !== `${v.sortBy}:${v.sortOrder}`) {
+          // A third click (TanStack clears the sort) flips instead: an admin
+          // list always has an order, newest first by default.
+          if (!s) list.sort(v.sortBy, v.sortOrder === 'asc' ? 'desc' : 'asc');
+          else list.sortTo(s.id, s.desc ? 'desc' : 'asc');
+          return;
+        }
+        const pageNow = next.pagination.pageIndex + 1;
+        if (pageNow !== v.page) list.setPage(pageNow);
+      },
+    };
+  }
+
+  /** Sort by `key` in exactly this order (the default sort clears the keys). */
+  sortTo(key: string, order: SortOrder): void {
+    const view = this.view;
+    if (view.sortBy === key && view.sortOrder === order) return;
+    setUrlParams(page.url, sortToUrl(this.spec, view.facets, key, order), true);
   }
 
   reset(): void {

@@ -9,6 +9,7 @@
     invalidateAdmin,
     runBillingReconcile,
     toPresentedError,
+    type BillingDriftList,
     type BillingDriftListParams,
     type BillingDriftRow,
     UserInputError,
@@ -16,29 +17,30 @@
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import {
     Button,
-    EmptyState,
-    ErrorState,
+    DataTable,
     Field,
     Icon,
+    PageEmpty,
+    Section,
     SegmentedControl,
     Select,
-    Table,
-    TableSkeleton,
     Textarea,
+    actionsColumn,
+    createDataTable,
+    textColumn,
     toast,
   } from '@ocopus/ui';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
-  import Pager from './Pager.svelte';
-  import ListEmpty from './list/ListEmpty.svelte';
-  import ListToolbar from './list/ListToolbar.svelte';
-  import SortHead from './list/SortHead.svelte';
+  import AdminFilters from './list/AdminFilters.svelte';
   import { listFreshness, livePoll, pageVisibility } from './list/freshness.svelte';
   import { AdminList } from './list/list-state.svelte';
+  import { tableStatus } from './list/table-status';
   import { browserStaffClient } from '$lib/session/staff';
 
   /**
-   * The daily Dodo reconcile's findings (platform-admin §5, phase C): where
-   * a subscription row and Dodo disagree, or the MRR ledger and the row do.
+   * The daily billing reconcile's findings (platform-admin §5, phase C;
+   * UI-4g Section + DataTable): where a subscription row and the payment
+   * provider disagree, or the MRR ledger and the row do.
    * Open findings by last sighting, newest first (resolved ones by when they
    * were closed), polled every 30 s while the tab is visible; the server
    * filters by field, last-seen day (IST) and business name or Dodo id. Its
@@ -67,7 +69,7 @@
     queryFn: () => fetchBillingDrifts(client, query),
     ...listFreshness,
     ...livePoll(visibility.visible),
-    placeholderData: (previous) => previous,
+    placeholderData: (previous: BillingDriftList | undefined) => previous,
   }));
   $effect(() => {
     if (drifts.data && !drifts.isPlaceholderData) list.remember(drifts.data.asOf);
@@ -141,152 +143,165 @@
   const ours = (r: BillingDriftRow) => shown(r, r.ours);
   const theirs = (r: BillingDriftRow) =>
     r.field === 'ledger_mrr' ? `Ledger: ${shown(r, r.theirs)}` : shown(r, r.theirs);
+  // Nothing open and no filter: the filters would only filter nothing.
+  const nothingYet = $derived(
+    !resolved && list.view.activeFilters === 0 && drifts.data?.total === 0,
+  );
+  const RESOLUTION_WORDS: Record<string, string> = {
+    acknowledged: 'Acknowledged by an admin',
+    cleared: 'Cleared by the next check',
+    auto_cleared: 'Cleared by the next check',
+  };
+  const PAGE = 25;
+  const bound = list.table(PAGE);
+  const model = createDataTable<BillingDriftRow>({
+    get data() {
+      return drifts.data?.data ?? [];
+    },
+    get rowCount() {
+      return drifts.data?.total ?? 0;
+    },
+    getRowId: (r) => r.id,
+    mode: 'server',
+    features: { sorting: true, pagination: { pageSizes: [PAGE] } },
+    onStateChange: bound.onStateChange,
+    columns: [
+      textColumn<BillingDriftRow>({
+        id: 'business',
+        header: 'Business',
+        value: (r) => (r.businessId ? (r.businessName ?? 'Unnamed business') : 'No business'),
+        sub: (r) => DRIFT_FIELD_LABEL[r.field] ?? 'Other difference',
+        primary: true,
+        def: { enableSorting: false, size: 240 },
+      }),
+      textColumn<BillingDriftRow>({
+        id: 'ours',
+        header: 'Our record',
+        value: ours,
+        def: { enableSorting: false, size: 170 },
+      }),
+      textColumn<BillingDriftRow>({
+        id: 'theirs',
+        header: 'Provider says',
+        value: theirs,
+        def: { enableSorting: false, size: 170 },
+      }),
+      textColumn<BillingDriftRow>({
+        id: 'firstSeenAt',
+        header: 'First seen',
+        value: (r) => formatDateTime(r.firstSeenAt),
+        def: { enableSorting: list.sortable('firstSeenAt'), sortDescFirst: true, size: 150 },
+      }),
+      textColumn<BillingDriftRow>({
+        id: 'lastSeenAt',
+        header: 'Last seen',
+        value: (r) => formatDateTime(r.lastSeenAt),
+        def: { enableSorting: true, sortDescFirst: true, size: 150 },
+      }),
+      textColumn<BillingDriftRow>({
+        id: 'resolvedAt',
+        header: 'Resolved',
+        value: (r) => (r.resolvedAt ? formatDateTime(r.resolvedAt) : null),
+        sub: (r) => (r.resolution ? (RESOLUTION_WORDS[r.resolution] ?? 'Closed') : null),
+        def: { enableSorting: true, sortDescFirst: true, size: 150 },
+      }),
+      actionsColumn<BillingDriftRow>({
+        label: (r) => r.businessName ?? 'this finding',
+        actions: (r) => [
+          ...(r.businessId
+            ? [{ label: 'Open billing', href: `/admin/businesses/${r.businessId}?tab=billing` }]
+            : []),
+          ...(!r.resolvedAt ? [{ label: 'Acknowledge', onSelect: () => ask(r) }] : []),
+        ],
+      }),
+    ],
+    state: {
+      get sorting() {
+        return bound.state.sorting!;
+      },
+      get pagination() {
+        return bound.state.pagination!;
+      },
+      get columnVisibility() {
+        return { lastSeenAt: !resolved, resolvedAt: resolved };
+      },
+    },
+  });
 </script>
 
-<section aria-labelledby="reconcile" class="flex flex-col gap-3">
-  <div class="flex flex-wrap items-end justify-between gap-3">
-    <div class="flex flex-col gap-1">
-      <h2 id="reconcile" class="text-base font-semibold text-foreground">Dodo reconcile</h2>
-      <p class="text-sm text-muted-foreground">
-        Every night at 03:30 IST each paid subscription is read back from Dodo.
-        {#if drifts.data?.lastRunAt}Last run {formatDateTime(drifts.data.lastRunAt)}.{/if}
-        Nothing is changed automatically.
-      </p>
-    </div>
-    <Button variant="outline" size="sm" onclick={runNow} loading={running}>
+<Section
+  title="Billing reconcile"
+  count={drifts.data?.total ? drifts.data.total : null}
+  description={`Every night at 03:30 IST each paid subscription is read back from the payment provider${drifts.data?.lastRunAt ? `; last run ${formatDateTime(drifts.data.lastRunAt)}` : ''}. Nothing is changed automatically.`}
+>
+  {#snippet actions()}
+    <Button variant="outline" onclick={runNow} loading={running}>
       <Icon name="refresh" size={16} /> Run check now
     </Button>
-  </div>
-
-  <ListToolbar
-    {list}
-    label="Filter reconcile findings"
-    searchPlaceholder="Business or Dodo subscription id"
-    dateLabel="Last seen"
-    total={drifts.data?.total}
-    noun={resolved ? ['resolved finding', 'resolved findings'] : ['open finding', 'open findings']}
-    updatedAt={drifts.dataUpdatedAt}
-    fetching={drifts.isFetching}
-    onRefresh={refresh}
-  >
-    {#snippet filters()}
-      <Field.Root>
-        <Field.Label>State</Field.Label>
-        <SegmentedControl
-          options={stateOptions}
-          value={resolved ? 'resolved' : 'open'}
-          onValueChange={(v) => list.set({ status: v === 'resolved' ? 'resolved' : null })}
-        />
-      </Field.Root>
-      <Field.Root class="w-48">
-        <Field.Label>What differs</Field.Label>
-        <Select
-          options={fieldOptions}
-          value={list.view.facets.field ?? ''}
-          onValueChange={(v) => list.set({ field: v || null })}
-        />
-      </Field.Root>
-    {/snippet}
-  </ListToolbar>
-
-  {#if section.current.status === 'loading'}
-    <TableSkeleton
-      label="Loading reconcile findings"
-      headers={[
-        'Business',
-        'What differs',
-        'Our record',
-        'Dodo says',
-        'First seen',
-        'Last seen',
-        '',
-      ]}
-      rows={3}
-    />
-  {:else if section.current.status === 'error'}
-    <ErrorState
-      level={3}
-      title="Couldn’t load the findings"
-      message={section.current.error.message}
+  {/snippet}
+  <div class="flex flex-col gap-4">
+    {#if !nothingYet}
+      <AdminFilters
+        {list}
+        label="Search reconcile findings"
+        searchPlaceholder="Business or subscription id"
+        dateLabel="Last seen"
+        fetching={drifts.isFetching}
+        onRefresh={refresh}
+      >
+        {#snippet filters()}
+          <SegmentedControl
+            aria-label="State"
+            options={stateOptions}
+            value={resolved ? 'resolved' : 'open'}
+            onValueChange={(v) => list.set({ status: v === 'resolved' ? 'resolved' : null })}
+          />
+          <Select
+            class="w-48"
+            aria-label="What differs"
+            options={fieldOptions}
+            value={list.view.facets.field ?? ''}
+            onValueChange={(v) => list.set({ field: v || null })}
+          />
+        {/snippet}
+      </AdminFilters>
+    {/if}
+    <DataTable
+      {model}
+      label={resolved ? 'Resolved reconcile findings' : 'Open reconcile findings'}
+      status={tableStatus(section.current.status)}
+      errorMessage="Couldn’t load the findings. Billing is unchanged."
       onRetry={() => drifts.refetch()}
       retrying={drifts.isFetching}
-      class="items-start text-left"
-    />
-  {:else if section.current.status === 'empty' && resolved && list.view.activeFilters === 1}
-    <EmptyState align="start" level={3} icon="check-circle" title="No resolved findings yet" />
-  {:else if section.current.status === 'empty' && list.view.activeFilters > 0}
-    <ListEmpty {list} icon="check-circle" title="No findings" />
-  {:else if section.current.status === 'empty'}
-    <p class="flex items-center gap-2 border-b py-4 text-sm text-muted-foreground">
-      <Icon name="check-circle" size={16} class="text-success" /> Our records and Dodo agree.
-    </p>
-  {:else if drifts.data}
-    {@const data = drifts.data}
-    <Table.Root
-      label={resolved ? 'Resolved reconcile findings' : 'Open reconcile findings'}
-      class={drifts.isFetching && !drifts.isRefetching ? 'opacity-70 transition-opacity' : ''}
+      skeletonRows={3}
     >
-      <Table.Header>
-        <tr class="border-b">
-          <Table.Head>Business</Table.Head>
-          <Table.Head>What differs</Table.Head>
-          <Table.Head>Our record</Table.Head>
-          <Table.Head>Dodo says</Table.Head>
-          <SortHead {list} key="firstSeenAt" label="First seen" />
-          {#if resolved}
-            <SortHead {list} key="resolvedAt" label="Resolved" />
-          {:else}
-            <SortHead {list} key="lastSeenAt" label="Last seen" />
-          {/if}
-          <Table.Head><span class="sr-only">Actions</span></Table.Head>
-        </tr>
-      </Table.Header>
-      <Table.Body>
-        {#each data.data as row (row.id)}
-          <Table.Row>
-            <Table.Cell class="h-14 py-2">
-              {#if row.businessId}
-                <a
-                  href="/admin/businesses/{row.businessId}?tab=billing"
-                  class="text-sm font-medium text-foreground hover:underline"
-                  >{row.businessName ?? 'Unnamed business'}</a
-                >
-              {:else}
-                <span class="text-sm text-muted-foreground">No business</span>
-              {/if}
-            </Table.Cell>
-            <Table.Cell class="text-sm">{DRIFT_FIELD_LABEL[row.field] ?? row.field}</Table.Cell>
-            <Table.Cell class="text-sm tabular-nums">{ours(row)}</Table.Cell>
-            <Table.Cell class="text-sm font-medium tabular-nums">{theirs(row)}</Table.Cell>
-            <Table.Cell class="text-sm text-muted-foreground tabular-nums"
-              >{formatDateTime(row.firstSeenAt)}</Table.Cell
-            >
-            <Table.Cell class="text-sm text-muted-foreground tabular-nums"
-              >{formatDateTime(
-                resolved && row.resolvedAt ? row.resolvedAt : row.lastSeenAt,
-              )}</Table.Cell
-            >
-            <Table.Cell class="text-right">
-              {#if !row.resolvedAt}
-                <Button variant="ghost" size="sm" onclick={() => ask(row)}>Acknowledge</Button>
-              {:else if row.resolution}
-                <span class="text-xs text-muted-foreground"
-                  >{row.resolution.replace(/_/g, ' ')}</span
-                >
-              {/if}
-            </Table.Cell>
-          </Table.Row>
-        {/each}
-      </Table.Body>
-    </Table.Root>
-    <Pager page={data.page} totalPages={data.totalPages} onPage={(p) => list.setPage(p)} />
-  {/if}
-</section>
+      {#snippet empty()}
+        {#if list.view.activeFilters > (resolved ? 1 : 0)}
+          <PageEmpty
+            kind="filtered"
+            title="No findings match these filters"
+            onClear={() => list.reset()}
+            level={3}
+          />
+        {:else if resolved}
+          <p class="border-y py-4 text-sm text-muted-foreground">
+            No finding has been resolved yet.
+          </p>
+        {:else}
+          <p class="flex items-center gap-2 border-y py-4 text-sm text-muted-foreground">
+            <Icon name="check-circle" size={16} class="text-success" /> Our records and the payment provider
+            agree.
+          </p>
+        {/if}
+      {/snippet}
+    </DataTable>
+  </div>
+</Section>
 
 <ConfirmDialog
   bind:open
   title="Acknowledge this finding"
-  description="Fix the subscription first (change plan, cancel or extend), or confirm Dodo is right and its webhook will follow. This only closes the note; it changes no billing."
+  description="Fix the subscription first (change plan, cancel or extend), or confirm the provider is right and its webhook will follow. This only closes the note; it changes no billing."
   confirmLabel="Acknowledge"
   onConfirm={acknowledge}
 >

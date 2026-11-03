@@ -2,31 +2,35 @@
   import {
     adminConsoleKeys,
     fetchAdminPlans,
+    formatCount,
     formatMoney,
     planLimitText,
+    type AdminPlan,
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
   import {
-    Badge,
     Button,
-    EmptyState,
-    ErrorState,
+    DataTable,
     Icon,
+    IconButton,
+    PageEmpty,
     PageHeader,
-    StatusBadge,
-    Table,
-    TableSkeleton,
+    countColumn,
+    createDataTable,
+    textColumn,
   } from '@ocopus/ui';
   import { TIER_LABELS, planSlugToTier } from '@ocopus/domain/browser';
-  import UpdatedStamp from '$lib/admin/list/UpdatedStamp.svelte';
-  import { listFreshness } from '$lib/admin/list/freshness.svelte';
+  import { listFreshness, listMeta, updatedWords } from '$lib/admin/list/freshness.svelte';
+  import { tableStatus } from '$lib/admin/list/table-status';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
 
   /**
-   * pa08 Plans (platform-admin §15.1, D22): every plan and version with its
-   * price, per-business limits and subscribers. A plan people are on has its
-   * price, product and limits frozen (the lock); a change is a new version.
+   * pa08 Plans (platform-admin §15.1, D22; UI-4g List): every plan and
+   * version with its price, per-business limits and subscribers, in the
+   * server's order (a handful of rows, no paging). A plan people are on has
+   * its price, product and limits frozen (the lock); a change is a new
+   * version.
    */
   const env = publicEnv();
   const client = browserStaffClient();
@@ -39,117 +43,136 @@
     () => plans,
     () => ({ isEmpty: (r) => r.length === 0 }),
   );
-  const fmt = new Intl.NumberFormat('en-IN');
-  const list = (amount: string, currency: string) =>
+  const updated = updatedWords(() => plans.dataUpdatedAt);
+  const metaLine = $derived(
+    listMeta({
+      total: plans.data?.length,
+      noun: ['plan', 'plans'],
+      filtered: false,
+      updated: updated.words,
+    }),
+  );
+
+  const price = (amount: string, currency: string) =>
     formatMoney(amount, currency, { trimZeroFraction: true });
+  const isFree = (p: AdminPlan) => planSlugToTier(p.slug) === 'FREE';
   /** A paid tier priced 0: custom pricing, sold by talking to us. */
-  const contactSales = (p: { slug: string; priceMonthly: string }) =>
-    planSlugToTier(p.slug) !== 'FREE' && Number(p.priceMonthly) === 0;
+  const contactSales = (p: AdminPlan) => !isFree(p) && Number(p.priceMonthly) === 0;
+
+  /** "Unlimited team members", "5 team members", "Not included". */
+  const limitWords = (n: number, unit: string) =>
+    n < 0 ? `Unlimited ${unit}` : planLimitText(n, unit);
+
+  function planSub(p: AdminPlan): string {
+    return [
+      `${TIER_LABELS[planSlugToTier(p.slug)]} tier`,
+      p.version > 1 ? `version ${p.version}` : null,
+      p.isPublic ? null : 'private',
+      p.frozen ? 'locked' : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  /** Exceptions only: archived, or a paid plan nobody can buy yet. */
+  function planTag(p: AdminPlan): string | null {
+    if (p.status === 'archived') return 'Archived';
+    if (!p.dodoProductId && !isFree(p) && !contactSales(p)) return 'No payment product';
+    return null;
+  }
+
+  const rows = $derived(plans.data ?? []);
+  const model = createDataTable<AdminPlan>({
+    get data() {
+      return rows;
+    },
+    getRowId: (p) => p.id,
+    columns: [
+      textColumn<AdminPlan>({
+        id: 'plan',
+        header: 'Plan',
+        value: (p) => p.displayName,
+        sub: planSub,
+        tag: planTag,
+        primary: true,
+        def: { size: 300 },
+      }),
+      textColumn<AdminPlan>({
+        id: 'price',
+        header: 'Price a month',
+        value: (p) =>
+          isFree(p) ? 'Free' : contactSales(p) ? 'Custom' : price(p.priceMonthly, p.currency),
+        sub: (p) =>
+          p.priceYearly && Number(p.priceYearly) > 0
+            ? `${price(p.priceYearly, p.currency)} a year`
+            : null,
+        def: { size: 150, meta: { numeric: true } },
+      }),
+      textColumn<AdminPlan>({
+        id: 'limits',
+        header: 'Limits per business',
+        value: (p) => limitWords(p.maxTeamMembers, 'team members'),
+        sub: (p) =>
+          p.maxOrdersPerMonth < 0
+            ? 'Unlimited bills'
+            : `${planLimitText(p.maxOrdersPerMonth, 'bills')} a month`,
+        def: { size: 210 },
+      }),
+      countColumn<AdminPlan>({
+        id: 'subscribers',
+        header: 'Subscribers',
+        count: (p) => p.liveSubscribers,
+        sub: (p) =>
+          p.scheduledSubscribers > 0 ? `+${formatCount(p.scheduledSubscribers)} scheduled` : null,
+        def: { size: 130 },
+      }),
+    ],
+  });
 </script>
 
 <svelte:head><title>Plans · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
-<div class="flex flex-col">
+<div class="flex flex-col gap-6">
   <PageHeader
-    class="pb-8 sm:pb-10"
     title="Plans"
-    description="Prices are per business, per month, before GST. A plan with subscribers can’t change its price, product or limits: create a new version and move people with Change plan."
+    description="Prices are per business, per month, before GST. A plan with subscribers is locked: create a new version and move people with Change plan."
   >
+    {#snippet meta()}{metaLine}{/snippet}
     {#snippet actions()}
-      <UpdatedStamp
-        updatedAt={plans.dataUpdatedAt}
-        fetching={plans.isFetching}
-        onRefresh={() => plans.refetch()}
+      <IconButton
+        icon="refresh"
+        label={plans.isFetching ? 'Refreshing' : 'Refresh'}
+        variant="ghost"
+        size="md"
+        disabled={plans.isFetching}
+        onclick={() => plans.refetch()}
       />
-      <Button href="/admin/plans/new"><Icon name="plus" /> New plan</Button>
+      <!-- First run: the empty state carries New plan, not the header. -->
+      {#if section.current.status !== 'empty'}
+        <Button href="/admin/plans/new"><Icon name="plus" size={16} /> New plan</Button>
+      {/if}
     {/snippet}
   </PageHeader>
 
-  {#if section.current.status === 'loading'}
-    <TableSkeleton
-      label="Loading plans"
-      headers={['Plan', 'Tier', 'Price', 'Team', 'Bills', 'Subscribers', 'Listing']}
-      rows={4}
-    />
-  {:else if section.current.status === 'error'}
-    <ErrorState
-      level={2}
-      title="Couldn’t load the plans"
-      message={section.current.error.message}
-      onRetry={() => plans.refetch()}
-      retrying={plans.isFetching}
-    />
-  {:else if section.current.status === 'empty'}
-    <EmptyState align="start" level={2} icon="tag" title="No plans yet" />
-  {:else if plans.data}
-    <Table.Root label="Plans" rowNavigation>
-      <Table.Header>
-        <tr class="border-b">
-          <Table.Head>Plan</Table.Head>
-          <Table.Head>Tier</Table.Head>
-          <Table.Head numeric>Price / month</Table.Head>
-          <Table.Head>Team members</Table.Head>
-          <Table.Head>Bills / month</Table.Head>
-          <Table.Head numeric>Subscribers</Table.Head>
-          <Table.Head>Listing</Table.Head>
-          <Table.Head>Payment product</Table.Head>
-        </tr>
-      </Table.Header>
-      <Table.Body>
-        {#each plans.data as p (p.id)}
-          <Table.Row>
-            <Table.Cell class="h-14 py-2">
-              <div class="flex items-center gap-2">
-                <a
-                  href="/admin/plans/{p.id}"
-                  class="inline-flex min-h-11 items-center text-sm font-medium text-foreground hover:underline"
-                  data-row-primary>{p.displayName}</a
-                >
-                {#if p.version > 1}<Badge tone="outline">v{p.version}</Badge>{/if}
-                {#if p.frozen}<Icon name="lock" size={16} class="text-muted-foreground" /><span
-                    class="sr-only">Price and limits frozen</span
-                  >{/if}
-              </div>
-              <span class="font-mono text-xs text-muted-foreground">{p.slug}</span>
-            </Table.Cell>
-            <Table.Cell
-              ><Badge tone="neutral">{TIER_LABELS[planSlugToTier(p.slug)]}</Badge></Table.Cell
-            >
-            <Table.Cell numeric class="text-sm font-medium">
-              {#if planSlugToTier(p.slug) === 'FREE'}Free{:else if contactSales(p)}Custom{:else}{list(
-                  p.priceMonthly,
-                  p.currency,
-                )}{/if}
-              {#if p.priceYearly && Number(p.priceYearly) > 0}<span
-                  class="block text-xs font-normal text-muted-foreground"
-                  >{list(p.priceYearly, p.currency)} a year</span
-                >{/if}
-            </Table.Cell>
-            <Table.Cell class="text-sm">{planLimitText(p.maxTeamMembers, 'members')}</Table.Cell>
-            <Table.Cell class="text-sm">{planLimitText(p.maxOrdersPerMonth, 'bills')}</Table.Cell>
-            <Table.Cell numeric class="text-sm tabular-nums">
-              {fmt.format(p.liveSubscribers)}
-              {#if p.scheduledSubscribers > 0}<span class="block text-xs text-muted-foreground"
-                  >+{fmt.format(p.scheduledSubscribers)} scheduled</span
-                >{/if}
-            </Table.Cell>
-            <Table.Cell>
-              {#if p.status === 'archived'}<StatusBadge
-                  tone="neutral"
-                  label="Archived"
-                />{:else if p.isPublic}<StatusBadge
-                  tone="success"
-                  label="Public"
-                />{:else}<StatusBadge tone="info" label="Private" />{/if}
-            </Table.Cell>
-            <Table.Cell class="text-xs text-muted-foreground">
-              {#if p.dodoProductId}<span class="font-mono">{p.dodoProductId}</span
-                >{:else if planSlugToTier(p.slug) === 'FREE'}—{:else if contactSales(p)}Not sold
-                online{:else}<span class="text-warning">None yet</span>{/if}
-            </Table.Cell>
-          </Table.Row>
-        {/each}
-      </Table.Body>
-    </Table.Root>
-  {/if}
+  <DataTable
+    {model}
+    label="Plans"
+    status={tableStatus(section.current.status)}
+    errorMessage="Couldn’t load the plans. Owners can still subscribe."
+    onRetry={() => plans.refetch()}
+    retrying={plans.isFetching}
+    rowHref={(p) => `/admin/plans/${p.id}`}
+    rowLabel={(p) => p.displayName}
+    stickyFirstColumn
+    skeletonRows={4}
+  >
+    {#snippet empty()}
+      <PageEmpty
+        kind="first-run"
+        icon="tag"
+        title="No plans yet"
+        description="Create the plans owners can choose from. Each one needs a payment product before it can be sold."
+        action={{ label: 'New plan', href: '/admin/plans/new', icon: 'plus' }}
+      />
+    {/snippet}
+  </DataTable>
 </div>

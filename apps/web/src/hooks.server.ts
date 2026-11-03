@@ -7,6 +7,7 @@ import { serverConfig } from '$lib/server/env';
 import { ingestUpstream } from '$lib/env-schema';
 import { routeByHost } from '$lib/server/host-routing';
 import { rememberWorkspace } from '$lib/server/launch';
+import { withAdminLocale } from '$lib/server/admin-locale';
 import { hostConfig } from '$lib/host-config';
 import { resolveHost } from '$lib/hosts';
 import {
@@ -64,9 +65,10 @@ export const handle: Handle = async ({ event, resolve }) => {
   // The UI language (i18n-plan §3.2): the `ocopus-locale` cookie the browser
   // keeps in step with its resolved language, so the first paint is already
   // in it. Messages rendered during this request read it from Paraglide's
-  // per-request AsyncLocalStorage, never a global.
+  // per-request AsyncLocalStorage, never a global. The admin console renders
+  // in English whatever the cookie says (`withAdminLocale`).
   const response = await paraglideMiddleware(event.request, ({ locale }) =>
-    resolve(event, {
+    withAdminLocale(resolve)(event, {
       // What openapi-fetch reads off a response a universal load fetched.
       filterSerializedResponseHeaders: serializedLoadHeader,
       // The business palette (captured from the tenant and setup loads' API

@@ -1,7 +1,6 @@
 <script lang="ts">
   import {
     adminRevenueKeys,
-    countDelta,
     fetchAdminAnalytics,
     formatMoney,
     formatMoneyCompact,
@@ -11,16 +10,21 @@
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
   import {
     Button,
-    ErrorState,
+    DataTable,
     Field,
-    FigureStrip,
     Input,
+    Kpi,
+    KpiGrid,
+    PageEmpty,
     PageHeader,
+    Popover,
+    Section,
     Select,
-    Skeleton,
-    Table,
-    type Figure,
-    TableSkeleton,
+    countColumn,
+    createDataTable,
+    deltaText,
+    moneyColumn,
+    textColumn,
   } from '@ocopus/ui';
   import { TrendChart, type TrendDatum } from '@ocopus/ui/charts';
   import { page } from '$app/state';
@@ -32,11 +36,12 @@
   import { browserStaffClient } from '$lib/session/staff';
 
   /**
-   * pa11 Analytics (platform-admin §7 P11, §15.1, PRD 18 ADM-FR-28/32/33):
-   * what businesses sold, per currency, each business on its own day, with
-   * the previous range of equal length beside it; top businesses within
-   * each currency, linking to their admin page. Tenant sales are the
-   * businesses' money, never the platform's revenue. At most 366 days.
+   * pa11 Analytics (platform-admin §7 P11, §15.1, PRD 18 ADM-FR-28/32/33;
+   * UI-4g Report): what businesses sold, per currency, each business on its
+   * own day, against the previous range of equal length; top businesses
+   * within each currency, linking to their admin page. Tenant sales are the
+   * businesses' money, never the platform's revenue. At most 366 days; the
+   * range lives in the URL.
    */
   const env = publicEnv();
   const client = browserStaffClient();
@@ -74,6 +79,7 @@
   let customFrom = $state('');
   let customTo = $state('');
   let editing = $state(false);
+  let customOpen = $state(false);
   $effect(() => {
     if (!editing) {
       customFrom = range.from;
@@ -91,6 +97,7 @@
   function choose(value: string) {
     if (value === 'custom') {
       editing = true;
+      customOpen = true;
       return;
     }
     editing = false;
@@ -100,6 +107,7 @@
   function apply() {
     if (customError) return;
     editing = false;
+    customOpen = false;
     setUrlParams(page.url, { from: customFrom, to: customTo });
   }
 
@@ -114,116 +122,110 @@
   );
 
   const days = $derived(daysBetween(range.from, range.to));
-  const vsWords = $derived(`vs previous ${days === 1 ? 'day' : `${count(days)} days`}`);
+  const vs = $derived(`vs previous ${days === 1 ? 'day' : `${count(days)} days`}`);
   const rangeWords = $derived(
     range.from === range.to
       ? dayLongLabel(range.from)
       : `${dayLongLabel(range.from)} to ${dayLongLabel(range.to)}`,
   );
 
-  function moneyDelta(
-    cur: TenantSalesBucket | undefined,
-    prev: TenantSalesBucket | undefined,
-    currency: string,
-  ) {
-    const a = Number(cur?.netSales ?? 0);
-    const b = Number(prev?.netSales ?? 0);
-    if (b === 0)
-      return {
-        direction: a === 0 ? ('flat' as const) : ('new' as const),
-        amount: a === 0 ? 'No change' : 'New',
-      };
-    const d = a - b;
-    const pct = Math.round((d / Math.abs(b)) * 100);
-    return {
-      direction: d > 0 ? ('up' as const) : d < 0 ? ('down' as const) : ('flat' as const),
-      amount: `${formatMoney(Math.abs(d).toFixed(2), currency)} (${Math.abs(pct)}%)`,
-    };
-  }
-  function countDir(a: number, b: number) {
-    return b === 0
-      ? a === 0
-        ? ('flat' as const)
-        : ('new' as const)
-      : a > b
-        ? ('up' as const)
-        : a < b
-          ? ('down' as const)
-          : ('flat' as const);
-  }
+  const d = $derived<AdminAnalytics | undefined>(data.data);
+  const inr = $derived<TenantSalesBucket | undefined>(d?.buckets.find((b) => b.currency === 'INR'));
+  const inrPrev = $derived(d?.previousBuckets.find((b) => b.currency === 'INR'));
 
-  const figures = $derived.by((): { lead: Figure; rest: Figure[] } => {
-    const d: AdminAnalytics | undefined = data.data;
-    const inr = d?.buckets.find((b) => b.currency === 'INR');
-    const inrPrev = d?.previousBuckets.find((b) => b.currency === 'INR');
-    const val = (f: (x: AdminAnalytics) => string) => (data.isError ? null : d ? f(d) : null);
-    const md = moneyDelta(inr, inrPrev, 'INR');
-    return {
-      lead: {
-        id: 'sales',
-        label: 'Tenant sales',
-        value: val(() => formatMoney(inr?.netSales ?? '0.00', 'INR')),
-        hint: inr
-          ? `INR · ${count(inr.businesses)} ${inr.businesses === 1 ? 'business' : 'businesses'}`
-          : 'INR',
-        title:
-          'Net sales of every business (invoices minus credit notes), each on its own day, in its own currency. Other currencies are listed separately, never added.',
-        delta: d ? { direction: md.direction, amount: md.amount, context: vsWords } : null,
-      },
-      rest: [
-        {
-          id: 'bills',
-          label: 'Bills',
-          value: val(() => count(inr?.bills ?? 0)),
-          hint: 'INR businesses',
-          delta: d
-            ? {
-                direction: countDir(inr?.bills ?? 0, inrPrev?.bills ?? 0),
-                amount: countDelta(inr?.bills ?? 0, inrPrev?.bills ?? 0),
-                context: vsWords,
-              }
-            : null,
-        },
-        {
-          id: 'biz',
-          label: 'New businesses',
-          value: val((x) => count(x.newBusinesses.current)),
-          delta: d
-            ? {
-                direction: countDir(d.newBusinesses.current, d.newBusinesses.previous),
-                amount: countDelta(d.newBusinesses.current, d.newBusinesses.previous),
-                context: vsWords,
-              }
-            : null,
-          link: { href: '/admin/businesses', label: 'View details' },
-        },
-        {
-          id: 'users',
-          label: 'New users',
-          value: val((x) => count(x.newUsers.current)),
-          delta: d
-            ? {
-                direction: countDir(d.newUsers.current, d.newUsers.previous),
-                amount: countDelta(d.newUsers.current, d.newUsers.previous),
-                context: vsWords,
-              }
-            : null,
-          link: { href: '/admin/users', label: 'View details' },
-        },
-      ],
-    };
-  });
-
-  const others = $derived((data.data?.buckets ?? []).filter((b) => b.currency !== 'INR'));
+  const others = $derived((d?.buckets ?? []).filter((b) => b.currency !== 'INR'));
   const trendOf = (currency: string): TrendDatum[] =>
-    (data.data?.series.find((s) => s.currency === currency)?.days ?? []).map((x) => ({
+    (d?.series.find((s) => s.currency === currency)?.days ?? []).map((x) => ({
       id: x.date,
       label: dayLabel(x.date),
       longLabel: dayLongLabel(x.date),
       value: Number(x.netSales),
       display: { value: formatMoney(x.netSales, currency) },
     }));
-  const seriesCurrencies = $derived((data.data?.series ?? []).map((s) => s.currency));
+  const seriesCurrencies = $derived((d?.series ?? []).map((s) => s.currency));
+
+  const otherModel = createDataTable<TenantSalesBucket>({
+    get data() {
+      return others;
+    },
+    getRowId: (b) => b.currency,
+    columns: [
+      textColumn<TenantSalesBucket>({
+        id: 'currency',
+        header: 'Currency',
+        value: (b) => b.currency,
+        primary: true,
+        def: { enableSorting: false },
+      }),
+      moneyColumn<TenantSalesBucket>({
+        id: 'sales',
+        header: 'Tenant sales',
+        amount: (b) => b.netSales,
+        currency: (b) => b.currency,
+        sub: (b) => {
+          const prev = d?.previousBuckets.find((p) => p.currency === b.currency);
+          return prev ? `${formatMoney(prev.netSales, b.currency)} before` : null;
+        },
+        def: { enableSorting: false, size: 170 },
+      }),
+      countColumn<TenantSalesBucket>({
+        id: 'bills',
+        header: 'Bills',
+        count: (b) => b.bills,
+        def: { enableSorting: false, size: 110 },
+      }),
+      countColumn<TenantSalesBucket>({
+        id: 'businesses',
+        header: 'Businesses',
+        count: (b) => b.businesses,
+        def: { enableSorting: false, size: 120 },
+      }),
+    ],
+  });
+
+  type Group = AdminAnalytics['top'][number];
+  type TopRow = Group['businesses'][number] & { rank: number };
+  const topRows = $derived<TopRow[]>(
+    (d?.top ?? []).flatMap((g: Group) => g.businesses.map((b, i) => ({ ...b, rank: i + 1 }))),
+  );
+  const topModel = createDataTable<TopRow>({
+    get data() {
+      return topRows;
+    },
+    getRowId: (b) => `${b.currency}-${b.businessId}`,
+    columns: [
+      textColumn<TopRow>({
+        id: 'business',
+        header: 'Business',
+        value: (b) => `${b.rank}. ${b.businessName}`,
+        sub: (b) => businessTypeLabel(b.businessType),
+        primary: true,
+        def: { enableSorting: false },
+      }),
+      countColumn<TopRow>({
+        id: 'bills',
+        header: 'Bills',
+        count: (b) => b.bills,
+        def: { enableSorting: false, size: 110 },
+      }),
+      moneyColumn<TopRow>({
+        id: 'sales',
+        header: 'Net sales',
+        amount: (b) => b.netSales,
+        currency: (b) => b.currency,
+        def: { enableSorting: false, size: 160 },
+      }),
+    ],
+  });
+  const error = $derived(
+    data.isError && !d
+      ? {
+          message: "Couldn't load analytics.",
+          onRetry: () => void data.refetch(),
+          retrying: data.isFetching,
+        }
+      : null,
+  );
 </script>
 
 <svelte:head><title>Analytics · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>
@@ -231,185 +233,153 @@
 <div class="flex flex-col gap-10">
   <PageHeader
     title="Analytics"
-    description="What businesses on the platform sold, per currency, each on its own business day. This is their money, not platform revenue."
-    class="pb-0 sm:pb-0"
-  />
+    description="What businesses on the platform sold, each on its own business day. This is their money, not platform revenue."
+  >
+    {#snippet meta()}{rangeWords}, compared with the {days === 1 ? 'day' : `${count(days)} days`} before{/snippet}
+    {#snippet actions()}
+      <Popover.Root bind:open={customOpen}>
+        <Popover.Trigger>
+          {#snippet child({ props })}
+            <span {...props} class="contents">
+              <Select
+                class="w-48"
+                aria-label="Range"
+                options={PRESETS}
+                value={editing ? 'custom' : preset}
+                onValueChange={choose}
+              />
+            </span>
+          {/snippet}
+        </Popover.Trigger>
+        <Popover.Content align="end" sideOffset={6} class="flex w-80 flex-col gap-3 p-4">
+          <p class="text-sm font-medium text-foreground">Range, India time</p>
+          <div class="grid grid-cols-2 gap-3">
+            <Field.Root>
+              <Field.Label>From</Field.Label>
+              <Input type="date" max={today} bind:value={customFrom} />
+            </Field.Root>
+            <Field.Root invalid={!!customError}>
+              <Field.Label>To</Field.Label>
+              <Input type="date" max={today} bind:value={customTo} />
+              {#if customError}<Field.Error>{customError}</Field.Error>{/if}
+            </Field.Root>
+          </div>
+          <div class="flex justify-end gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onclick={() => {
+                customOpen = false;
+                editing = false;
+              }}>Cancel</Button
+            >
+            <Button size="sm" onclick={apply} disabled={!!customError}>Apply</Button>
+          </div>
+        </Popover.Content>
+      </Popover.Root>
+    {/snippet}
+  </PageHeader>
 
-  <div class="flex flex-wrap items-end gap-3" role="group" aria-label="Range">
-    <Field.Root class="w-48">
-      <Field.Label>Range</Field.Label>
-      <Select options={PRESETS} value={editing ? 'custom' : preset} onValueChange={choose} />
-    </Field.Root>
-    {#if editing || preset === 'custom'}
-      <Field.Root class="w-44">
-        <Field.Label>From</Field.Label>
-        <Input
-          type="date"
-          max={today}
-          value={customFrom}
-          oninput={(e) => {
-            editing = true;
-            customFrom = (e.currentTarget as HTMLInputElement).value;
-          }}
-        />
-      </Field.Root>
-      <Field.Root class="w-44">
-        <Field.Label>To</Field.Label>
-        <Input
-          type="date"
-          max={today}
-          value={customTo}
-          oninput={(e) => {
-            editing = true;
-            customTo = (e.currentTarget as HTMLInputElement).value;
-          }}
-        />
-      </Field.Root>
-      <Button onclick={apply} disabled={!!customError || !editing}>Apply</Button>
-      {#if editing && customError}
-        <p class="pb-2.5 text-sm text-destructive" role="status">{customError}</p>
-      {/if}
-    {/if}
-    <p class="pb-2.5 text-sm text-muted-foreground sm:ml-auto">{rangeWords}</p>
-  </div>
-
-  <FigureStrip
-    label="Platform figures for the range"
-    lead={figures.lead}
-    figures={figures.rest}
-    loading={data.isPending}
-    onRetry={data.isError ? () => data.refetch() : null}
-  />
-
-  {#if others.length > 0}
-    <section aria-labelledby="currencies" class="flex flex-col gap-3">
-      <h2 id="currencies" class="text-base font-semibold text-foreground">Other currencies</h2>
-      <Table.Root label="Tenant sales in other currencies">
-        <Table.Header>
-          <tr class="border-b">
-            <Table.Head>Currency</Table.Head>
-            <Table.Head numeric>Tenant sales</Table.Head>
-            <Table.Head numeric>Previous</Table.Head>
-            <Table.Head numeric>Bills</Table.Head>
-            <Table.Head numeric>Businesses</Table.Head>
-          </tr>
-        </Table.Header>
-        <Table.Body>
-          {#each others as b (b.currency)}
-            {@const prev = data.data?.previousBuckets.find((p) => p.currency === b.currency)}
-            <Table.Row>
-              <Table.Cell class="h-12 font-mono text-sm">{b.currency}</Table.Cell>
-              <Table.Cell numeric class="text-sm font-medium tabular-nums"
-                >{formatMoney(b.netSales, b.currency)}</Table.Cell
-              >
-              <Table.Cell numeric class="text-sm text-muted-foreground tabular-nums"
-                >{formatMoney(prev?.netSales ?? '0.00', b.currency)}</Table.Cell
-              >
-              <Table.Cell numeric class="text-sm tabular-nums">{count(b.bills)}</Table.Cell>
-              <Table.Cell numeric class="text-sm tabular-nums">{count(b.businesses)}</Table.Cell>
-            </Table.Row>
-          {/each}
-        </Table.Body>
-      </Table.Root>
-    </section>
-  {/if}
-
-  <section aria-labelledby="trend" class="flex flex-col gap-4">
-    <h2 id="trend" class="text-base font-semibold text-foreground">Tenant sales by day</h2>
-    {#if section.current.status === 'loading'}
-      <Skeleton class="h-64 w-full rounded-lg" />
-    {:else if section.current.status === 'error'}
-      <ErrorState
-        level={3}
-        title="Couldn’t load analytics"
-        message={section.current.error.message}
-        onRetry={() => data.refetch()}
-        retrying={data.isFetching}
-        class="items-start text-left"
+  <KpiGrid label="Platform figures for the range" loading={data.isPending} {error}>
+    {#snippet lead()}
+      <Kpi
+        emphasis="lead"
+        label="Tenant sales"
+        amount={inr?.netSales ?? (d ? '0' : null)}
+        currency="INR"
+        sub={inr
+          ? `${count(inr.businesses)} ${inr.businesses === 1 ? 'business' : 'businesses'} sold in INR`
+          : d
+            ? 'No business sold in INR'
+            : null}
+        delta={d ? deltaText(inr?.netSales ?? 0, inrPrev?.netSales ?? 0, { vs }) : null}
       />
-    {:else if seriesCurrencies.length === 0}
-      <p class="border-y py-4 text-sm text-muted-foreground">No sales in this range.</p>
+    {/snippet}
+    {#if d}
+      <Kpi
+        label="Bills"
+        value={count(inr?.bills ?? 0)}
+        sub="INR businesses"
+        delta={deltaText(inr?.bills ?? 0, inrPrev?.bills ?? 0, { vs })}
+      />
+      <Kpi
+        label="New businesses"
+        value={count(d.newBusinesses.current)}
+        delta={deltaText(d.newBusinesses.current, d.newBusinesses.previous, { vs })}
+        sub={d.newBusinesses.previous === 0 ? 'None in the range before' : null}
+        action={d.newBusinesses.current > 0
+          ? { href: `/admin/businesses?from=${range.from}&to=${range.to}`, label: 'See them' }
+          : null}
+      />
+      <Kpi
+        label="New users"
+        value={count(d.newUsers.current)}
+        delta={deltaText(d.newUsers.current, d.newUsers.previous, { vs })}
+        sub={d.newUsers.previous === 0 ? 'None in the range before' : null}
+        action={d.newUsers.current > 0
+          ? { href: `/admin/users?from=${range.from}&to=${range.to}`, label: 'See them' }
+          : null}
+      />
+    {/if}
+  </KpiGrid>
+
+  <Section
+    title="Tenant sales by day"
+    description="Net sales (invoices minus credit notes), each business on its own day, in its own currency."
+    loading={section.current.status === 'loading'}
+    {error}
+  >
+    {#if seriesCurrencies.length === 0}
+      <PageEmpty
+        kind="filtered"
+        level={3}
+        title="No sales from {rangeWords}"
+        action={preset === '30'
+          ? null
+          : { label: 'Back to the last 30 days', onclick: () => choose('30') }}
+      />
     {:else}
-      {#each seriesCurrencies as cur (cur)}
-        <div class="flex flex-col gap-2">
-          {#if seriesCurrencies.length > 1}<h3 class="text-sm font-medium text-muted-foreground">
-              {cur}
-            </h3>{/if}
+      <div class="flex flex-col gap-6">
+        {#each seriesCurrencies as cur (cur)}
           <TrendChart
             label="Tenant net sales by day in {cur}, {rangeWords}"
             categoryLabel="Day"
-            valueLabel="Tenant sales"
+            valueLabel={seriesCurrencies.length > 1 ? `Tenant sales (${cur})` : 'Tenant sales'}
             data={trendOf(cur)}
             pendingTail={range.to === today}
             formatTick={(n) => formatMoneyCompact(n, cur)}
             class="h-64"
           />
-        </div>
-      {/each}
+        {/each}
+      </div>
     {/if}
-  </section>
+  </Section>
 
-  <section aria-labelledby="top" class="flex flex-col gap-4">
-    <div class="flex flex-col gap-1">
-      <h2 id="top" class="text-base font-semibold text-foreground">Top businesses</h2>
-      <p class="text-sm text-muted-foreground">By net sales, ranked within each currency.</p>
-    </div>
-    {#if section.current.status === 'loading'}
-      <TableSkeleton
-        label="Loading top businesses"
-        headers={['Business', 'Type', 'Bills', 'Net sales']}
-        rows={5}
-      />
-    {:else if section.current.status === 'error'}
-      <ErrorState
-        level={3}
-        title="Couldn’t load top businesses"
-        message={section.current.error.message}
-        onRetry={() => data.refetch()}
-        retrying={data.isFetching}
-        class="items-start text-left"
-      />
-    {:else if data.data}
-      {#if data.data.top.length === 0}
-        <p class="border-y py-4 text-sm text-muted-foreground">
-          No business sold anything in this range.
-        </p>
-      {/if}
-      {#each data.data.top as group (group.currency)}
-        <Table.Root label="Top businesses by net sales in {group.currency}" rowNavigation>
-          <Table.Header>
-            <tr class="border-b">
-              <Table.Head>Business</Table.Head>
-              <Table.Head>Type</Table.Head>
-              <Table.Head numeric>Bills</Table.Head>
-              <Table.Head numeric>Net sales ({group.currency})</Table.Head>
-            </tr>
-          </Table.Header>
-          <Table.Body>
-            {#each group.businesses as b, i (b.businessId)}
-              <Table.Row>
-                <Table.Cell class="h-12">
-                  <a
-                    href="/admin/businesses/{b.businessId}"
-                    data-row-primary
-                    class="flex items-center gap-3 text-sm font-medium text-foreground hover:underline"
-                  >
-                    <span class="w-5 text-xs text-muted-foreground tabular-nums">{i + 1}</span>
-                    {b.businessName}
-                  </a>
-                </Table.Cell>
-                <Table.Cell class="text-sm text-muted-foreground"
-                  >{businessTypeLabel(b.businessType)}</Table.Cell
-                >
-                <Table.Cell numeric class="text-sm tabular-nums">{count(b.bills)}</Table.Cell>
-                <Table.Cell numeric class="text-sm font-medium tabular-nums"
-                  >{formatMoney(b.netSales, b.currency)}</Table.Cell
-                >
-              </Table.Row>
-            {/each}
-          </Table.Body>
-        </Table.Root>
-      {/each}
+  {#if others.length > 0}
+    <Section
+      title="Other currencies"
+      description="Never added to INR: each currency stands on its own."
+    >
+      <DataTable model={otherModel} label="Tenant sales in other currencies" />
+    </Section>
+  {/if}
+
+  <Section
+    title="Top businesses"
+    description="By net sales, ranked within each currency."
+    loading={section.current.status === 'loading'}
+    {error}
+  >
+    {#if d && d.top.length === 0}
+      <PageEmpty kind="filtered" level={3} title="No business sold anything from {rangeWords}" />
     {/if}
-  </section>
+    {#if topRows.length > 0}
+      <DataTable
+        model={topModel}
+        label="Top businesses by net sales"
+        rowHref={(b) => `/admin/businesses/${b.businessId}`}
+        rowLabel={(b) => b.businessName}
+      />
+    {/if}
+  </Section>
 </div>

@@ -17,23 +17,35 @@
     transferAdminBusiness,
     verifyBusinessAuditChain,
     UserInputError,
+    type AdminBusinessDetail,
+    type AdminBusinessOrderList,
+    type AdminBusinessPaymentList,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import {
     Badge,
     Button,
     Combobox,
-    EmptyState,
+    DataTable,
+    DropdownMenu,
     ErrorState,
+    FactList,
     Field,
+    FormSkeleton,
+    PageEmpty,
     Icon,
+    IconButton,
+    PageHeader,
     PageTabs,
-    Skeleton,
-    StatusBadge,
-    Table,
-    TableSkeleton,
+    Section,
     Textarea,
+    actionsColumn,
+    createDataTable,
+    moneyColumn,
+    namesText,
+    textColumn,
     toast,
+    type Fact,
   } from '@ocopus/ui';
   import { page } from '$app/state';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
@@ -42,7 +54,6 @@
   import ImpersonateDialog from '$lib/admin/ImpersonateDialog.svelte';
   import RevealDialog from '$lib/admin/RevealDialog.svelte';
   import GuestBrandingResetDialog from '$lib/admin/GuestBrandingResetDialog.svelte';
-  import Pager from '$lib/admin/Pager.svelte';
   import SubscriptionDrawer from '$lib/admin/SubscriptionDrawer.svelte';
   import {
     businessStatusView,
@@ -50,20 +61,25 @@
     dateOrDash,
     decimalMoney,
   } from '$lib/admin/format';
-  import { billingDate } from '$lib/billing/copy';
-  import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
+  import { billingDate, count } from '$lib/billing/copy';
+  import { roleLabel as teamRoleLabel } from '$lib/team/format';
+  import { orderPaymentStatusLabel, orderStatusLabel, orderTypeLabel } from '$lib/i18n/labels';
   import { listFreshness } from '$lib/admin/list/freshness.svelte';
   import { AdminList } from '$lib/admin/list/list-state.svelte';
+  import { tableStatus } from '$lib/admin/list/table-status';
+  import { setUrlParams } from '$lib/admin/url';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
 
   /**
-   * pa03 Business detail (platform-admin §15.1): header (name, type, status,
-   * plan, owner), tabs Overview · Billing · Orders · Payments · Audit, and
-   * the actions Suspend/Activate/Restore, Transfer ownership and Impersonate
-   * owner, and (GC4) Reset guest page branding for takedowns. Each tab is
-   * one read audit on the server. Customer details on orders are masked
-   * (D19); Reveal shows one order's contact after a reason and is audited.
+   * pa03 Business detail (platform-admin §15.1; UI-4g Detail): the header
+   * (name, type, plan, owner; an exception badge only when it isn't
+   * active), Act as owner, and the rest in the overflow menu (Transfer
+   * ownership, Reset guest page branding, Suspend/Activate/Restore). Tabs
+   * Overview · Billing · Orders · Payments · Audit; each tab is one read
+   * audit on the server and pages newest first through the URL. Customer
+   * details on orders are masked (D19); Reveal shows one order's contact
+   * after a reason and is audited.
    */
   const env = publicEnv();
   const client = browserStaffClient();
@@ -86,6 +102,7 @@
     () => detail,
     () => ({ isEmpty: () => false }),
   );
+  const b = $derived<AdminBusinessDetail | undefined>(detail.data);
 
   // Each tab is its own newest-first list with its own page key
   // (`orders_page`…) and snapshot, so page 2 never repeats a row.
@@ -104,14 +121,14 @@
     queryFn: () => fetchAdminBusinessOrders(client, id, tabQuery(ordersList)),
     enabled: tab === 'orders',
     ...listFreshness,
-    placeholderData: (previous) => previous,
+    placeholderData: (previous: AdminBusinessOrderList | undefined) => previous,
   }));
   const payments = createQuery(() => ({
     queryKey: adminConsoleKeys.businessTab(id, 'payments', tabQuery(paymentsList)),
     queryFn: () => fetchAdminBusinessPayments(client, id, tabQuery(paymentsList)),
     enabled: tab === 'payments',
     ...listFreshness,
-    placeholderData: (previous) => previous,
+    placeholderData: (previous: AdminBusinessPaymentList | undefined) => previous,
   }));
   const tenantAudit = createQuery(() => ({
     queryKey: adminConsoleKeys.businessTab(id, 'audit', tabQuery(auditList)),
@@ -129,24 +146,380 @@
   const platformAudit = createQuery(() => ({
     queryKey: adminConsoleKeys.audit({ businessId: id }),
     queryFn: () => fetchPlatformAudit(client, { businessId: id }),
-    enabled: tab === 'audit' || tab === 'billing',
+    enabled: tab === 'audit',
     ...listFreshness,
   }));
 
-  const tabs = $derived(
+  const tabsList = $derived(
     TABS.map((t) => ({
       href: `/admin/businesses/${id}${t === 'overview' ? '' : `?tab=${t}`}`,
-      label: t === 'audit' ? 'Audit' : t.charAt(0).toUpperCase() + t.slice(1),
+      label: t.charAt(0).toUpperCase() + t.slice(1),
       current: t === tab,
     })),
   );
 
   const refresh = () => invalidateAdmin(queryClient);
+  const words = (s: string) => {
+    const t = s.replace(/[._]/g, ' ').trim();
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  };
+
+  // ── Overview ──────────────────────────────────────────────────────────
+  const live = $derived(b?.subscriptions.find((s) => s.id === b.liveSubscriptionId) ?? null);
+  // The first three are facts; the rest are one line under them.
+  const COUNTS: [key: keyof AdminBusinessDetail['_count'], label: string][] = [
+    ['orders', 'Orders'],
+    ['businessUsers', 'Team'],
+    ['menuItems', 'Catalogue items'],
+  ];
+  const MORE: [key: keyof AdminBusinessDetail['_count'], one: string, many: string][] = [
+    ['payments', 'payment', 'payments'],
+    ['tables', 'table', 'tables'],
+    ['inventoryItems', 'stock item', 'stock items'],
+    ['expenses', 'expense', 'expenses'],
+  ];
+  const facts = $derived.by((): Fact[] => {
+    if (!b) return [];
+    const out: Fact[] = [];
+    for (const [key, label] of COUNTS) {
+      const n = Number(b._count[key] ?? 0);
+      if (n > 0) out.push({ id: key, label, value: count(n) });
+    }
+    if (b.completedPayments.length > 0) {
+      out.push({
+        id: 'paid',
+        label: 'Paid by customers',
+        value: b.completedPayments.map((m) => decimalMoney(m.amount, m.currency)).join(' · '),
+        sub: 'Completed payments, all time',
+      });
+    }
+    out.push({ id: 'created', label: 'Created', value: dateOrDash(b.createdAt) });
+    return out;
+  });
+  const moreLine = $derived.by(() => {
+    if (!b) return null;
+    const parts = MORE.map(([key, one, many]) => {
+      const n = Number(b._count[key] ?? 0);
+      return n > 0 ? `${count(n)} ${n === 1 ? one : many}` : null;
+    }).filter(Boolean);
+    const zero = [
+      ...COUNTS.map(([k, l]) => [k, l.toLowerCase()] as const),
+      ...MORE.map(([k, , many]) => [k, many] as const),
+    ]
+      .filter(([k]) => Number(b._count[k] ?? 0) === 0)
+      .map(([, l]) => l);
+    return [
+      parts.length ? `Also ${namesText(parts as string[], 4)}.` : null,
+      zero.length ? `No ${namesText(zero, 7)} yet.` : null,
+    ]
+      .filter(Boolean)
+      .join(' ');
+  });
+
+  const planWords = $derived.by(() => {
+    if (!live) return 'Free';
+    const state = adminStatusView({
+      status: live.status,
+      source: live.source,
+      cancelAtPeriodEnd: live.cancelAtPeriodEnd,
+      currentPeriodEnd: live.currentPeriodEnd,
+      trialEnd: live.trialEnd,
+      compUntil: live.compUntil,
+    }).label;
+    return state.toLowerCase() === live.plan.displayName.toLowerCase() ||
+      state.toLowerCase() === 'free'
+      ? live.plan.displayName
+      : `${live.plan.displayName}, ${state.toLowerCase()}`;
+  });
+
+  /** An order's state only when it isn't the usual one (paid, or still open). */
+  function orderException(status: string, paymentStatus: string): string | null {
+    if (status === 'cancelled' || status === 'refunded') return orderStatusLabel(status);
+    if (paymentStatus === 'refunded' || paymentStatus === 'partially_refunded')
+      return orderPaymentStatusLabel(paymentStatus);
+    return null;
+  }
+
+  type Member = AdminBusinessDetail['businessUsers'][number];
+  const teamModel = createDataTable<Member>({
+    get data() {
+      return b?.businessUsers ?? [];
+    },
+    getRowId: (m) => m.id,
+    columns: [
+      textColumn<Member>({
+        id: 'name',
+        header: 'Person',
+        value: (m) => m.user?.name ?? m.user?.email ?? 'Unknown',
+        sub: (m) => (m.user?.name ? m.user.email : null),
+        tag: (m) => (m.status !== 'active' ? words(m.status) : null),
+        primary: true,
+        def: { enableSorting: false },
+      }),
+      textColumn<Member>({
+        id: 'role',
+        header: 'Role',
+        value: (m) => teamRoleLabel(m.role.toLowerCase()),
+        def: { enableSorting: false, size: 150 },
+      }),
+    ],
+  });
+  type Recent = AdminBusinessDetail['recentOrders'][number];
+  const recentModel = createDataTable<Recent>({
+    get data() {
+      return b?.recentOrders ?? [];
+    },
+    getRowId: (o) => o.id,
+    columns: [
+      textColumn<Recent>({
+        id: 'order',
+        header: 'Order',
+        value: (o) => `#${o.orderNumber}`,
+        tag: (o) => orderException(o.status, o.paymentStatus),
+        primary: true,
+        def: { enableSorting: false },
+      }),
+      textColumn<Recent>({
+        id: 'placed',
+        header: 'Placed',
+        value: (o) => formatDateTime(o.createdAt),
+        def: { enableSorting: false, size: 170 },
+      }),
+    ],
+  });
+
+  // ── Billing ───────────────────────────────────────────────────────────
+  type Sub = AdminBusinessDetail['subscriptions'][number];
+  const subModel = createDataTable<Sub>({
+    get data() {
+      return b?.subscriptions ?? [];
+    },
+    getRowId: (s) => s.id,
+    columns: [
+      textColumn<Sub>({
+        id: 'plan',
+        header: 'Plan',
+        value: (s) => s.plan.displayName,
+        sub: (s) => sourceLabel(s.source),
+        tag: (s) => (s.id === b?.liveSubscriptionId ? 'Live' : null),
+        primary: true,
+        def: { enableSorting: false },
+      }),
+      textColumn<Sub>({
+        id: 'status',
+        header: 'Status',
+        // Exceptions only: a running paid plan says nothing.
+        value: (s) =>
+          s.status === 'active' && !s.cancelAtPeriodEnd && s.source !== 'free'
+            ? null
+            : adminStatusView({
+                status: s.status,
+                source: s.source,
+                cancelAtPeriodEnd: s.cancelAtPeriodEnd,
+                currentPeriodEnd: s.currentPeriodEnd,
+                trialEnd: s.trialEnd,
+                compUntil: s.compUntil,
+              }).label,
+        def: { enableSorting: false, size: 200 },
+      }),
+      textColumn<Sub>({
+        id: 'ends',
+        header: 'Renews or ends',
+        value: (s) => {
+          const at = s.currentPeriodEnd ?? s.compUntil ?? s.trialEnd;
+          return at ? billingDate(at) : null;
+        },
+        sub: (s) => `Started ${dateOrDash(s.createdAt)}`,
+        def: { enableSorting: false, size: 170 },
+      }),
+      actionsColumn<Sub>({
+        label: (s) => s.plan.displayName,
+        actions: (s) => [
+          {
+            label: 'Manage subscription',
+            href: `/admin/businesses/${id}?tab=billing&open=${s.id}`,
+          },
+        ],
+      }),
+    ],
+  });
+
+  // ── Orders and payments (server pages) ─────────────────────────────────
+  type Order = AdminBusinessOrderList['data'][number];
+  const orderModel = createDataTable<Order>({
+    get data() {
+      return orders.data?.data ?? [];
+    },
+    get rowCount() {
+      return orders.data?.total ?? 0;
+    },
+    getRowId: (o) => o.id,
+    mode: 'server',
+    features: { pagination: { pageSizes: [20] } },
+    ...ordersList.table(() => orders.data?.limit ?? 20),
+    columns: [
+      textColumn<Order>({
+        id: 'order',
+        header: 'Order',
+        value: (o) => `#${o.orderNumber}`,
+        sub: (o) =>
+          (o.orderChannel ?? o.orderType) ? orderTypeLabel(o.orderChannel ?? o.orderType) : null,
+        tag: (o) => orderException(o.status, o.paymentStatus),
+        primary: true,
+        def: { enableSorting: false, size: 170 },
+      }),
+      textColumn<Order>({
+        id: 'customer',
+        header: 'Customer',
+        value: (o) =>
+          [o.customer.initial, o.customer.phoneMasked].filter(Boolean).join(' · ') || null,
+        def: { enableSorting: false, size: 170 },
+      }),
+      moneyColumn<Order>({
+        id: 'total',
+        header: 'Total',
+        amount: (o) => o.total,
+        currency: (o) => o.currency,
+        def: { enableSorting: false, size: 140 },
+      }),
+      textColumn<Order>({
+        id: 'placed',
+        header: 'Placed',
+        value: (o) => formatDateTime(o.createdAt),
+        def: { enableSorting: false, size: 170 },
+      }),
+      actionsColumn<Order>({
+        label: (o) => `order #${o.orderNumber}`,
+        actions: (o) =>
+          o.customer.initial || o.customer.phoneMasked || o.customer.hasDeliveryAddress
+            ? [
+                {
+                  label: 'Reveal contact',
+                  icon: 'eye',
+                  onSelect: () => {
+                    revealOrder = { id: o.id, number: o.orderNumber };
+                    revealOpen = true;
+                  },
+                },
+              ]
+            : [],
+      }),
+    ],
+  });
+
+  type Payment = AdminBusinessPaymentList['data'][number];
+  const paymentModel = createDataTable<Payment>({
+    get data() {
+      return payments.data?.data ?? [];
+    },
+    get rowCount() {
+      return payments.data?.total ?? 0;
+    },
+    getRowId: (p) => p.id,
+    mode: 'server',
+    features: { pagination: { pageSizes: [20] } },
+    ...paymentsList.table(() => payments.data?.limit ?? 20),
+    columns: [
+      textColumn<Payment>({
+        id: 'payment',
+        header: 'Payment',
+        value: (p) => `${words(p.method)}${p.gatewayType ? ` · ${words(p.gatewayType)}` : ''}`,
+        sub: (p) => `Order #${p.orderNumber}`,
+        tag: (p) => (p.status !== 'completed' ? words(p.status) : null),
+        primary: true,
+        def: { enableSorting: false, size: 240 },
+      }),
+      moneyColumn<Payment>({
+        id: 'amount',
+        header: 'Amount',
+        amount: (p) => p.amount,
+        currency: (p) => p.currency,
+        def: { enableSorting: false, size: 140 },
+      }),
+      textColumn<Payment>({
+        id: 'date',
+        header: 'Date',
+        value: (p) => formatDateTime(p.processedAt ?? p.createdAt),
+        def: { enableSorting: false, size: 190 },
+      }),
+    ],
+  });
+
+  // ── Audit ─────────────────────────────────────────────────────────────
+  type PlatformRow = NonNullable<typeof platformAudit.data>['data'][number];
+  const platformModel = createDataTable<PlatformRow>({
+    get data() {
+      return platformAudit.data?.data ?? [];
+    },
+    getRowId: (r) => r.id,
+    columns: [
+      textColumn<PlatformRow>({
+        id: 'action',
+        header: 'What',
+        value: (r) => auditActionLabel(r.action),
+        sub: (r) => r.reason ?? null,
+        primary: true,
+        def: { enableSorting: false },
+      }),
+      textColumn<PlatformRow>({
+        id: 'who',
+        header: 'Who',
+        value: (r) => r.actorLabel ?? 'System',
+        def: { enableSorting: false, size: 180 },
+      }),
+      textColumn<PlatformRow>({
+        id: 'at',
+        header: 'When',
+        value: (r) => formatDateTime(r.createdAt),
+        def: { enableSorting: false, size: 170 },
+      }),
+    ],
+  });
+  type TenantRow = NonNullable<typeof tenantAudit.data>['data'][number];
+  const tenantModel = createDataTable<TenantRow>({
+    get data() {
+      return tenantAudit.data?.data ?? [];
+    },
+    get rowCount() {
+      return tenantAudit.data?.total ?? 0;
+    },
+    getRowId: (l) => l.id,
+    mode: 'server',
+    features: { pagination: { pageSizes: [50] } },
+    ...auditList.table(() => tenantAudit.data?.limit ?? 50),
+    columns: [
+      textColumn<TenantRow>({
+        id: 'action',
+        header: 'What',
+        value: (l) => words(l.action),
+        sub: (l) => words(l.resource),
+        tag: (l) => (l.details && 'impersonatorId' in l.details ? 'Support session' : null),
+        primary: true,
+        def: { enableSorting: false },
+      }),
+      textColumn<TenantRow>({
+        id: 'who',
+        header: 'Who',
+        value: (l) => l.user?.name ?? l.user?.email ?? 'System',
+        def: { enableSorting: false, size: 200 },
+      }),
+      textColumn<TenantRow>({
+        id: 'at',
+        header: 'When',
+        value: (l) => formatDateTime(l.createdAt),
+        def: { enableSorting: false, size: 170 },
+      }),
+    ],
+  });
 
   // ── Actions ────────────────────────────────────────────────────────────
   let statusOpen = $state(false);
   let statusTarget = $state<'active' | 'suspended'>('suspended');
   let statusReason = $state('');
+  function askStatus(target: 'active' | 'suspended') {
+    statusTarget = target;
+    statusOpen = true;
+  }
   async function changeStatus() {
     if (statusReason.trim().length < 3) throw new UserInputError('Give a reason.');
     await setAdminBusinessStatus(client, id, statusTarget, statusReason.trim());
@@ -166,7 +539,7 @@
   }));
   const candidateOptions = $derived(
     (candidates.data?.data ?? [])
-      .filter((u) => u.id !== detail.data?.owner?.id && !u.banned)
+      .filter((u) => u.id !== b?.owner?.id && !u.banned)
       .map((u) => ({ value: u.id, label: u.name ? `${u.name} · ${u.email}` : u.email })),
   );
   async function transfer() {
@@ -180,382 +553,189 @@
   }
 
   let impersonateOpen = $state(false);
-
   let guestResetOpen = $state(false);
-
   let revealOpen = $state(false);
   let revealOrder = $state<{ id: string; number: string } | null>(null);
-
+  // A subscription row opens the drawer through the URL (`?tab=billing&open=<id>`),
+  // like Subscriptions; closing it drops `open`, so the same row opens again.
   let drawerOpen = $state(false);
   let drawerId = $state<string | null>(null);
+  $effect(() => {
+    const open = page.url.searchParams.get('open');
+    if (tab === 'billing' && open && open !== drawerId) {
+      drawerId = open;
+      drawerOpen = true;
+    }
+  });
+  $effect(() => {
+    if (!drawerOpen && drawerId) {
+      drawerId = null;
+      if (page.url.searchParams.get('open')) setUrlParams(page.url, { open: null }, true);
+    }
+  });
 </script>
 
-<svelte:head
-  ><title>{detail.data?.name ?? 'Business'} · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head
->
+<svelte:head><title>{b?.name ?? 'Business'} · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
-<div class="flex flex-col gap-6">
-  <a
-    href="/admin/businesses"
-    class="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-    ><Icon name="arrow-left" size={16} /> Businesses</a
-  >
-
+<div class="flex flex-col gap-8">
   {#if section.current.status === 'loading'}
-    <div class="flex flex-col gap-3" aria-busy="true" aria-label="Loading the business">
-      <Skeleton class="h-9 w-72" />
-      <Skeleton class="h-4 w-96" />
-      <Skeleton class="mt-6 h-10 w-full" />
-    </div>
-  {:else if section.current.status === 'error'}
+    <PageHeader title="Business" back={{ href: '/admin/businesses', label: 'Businesses' }} />
+    <FormSkeleton rows={4} />
+  {:else if section.current.status === 'error' || !b}
+    <PageHeader title="Business" back={{ href: '/admin/businesses', label: 'Businesses' }} />
     <ErrorState
       level={2}
       title="Couldn’t load this business"
-      message={section.current.error.message}
+      message={section.current.status === 'error'
+        ? section.current.error.message
+        : 'Try again in a moment.'}
       onRetry={() => detail.refetch()}
       retrying={detail.isFetching}
     />
-  {:else if detail.data}
-    {@const b = detail.data}
-    {@const status = businessStatusView(b.status)}
-    {@const live = b.subscriptions.find((s) => s.id === b.liveSubscriptionId) ?? null}
-    <header class="flex flex-wrap items-end justify-between gap-4">
-      <div class="flex min-w-0 items-center gap-4">
-        <BusinessMark name={b.name} logo={b.logo} size="xl" />
-        <div class="flex min-w-0 flex-col gap-2">
-          <h1
-            class="text-[1.75rem] leading-tight font-semibold tracking-[-0.03em] text-foreground sm:text-[2rem]"
+  {:else}
+    {@const sv = businessStatusView(b.status)}
+    <PageHeader title={b.name} back={{ href: '/admin/businesses', label: 'Businesses' }}>
+      {#snippet leading()}<BusinessMark name={b.name} logo={b.logo} size="lg" />{/snippet}
+      {#snippet status()}
+        {#if b.status !== 'active'}<Badge
+            tone={sv.tone === 'destructive' ? 'destructive' : 'warning'}>{sv.label}</Badge
+          >{/if}
+      {/snippet}
+      {#snippet meta()}
+        {[businessTypeLabel(b.type), planWords].join(' · ')}
+        {#if b.owner}
+          · Owner <a
+            href="/admin/users/{b.owner.id}"
+            class="font-medium text-foreground hover:underline">{b.owner.name || b.owner.email}</a
           >
-            {b.name}
-          </h1>
-          <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <span>{businessTypeLabel(b.type)}</span>
-            <span aria-hidden="true">·</span>
-            <StatusBadge tone={status.tone} label={status.label} />
-            {#if live}<Badge tone="outline">{live.plan.displayName}</Badge>{/if}
-            {#if b.owner}
-              <span aria-hidden="true">·</span>
-              <span
-                >Owner <a
-                  href="/admin/users/{b.owner.id}"
-                  class="font-medium text-foreground hover:underline"
-                  >{b.owner.name || b.owner.email}</a
-                ></span
-              >
-            {/if}
-          </div>
-        </div>
-      </div>
-      <div class="flex flex-wrap gap-2">
+        {/if}
+      {/snippet}
+      {#snippet actions()}
         {#if b.owner}
           <Button variant="outline" onclick={() => (impersonateOpen = true)}
-            ><Icon name="eye" /> Impersonate owner</Button
+            ><Icon name="eye" size={16} /> Act as owner</Button
           >
         {/if}
-        <Button variant="outline" onclick={() => (transferOpen = true)}
-          ><Icon name="transfer" /> Transfer ownership</Button
-        >
-        {#if b.status === 'active'}
-          <Button
-            variant="destructive"
-            onclick={() => {
-              statusTarget = 'suspended';
-              statusOpen = true;
-            }}><Icon name="suspend" /> Suspend</Button
-          >
-        {:else}
-          <Button
-            onclick={() => {
-              statusTarget = 'active';
-              statusOpen = true;
-            }}><Icon name="reactivate" /> {b.status === 'deleted' ? 'Restore' : 'Activate'}</Button
+        {#if b.status !== 'active'}
+          <Button onclick={() => askStatus('active')}
+            ><Icon name="reactivate" size={16} />
+            {b.status === 'deleted' ? 'Restore' : 'Activate'}</Button
           >
         {/if}
-      </div>
-    </header>
-
-    <div class="border-b"><PageTabs {tabs} label="Business sections" /></div>
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger>
+            {#snippet child({ props })}
+              <IconButton {...props} icon="more" label="More actions" variant="outline" />
+            {/snippet}
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Content align="end">
+            <DropdownMenu.Item onSelect={() => (transferOpen = true)}
+              ><Icon name="transfer" size={16} /> Transfer ownership</DropdownMenu.Item
+            >
+            <DropdownMenu.Item onSelect={() => (guestResetOpen = true)}
+              ><Icon name="refresh" size={16} /> Reset guest page branding</DropdownMenu.Item
+            >
+            {#if b.status === 'active'}
+              <DropdownMenu.Separator />
+              <DropdownMenu.Item variant="destructive" onSelect={() => askStatus('suspended')}
+                ><Icon name="suspend" size={16} /> Suspend</DropdownMenu.Item
+              >
+            {/if}
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>
+      {/snippet}
+      {#snippet tabs()}<PageTabs tabs={tabsList} label="Business sections" />{/snippet}
+    </PageHeader>
 
     {#if tab === 'overview'}
-      <dl class="grid grid-cols-2 gap-x-8 gap-y-5 border-b pb-6 sm:grid-cols-4">
-        {#each [['Orders', b._count.orders], ['Payments', b._count.payments], ['Team', b._count.businessUsers], ['Menu items', b._count.menuItems], ['Tables', b._count.tables], ['Inventory items', b._count.inventoryItems], ['Expenses', b._count.expenses]] as [label, n] (label)}
-          <div class="flex flex-col gap-1">
-            <dt class="text-xs text-muted-foreground">{label}</dt>
-            <dd class="text-lg font-semibold tabular-nums">
-              {new Intl.NumberFormat('en-IN').format(Number(n))}
-            </dd>
-          </div>
-        {/each}
-        <div class="flex flex-col gap-1">
-          <dt class="text-xs text-muted-foreground">Completed payments</dt>
-          <dd class="flex flex-col text-lg font-semibold tabular-nums">
-            {#each b.completedPayments as m (m.currency)}
-              <span>{decimalMoney(m.amount, m.currency)}</span>
-            {:else}<span>—</span>{/each}
-          </dd>
-        </div>
-      </dl>
+      <FactList label="About {b.name}" {facts} />
+      {#if moreLine}
+        <p class="-mt-4 text-xs text-muted-foreground">{moreLine}</p>
+      {/if}
       <div class="grid gap-10 xl:grid-cols-2">
-        <section aria-labelledby="members" class="flex flex-col gap-3">
-          <h2 id="members" class="text-base font-semibold">Team</h2>
-          <ul class="flex flex-col divide-y border-y">
-            {#each b.businessUsers as m (m.id)}
-              <li class="flex items-center gap-3 py-2.5">
-                <span class="flex min-w-0 flex-1 flex-col">
-                  <span class="truncate text-sm font-medium">{m.user?.name ?? 'Unknown'}</span>
-                  <span class="truncate text-xs text-muted-foreground">{m.user?.email ?? ''}</span>
-                </span>
-                <Badge tone="neutral">{m.role.replace(/_/g, ' ')}</Badge>
-                {#if m.status !== 'active'}<Badge tone="warning">{m.status}</Badge>{/if}
-              </li>
-            {:else}
-              <li class="py-3 text-sm text-muted-foreground">No members.</li>
-            {/each}
-          </ul>
-        </section>
-        <section aria-labelledby="recent-orders" class="flex flex-col gap-3">
-          <h2 id="recent-orders" class="text-base font-semibold">Recent orders</h2>
-          <ul class="flex flex-col divide-y border-y">
-            {#each b.recentOrders as o (o.id)}
-              <li class="flex items-center gap-3 py-2.5 text-sm">
-                <span class="font-medium tabular-nums">#{o.orderNumber}</span>
-                <span class="text-muted-foreground">{o.status.replace(/_/g, ' ')}</span>
-                <span class="ml-auto text-xs text-muted-foreground tabular-nums"
-                  >{formatDateTime(o.createdAt)}</span
-                >
-              </li>
-            {:else}
-              <li class="py-3 text-sm text-muted-foreground">No orders yet.</li>
-            {/each}
-          </ul>
-        </section>
+        <Section title="Team" count={b.businessUsers.length}>
+          <DataTable model={teamModel} label="Team">
+            {#snippet empty()}<PageEmpty kind="first-run" level={3} title="No members." />{/snippet}
+          </DataTable>
+        </Section>
+        <Section title="Recent orders">
+          {#snippet actions()}
+            <Button variant="link" class="px-0" href="/admin/businesses/{b.id}?tab=orders"
+              >All orders</Button
+            >
+          {/snippet}
+          <DataTable model={recentModel} label="Recent orders">
+            {#snippet empty()}<PageEmpty
+                kind="first-run"
+                level={3}
+                title="No orders yet."
+              />{/snippet}
+          </DataTable>
+        </Section>
       </div>
-      <section
-        aria-labelledby="guest-pages"
-        class="flex flex-col gap-3 border-t pt-6 sm:flex-row sm:items-center sm:justify-between"
-      >
-        <div class="flex max-w-prose flex-col gap-1">
-          <h2 id="guest-pages" class="text-base font-semibold">Guest pages</h2>
-          <p class="text-sm text-muted-foreground">
-            For a takedown request: removes the cover photo, announcement, about text, links and the
-            featured row title from its QR and online pages. Audited with a reason.
-          </p>
-        </div>
-        <Button variant="outline" class="shrink-0" onclick={() => (guestResetOpen = true)}
-          ><Icon name="refresh" /> Reset guest page branding</Button
-        >
-      </section>
     {:else if tab === 'billing'}
-      <section aria-labelledby="billing-rows" class="flex flex-col gap-3">
-        <div class="flex items-baseline justify-between">
-          <h2 id="billing-rows" class="text-base font-semibold">Subscriptions</h2>
-          <p class="text-sm text-muted-foreground">
-            Billing actions go through Dodo and need a reason. Open a row to act.
-          </p>
-        </div>
-        <Table.Root label="Subscription rows, newest first" rowNavigation>
-          <Table.Header>
-            <tr class="border-b">
-              <Table.Head>Plan</Table.Head>
-              <Table.Head>Status</Table.Head>
-              <Table.Head>Source</Table.Head>
-              <Table.Head>Renews or ends</Table.Head>
-              <Table.Head>Started</Table.Head>
-            </tr>
-          </Table.Header>
-          <Table.Body>
-            {#each b.subscriptions as s (s.id)}
-              {@const view = adminStatusView({
-                status: s.status,
-                source: s.source,
-                cancelAtPeriodEnd: s.cancelAtPeriodEnd,
-                currentPeriodEnd: s.currentPeriodEnd,
-                trialEnd: s.trialEnd,
-                compUntil: s.compUntil,
-              })}
-              <Table.Row
-                interactive
-                class="cursor-pointer"
-                onclick={() => {
-                  drawerId = s.id;
-                  drawerOpen = true;
-                }}
-              >
-                <Table.Cell class="h-14">
-                  <Button
-                    variant="link"
-                    size="sm"
-                    class="px-0 font-medium text-foreground"
-                    data-row-primary
-                    onclick={(e: MouseEvent) => {
-                      e.stopPropagation();
-                      drawerId = s.id;
-                      drawerOpen = true;
-                    }}>{s.plan.displayName}</Button
-                  >
-                  {#if s.id === b.liveSubscriptionId}<Badge tone="info" class="ml-2">Live</Badge
-                    >{/if}
-                </Table.Cell>
-                <Table.Cell><StatusBadge tone={view.tone} label={view.label} /></Table.Cell>
-                <Table.Cell class="text-sm">{sourceLabel(s.source)}</Table.Cell>
-                <Table.Cell class="text-sm tabular-nums"
-                  >{s.currentPeriodEnd
-                    ? billingDate(s.currentPeriodEnd)
-                    : s.compUntil
-                      ? billingDate(s.compUntil)
-                      : s.trialEnd
-                        ? billingDate(s.trialEnd)
-                        : '—'}</Table.Cell
-                >
-                <Table.Cell class="text-sm text-muted-foreground tabular-nums"
-                  >{dateOrDash(s.createdAt)}</Table.Cell
-                >
-              </Table.Row>
-            {/each}
-          </Table.Body>
-        </Table.Root>
-      </section>
+      <Section
+        title="Subscriptions"
+        count={b.subscriptions.length}
+        description="Newest first. Billing actions go through the payment provider and need a reason: open a row’s menu to act."
+      >
+        <DataTable
+          model={subModel}
+          label="Subscriptions, newest first"
+          rowHref={(s) => `/admin/businesses/${id}?tab=billing&open=${s.id}`}
+          rowLabel={(s) => s.plan.displayName}
+        >
+          {#snippet empty()}<PageEmpty
+              kind="first-run"
+              level={3}
+              title="No subscription yet: the business is on Free."
+            />{/snippet}
+        </DataTable>
+      </Section>
     {:else if tab === 'orders'}
-      <p class="text-sm text-muted-foreground">
-        Customer details are masked. Reveal shows one order’s contact; you give a reason and it goes
-        on the audit log.
-      </p>
-      <ListToolbar
-        list={ordersList}
-        label="Orders"
-        total={orders.data?.total}
-        noun={['order', 'orders']}
-        updatedAt={orders.dataUpdatedAt}
-        fetching={orders.isFetching}
-        onRefresh={() => {
-          ordersList.release();
-          void orders.refetch();
-        }}
-      />
-      {#if !orders.data}
-        <TableSkeleton
-          label="Loading orders"
-          headers={['Order', 'Status', 'Channel', 'Customer', 'Total', 'Placed']}
-        />
-      {:else if orders.data.data.length === 0}
-        <EmptyState align="start" level={3} icon="orders" title="No orders yet" />
-      {:else}
-        <Table.Root label="Orders, newest first">
-          <Table.Header>
-            <tr class="border-b">
-              <Table.Head>Order</Table.Head>
-              <Table.Head>Status</Table.Head>
-              <Table.Head>Channel</Table.Head>
-              <Table.Head>Customer</Table.Head>
-              <Table.Head numeric>Total</Table.Head>
-              <Table.Head>Placed</Table.Head>
-              <Table.Head><span class="sr-only">Reveal</span></Table.Head>
-            </tr>
-          </Table.Header>
-          <Table.Body>
-            {#each orders.data.data as o (o.id)}
-              <Table.Row>
-                <Table.Cell class="h-12 text-sm font-medium tabular-nums"
-                  >#{o.orderNumber}</Table.Cell
-                >
-                <Table.Cell class="text-sm"
-                  >{o.status.replace(/_/g, ' ')} · {o.paymentStatus.replace(/_/g, ' ')}</Table.Cell
-                >
-                <Table.Cell class="text-sm text-muted-foreground"
-                  >{(o.orderChannel ?? o.orderType ?? '—').replace(/_/g, ' ')}</Table.Cell
-                >
-                <Table.Cell class="text-sm tabular-nums">
-                  {[o.customer.initial, o.customer.phoneMasked].filter(Boolean).join(' · ') || '—'}
-                </Table.Cell>
-                <Table.Cell numeric class="text-sm font-medium"
-                  >{decimalMoney(o.total, o.currency)}</Table.Cell
-                >
-                <Table.Cell class="text-sm text-muted-foreground tabular-nums"
-                  >{formatDateTime(o.createdAt)}</Table.Cell
-                >
-                <Table.Cell class="text-right">
-                  {#if o.customer.initial || o.customer.phoneMasked || o.customer.hasDeliveryAddress}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onclick={() => {
-                        revealOrder = { id: o.id, number: o.orderNumber };
-                        revealOpen = true;
-                      }}><Icon name="eye" size={16} /> Reveal</Button
-                    >
-                  {/if}
-                </Table.Cell>
-              </Table.Row>
-            {/each}
-          </Table.Body>
-        </Table.Root>
-        <Pager
-          page={orders.data.page}
-          totalPages={orders.data.totalPages}
-          onPage={(p) => ordersList.setPage(p)}
-        />
-      {/if}
+      <Section
+        title="Orders"
+        count={orders.data ? count(orders.data.total) : null}
+        description="Newest first. Customer details are masked; Reveal shows one order’s contact after you give a reason, and it goes on the audit log."
+      >
+        <DataTable
+          model={orderModel}
+          label="Orders, newest first"
+          status={orders.isPending ? 'loading' : orders.isError && !orders.data ? 'error' : 'data'}
+          onRetry={() => orders.refetch()}
+          stickyFirstColumn
+        >
+          {#snippet empty()}<PageEmpty
+              kind="first-run"
+              level={3}
+              title="No orders yet."
+            />{/snippet}
+        </DataTable>
+      </Section>
     {:else if tab === 'payments'}
-      <ListToolbar
-        list={paymentsList}
-        label="Payments"
-        total={payments.data?.total}
-        noun={['payment', 'payments']}
-        updatedAt={payments.dataUpdatedAt}
-        fetching={payments.isFetching}
-        onRefresh={() => {
-          paymentsList.release();
-          void payments.refetch();
-        }}
-      />
-      {#if !payments.data}
-        <TableSkeleton
-          label="Loading payments"
-          headers={['Payment', 'Order', 'Method', 'Status', 'Amount', 'Date']}
-        />
-      {:else if payments.data.data.length === 0}
-        <EmptyState align="start" level={3} icon="payments" title="No payments yet" />
-      {:else}
-        <Table.Root label="Payments, newest first">
-          <Table.Header>
-            <tr class="border-b">
-              <Table.Head>Payment</Table.Head>
-              <Table.Head>Order</Table.Head>
-              <Table.Head>Method</Table.Head>
-              <Table.Head>Status</Table.Head>
-              <Table.Head numeric>Amount</Table.Head>
-              <Table.Head>Date</Table.Head>
-            </tr>
-          </Table.Header>
-          <Table.Body>
-            {#each payments.data.data as p (p.id)}
-              <Table.Row>
-                <Table.Cell class="h-12 text-sm font-medium tabular-nums"
-                  >{p.paymentNumber}</Table.Cell
-                >
-                <Table.Cell class="text-sm tabular-nums">#{p.orderNumber}</Table.Cell>
-                <Table.Cell class="text-sm"
-                  >{p.method.replace(/_/g, ' ')}{p.gatewayType
-                    ? ` · ${p.gatewayType}`
-                    : ''}</Table.Cell
-                >
-                <Table.Cell class="text-sm">{p.status.replace(/_/g, ' ')}</Table.Cell>
-                <Table.Cell numeric class="text-sm font-medium"
-                  >{decimalMoney(p.amount, p.currency)}</Table.Cell
-                >
-                <Table.Cell class="text-sm text-muted-foreground tabular-nums"
-                  >{formatDateTime(p.processedAt ?? p.createdAt)}</Table.Cell
-                >
-              </Table.Row>
-            {/each}
-          </Table.Body>
-        </Table.Root>
-        <Pager
-          page={payments.data.page}
-          totalPages={payments.data.totalPages}
-          onPage={(p) => paymentsList.setPage(p)}
-        />
-      {/if}
+      <Section
+        title="Payments"
+        count={payments.data ? count(payments.data.total) : null}
+        description="Newest first, every method."
+      >
+        <DataTable
+          model={paymentModel}
+          label="Payments, newest first"
+          status={payments.isPending
+            ? 'loading'
+            : payments.isError && !payments.data
+              ? 'error'
+              : 'data'}
+          onRetry={() => payments.refetch()}
+          stickyFirstColumn
+        >
+          {#snippet empty()}<PageEmpty
+              kind="first-run"
+              level={3}
+              title="No payments yet."
+            />{/snippet}
+        </DataTable>
+      </Section>
     {:else if tab === 'audit'}
       <LegalHoldControl
         {client}
@@ -567,84 +747,48 @@
         subject="this business’s audit log"
         run={() => verifyBusinessAuditChain(client, id)}
       />
-      <section aria-labelledby="platform-rows" class="flex flex-col gap-3">
-        <h2 id="platform-rows" class="text-base font-semibold">Platform actions</h2>
-        <ul class="flex flex-col divide-y border-y">
-          {#each platformAudit.data?.data ?? [] as row (row.id)}
-            <li class="grid grid-cols-[10rem_minmax(0,1fr)] gap-3 py-2.5 text-sm">
-              <time class="text-muted-foreground tabular-nums">{formatDateTime(row.createdAt)}</time
-              >
-              <span class="flex flex-col">
-                <span class="font-medium">{auditActionLabel(row.action)}</span>
-                <span class="text-muted-foreground"
-                  >{row.actorLabel ?? 'System'}{row.reason ? ` · ${row.reason}` : ''}</span
-                >
-              </span>
-            </li>
-          {:else}
-            <li class="py-3 text-sm text-muted-foreground">
-              {platformAudit.data ? 'No platform actions on this business.' : 'Loading…'}
-            </li>
-          {/each}
-        </ul>
-      </section>
-      <section aria-labelledby="tenant-rows" class="flex flex-col gap-3">
-        <h2 id="tenant-rows" class="text-base font-semibold">The business’s own audit log</h2>
-        <ListToolbar
-          list={auditList}
-          label="Business audit log"
-          total={tenantAudit.data?.total}
-          noun={['entry', 'entries']}
-          updatedAt={tenantAudit.dataUpdatedAt}
-          fetching={tenantAudit.isFetching}
-          onRefresh={() => {
-            auditList.release();
-            void tenantAudit.refetch();
-          }}
-        />
-        {#if !tenantAudit.data}
-          <TableSkeleton label="Loading the audit log" headers={['Time', 'Who', 'Action', 'On']} />
-        {:else}
-          <Table.Root label="Business audit log, newest first">
-            <Table.Header>
-              <tr class="border-b">
-                <Table.Head>Time</Table.Head>
-                <Table.Head>Who</Table.Head>
-                <Table.Head>Action</Table.Head>
-                <Table.Head>On</Table.Head>
-              </tr>
-            </Table.Header>
-            <Table.Body>
-              {#each tenantAudit.data.data as l (l.id)}
-                <Table.Row>
-                  <Table.Cell class="h-12 text-sm text-muted-foreground tabular-nums"
-                    >{formatDateTime(l.createdAt)}</Table.Cell
-                  >
-                  <Table.Cell class="text-sm"
-                    >{l.user?.name ?? l.user?.email ?? 'System'}
-                    {#if l.details && 'impersonatorId' in l.details}<Badge
-                        tone="warning"
-                        class="ml-1">Support</Badge
-                      >{/if}</Table.Cell
-                  >
-                  <Table.Cell class="text-sm font-medium">{l.action}</Table.Cell>
-                  <Table.Cell class="text-sm text-muted-foreground">{l.resource}</Table.Cell>
-                </Table.Row>
-              {:else}
-                <Table.Row
-                  ><Table.Cell class="text-sm text-muted-foreground">No entries.</Table.Cell
-                  ></Table.Row
-                >
-              {/each}
-            </Table.Body>
-          </Table.Root>
-          <Pager
-            page={tenantAudit.data.page}
-            totalPages={tenantAudit.data.totalPages}
-            onPage={(p) => auditList.setPage(p)}
-          />
-        {/if}
-      </section>
+      <Section
+        title="Platform actions"
+        description="What admins and the system did to this business."
+      >
+        <DataTable
+          model={platformModel}
+          label="Platform actions on this business"
+          status={tableStatus(
+            platformAudit.isPending
+              ? 'loading'
+              : platformAudit.isError && !platformAudit.data
+                ? 'error'
+                : 'data',
+          )}
+          onRetry={() => platformAudit.refetch()}
+          skeletonRows={3}
+        >
+          {#snippet empty()}<PageEmpty
+              kind="first-run"
+              level={3}
+              title="No platform actions on this business."
+            />{/snippet}
+        </DataTable>
+      </Section>
+      <Section
+        title="The business’s own audit log"
+        count={tenantAudit.data ? count(tenantAudit.data.total) : null}
+        description="Newest first. Rows from a support session are marked."
+      >
+        <DataTable
+          model={tenantModel}
+          label="Business audit log, newest first"
+          status={tenantAudit.isPending
+            ? 'loading'
+            : tenantAudit.isError && !tenantAudit.data
+              ? 'error'
+              : 'data'}
+          onRetry={() => tenantAudit.refetch()}
+        >
+          {#snippet empty()}<PageEmpty kind="first-run" level={3} title="No entries." />{/snippet}
+        </DataTable>
+      </Section>
     {/if}
 
     <ConfirmDialog

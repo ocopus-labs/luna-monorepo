@@ -4,45 +4,47 @@
     downloadAdminInvoicePdf,
     fetchAdminInvoices,
     formatDate,
+    fromMinorUnits,
     invoiceFilename,
     invoiceKindLabel,
     toPresentedError,
     type AdminInvoiceQuery,
     type AdminPlatformInvoice,
+    type AdminPlatformInvoicePage,
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
   import {
     Button,
-    ErrorState,
-    Field,
-    Icon,
+    DataTable,
+    PageEmpty,
     PageHeader,
-    SegmentedControl,
     Select,
-    StatStrip,
-    Table,
-    TableSkeleton,
+    actionsColumn,
+    createDataTable,
+    moneyColumn,
+    textColumn,
     toast,
   } from '@ocopus/ui';
-  import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
-  import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
-  import SortHead from '$lib/admin/list/SortHead.svelte';
-  import { listFreshness } from '$lib/admin/list/freshness.svelte';
+  import AdminFilters from '$lib/admin/list/AdminFilters.svelte';
+  import { listFreshness, listMeta, updatedWords } from '$lib/admin/list/freshness.svelte';
   import { AdminList } from '$lib/admin/list/list-state.svelte';
+  import { tableStatus } from '$lib/admin/list/table-status';
   import { saveBlob } from '$lib/billing/download';
   import { paise } from '$lib/billing/copy';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
 
   /**
-   * Platform invoices (Razorpay brief §8, BE-INV-09): every GST tax invoice
-   * and credit note ocopus issued to the businesses it bills, newest issued
-   * first. The server sorts (date, total, number), filters (kind, e-invoice
-   * status, supply type, B2B/B2C, issued on IST days, search over number or
-   * business) and pages by cursor. The figures are over the whole filter,
-   * net of credit notes. The list has no buyer name or GSTIN; the PDF does,
-   * and each download is audited.
+   * Platform invoices (Razorpay brief §8, BE-INV-09; UI-4g List): every GST
+   * tax invoice and credit note we issued to the businesses we bill, newest
+   * issued first. The server sorts (date, total, number), filters (kind,
+   * e-invoice status, supply type, registered buyer or not, issued on IST
+   * days, search over number or business) and pages by cursor ("Load
+   * more"). The totals are over the whole filter, net of credit notes, on
+   * the header's meta line. The list has no buyer name or GSTIN; the PDF
+   * does, and each download is audited.
    */
+  type Row = AdminPlatformInvoice;
   const env = publicEnv();
   const client = browserStaffClient();
 
@@ -65,7 +67,7 @@
     queryKey: adminInvoiceKeys.list(query),
     queryFn: () => fetchAdminInvoices(client, query),
     ...listFreshness,
-    placeholderData: (previous) => previous,
+    placeholderData: (previous: AdminPlatformInvoicePage | undefined) => previous,
   }));
   const section = sectionState(
     () => result,
@@ -100,227 +102,225 @@
     }
   }
 
-  let downloading = $state<string | null>(null);
   async function download(row: AdminPlatformInvoice) {
-    downloading = row.id;
     try {
       saveBlob(await downloadAdminInvoicePdf(client, row.id), invoiceFilename(row.number));
     } catch (error) {
       toast.error('Couldn’t download the PDF', { description: toPresentedError(error).message });
-    } finally {
-      downloading = null;
     }
   }
 
   const ALL = '';
   const kindOptions = [
-    { value: 'all', label: 'All' },
-    { value: 'invoice', label: 'Invoices' },
+    { value: ALL, label: 'Any kind' },
+    { value: 'invoice', label: 'Tax invoices' },
     { value: 'credit_note', label: 'Credit notes' },
   ];
   const einvoiceOptions = [
     { value: ALL, label: 'Any e-invoice state' },
-    { value: 'not_required', label: 'Not required' },
-    { value: 'pending', label: 'Pending' },
-    { value: 'registered', label: 'Registered (IRN)' },
-    { value: 'failed', label: 'Failed' },
-    { value: 'cancelled', label: 'Cancelled' },
+    { value: 'not_required', label: 'E-invoice not needed' },
+    { value: 'pending', label: 'E-invoice pending' },
+    { value: 'registered', label: 'E-invoice registered' },
+    { value: 'failed', label: 'E-invoice failed' },
+    { value: 'cancelled', label: 'E-invoice cancelled' },
   ];
   const supplyOptions = [
-    { value: ALL, label: 'Intra or inter' },
-    { value: 'intra', label: 'Intra-state' },
-    { value: 'inter', label: 'Inter-state' },
+    { value: ALL, label: 'Any state' },
+    { value: 'intra', label: 'Within our state' },
+    { value: 'inter', label: 'Other states' },
   ];
   const buyerOptions = [
-    { value: ALL, label: 'B2B or B2C' },
-    { value: 'true', label: 'B2B (GSTIN)' },
-    { value: 'false', label: 'B2C' },
+    { value: ALL, label: 'Any buyer' },
+    { value: 'true', label: 'Has a GSTIN' },
+    { value: 'false', label: 'No GSTIN' },
   ];
   const facet = (k: string) => list.view.facets[k] ?? ALL;
   const filtered = $derived(list.view.activeFilters > 0);
+  /** Nothing issued yet: the empty state stands alone, without filters to try. */
+  const firstRun = $derived(!filtered && result.data?.totals.count === 0);
 
-  const stats = $derived.by(() => {
+  const updated = updatedWords(() => result.dataUpdatedAt);
+  /** The totals in words: no wall of ₹0 tiles when there's nothing to total. */
+  const metaLine = $derived.by(() => {
     const t = result.data?.totals;
-    const money = (v: number | undefined) => (t ? paise(v ?? 0) : null);
-    return [
-      { id: 'count', label: 'Documents', value: t ? String(t.count) : null },
-      { id: 'taxable', label: 'Taxable value', value: money(t?.taxablePaise) },
-      {
-        id: 'gst',
-        label: 'GST (CGST + SGST + IGST)',
-        value: t ? paise(t.cgstPaise + t.sgstPaise + t.igstPaise) : null,
-      },
-      { id: 'total', label: 'Total incl. GST', value: money(t?.totalPaise) },
-    ];
+    const totals =
+      t && t.count > 0
+        ? `${paise(t.taxablePaise)} taxable · ${paise(t.cgstPaise + t.sgstPaise + t.igstPaise)} GST · ${paise(t.totalPaise)} in all, net of credit notes`
+        : null;
+    return listMeta({
+      total: t?.count,
+      noun: ['document', 'documents'],
+      filtered,
+      updated: updated.words,
+      extra: totals,
+    });
   });
 
-  const signed = (row: AdminPlatformInvoice, value: number) =>
-    row.kind === 'credit_note' ? `−${paise(value, row.currency)}` : paise(value, row.currency);
+  const rows = $derived([...(result.data?.invoices ?? []), ...more]);
+  /** Major units, negative for a credit note. */
+  const signed = (row: Row, minor: number) => {
+    const v = fromMinorUnits(BigInt(Math.round(minor)), row.currency);
+    return row.kind === 'credit_note' && minor !== 0 ? `-${v}` : v;
+  };
+  const sortable = (id: string) => ({
+    enableSorting: list.sortable(id),
+    sortDescFirst: id !== 'number',
+  });
+
+  const model = createDataTable<Row>({
+    get data() {
+      return rows;
+    },
+    get rowCount() {
+      return rows.length;
+    },
+    getRowId: (r) => r.id,
+    mode: 'server',
+    features: { sorting: true },
+    // Cursor-paged ("Load more"): the table has no pager; only the sort is bound.
+    ...list.table(50),
+    columns: [
+      textColumn<Row>({
+        id: 'number',
+        header: 'Number',
+        value: (r) => r.number,
+        sub: (r) =>
+          r.originalNumber
+            ? `${invoiceKindLabel(r.kind)} against ${r.originalNumber}`
+            : invoiceKindLabel(r.kind),
+        primary: true,
+        def: { ...sortable('number'), size: 200 },
+      }),
+      textColumn<Row>({
+        id: 'business',
+        header: 'Business',
+        value: (r) => r.businessName,
+        def: { enableSorting: false, size: 200 },
+      }),
+      textColumn<Row>({
+        id: 'issuedAt',
+        header: 'Issued',
+        value: (r) => formatDate(r.issuedAt),
+        def: { ...sortable('issuedAt'), size: 120 },
+      }),
+      textColumn<Row>({
+        id: 'place',
+        header: 'Place of supply',
+        value: (r) => r.placeOfSupplyName,
+        sub: (r) =>
+          `${r.supplyType === 'inter' ? 'IGST' : 'CGST + SGST'} · ${r.b2b ? 'Has a GSTIN' : 'No GSTIN'}`,
+        def: { enableSorting: false, size: 170 },
+      }),
+      moneyColumn<Row>({
+        id: 'totalPaise',
+        header: 'Total',
+        amount: (r) => signed(r, r.totalPaise),
+        currency: (r) => r.currency,
+        sub: (r) => `${paise(r.cgstPaise + r.sgstPaise + r.igstPaise, r.currency)} GST`,
+        def: { ...sortable('totalPaise'), size: 140 },
+      }),
+      actionsColumn<Row>({
+        label: (r) => `${invoiceKindLabel(r.kind)} ${r.number}`,
+        actions: (r) => [
+          { label: 'Download PDF', icon: 'download', onSelect: () => void download(r) },
+          { label: 'Open business', href: `/admin/businesses/${r.businessId}` },
+        ],
+      }),
+    ],
+  });
 </script>
 
 <svelte:head><title>Invoices · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
-{#snippet rows(items: readonly AdminPlatformInvoice[])}
-  {#each items as row (row.id)}
-    <Table.Row>
-      <Table.Cell class="h-14 py-2">
-        <div class="flex min-w-0 flex-col items-start">
-          <span class="font-medium text-foreground tabular-nums">{row.number}</span>
-          <span class="text-xs text-muted-foreground">
-            {invoiceKindLabel(row.kind)}{row.originalNumber ? ` against ${row.originalNumber}` : ''}
-          </span>
-        </div>
-      </Table.Cell>
-      <Table.Cell class="text-sm whitespace-nowrap text-muted-foreground tabular-nums"
-        >{formatDate(row.issuedAt)}</Table.Cell
-      >
-      <Table.Cell class="text-sm">
-        <a
-          href="/admin/businesses/{row.businessId}"
-          class="font-medium text-foreground underline-offset-4 hover:underline"
-          >{row.businessName}</a
-        >
-      </Table.Cell>
-      <Table.Cell class="text-sm">
-        <div class="flex flex-col">
-          <span>{row.placeOfSupplyName}</span>
-          <span class="text-xs text-muted-foreground"
-            >{row.supplyType === 'inter' ? 'IGST' : 'CGST + SGST'} · {row.b2b ? 'B2B' : 'B2C'}</span
-          >
-        </div>
-      </Table.Cell>
-      <Table.Cell numeric class="text-sm tabular-nums">{signed(row, row.taxablePaise)}</Table.Cell>
-      <Table.Cell numeric class="text-sm tabular-nums"
-        >{signed(row, row.cgstPaise + row.sgstPaise + row.igstPaise)}</Table.Cell
-      >
-      <Table.Cell numeric class="text-sm font-medium tabular-nums"
-        >{signed(row, row.totalPaise)}</Table.Cell
-      >
-      <Table.Cell class="text-right">
-        <Button
-          variant="ghost"
-          size="sm"
-          loading={downloading === row.id}
-          onclick={() => download(row)}
-          aria-label="Download {invoiceKindLabel(row.kind).toLowerCase()} {row.number} as a PDF"
-        >
-          <Icon name="download" size={16} /> PDF
-        </Button>
-      </Table.Cell>
-    </Table.Row>
-  {/each}
-{/snippet}
-
-<div class="flex flex-col">
+<div class="flex flex-col gap-6">
   <PageHeader
-    class="pb-8 sm:pb-10"
     title="Invoices"
     description="Every GST tax invoice and credit note we issued to the businesses we bill. Buyer names and GSTINs are on the PDF; each download is audited."
-  />
-
-  <ListToolbar
-    {list}
-    label="Filter platform invoices"
-    searchPlaceholder="Number (OC/26-27/…) or business"
-    dateLabel="Issued"
-    total={result.data?.totals.count}
-    noun={['document', 'documents']}
-    updatedAt={result.dataUpdatedAt}
-    fetching={result.isFetching}
-    onRefresh={() => result.refetch()}
   >
-    {#snippet filters()}
-      <Field.Root>
-        <Field.Label>Kind</Field.Label>
-        <SegmentedControl
-          options={kindOptions}
-          value={list.view.facets.kind ?? 'all'}
-          onValueChange={(v) => list.set({ kind: v === 'all' ? null : v })}
-        />
-      </Field.Root>
-      <Field.Root class="w-44">
-        <Field.Label>E-invoice</Field.Label>
-        <Select
-          options={einvoiceOptions}
-          value={facet('einvoiceStatus')}
-          onValueChange={(v) => list.set({ einvoiceStatus: v || null })}
-        />
-      </Field.Root>
-      <Field.Root class="w-36">
-        <Field.Label>Supply</Field.Label>
-        <Select
-          options={supplyOptions}
-          value={facet('supplyType')}
-          onValueChange={(v) => list.set({ supplyType: v || null })}
-        />
-      </Field.Root>
-      <Field.Root class="w-36">
-        <Field.Label>Buyer</Field.Label>
-        <Select
-          options={buyerOptions}
-          value={facet('b2b')}
-          onValueChange={(v) => list.set({ b2b: v || null })}
-        />
-      </Field.Root>
-    {/snippet}
-  </ListToolbar>
+    {#snippet meta()}{metaLine}{/snippet}
+  </PageHeader>
 
-  {#if section.current.status !== 'error'}
-    <StatStrip {stats} class="border-b py-5" />
-    <p class="pt-2 pb-6 text-xs text-muted-foreground">
-      Over {filtered ? 'this filter' : 'all documents'}, net of credit notes. Amounts in INR.
-    </p>
-  {/if}
+  <div class="flex flex-col gap-4">
+    {#if !firstRun}
+      <AdminFilters
+        {list}
+        label="Search invoices"
+        searchPlaceholder="Number (OC/26-27/…) or business"
+        dateLabel="Issued"
+        fetching={result.isFetching}
+        onRefresh={() => result.refetch()}
+      >
+        {#snippet filters()}
+          <Select
+            class="w-36"
+            aria-label="Kind"
+            options={kindOptions}
+            value={facet('kind')}
+            onValueChange={(v) => list.set({ kind: v || null })}
+          />
+          <Select
+            class="w-52"
+            aria-label="E-invoice"
+            options={einvoiceOptions}
+            value={facet('einvoiceStatus')}
+            onValueChange={(v) => list.set({ einvoiceStatus: v || null })}
+          />
+          <Select
+            class="w-40"
+            aria-label="Place of supply"
+            options={supplyOptions}
+            value={facet('supplyType')}
+            onValueChange={(v) => list.set({ supplyType: v || null })}
+          />
+          <Select
+            class="w-36"
+            aria-label="Buyer"
+            options={buyerOptions}
+            value={facet('b2b')}
+            onValueChange={(v) => list.set({ b2b: v || null })}
+          />
+        {/snippet}
+      </AdminFilters>
+    {/if}
 
-  {#if section.current.status === 'loading'}
-    <TableSkeleton
-      label="Loading invoices"
-      headers={['Number', 'Date', 'Business', 'Place of supply', 'Taxable', 'GST', 'Total', '']}
-    />
-  {:else if section.current.status === 'error'}
-    <ErrorState
-      level={2}
-      title="Couldn’t load the invoices"
-      message={section.current.error.message}
+    <DataTable
+      {model}
+      label="Platform invoices and credit notes"
+      status={tableStatus(section.current.status)}
+      errorMessage="Couldn’t load the invoices. Nothing was changed, and businesses still get theirs by email."
       onRetry={() => result.refetch()}
       retrying={result.isFetching}
-    />
-  {:else if section.current.status === 'empty'}
-    <ListEmpty
-      {list}
-      icon="receipts"
-      title="No invoices yet"
-      description="Invoices appear here once a business pays through a gateway we invoice for. Charges Dodo Payments collected as merchant of record carry Dodo’s invoice instead."
-    />
-  {:else if result.data}
-    <Table.Root
-      label="Platform invoices and credit notes"
-      class={result.isFetching ? 'opacity-70 transition-opacity' : ''}
+      rowLabel={(r) => r.number}
+      stickyFirstColumn
+      skeletonRows={8}
+      class={result.isFetching && !result.isPending ? 'opacity-70 transition-opacity' : ''}
     >
-      <Table.Header>
-        <tr class="border-b">
-          <SortHead {list} key="number" label="Number" />
-          <SortHead {list} key="issuedAt" label="Date" />
-          <Table.Head>Business</Table.Head>
-          <Table.Head>Place of supply</Table.Head>
-          <Table.Head numeric>Taxable</Table.Head>
-          <Table.Head numeric>GST</Table.Head>
-          <SortHead {list} key="totalPaise" label="Total" numeric />
-          <Table.Head><span class="sr-only">PDF</span></Table.Head>
-        </tr>
-      </Table.Header>
-      <Table.Body>
-        {@render rows(result.data.invoices)}
-        {@render rows(more)}
-      </Table.Body>
-    </Table.Root>
-    {#if moreError}<p class="pt-3 text-sm text-destructive" role="alert">{moreError}</p>{/if}
-    {#if next}
-      <div class="pt-4">
+      {#snippet empty()}
+        {#if filtered}
+          <PageEmpty
+            kind="filtered"
+            title="No invoices match these filters"
+            description="Widen the dates or change a filter."
+            onClear={() => list.reset()}
+          />
+        {:else}
+          <PageEmpty
+            kind="first-run"
+            icon="receipts"
+            title="No invoices yet"
+            description="Invoices appear here once a business pays through a gateway we invoice for. A payment provider that sells as merchant of record issues its own invoice instead."
+          />
+        {/if}
+      {/snippet}
+    </DataTable>
+
+    {#if moreError}<p class="text-sm text-destructive" role="alert">{moreError}</p>{/if}
+    {#if next && section.current.status !== 'error'}
+      <div>
         <Button variant="outline" loading={loadingMore} onclick={loadMore}
           >{moreError ? 'Try again' : 'Load more'}</Button
         >
       </div>
     {/if}
-  {/if}
+  </div>
 </div>

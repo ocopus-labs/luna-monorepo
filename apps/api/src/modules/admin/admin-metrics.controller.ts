@@ -20,6 +20,12 @@ import type { Request } from 'express';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import type { UserSession } from 'src/lib/common';
 import { AdminMetricsService, type AdminActor } from './admin-metrics.service';
+import { AdminPlatformChartsService } from './admin-platform-charts.service';
+import {
+  AdminDailyDto,
+  AdminDailyQueryDto,
+  AdminPlatformMixDto,
+} from './dto/admin-platform-charts.dto';
 import { AdminTwoFactorGuard } from './admin-two-factor.guard';
 import {
   AcknowledgeDriftDto,
@@ -52,7 +58,10 @@ import {
 @Roles([USER_ROLES.SUPER_ADMIN])
 @UseGuards(AdminTwoFactorGuard)
 export class AdminMetricsController {
-  constructor(private readonly metrics: AdminMetricsService) {}
+  constructor(
+    private readonly metrics: AdminMetricsService,
+    private readonly charts: AdminPlatformChartsService,
+  ) {}
 
   private actor(session: UserSession, req: Request): AdminActor {
     const ua = req.headers['user-agent'];
@@ -123,6 +132,22 @@ export class AdminMetricsController {
   @ApiOkResponse({ type: AdminLiveStatsDto })
   liveStats(): Promise<AdminLiveStatsDto> {
     return this.metrics.liveStats();
+  }
+
+  /** UI-4g: counts per IST day (audit entries, webhooks received/failed), ≤ 366 days. */
+  @Get('metrics/daily')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: AdminDailyDto })
+  daily(@Query() q: AdminDailyQueryDto): Promise<AdminDailyDto> {
+    return this.charts.daily(q);
+  }
+
+  /** UI-4g: businesses by plan and by state, and the 90-day signup funnel. */
+  @Get('metrics/platform-mix')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: AdminPlatformMixDto })
+  platformMix(): Promise<AdminPlatformMixDto> {
+    return this.charts.mix();
   }
 
   /** pa12: process and database health. */

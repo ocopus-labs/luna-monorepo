@@ -42,3 +42,25 @@ export function businessStatusView(status: string): {
 /** Initials for an avatar-free row. */
 export const nameOrEmail = (u: { name?: string | null; email: string }) =>
   u.name?.trim() || u.email;
+
+const SUBSCRIPTION_STATUS_LABELS: Record<string, string> = {
+  trialing: 'Trial',
+  active: 'Active',
+  past_due: 'Payment failed',
+  on_hold: 'On hold',
+  canceled: 'Cancelled',
+  expired: 'Ended',
+  failed: 'Failed',
+};
+
+/**
+ * A subscription's (or a timeline item's) status in words: known ones have
+ * a label ("past_due" → "Payment failed"), the rest are spelled out
+ * ("subscription.renewed" → "Subscription renewed").
+ */
+export function statusWords(row: { status: string }): string {
+  const known = SUBSCRIPTION_STATUS_LABELS[row.status];
+  if (known) return known;
+  const t = row.status.replace(/[._]+/g, ' ').trim();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
