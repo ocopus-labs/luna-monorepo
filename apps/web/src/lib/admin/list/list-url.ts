@@ -164,6 +164,21 @@ export function sortChange(
   );
 }
 
+/** The URL change for an explicit sort (a `DataTable` header); the default clears the keys. */
+export function sortTo(
+  spec: ListSpec,
+  facets: Readonly<Record<string, string | null>>,
+  key: string,
+  order: SortOrder,
+): Record<string, string | null> {
+  const defaultSort = spec.defaultSortFor?.(facets) ?? spec.defaultSort;
+  const isDefault = key === defaultSort && order === (spec.defaultOrder ?? 'desc');
+  return toUrl(
+    spec,
+    isDefault ? { sort: null, order: null, page: null } : { sort: key, order, page: null },
+  );
+}
+
 /** A stable signature of everything but the page (snapshot ownership). */
 export function filterSignature(view: ListView): string {
   return JSON.stringify([

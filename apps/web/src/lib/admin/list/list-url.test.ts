@@ -6,6 +6,7 @@ import {
   readList,
   resetFilters,
   sortChange,
+  sortTo,
   type ListSpec,
 } from './list-url';
 
@@ -174,6 +175,28 @@ describe('facet rules mirror the API DTOs', () => {
       sort: 'resolvedAt',
       order: 'asc',
       page: null,
+    });
+  });
+});
+
+describe('sortTo (DataTable header)', () => {
+  const spec: ListSpec = { facets: {}, sortKeys: ['createdAt', 'name'], defaultSort: 'createdAt' };
+
+  it('writes the exact order, and the default order clears the keys', () => {
+    expect(sortTo(spec, {}, 'name', 'asc')).toEqual({ sort: 'name', order: 'asc', page: null });
+    expect(sortTo(spec, {}, 'createdAt', 'asc')).toEqual({
+      sort: 'createdAt',
+      order: 'asc',
+      page: null,
+    });
+    expect(sortTo(spec, {}, 'createdAt', 'desc')).toEqual({ sort: null, order: null, page: null });
+  });
+
+  it('uses the prefix of an embedded list', () => {
+    expect(sortTo({ ...spec, prefix: 'drift' }, {}, 'name', 'desc')).toEqual({
+      drift_sort: 'name',
+      drift_order: 'desc',
+      drift_page: null,
     });
   });
 });
