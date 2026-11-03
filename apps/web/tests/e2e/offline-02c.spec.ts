@@ -77,7 +77,7 @@ test.describe('Settings › Offline @web', () => {
     await passConsent(page);
     await page.goto(`${host.business.base}/settings/offline`);
     await expect(page.getByText('Works offline for up to')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('2 days')).toBeVisible();
+    await expect(page.getByText('2 days', { exact: true })).toBeVisible();
     await expect(page.getByTestId('read-only-note').first()).toContainText(
       'Only owners can change this.',
     );
