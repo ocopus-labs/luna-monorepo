@@ -78,6 +78,21 @@
     },
     "upi-to-verify": {
       "smallTargets": 0
+    },
+    "customers": {
+      "smallTargets": 0
+    },
+    "loyalty": {
+      "smallTargets": 0
+    },
+    "campaigns": {
+      "smallTargets": 0
+    },
+    "coupons": {
+      "smallTargets": 0
+    },
+    "assistant": {
+      "smallTargets": 0
     }
   }
 }
