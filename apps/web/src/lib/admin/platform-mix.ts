@@ -15,7 +15,12 @@ const businesses = (n: number) => `${fmt.format(n)} ${n === 1 ? 'business' : 'bu
 export function planMixParts(rows: AdminPlatformMix['byPlan']): PartDatum[] {
   return rows
     .filter((r) => r.businesses > 0)
-    .map((r) => ({ id: r.slug, label: r.name, value: r.businesses, display: businesses(r.businesses) }));
+    .map((r) => ({
+      id: r.slug,
+      label: r.name,
+      value: r.businesses,
+      display: businesses(r.businesses),
+    }));
 }
 
 /**
@@ -49,8 +54,18 @@ export function stateMix(rows: AdminPlatformMix['byState']): {
 export function funnelSteps(f: AdminPlatformMix['funnel']): FunnelStep[] {
   if (f.created === 0) return [];
   return [
-    { id: 'created', label: 'Created a business', value: f.created, display: businesses(f.created) },
-    { id: 'sale', label: 'Made a first sale', value: f.firstSale, display: businesses(f.firstSale) },
+    {
+      id: 'created',
+      label: 'Created a business',
+      value: f.created,
+      display: businesses(f.created),
+    },
+    {
+      id: 'sale',
+      label: 'Made a first sale',
+      value: f.firstSale,
+      display: businesses(f.firstSale),
+    },
     { id: 'paying', label: 'Paying', value: f.paying, display: businesses(f.paying) },
   ];
 }

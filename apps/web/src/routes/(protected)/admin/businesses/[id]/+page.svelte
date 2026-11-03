@@ -61,6 +61,7 @@
     decimalMoney,
   } from '$lib/admin/format';
   import { billingDate, count } from '$lib/billing/copy';
+  import { roleLabel as teamRoleLabel } from '$lib/team/format';
   import { listFreshness } from '$lib/admin/list/freshness.svelte';
   import { AdminList } from '$lib/admin/list/list-state.svelte';
   import { tableStatus } from '$lib/admin/list/table-status';
@@ -162,14 +163,17 @@
 
   // ── Overview ──────────────────────────────────────────────────────────
   const live = $derived(b?.subscriptions.find((s) => s.id === b.liveSubscriptionId) ?? null);
+  // The first three are facts; the rest are one line under them.
   const COUNTS: [key: keyof AdminBusinessDetail['_count'], label: string][] = [
     ['orders', 'Orders'],
-    ['payments', 'Payments'],
     ['businessUsers', 'Team'],
     ['menuItems', 'Catalogue items'],
-    ['tables', 'Tables'],
-    ['inventoryItems', 'Stock items'],
-    ['expenses', 'Expenses'],
+  ];
+  const MORE: [key: keyof AdminBusinessDetail['_count'], one: string, many: string][] = [
+    ['payments', 'payment', 'payments'],
+    ['tables', 'table', 'tables'],
+    ['inventoryItems', 'stock item', 'stock items'],
+    ['expenses', 'expense', 'expenses'],
   ];
   const facts = $derived.by((): Fact[] => {
     if (!b) return [];
@@ -182,18 +186,48 @@
       out.push({
         id: 'paid',
         label: 'Paid by customers',
-        value: b.completedPayments
-          .map((m) => decimalMoney(m.amount, m.currency))
-          .join(' · '),
+        value: b.completedPayments.map((m) => decimalMoney(m.amount, m.currency)).join(' · '),
         sub: 'Completed payments, all time',
       });
     }
     out.push({ id: 'created', label: 'Created', value: dateOrDash(b.createdAt) });
     return out;
   });
-  const zeroCounts = $derived(
-    b ? COUNTS.filter(([key]) => Number(b._count[key] ?? 0) === 0).map(([, label]) => label.toLowerCase()) : [],
-  );
+  const moreLine = $derived.by(() => {
+    if (!b) return null;
+    const parts = MORE.map(([key, one, many]) => {
+      const n = Number(b._count[key] ?? 0);
+      return n > 0 ? `${count(n)} ${n === 1 ? one : many}` : null;
+    }).filter(Boolean);
+    const zero = [
+      ...COUNTS.map(([k, l]) => [k, l.toLowerCase()] as const),
+      ...MORE.map(([k, , many]) => [k, many] as const),
+    ]
+      .filter(([k]) => Number(b._count[k] ?? 0) === 0)
+      .map(([, l]) => l);
+    return [
+      parts.length ? `Also ${namesText(parts as string[], 4)}.` : null,
+      zero.length ? `No ${namesText(zero, 7)} yet.` : null,
+    ]
+      .filter(Boolean)
+      .join(' ');
+  });
+
+  const planWords = $derived.by(() => {
+    if (!live) return 'Free';
+    const state = adminStatusView({
+      status: live.status,
+      source: live.source,
+      cancelAtPeriodEnd: live.cancelAtPeriodEnd,
+      currentPeriodEnd: live.currentPeriodEnd,
+      trialEnd: live.trialEnd,
+      compUntil: live.compUntil,
+    }).label;
+    return state.toLowerCase() === live.plan.displayName.toLowerCase() ||
+      state.toLowerCase() === 'free'
+      ? live.plan.displayName
+      : `${live.plan.displayName}, ${state.toLowerCase()}`;
+  });
 
   type Member = AdminBusinessDetail['businessUsers'][number];
   const teamModel = createDataTable<Member>({
@@ -214,7 +248,7 @@
       textColumn<Member>({
         id: 'role',
         header: 'Role',
-        value: (m) => words(m.role.toLowerCase()),
+        value: (m) => teamRoleLabel(m.role.toLowerCase()),
         def: { enableSorting: false, size: 150 },
       }),
     ],
@@ -229,8 +263,8 @@
       textColumn<Recent>({
         id: 'order',
         header: 'Order',
-        value: (o) => `#${o.orderNumber}`,
-        sub: (o) => `${words(o.status)} · ${words(o.paymentStatus)}`,
+        value: (o) => `${words(o.status)} · ${words(o.paymentStatus)}`,
+        sub: (o) => `#${o.orderNumber}`,
         primary: true,
         def: { enableSorting: false },
       }),
@@ -308,17 +342,17 @@
       textColumn<Order>({
         id: 'order',
         header: 'Order',
-        value: (o) => `#${o.orderNumber}`,
-        sub: (o) => words(o.orderChannel ?? o.orderType ?? ''),
-        tag: (o) =>
-          o.status === 'cancelled' || o.status === 'refunded' ? words(o.status) : null,
+        value: (o) => words(o.orderChannel ?? o.orderType ?? 'order'),
+        sub: (o) => `#${o.orderNumber}`,
+        tag: (o) => (o.status === 'cancelled' || o.status === 'refunded' ? words(o.status) : null),
         primary: true,
         def: { enableSorting: false, size: 170 },
       }),
       textColumn<Order>({
         id: 'customer',
         header: 'Customer',
-        value: (o) => [o.customer.initial, o.customer.phoneMasked].filter(Boolean).join(' · ') || null,
+        value: (o) =>
+          [o.customer.initial, o.customer.phoneMasked].filter(Boolean).join(' · ') || null,
         def: { enableSorting: false, size: 170 },
       }),
       moneyColumn<Order>({
@@ -534,15 +568,12 @@
     <PageHeader title={b.name} back={{ href: '/admin/businesses', label: 'Businesses' }}>
       {#snippet leading()}<BusinessMark name={b.name} logo={b.logo} size="lg" />{/snippet}
       {#snippet status()}
-        {#if b.status !== 'active'}<Badge tone={sv.tone === 'destructive' ? 'destructive' : 'warning'}
-            >{sv.label}</Badge
+        {#if b.status !== 'active'}<Badge
+            tone={sv.tone === 'destructive' ? 'destructive' : 'warning'}>{sv.label}</Badge
           >{/if}
       {/snippet}
       {#snippet meta()}
-        {[
-          businessTypeLabel(b.type),
-          live ? `${live.plan.displayName}, ${adminStatusView({ status: live.status, source: live.source, cancelAtPeriodEnd: live.cancelAtPeriodEnd, currentPeriodEnd: live.currentPeriodEnd, trialEnd: live.trialEnd, compUntil: live.compUntil }).label.toLowerCase()}` : 'Free',
-        ].join(' · ')}
+        {[businessTypeLabel(b.type), planWords].join(' · ')}
         {#if b.owner}
           · Owner <a
             href="/admin/users/{b.owner.id}"
@@ -589,15 +620,15 @@
 
     {#if tab === 'overview'}
       <FactList label="About {b.name}" {facts} />
-      {#if zeroCounts.length > 0}
-        <p class="-mt-4 text-xs text-muted-foreground">
-          No {namesText(zeroCounts, 7)} yet.
-        </p>
+      {#if moreLine}
+        <p class="-mt-4 text-xs text-muted-foreground">{moreLine}</p>
       {/if}
       <div class="grid gap-10 xl:grid-cols-2">
         <Section title="Team" count={b.businessUsers.length}>
           <DataTable model={teamModel} label="Team">
-            {#snippet empty()}<p class="py-4 text-sm text-muted-foreground">No members.</p>{/snippet}
+            {#snippet empty()}<p class="py-4 text-sm text-muted-foreground">
+                No members.
+              </p>{/snippet}
           </DataTable>
         </Section>
         <Section title="Recent orders">
@@ -609,7 +640,9 @@
             >
           {/snippet}
           <DataTable model={recentModel} label="Recent orders">
-            {#snippet empty()}<p class="py-4 text-sm text-muted-foreground">No orders yet.</p>{/snippet}
+            {#snippet empty()}<p class="py-4 text-sm text-muted-foreground">
+                No orders yet.
+              </p>{/snippet}
           </DataTable>
         </Section>
       </div>
@@ -640,7 +673,9 @@
           onRetry={() => orders.refetch()}
           stickyFirstColumn
         >
-          {#snippet empty()}<p class="py-4 text-sm text-muted-foreground">No orders yet.</p>{/snippet}
+          {#snippet empty()}<p class="py-4 text-sm text-muted-foreground">
+              No orders yet.
+            </p>{/snippet}
         </DataTable>
       </Section>
     {:else if tab === 'payments'}
@@ -660,7 +695,9 @@
           onRetry={() => payments.refetch()}
           stickyFirstColumn
         >
-          {#snippet empty()}<p class="py-4 text-sm text-muted-foreground">No payments yet.</p>{/snippet}
+          {#snippet empty()}<p class="py-4 text-sm text-muted-foreground">
+              No payments yet.
+            </p>{/snippet}
         </DataTable>
       </Section>
     {:else if tab === 'audit'}
@@ -674,11 +711,20 @@
         subject="this business’s audit log"
         run={() => verifyBusinessAuditChain(client, id)}
       />
-      <Section title="Platform actions" description="What admins and the system did to this business.">
+      <Section
+        title="Platform actions"
+        description="What admins and the system did to this business."
+      >
         <DataTable
           model={platformModel}
           label="Platform actions on this business"
-          status={tableStatus(platformAudit.isPending ? 'loading' : platformAudit.isError && !platformAudit.data ? 'error' : 'data')}
+          status={tableStatus(
+            platformAudit.isPending
+              ? 'loading'
+              : platformAudit.isError && !platformAudit.data
+                ? 'error'
+                : 'data',
+          )}
           onRetry={() => platformAudit.refetch()}
           skeletonRows={3}
         >

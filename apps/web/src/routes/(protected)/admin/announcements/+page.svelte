@@ -45,7 +45,6 @@
    * state, created day (IST) and title. Every change is audited and
    * followed by a re-read of every admin list.
    */
-  const PAGE_SIZE = 25;
   const env = publicEnv();
   const client = browserStaffClient();
   const queryClient = useQueryClient();
@@ -165,8 +164,9 @@
     },
     getRowId: (a) => a.id,
     mode: 'server',
-    features: { sorting: true, pagination: { pageSizes: [PAGE_SIZE] } },
-    ...list.table(PAGE_SIZE),
+    // The API's page size (`limit`), never a guess: it differs per list.
+    features: { sorting: true, pagination: { pageSizes: [20] } },
+    ...list.table(() => result.data?.limit ?? 20),
     columns: [
       textColumn<Announcement>({
         id: 'title',

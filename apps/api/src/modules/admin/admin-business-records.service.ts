@@ -185,7 +185,16 @@ export class AdminBusinessRecordsService {
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: p.limit,
         skip: p.skip,
-        include: {
+        // The DTO's fields only: the hash-chain columns (`chain_seq` is a
+        // BigInt) never leave, and JSON can't carry a BigInt anyway.
+        select: {
+          id: true,
+          action: true,
+          resource: true,
+          resourceId: true,
+          createdAt: true,
+          ipAddress: true,
+          details: true,
           user: { select: { id: true, name: true, email: true } },
         },
       }),

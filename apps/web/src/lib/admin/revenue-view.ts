@@ -59,7 +59,8 @@ export function preRevenue(months: readonly MrrMonth[], payingNow: number): bool
   return (
     payingNow === 0 &&
     months.every(
-      (m) => m.mrrStartPaise === 0 && m.mrrEndPaise === 0 && m.payingStart === 0 && m.payingEnd === 0,
+      (m) =>
+        m.mrrStartPaise === 0 && m.mrrEndPaise === 0 && m.payingStart === 0 && m.payingEnd === 0,
     )
   );
 }

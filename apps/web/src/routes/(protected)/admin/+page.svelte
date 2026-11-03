@@ -154,10 +154,7 @@
 <svelte:head><title>Overview · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
 <div class="flex flex-col gap-10">
-  <PageHeader
-    title="Overview"
-    description="How the platform is doing, and what needs you."
-  >
+  <PageHeader title="Overview" description="How the platform is doing, and what needs you.">
     {#snippet meta()}{updated.words}{/snippet}
     {#snippet actions()}
       <IconButton
@@ -199,7 +196,11 @@
           <Kpi
             emphasis="lead"
             label="Businesses"
-            value={totalBusinesses === null ? (mix.isError ? null : undefined) : count(totalBusinesses)}
+            value={totalBusinesses === null
+              ? mix.isError
+                ? null
+                : undefined
+              : count(totalBusinesses)}
             loading={loading || mix.isPending}
             onRetry={mix.isError ? () => void mix.refetch() : null}
             sub={f ? 'No business pays yet, so there is no recurring revenue.' : null}

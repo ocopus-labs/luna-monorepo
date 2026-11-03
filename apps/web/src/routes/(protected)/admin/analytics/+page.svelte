@@ -110,7 +110,6 @@
     setUrlParams(page.url, { from: customFrom, to: customTo });
   }
 
-
   const data = createQuery(() => ({
     queryKey: adminRevenueKeys.analytics(range.from, range.to),
     queryFn: () => fetchAdminAnalytics(client, range.from, range.to),

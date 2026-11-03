@@ -60,7 +60,6 @@
    * any. A row opens pa14 (`?open=<id>`, also the overview's link).
    */
   type Row = AdminWebhookRow;
-  const PAGE_SIZE = 25;
   const env = publicEnv();
   const client = browserStaffClient();
   const visibility = pageVisibility();
@@ -195,8 +194,9 @@
     },
     getRowId: (w) => w.id,
     mode: 'server',
-    features: { sorting: true, pagination: { pageSizes: [PAGE_SIZE] } },
-    ...list.table(PAGE_SIZE),
+    // The API's page size (`limit`), never a guess: it differs per list.
+    features: { sorting: true, pagination: { pageSizes: [20] } },
+    ...list.table(() => result.data?.limit ?? 20),
     columns: [
       textColumn<Row>({
         id: 'eventType',

@@ -74,8 +74,7 @@
           ? 'A guest’s request: the business decides and replies; we help it answer on time.'
           : 'Luna answers this one as the data fiduciary.'}
       >
-        {#snippet meta()}{r.reference}{#if r.businessName}
-            · {r.businessName}{/if}{/snippet}
+        {#snippet meta()}{#if r.businessName}{r.businessName}{/if}{/snippet}
         {#snippet actions()}
           {#if r.subjectKind === 'staff' && r.subjectId}
             <Button variant="outline" href="/admin/users/{r.subjectId}"

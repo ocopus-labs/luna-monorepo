@@ -200,7 +200,10 @@
       title="No business pays yet"
       description="MRR, its movement and churn appear here once the first business pays through the payment provider. Trials and complimentary plans don’t count."
       action={o && o.activeTrials > 0
-        ? { label: `See ${count(o.activeTrials)} trials`, href: '/admin/subscriptions?status=trialing' }
+        ? {
+            label: `See ${count(o.activeTrials)} trials`,
+            href: '/admin/subscriptions?status=trialing',
+          }
         : null}
     />
   {:else}
@@ -243,7 +246,11 @@
         />
         <Kpi
           label="Collected {word}"
-          value={collected.isError ? null : collected.data ? paise(inr?.netExGstPaise ?? 0) : undefined}
+          value={collected.isError
+            ? null
+            : collected.data
+              ? paise(inr?.netExGstPaise ?? 0)
+              : undefined}
           loading={collected.isPending}
           onRetry={collected.isError ? () => void collected.refetch() : null}
           sub={collected.data ? `${paise(inr?.netPaise ?? 0)} with GST, after refunds` : null}

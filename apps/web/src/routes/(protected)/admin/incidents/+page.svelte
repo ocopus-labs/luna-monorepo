@@ -54,7 +54,6 @@
    * while visible, since a clock is the point. A row opens the incident.
    */
   type Row = SecurityIncidentRow;
-  const PAGE_SIZE = 25;
   const env = publicEnv();
   const client = browserStaffClient();
   const visibility = pageVisibility();
@@ -151,8 +150,9 @@
     },
     getRowId: (i) => i.id,
     mode: 'server',
-    features: { sorting: true, pagination: { pageSizes: [PAGE_SIZE] } },
-    ...list.table(PAGE_SIZE),
+    // The API's page size (`limit`), never a guess: it differs per list.
+    features: { sorting: true, pagination: { pageSizes: [20] } },
+    ...list.table(() => result.data?.limit ?? 20),
     columns: [
       textColumn<Row>({
         id: 'title',

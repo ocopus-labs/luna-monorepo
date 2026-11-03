@@ -10,7 +10,16 @@
     type PolicyClient,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Button, ErrorState, FactList, Icon, Sheet, Skeleton, toast, type Fact } from '@ocopus/ui';
+  import {
+    Button,
+    ErrorState,
+    FactList,
+    Icon,
+    Sheet,
+    Skeleton,
+    toast,
+    type Fact,
+  } from '@ocopus/ui';
   import { providerLabel, webhookEventLabel } from './webhook-words';
 
   /**

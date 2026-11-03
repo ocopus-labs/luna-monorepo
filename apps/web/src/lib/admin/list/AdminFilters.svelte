@@ -1,14 +1,5 @@
 <script lang="ts">
-  import {
-    Button,
-    FilterBar,
-    Field,
-    Icon,
-    IconButton,
-    Input,
-    Popover,
-    Select,
-  } from '@ocopus/ui';
+  import { Button, FilterBar, Field, Icon, IconButton, Input, Popover, Select } from '@ocopus/ui';
   import { onMount, type Snippet } from 'svelte';
   import { istDay } from '../months';
   import { presetOf, presetRange, RANGE_PRESETS, type RangePreset } from './date-range';
@@ -117,89 +108,86 @@
     customOpen = false;
     list.set({ from: customFrom || null, to: customTo || null });
   }
-
 </script>
 
 <FilterBar>
-    {#snippet search()}
-      {#if list.spec.search}
-        <div class="relative min-w-0 flex-1" role="search">
-          <Icon
-            name="search"
-            size={16}
-            class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            value={searchText}
-            placeholder={searchPlaceholder}
-            aria-label={label}
-            autocomplete="off"
-            spellcheck={false}
-            class="h-11 pl-9"
-            oninput={(e) => onSearch((e.currentTarget as HTMLInputElement).value)}
-          />
-        </div>
-      {/if}
-    {/snippet}
-    {#snippet filters()}
-      {@render filtersSlot?.()}
-      {#if dateLabel}
-        <Popover.Root bind:open={customOpen}>
-          <Popover.Trigger>
-            {#snippet child({ props })}
-              <span {...props} class="contents">
-                <Select
-                  options={rangeOptions}
-                  value={preset}
-                  onValueChange={choose}
-                  aria-label="{dateLabel} date"
-                  class="w-44"
-                />
-              </span>
-            {/snippet}
-          </Popover.Trigger>
-          <Popover.Content align="start" sideOffset={6} class="flex w-80 flex-col gap-3 p-4">
-            <p class="text-sm font-medium text-foreground">{dateLabel} between</p>
-            <div class="grid grid-cols-2 gap-3">
-              <Field.Root>
-                <Field.Label>From</Field.Label>
-                <Input type="date" max={today} bind:value={customFrom} />
-              </Field.Root>
-              <Field.Root invalid={!!customFrom && !!customTo && !!customError}>
-                <Field.Label>To</Field.Label>
-                <Input type="date" max={today} bind:value={customTo} />
-              </Field.Root>
-            </div>
-            {#if customFrom || customTo}
-              {#if customError}<p class="text-sm text-destructive">{customError}</p>{/if}
-            {/if}
-            <p class="text-xs text-muted-foreground">India time, both days included.</p>
-            <div class="flex justify-end gap-2">
-              <Button variant="ghost" size="sm" onclick={() => (customOpen = false)}
-                >Cancel</Button
-              >
-              <Button size="sm" onclick={apply} disabled={!!customError}>Apply</Button>
-            </div>
-          </Popover.Content>
-        </Popover.Root>
-      {/if}
-      {#if view.activeFilters > 0}
-        <Button variant="ghost" size="touch" onclick={reset}
-          ><Icon name="close" size={16} /> Clear filters</Button
-        >
-      {/if}
-    {/snippet}
-    {#snippet end()}
-      {@render endSlot?.()}
-      <IconButton
-        icon="refresh"
-        label={fetching ? 'Refreshing' : 'Refresh'}
-        variant="ghost"
-        size="md"
-        disabled={fetching}
-        onclick={onRefresh}
-        class={fetching ? '[&_svg]:motion-safe:animate-spin' : ''}
-      />
-    {/snippet}
+  {#snippet search()}
+    {#if list.spec.search}
+      <div class="relative min-w-0 flex-1" role="search">
+        <Icon
+          name="search"
+          size={16}
+          class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+        />
+        <Input
+          type="search"
+          value={searchText}
+          placeholder={searchPlaceholder}
+          aria-label={label}
+          autocomplete="off"
+          spellcheck={false}
+          class="h-11 pl-9"
+          oninput={(e) => onSearch((e.currentTarget as HTMLInputElement).value)}
+        />
+      </div>
+    {/if}
+  {/snippet}
+  {#snippet filters()}
+    {@render filtersSlot?.()}
+    {#if dateLabel}
+      <Popover.Root bind:open={customOpen}>
+        <Popover.Trigger>
+          {#snippet child({ props })}
+            <span {...props} class="contents">
+              <Select
+                options={rangeOptions}
+                value={preset}
+                onValueChange={choose}
+                aria-label="{dateLabel} date"
+                class="w-52"
+              />
+            </span>
+          {/snippet}
+        </Popover.Trigger>
+        <Popover.Content align="start" sideOffset={6} class="flex w-80 flex-col gap-3 p-4">
+          <p class="text-sm font-medium text-foreground">{dateLabel} between</p>
+          <div class="grid grid-cols-2 gap-3">
+            <Field.Root>
+              <Field.Label>From</Field.Label>
+              <Input type="date" max={today} bind:value={customFrom} />
+            </Field.Root>
+            <Field.Root invalid={!!customFrom && !!customTo && !!customError}>
+              <Field.Label>To</Field.Label>
+              <Input type="date" max={today} bind:value={customTo} />
+            </Field.Root>
+          </div>
+          {#if customFrom || customTo}
+            {#if customError}<p class="text-sm text-destructive">{customError}</p>{/if}
+          {/if}
+          <p class="text-xs text-muted-foreground">India time, both days included.</p>
+          <div class="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" onclick={() => (customOpen = false)}>Cancel</Button>
+            <Button size="sm" onclick={apply} disabled={!!customError}>Apply</Button>
+          </div>
+        </Popover.Content>
+      </Popover.Root>
+    {/if}
+    {#if view.activeFilters > 0}
+      <Button variant="ghost" size="touch" onclick={reset}
+        ><Icon name="close" size={16} /> Clear filters</Button
+      >
+    {/if}
+  {/snippet}
+  {#snippet end()}
+    {@render endSlot?.()}
+    <IconButton
+      icon="refresh"
+      label={fetching ? 'Refreshing' : 'Refresh'}
+      variant="ghost"
+      size="md"
+      disabled={fetching}
+      onclick={onRefresh}
+      class={fetching ? '[&_svg]:motion-safe:animate-spin' : ''}
+    />
+  {/snippet}
 </FilterBar>

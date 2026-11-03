@@ -140,9 +140,13 @@
       ? adminBillingView(b.billing).label
       : null;
   /** Status is an exception column: only suspended or deleted say anything. */
-  const statusException = (b: Row) => (b.status === 'active' ? null : businessStatusView(b.status).label);
+  const statusException = (b: Row) =>
+    b.status === 'active' ? null : businessStatusView(b.status).label;
 
-  const sortable = (id: string) => ({ enableSorting: list.sortable(id), sortDescFirst: id === 'createdAt' });
+  const sortable = (id: string) => ({
+    enableSorting: list.sortable(id),
+    sortDescFirst: id === 'createdAt',
+  });
 
   const model = createDataTable<Row>({
     get data() {

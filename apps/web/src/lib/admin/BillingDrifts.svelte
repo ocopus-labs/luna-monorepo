@@ -143,6 +143,10 @@
   const ours = (r: BillingDriftRow) => shown(r, r.ours);
   const theirs = (r: BillingDriftRow) =>
     r.field === 'ledger_mrr' ? `Ledger: ${shown(r, r.theirs)}` : shown(r, r.theirs);
+  // Nothing open and no filter: the filters would only filter nothing.
+  const nothingYet = $derived(
+    !resolved && list.view.activeFilters === 0 && drifts.data?.total === 0,
+  );
   const PAGE = 25;
   const bound = list.table(PAGE);
   const model = createDataTable<BillingDriftRow>({
@@ -222,7 +226,7 @@
 
 <Section
   title="Billing reconcile"
-  count={drifts.data?.total ?? null}
+  count={drifts.data?.total ? drifts.data.total : null}
   description={`Every night at 03:30 IST each paid subscription is read back from the payment provider${drifts.data?.lastRunAt ? `; last run ${formatDateTime(drifts.data.lastRunAt)}` : ''}. Nothing is changed automatically.`}
 >
   {#snippet actions()}
@@ -231,30 +235,32 @@
     </Button>
   {/snippet}
   <div class="flex flex-col gap-4">
-    <AdminFilters
-      {list}
-      label="Search reconcile findings"
-      searchPlaceholder="Business or subscription id"
-      dateLabel="Last seen"
-      fetching={drifts.isFetching}
-      onRefresh={refresh}
-    >
-      {#snippet filters()}
-        <SegmentedControl
-          aria-label="State"
-          options={stateOptions}
-          value={resolved ? 'resolved' : 'open'}
-          onValueChange={(v) => list.set({ status: v === 'resolved' ? 'resolved' : null })}
-        />
-        <Select
-          class="w-48"
-          aria-label="What differs"
-          options={fieldOptions}
-          value={list.view.facets.field ?? ''}
-          onValueChange={(v) => list.set({ field: v || null })}
-        />
-      {/snippet}
-    </AdminFilters>
+    {#if !nothingYet}
+      <AdminFilters
+        {list}
+        label="Search reconcile findings"
+        searchPlaceholder="Business or subscription id"
+        dateLabel="Last seen"
+        fetching={drifts.isFetching}
+        onRefresh={refresh}
+      >
+        {#snippet filters()}
+          <SegmentedControl
+            aria-label="State"
+            options={stateOptions}
+            value={resolved ? 'resolved' : 'open'}
+            onValueChange={(v) => list.set({ status: v === 'resolved' ? 'resolved' : null })}
+          />
+          <Select
+            class="w-48"
+            aria-label="What differs"
+            options={fieldOptions}
+            value={list.view.facets.field ?? ''}
+            onValueChange={(v) => list.set({ field: v || null })}
+          />
+        {/snippet}
+      </AdminFilters>
+    {/if}
     <DataTable
       {model}
       label={resolved ? 'Resolved reconcile findings' : 'Open reconcile findings'}
@@ -273,11 +279,13 @@
             level={3}
           />
         {:else if resolved}
-          <p class="border-y py-4 text-sm text-muted-foreground">No finding has been resolved yet.</p>
+          <p class="border-y py-4 text-sm text-muted-foreground">
+            No finding has been resolved yet.
+          </p>
         {:else}
           <p class="flex items-center gap-2 border-y py-4 text-sm text-muted-foreground">
-            <Icon name="check-circle" size={16} class="text-success" /> Our records and the payment
-            provider agree.
+            <Icon name="check-circle" size={16} class="text-success" /> Our records and the payment provider
+            agree.
           </p>
         {/if}
       {/snippet}
