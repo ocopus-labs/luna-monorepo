@@ -98,7 +98,7 @@
 <div class="flex flex-col gap-10">
   <PageHeader title={m.settings_rail_order_board()} description={m.settings_board_lead()} />
 
-  {#if business.isError}
+  {#if business.isError && !business.data}
     <ErrorState
       level={3}
       title={m.settings_section_error_title({ what: m.settings_board_noun() })}

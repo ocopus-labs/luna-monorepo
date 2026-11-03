@@ -225,7 +225,7 @@
     </div>
   {/if}
 
-  {#if store.isError}
+  {#if store.isError && !store.data}
     <ErrorState
       level={3}
       title={m.settings_section_error_title({ what: m.settings_online_noun() })}

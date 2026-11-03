@@ -218,7 +218,7 @@
 <div class="flex flex-col gap-10">
   <PageHeader title={m.settings_rail_offline()} description={m.set_u4o_off_lead({ vertical })} />
 
-  {#if settings.isError}
+  {#if settings.isError && !settings.data}
     <ErrorState
       level={3}
       title={m.settings_section_error_title({ what: m.settings_off_noun() })}

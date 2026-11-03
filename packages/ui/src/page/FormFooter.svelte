@@ -23,6 +23,8 @@
     onDiscard?: () => void;
     /** Extra words on the left (what the change will do). */
     summary?: Snippet;
+    /** `data-testid` of the Save button (an app's e2e hook). */
+    saveTestId?: string;
     class?: string;
   }
 
@@ -33,6 +35,7 @@
     onSave,
     onDiscard,
     summary,
+    saveTestId,
     class: className,
   }: Props = $props();
 </script>
@@ -68,7 +71,7 @@
     <Button variant="ghost" disabled={changes === 0 || saving} onclick={onDiscard}
       >{m.common_discard()}</Button
     >
-    <Button disabled={changes === 0 || saving} onclick={onSave}>
+    <Button disabled={changes === 0 || saving} onclick={onSave} data-testid={saveTestId}>
       {#if saving}<Icon name="refresh" size={16} class="motion-safe:animate-spin" />{/if}
       {m.common_save()}
     </Button>

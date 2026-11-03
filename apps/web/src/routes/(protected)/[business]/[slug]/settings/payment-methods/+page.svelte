@@ -106,16 +106,16 @@
 >
 
 {#snippet tenderNote()}
-          {#if errors.tenders}
-            <span class="font-medium text-destructive" role="alert">{errors.tenders}</span>
-          {:else if upiMissing}
-            <span class="text-warning-ink">{m.settings_methods_upi_missing()}</span>
-            <a
-              href="{ws.base}/payments"
-              class="inline-flex min-h-10 items-center font-medium text-primary underline underline-offset-4"
-              >{m.settings_methods_set_it_up()}</a
-            >
-          {/if}
+  {#if errors.tenders}
+    <span class="font-medium text-destructive" role="alert">{errors.tenders}</span>
+  {:else if upiMissing}
+    <span class="text-warning-ink">{m.settings_methods_upi_missing()}</span>
+    <a
+      href="{ws.base}/payments"
+      class="inline-flex min-h-10 items-center font-medium text-primary underline underline-offset-4"
+      >{m.settings_methods_set_it_up()}</a
+    >
+  {/if}
 {/snippet}
 
 <div class="flex flex-col gap-10">
@@ -124,7 +124,7 @@
   {#if !tenders.loaded && business.isError}
     <ErrorState
       title={m.settings_section_error_title({ what: m.settings_methods_noun() })}
-      message={toPresentedError(business.error).message}
+      message={m.settings_section_error_body({ message: toPresentedError(business.error).message })}
       onRetry={() => business.refetch()}
       retrying={business.isFetching}
     />
@@ -167,7 +167,7 @@
       >
         <SettingRow label={m.settings_methods_currency()} description={m.set_u4m_currency_fixed()}>
           {#snippet control()}
-            <span class="text-sm font-medium text-foreground">{m.settings_methods_inr()}</span>
+            <span class="block text-right text-sm text-foreground">{m.settings_methods_inr()}</span>
           {/snippet}
         </SettingRow>
       </SettingsGroup>

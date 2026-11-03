@@ -302,7 +302,7 @@
     </Alert>
   {/if}
 
-  {#if devices.isError}
+  {#if devices.isError && !list}
     <ErrorState
       level={3}
       title={m.settings_section_error_title({ what: m.settings_dev_noun() })}

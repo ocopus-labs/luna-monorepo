@@ -23063,5 +23063,313 @@
         "vertical=*": "Tills go back to talking to the cloud directly."
       }
     }
-  ]
+  ],
+  "set_u4o_off_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Keep the tills, kitchen screens and waiter phones in the app working when the internet drops.",
+        "vertical=*": "Keep the tills in the app working when the internet drops."
+      }
+    }
+  ],
+  "set_u4o_off_sum_window": [
+    {
+      "declarations": [
+        "input vertical",
+        "input window"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Shared tills, kitchen screens and waiter phones keep working for up to {window} without the internet.",
+        "vertical=*": "Shared tills keep selling for up to {window} without the internet."
+      }
+    }
+  ],
+  "set_u4o_off_sum_pay": "Offline they take: {tenders}, up to {amount} per device per outage.",
+  "set_u4o_off_sum_approve": "A manager can approve up to {pct}% off: {order} per order and {outage} per device per outage.",
+  "set_u4o_off_approvals_desc": "Staff can give up to {pct}% off on their own. Above that, a manager approves on the till with their own device PIN, within these limits.",
+  "set_u4o_off_approvals_note": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "The same approval covers voiding a line the kitchen already has, cancelling such an order, and a payment over the till’s offline limit. Anything beyond these limits waits for the connection.",
+        "vertical=*": "The same approval covers cancelling a sent or paid order and a payment over the till’s offline limit. Anything beyond these limits waits for the connection."
+      }
+    }
+  ],
+  "set_u4o_notif_try": "Try it",
+  "set_u4o_notif_try_desc": "See what the summary looks like, or send yourself a test.",
+  "set_u4o_notif_no_whatsapp": "WhatsApp summaries aren’t available yet, so for now every summary goes by email.",
+  "set_u4o_keys_lead": "Keys let other software and AI tools work with {name}. What a key does is recorded as the person who made it, so give each key only what it needs.",
+  "set_u4o_keys_ai_desc": "AI assistants such as Claude or Cursor can look up and update your business with one of your keys. Whoever sets up the assistant needs the details below.",
+  "set_u4o_keys_ai_setup": "Setup details",
+  "set_u4o_guest_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "How your QR table menu and online store look and read. Guests see changes once you save.",
+        "vertical=*": "How your online store and home page look and read. Customers see changes once you save."
+      }
+    }
+  ],
+  "set_u4o_guest_names_hint": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Dish names in Hindi and Marathi are added in Menu, on each item.",
+        "vertical=*": "Product names in Hindi and Marathi are added on each item in your catalogue."
+      }
+    }
+  ],
+  "set_u4o_guest_links_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Up to three, like a full menu PDF, table booking or a wine list. Shown in the About sheet and the footer.",
+        "vertical=*": "Up to three, like a size guide, a catalogue PDF or a booking page. Shown in the About sheet and the footer."
+      }
+    }
+  ],
+  "set_u4o_guest_featured": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Featured dishes",
+        "vertical=*": "Featured products"
+      }
+    }
+  ],
+  "set_u4o_guest_featured_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Your picks, in a row above the menu. With none picked, the row shows popular dishes.",
+        "vertical=*": "Your picks, in a row above your products. With none picked, the row shows popular products."
+      }
+    }
+  ],
+  "set_u4o_guest_featured_menu_error": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "We couldn’t load your menu, so dishes can’t be picked right now.",
+        "vertical=*": "We couldn’t load your products, so none can be picked right now."
+      }
+    }
+  ],
+  "set_u4o_guest_featured_list": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Featured dishes, in order",
+        "vertical=*": "Featured products, in order"
+      }
+    }
+  ],
+  "set_u4o_guest_featured_add": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Add a dish",
+        "vertical=*": "Add a product"
+      }
+    }
+  ],
+  "set_u4o_guest_featured_search": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Search your menu",
+        "vertical=*": "Search your products"
+      }
+    }
+  ],
+  "set_u4o_guest_featured_loading": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Loading your menu…",
+        "vertical=*": "Loading your products…"
+      }
+    }
+  ],
+  "set_u4o_guest_featured_none": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "No dishes match",
+        "vertical=*": "No products match"
+      }
+    }
+  ],
+  "set_u4o_guest_featured_missing": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Removed from the menu",
+        "vertical=*": "No longer in your catalogue"
+      }
+    }
+  ],
+  "set_u4o_guest_featured_ph": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Chef’s picks",
+        "vertical=*": "Our picks"
+      }
+    }
+  ],
+  "set_u4o_guest_surprise_hint": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Above the online menu: jumps to a random dish.",
+        "vertical=*": "Above your online store: jumps to a random product."
+      }
+    }
+  ],
+  "set_u4o_guest_show_online": "Show on your online store",
+  "set_u4m_links_title": "Other payment settings",
+  "set_u4m_links_desc": "Payments are set up on more than one page. The others are here.",
+  "set_u4m_links_methods": "What the till accepts: cash, card, UPI and wallets.",
+  "set_u4m_links_upi_qr": "Your UPI ID for scan-to-pay, and the rules for ordering from a table QR.",
+  "set_u4m_links_upi": "Your UPI ID, so customers can scan to pay.",
+  "set_u4m_links_gateways": "Your Razorpay or Stripe keys, for payments taken online.",
+  "set_u4m_methods_summary": "The till takes {list}.",
+  "set_u4m_currency_fixed": "Prices, bills and reports are in rupees. This can't be changed yet.",
+  "set_u4m_pay_lead_upi": "Take UPI payments straight to your own UPI ID.",
+  "set_u4m_upi_on": "On. The till can show your UPI QR for the customer to scan.",
+  "set_u4m_upi_id_hint": "The UPI ID payments go to. After you save, show a test QR to check it.",
+  "set_u4m_upi_name_hint": "The name customers see in their UPI app before they pay.",
+  "set_u4m_upi_test": "Check your UPI ID",
+  "set_u4m_gw_lead": "Connect your own Razorpay or Stripe account to take payments online.",
+  "set_u4m_gw_desc_razorpay": "Cards, UPI and netbanking for payments taken online, settled into your Razorpay account.",
+  "set_u4m_gw_webhook_step_title": "One step left: add the webhook signing secret",
+  "set_u4m_gw_webhook_address": "Webhook address",
+  "set_u4m_gw_webhook_how": "In your {name} dashboard, add a webhook to this address with the payment events named below, then paste its signing secret above.",
+  "set_u4m_gw_no_address": "Your webhook address appears here once online payments are set up for your account. Ask support and we'll send it to you.",
+  "set_u4m_gw_events_names": "Events to tick in {name}: {events}.",
+  "set_u4m_gw_dev_address": "This is the app's own address, for development only.",
+  "set_u4m_gw_check": "Check the keys",
+  "set_u4m_gw_check_desc": "Asks {name} whether it accepts the saved keys.",
+  "set_u4m_gw_delete_desc": "Customers can't pay online with {name} until keys are added again.",
+  "set_u4m_apps_lead_shop": "Orders from marketplace apps like ONDC or magicpin that you key in at the till, so your books get the sale right.",
+  "set_u4m_apps_strays_title": "Food delivery apps are still on",
+  "set_u4m_apps_strays_body": "{apps} were turned on earlier, so the till still offers them. They are for food orders. Turn them off and save.",
+  "set_u4m_apps_strays_off": "Turn them off",
+  "set_u4m_apps_gstin": "The app's GSTIN",
+  "set_u4m_apps_gstin_hint": "For your state, from the GST invoice {payee} sends you. Your GST export reports these sales against it.",
+  "set_u4m_apps_rule_tax": "No GST is added to the bill. The app pays the GST on these orders, not you.",
+  "set_u4m_apps_rule_reports": "Your GST export lists them on their own, one line per app, not with your counter sales.",
+  "set_u4m_apps_legal": "In GST law the apps are e-commerce operators: they pay the 5% under section 9(5), and the sales go in GSTR-1 Table 14(b) against each operator GSTIN. Confirm this, and how packaging charges are billed on app orders, with your CA.",
+  "set_u4m_delivery_fee_places": "Fees by distance or area",
+  "set_u4m_delivery_fee_places_desc": "Each distance band or zone you draw on the map has its own fee and minimum order.",
+  "set_u4m_delivery_eta_row": "How the window is worked out",
+  "set_u4m_delivery_pay_pickup": "Paying at pickup",
+  "set_u4m_delivery_cod_phone": "Only verified phones can pay later",
+  "set_u4m_delivery_sms_desc": "Sends the rider the link by SMS once text messages are set up for your business. Until then, share it from the delivery board.",
+  "set_u4m_tax_lead_shop": "GST on every bill, and how your invoices are numbered.",
+  "set_u4m_tax_charge_on_shop": "GST is added to every bill.",
+  "set_u4m_tax_legal_missing_title": "E-invoices need your legal name",
+  "set_u4m_tax_legal_missing_body": "E-invoicing is on, but the legal name is empty. Enter it as on your GST certificate, or the portal will refuse your e-invoices.",
+  "set_u4m_tax_g_invoices": "Rates and invoice numbers",
+  "set_u4m_tax_g_invoices_desc": "How GST is worked out on a bill, and how its invoice is numbered.",
+  "set_u4m_tax_g_einvoice_desc": "For bills to GST-registered buyers. The government portal gives each one a reference number.",
+  "set_u4m_tax_rate_desc": "For items without a rate of their own.",
+  "set_u4m_tax_aato": "Last year's turnover",
+  "set_u4m_tax_aato_hint": "All sales across every GSTIN on your PAN in the last financial year. From ₹10 crore the portal takes an e-invoice only within 30 days of the bill, so we remind you at day 20.",
+  "set_u4m_tax_aato_note": "GST calls last year's turnover the aggregate annual turnover (AATO).",
+  "set_u4m_promo_own_title": "Your offers",
+  "set_u4m_promo_own_desc": "The till applies these to every bill they fit.",
+  "set_u4m_promo_brand_desc": "Head office sets these for every outlet. They apply here while Promotions is on, and only head office can change them.",
+  "set_u4m_promo_set_by": "Set by {brand} HQ",
+  "set_u4m_promo_set_by_hq": "Set by head office",
+  "set_u4m_promo_report_desc": "How each offer did: the bills it was on, units and the discount it gave.",
+  "set_u4m_promo_report_link": "Open the offers report",
+  "set_u4m_offers_empty_desc": "Bills that got an offer at the till show up here. Coupon codes aren't offers: they are counted separately.",
+  "set_u4m_offers_coupons_note": "Only offers the till applies by itself are counted here. Discounts from coupon codes are counted separately, with your coupons."
 }

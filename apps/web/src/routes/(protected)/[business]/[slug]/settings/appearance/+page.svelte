@@ -75,7 +75,7 @@
   {#if business.isError && !business.data}
     <ErrorState
       title={m.settings_section_error_title({ what: m.settings_appearance_noun() })}
-      message={toPresentedError(business.error).message}
+      message={m.settings_section_error_body({ message: toPresentedError(business.error).message })}
       onRetry={() => business.refetch()}
       retrying={business.isFetching}
     />

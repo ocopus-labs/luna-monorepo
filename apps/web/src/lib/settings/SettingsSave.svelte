@@ -82,6 +82,7 @@
       {error}
       onSave={() => void save()}
       onDiscard={() => forms.discardAll()}
+      saveTestId="settings-save"
     />
   </div>
 {/if}

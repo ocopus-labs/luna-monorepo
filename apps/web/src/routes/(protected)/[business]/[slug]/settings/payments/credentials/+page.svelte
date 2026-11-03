@@ -69,7 +69,9 @@
   {#if !credentials.data && credentials.isError}
     <ErrorState
       title={m.settings_section_error_title({ what: m.settings_pay_gw_noun_keys() })}
-      message={toPresentedError(credentials.error).message}
+      message={m.settings_section_error_body({
+        message: toPresentedError(credentials.error).message,
+      })}
       onRetry={() => credentials.refetch()}
       retrying={credentials.isFetching}
     />

@@ -177,7 +177,9 @@
   );
 </script>
 
-<svelte:head><title>{m.settings_head({ section: title, app: env.PUBLIC_APP_NAME })}</title></svelte:head>
+<svelte:head
+  ><title>{m.settings_head({ section: title, app: env.PUBLIC_APP_NAME })}</title></svelte:head
+>
 
 {#snippet toggle(
   label: string,
@@ -209,7 +211,9 @@
       {#if !upi.loaded && upiQuery.isError}
         <ErrorState
           title={m.settings_section_error_title({ what: m.settings_pay_noun_upi() })}
-          message={toPresentedError(upiQuery.error).message}
+          message={m.settings_section_error_body({
+            message: toPresentedError(upiQuery.error).message,
+          })}
           onRetry={() => upiQuery.refetch()}
           retrying={upiQuery.isFetching}
           class="items-start text-left"
@@ -311,7 +315,9 @@
         {:else if !qr.loaded && qrQuery.isError}
           <ErrorState
             title={m.settings_section_error_title({ what: m.settings_pay_noun_qr() })}
-            message={toPresentedError(qrQuery.error).message}
+            message={m.settings_section_error_body({
+              message: toPresentedError(qrQuery.error).message,
+            })}
             onRetry={() => qrQuery.refetch()}
             retrying={qrQuery.isFetching}
             class="items-start text-left"

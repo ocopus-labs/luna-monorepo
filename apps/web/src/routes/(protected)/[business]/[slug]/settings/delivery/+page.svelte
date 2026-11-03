@@ -95,7 +95,10 @@
     firstOrderPrepaid: s.delivery.firstOrderPrepaid,
     customHours: s.delivery.windows !== null,
     week: toWeekHours(
-      (s.delivery.windows as Record<string, { open: string; close: string; isClosed: boolean }> | null) ?? null,
+      (s.delivery.windows as Record<
+        string,
+        { open: string; close: string; isClosed: boolean }
+      > | null) ?? null,
     ),
     liveLocation: s.delivery.liveLocation,
     riderSms: s.delivery.riderSms,
@@ -121,7 +124,8 @@
             const problem = validateDayHours(d.week[day]);
             if (problem) e[day] = problem;
           }
-          if (WEEKDAYS.every((day) => d.week[day].closed)) e.hours = m.settings_delivery_err_no_days();
+          if (WEEKDAYS.every((day) => d.week[day].closed))
+            e.hours = m.settings_delivery_err_no_days();
         }
         return e;
       },
@@ -149,8 +153,16 @@
 
   const fe = $derived(form.visibleErrors);
   const hoursOptions = $derived([
-    { value: 'business', label: m.settings_delivery_hours_same(), description: m.settings_delivery_hours_same_desc() },
-    { value: 'custom', label: m.settings_delivery_hours_custom(), description: m.settings_delivery_hours_custom_desc() },
+    {
+      value: 'business',
+      label: m.settings_delivery_hours_same(),
+      description: m.settings_delivery_hours_same_desc(),
+    },
+    {
+      value: 'custom',
+      label: m.settings_delivery_hours_custom(),
+      description: m.settings_delivery_hours_custom_desc(),
+    },
   ]);
   const zonesHref = $derived(`${ws.tenant}/delivery/zones`);
 
@@ -161,7 +173,8 @@
 </script>
 
 <svelte:head
-  ><title>{m.settings_head({ section: m.settings_rail_delivery(), app: env.PUBLIC_APP_NAME })}</title
+  ><title
+    >{m.settings_head({ section: m.settings_rail_delivery(), app: env.PUBLIC_APP_NAME })}</title
   ></svelte:head
 >
 
@@ -173,7 +186,7 @@
   {#if !form.loaded && store.isError}
     <ErrorState
       title={m.settings_section_error_title({ what: m.settings_delivery_noun() })}
-      message={toPresentedError(store.error).message}
+      message={m.settings_section_error_body({ message: toPresentedError(store.error).message })}
       onRetry={() => store.refetch()}
       retrying={store.isFetching}
     />
@@ -316,16 +329,16 @@
         </SettingRow>
         {#if (d.acceptsDelivery && d.codDelivery) || d.codTakeaway}
           <div data-testid="cod-verified-phone" class="py-4 last:pb-0">
-          <SettingRow
-            indent
-            label={m.set_u4m_delivery_cod_phone()}
-            description={m.settings_delivery_cod_phone_desc()}
-          >
-            {#snippet control()}<Switch
-                bind:checked={d.codNeedsVerifiedPhone}
-                disabled={ro}
-              />{/snippet}
-          </SettingRow>
+            <SettingRow
+              indent
+              label={m.set_u4m_delivery_cod_phone()}
+              description={m.settings_delivery_cod_phone_desc()}
+            >
+              {#snippet control()}<Switch
+                  bind:checked={d.codNeedsVerifiedPhone}
+                  disabled={ro}
+                />{/snippet}
+            </SettingRow>
           </div>
         {/if}
       </SettingsGroup>
@@ -419,10 +432,7 @@
           >
             {#snippet control()}<Switch bind:checked={d.liveLocation} disabled={ro} />{/snippet}
           </SettingRow>
-          <SettingRow
-            label={m.settings_delivery_sms()}
-            description={m.set_u4m_delivery_sms_desc()}
-          >
+          <SettingRow label={m.settings_delivery_sms()} description={m.set_u4m_delivery_sms_desc()}>
             {#snippet control()}<Switch bind:checked={d.riderSms} disabled={ro} />{/snippet}
           </SettingRow>
         </SettingsGroup>

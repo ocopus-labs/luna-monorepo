@@ -160,8 +160,13 @@
   }
 
   const canEdit = $derived(writable && !grace);
+  // Only when there is nothing to show: saved data stays on screen offline.
   const loadError = $derived(
-    stations.isError ? stations.error : categories.isError ? categories.error : null,
+    stations.isError && !stations.data
+      ? stations.error
+      : categories.isError && !categories.data
+        ? categories.error
+        : null,
   );
 </script>
 

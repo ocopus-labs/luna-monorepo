@@ -22979,5 +22979,313 @@
         "vertical=*": "टिल पुन्हा थेट क्लाउडशी बोलू लागतात."
       }
     }
-  ]
+  ],
+  "set_u4o_off_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "इंटरनेट गेल्यावरही ॲपमधील टिल, किचन स्क्रीन आणि वेटर फोन चालू ठेवा.",
+        "vertical=*": "इंटरनेट गेल्यावरही ॲपमधील टिल चालू ठेवा."
+      }
+    }
+  ],
+  "set_u4o_off_sum_window": [
+    {
+      "declarations": [
+        "input vertical",
+        "input window"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "शेअर्ड टिल, किचन स्क्रीन आणि वेटर फोन इंटरनेटशिवाय {window} पर्यंत काम करत राहतात.",
+        "vertical=*": "शेअर्ड टिल इंटरनेटशिवाय {window} पर्यंत विक्री करत राहतात."
+      }
+    }
+  ],
+  "set_u4o_off_sum_pay": "ऑफलाइन ते घेतात: {tenders}, प्रत्येक डिव्हाइसवर प्रत्येक आउटेजमध्ये {amount} पर्यंत.",
+  "set_u4o_off_sum_approve": "मॅनेजर {pct}% पर्यंत सूट मंजूर करू शकतो: प्रत्येक ऑर्डरवर {order} आणि प्रत्येक डिव्हाइसवर प्रत्येक आउटेजमध्ये {outage}.",
+  "set_u4o_off_approvals_desc": "स्टाफ स्वतः {pct}% पर्यंत सूट देऊ शकतो. त्यापेक्षा जास्त असल्यास मॅनेजर स्वतःच्या डिव्हाइस PIN ने टिलवर या मर्यादेत मंजुरी देतो.",
+  "set_u4o_off_approvals_note": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "हीच मंजुरी किचनकडे गेलेली लाइन काढणे, अशी ऑर्डर रद्द करणे आणि टिलच्या ऑफलाइन मर्यादेपेक्षा मोठे पेमेंट यालाही लागू आहे. या मर्यादेपलीकडचे काम कनेक्शन येईपर्यंत थांबते.",
+        "vertical=*": "हीच मंजुरी पाठवलेली किंवा पैसे भरलेली ऑर्डर रद्द करणे आणि टिलच्या ऑफलाइन मर्यादेपेक्षा मोठे पेमेंट यालाही लागू आहे. या मर्यादेपलीकडचे काम कनेक्शन येईपर्यंत थांबते."
+      }
+    }
+  ],
+  "set_u4o_notif_try": "करून पाहा",
+  "set_u4o_notif_try_desc": "सारांश कसा दिसतो ते पाहा, किंवा स्वतःला एक टेस्ट पाठवा.",
+  "set_u4o_notif_no_whatsapp": "WhatsApp सारांश अजून उपलब्ध नाहीत, म्हणून सध्या प्रत्येक सारांश ईमेलने जातो.",
+  "set_u4o_keys_lead": "कीजमुळे इतर सॉफ्टवेअर आणि AI टूल {name} सोबत काम करू शकतात. कीने केलेले काम ती बनवणाऱ्याच्या नावे नोंदवले जाते, म्हणून प्रत्येक कीला गरजेपुरतेच द्या.",
+  "set_u4o_keys_ai_desc": "Claude किंवा Cursor सारखे AI असिस्टंट तुमच्या एका कीने तुमच्या व्यवसायाची माहिती पाहू आणि बदलू शकतात. असिस्टंट सेट करणाऱ्याला खालील माहिती लागते.",
+  "set_u4o_keys_ai_setup": "सेटअपची माहिती",
+  "set_u4o_guest_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तुमचा QR टेबल मेन्यू आणि ऑनलाइन स्टोअर कसे दिसतात आणि वाचले जातात. सेव्ह केल्यावर पाहुण्यांना बदल दिसतात.",
+        "vertical=*": "तुमचे ऑनलाइन स्टोअर आणि होम पेज कसे दिसतात आणि वाचले जातात. सेव्ह केल्यावर ग्राहकांना बदल दिसतात."
+      }
+    }
+  ],
+  "set_u4o_guest_names_hint": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "डिशची हिंदी आणि मराठी नावे मेन्यूमध्ये, प्रत्येक आयटमवर जोडली जातात.",
+        "vertical=*": "प्रोडक्टची हिंदी आणि मराठी नावे तुमच्या कॅटलॉगमध्ये प्रत्येक आयटमवर जोडली जातात."
+      }
+    }
+  ],
+  "set_u4o_guest_links_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तीनपर्यंत, जसे पूर्ण मेन्यू PDF, टेबल बुकिंग किंवा वाइन लिस्ट. About शीट आणि फूटरमध्ये दिसतात.",
+        "vertical=*": "तीनपर्यंत, जसे साइज गाइड, कॅटलॉग PDF किंवा बुकिंग पेज. About शीट आणि फूटरमध्ये दिसतात."
+      }
+    }
+  ],
+  "set_u4o_guest_featured": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "फीचर्ड डिश",
+        "vertical=*": "फीचर्ड प्रोडक्ट"
+      }
+    }
+  ],
+  "set_u4o_guest_featured_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तुमची निवड, मेन्यूच्या वर एका ओळीत. काही न निवडल्यास ओळीत लोकप्रिय डिश दिसतात.",
+        "vertical=*": "तुमची निवड, प्रोडक्टच्या वर एका ओळीत. काही न निवडल्यास ओळीत लोकप्रिय प्रोडक्ट दिसतात."
+      }
+    }
+  ],
+  "set_u4o_guest_featured_menu_error": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आम्ही तुमचा मेन्यू लोड करू शकलो नाही, त्यामुळे आत्ता डिश निवडता येत नाहीत.",
+        "vertical=*": "आम्ही तुमचे प्रोडक्ट लोड करू शकलो नाही, त्यामुळे आत्ता काही निवडता येत नाही."
+      }
+    }
+  ],
+  "set_u4o_guest_featured_list": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "फीचर्ड डिश, क्रमाने",
+        "vertical=*": "फीचर्ड प्रोडक्ट, क्रमाने"
+      }
+    }
+  ],
+  "set_u4o_guest_featured_add": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "डिश जोडा",
+        "vertical=*": "प्रोडक्ट जोडा"
+      }
+    }
+  ],
+  "set_u4o_guest_featured_search": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तुमच्या मेन्यूमध्ये शोधा",
+        "vertical=*": "तुमच्या प्रोडक्टमध्ये शोधा"
+      }
+    }
+  ],
+  "set_u4o_guest_featured_loading": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तुमचा मेन्यू लोड होत आहे…",
+        "vertical=*": "तुमचे प्रोडक्ट लोड होत आहेत…"
+      }
+    }
+  ],
+  "set_u4o_guest_featured_none": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "कोणतीही डिश जुळत नाही",
+        "vertical=*": "कोणताही प्रोडक्ट जुळत नाही"
+      }
+    }
+  ],
+  "set_u4o_guest_featured_missing": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यूमधून काढली",
+        "vertical=*": "आता तुमच्या कॅटलॉगमध्ये नाही"
+      }
+    }
+  ],
+  "set_u4o_guest_featured_ph": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "शेफची निवड",
+        "vertical=*": "आमची निवड"
+      }
+    }
+  ],
+  "set_u4o_guest_surprise_hint": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ऑनलाइन मेन्यूच्या वर: कोणत्याही डिशवर नेतो.",
+        "vertical=*": "ऑनलाइन स्टोअरच्या वर: कोणत्याही प्रोडक्टवर नेतो."
+      }
+    }
+  ],
+  "set_u4o_guest_show_online": "तुमच्या ऑनलाइन स्टोअरवर दाखवा",
+  "set_u4m_links_title": "पेमेंटची इतर सेटिंग",
+  "set_u4m_links_desc": "पेमेंट एकापेक्षा जास्त पानांवर सेट होतात. बाकीची इथे आहेत.",
+  "set_u4m_links_methods": "काउंटर काय घेतो: रोख, कार्ड, UPI आणि वॉलेट.",
+  "set_u4m_links_upi_qr": "स्कॅन करून पेमेंटसाठी तुमचा UPI ID, आणि टेबल QR वरून ऑर्डरचे नियम.",
+  "set_u4m_links_upi": "तुमचा UPI ID, म्हणजे ग्राहक स्कॅन करून पेमेंट करू शकतील.",
+  "set_u4m_links_gateways": "ऑनलाइन घेतलेल्या पेमेंटसाठी तुमच्या Razorpay किंवा Stripe की.",
+  "set_u4m_methods_summary": "काउंटर {list} घेतो.",
+  "set_u4m_currency_fixed": "किंमती, बिले आणि अहवाल रुपयात आहेत. हे अजून बदलता येत नाही.",
+  "set_u4m_pay_lead_upi": "UPI पेमेंट थेट तुमच्या स्वतःच्या UPI ID वर घ्या.",
+  "set_u4m_upi_on": "चालू. काउंटर ग्राहकाला स्कॅन करण्यासाठी तुमचा UPI QR दाखवू शकतो.",
+  "set_u4m_upi_id_hint": "ज्या UPI ID वर पेमेंट जाते तो. सेव्ह केल्यावर तपासण्यासाठी टेस्ट QR दाखवा.",
+  "set_u4m_upi_name_hint": "पेमेंट करण्याआधी ग्राहकांना त्यांच्या UPI ॲपमध्ये दिसणारे नाव.",
+  "set_u4m_upi_test": "तुमचा UPI ID तपासा",
+  "set_u4m_gw_lead": "ऑनलाइन पेमेंट घेण्यासाठी तुमचे स्वतःचे Razorpay किंवा Stripe खाते जोडा.",
+  "set_u4m_gw_desc_razorpay": "ऑनलाइन घेतलेल्या पेमेंटसाठी कार्ड, UPI आणि नेटबँकिंग, तुमच्या Razorpay खात्यात जमा.",
+  "set_u4m_gw_webhook_step_title": "एक पायरी बाकी: वेबहुक साइनिंग सीक्रेट जोडा",
+  "set_u4m_gw_webhook_address": "वेबहुक पत्ता",
+  "set_u4m_gw_webhook_how": "तुमच्या {name} डॅशबोर्डमध्ये या पत्त्यावर खाली दिलेल्या पेमेंट इव्हेंटसह वेबहुक जोडा, मग त्याचे साइनिंग सीक्रेट वर पेस्ट करा.",
+  "set_u4m_gw_no_address": "तुमच्या खात्यासाठी ऑनलाइन पेमेंट सेट झाल्यावर तुमचा वेबहुक पत्ता इथे दिसेल. सपोर्टला विचारा, आम्ही पाठवू.",
+  "set_u4m_gw_events_names": "{name} मध्ये निवडायचे इव्हेंट: {events}.",
+  "set_u4m_gw_dev_address": "हा ॲपचा स्वतःचा पत्ता आहे, फक्त डेव्हलपमेंटसाठी.",
+  "set_u4m_gw_check": "की तपासा",
+  "set_u4m_gw_check_desc": "सेव्ह केलेल्या की {name} स्वीकारतो का ते विचारते.",
+  "set_u4m_gw_delete_desc": "की पुन्हा जोडेपर्यंत ग्राहक {name} ने ऑनलाइन पेमेंट करू शकणार नाहीत.",
+  "set_u4m_apps_lead_shop": "ONDC किंवा magicpin सारख्या मार्केटप्लेस ॲपच्या ऑर्डर ज्या तुम्ही काउंटरवर नोंदवता, म्हणजे तुमच्या हिशोबात विक्री बरोबर येईल.",
+  "set_u4m_apps_strays_title": "फूड डिलिव्हरी ॲप अजून चालू आहेत",
+  "set_u4m_apps_strays_body": "{apps} आधी चालू केले होते, म्हणून काउंटर अजून ते दाखवतो. ते खाण्याच्या ऑर्डरसाठी आहेत. ते बंद करून सेव्ह करा.",
+  "set_u4m_apps_strays_off": "ते बंद करा",
+  "set_u4m_apps_gstin": "ॲपचा GSTIN",
+  "set_u4m_apps_gstin_hint": "तुमच्या राज्याचा, {payee} पाठवत असलेल्या GST इनव्हॉइसवरून. तुमचा GST एक्सपोर्ट ही विक्री त्यावर दाखवतो.",
+  "set_u4m_apps_rule_tax": "बिलात GST जोडला जात नाही. या ऑर्डरचा GST ॲप भरतो, तुम्ही नाही.",
+  "set_u4m_apps_rule_reports": "तुमचा GST एक्सपोर्ट त्या वेगळ्या दाखवतो, प्रत्येक ॲपची एक ओळ, काउंटर विक्रीसोबत नाही.",
+  "set_u4m_apps_legal": "GST कायद्यात हे ॲप ई-कॉमर्स ऑपरेटर आहेत: ते कलम 9(5) नुसार 5% भरतात, आणि विक्री प्रत्येक ऑपरेटर GSTIN वर GSTR-1 टेबल 14(b) मध्ये जाते. हे, आणि ॲप ऑर्डरवर पॅकेजिंग शुल्क कसे लागते, तुमच्या CA कडून खात्री करा.",
+  "set_u4m_delivery_fee_places": "अंतर किंवा भागानुसार शुल्क",
+  "set_u4m_delivery_fee_places_desc": "प्रत्येक अंतर पट्टा किंवा नकाशावर काढलेल्या भागाचे स्वतःचे शुल्क आणि किमान ऑर्डर असते.",
+  "set_u4m_delivery_eta_row": "वेळ कशी ठरते",
+  "set_u4m_delivery_pay_pickup": "पिकअपवेळी पेमेंट",
+  "set_u4m_delivery_cod_phone": "नंतर पेमेंट फक्त पडताळलेल्या फोनने",
+  "set_u4m_delivery_sms_desc": "तुमच्या व्यवसायासाठी SMS सेट झाल्यावर रायडरला लिंक SMS ने पाठवते. तोपर्यंत डिलिव्हरी बोर्डवरून शेअर करा.",
+  "set_u4m_tax_lead_shop": "प्रत्येक बिलावर GST, आणि तुमच्या इनव्हॉइसचे क्रमांक कसे बनतात.",
+  "set_u4m_tax_charge_on_shop": "प्रत्येक बिलात GST जोडला जातो.",
+  "set_u4m_tax_legal_missing_title": "ई-इनव्हॉइससाठी तुमचे कायदेशीर नाव लागते",
+  "set_u4m_tax_legal_missing_body": "ई-इनव्हॉइसिंग चालू आहे, पण कायदेशीर नाव रिकामे आहे. ते तुमच्या GST प्रमाणपत्राप्रमाणे भरा, नाहीतर पोर्टल तुमचे ई-इनव्हॉइस नाकारेल.",
+  "set_u4m_tax_g_invoices": "दर आणि इनव्हॉइस क्रमांक",
+  "set_u4m_tax_g_invoices_desc": "बिलावर GST कसा काढला जातो, आणि त्याच्या इनव्हॉइसचा क्रमांक कसा बनतो.",
+  "set_u4m_tax_g_einvoice_desc": "GST-नोंदणीकृत खरेदीदारांच्या बिलांसाठी. सरकारी पोर्टल प्रत्येकाला एक संदर्भ क्रमांक देते.",
+  "set_u4m_tax_rate_desc": "ज्या आयटमचा स्वतःचा दर नाही त्यांच्यासाठी.",
+  "set_u4m_tax_aato": "मागील वर्षीची उलाढाल",
+  "set_u4m_tax_aato_hint": "मागील आर्थिक वर्षात तुमच्या PAN वरील प्रत्येक GSTIN ची एकूण विक्री. ₹10 कोटीपासून पोर्टल बिलाच्या 30 दिवसांच्या आतच ई-इनव्हॉइस घेते, म्हणून आम्ही 20 व्या दिवशी आठवण करून देतो.",
+  "set_u4m_tax_aato_note": "GST मध्ये मागील वर्षीच्या उलाढालीला एग्रीगेट ॲन्युअल टर्नओव्हर (AATO) म्हणतात.",
+  "set_u4m_promo_own_title": "तुमच्या ऑफर",
+  "set_u4m_promo_own_desc": "काउंटर या ज्या ज्या बिलाला लागू होतात त्या प्रत्येक बिलावर लावतो.",
+  "set_u4m_promo_brand_desc": "मुख्य कार्यालय या प्रत्येक आउटलेटसाठी ठरवते. प्रमोशन चालू असेपर्यंत त्या इथे लागू होतात, आणि फक्त मुख्य कार्यालय त्या बदलू शकते.",
+  "set_u4m_promo_set_by": "{brand} मुख्यालयाने ठरवलेली",
+  "set_u4m_promo_set_by_hq": "मुख्य कार्यालयाने ठरवलेली",
+  "set_u4m_promo_report_desc": "प्रत्येक ऑफर कशी चालली: ती ज्या बिलांवर लागली, युनिट आणि दिलेली सूट.",
+  "set_u4m_promo_report_link": "ऑफर अहवाल उघडा",
+  "set_u4m_offers_empty_desc": "ज्या बिलांवर काउंटरवर ऑफर लागली ती इथे दिसतात. कूपन कोड ऑफर नाहीत: त्यांची मोजणी वेगळी होते.",
+  "set_u4m_offers_coupons_note": "इथे फक्त काउंटर स्वतः लावतो त्या ऑफर मोजल्या जातात. कूपन कोडची सूट तुमच्या कूपनसोबत वेगळी मोजली जाते."
 }

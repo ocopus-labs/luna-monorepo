@@ -354,7 +354,7 @@
   {#if features.isError && !view}
     <ErrorState
       title={m.settings_section_error_title({ what: m.settings_features_noun() })}
-      message={toPresentedError(features.error).message}
+      message={m.settings_section_error_body({ message: toPresentedError(features.error).message })}
       onRetry={() => features.refetch()}
       retrying={features.isFetching}
     />

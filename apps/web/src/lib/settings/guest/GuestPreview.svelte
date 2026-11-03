@@ -27,6 +27,8 @@
     forcedMode: 'light' | 'dark' | null;
     /** Fill the parent's height (the drawer) instead of a fixed phone height. */
     fill?: boolean;
+    /** Offer the QR table menu (restaurants only, UI-4f); else no "Table" choice. */
+    tables?: boolean;
     class?: string;
   }
 
@@ -38,6 +40,7 @@
     dark = $bindable(),
     forcedMode,
     fill = false,
+    tables = true,
     class: className,
   }: Props = $props();
 
@@ -101,9 +104,13 @@
 
   const surfaceOptions = $derived([
     { value: 'online', label: m.settings_guest_preview_online() },
-    { value: 'table', label: m.settings_guest_preview_table() },
+    ...(tables ? [{ value: 'table', label: m.settings_guest_preview_table() }] : []),
     { value: 'home', label: m.settings_guest_preview_home() },
   ]);
+  // Without a table menu, a "table" view left over falls back to the online menu.
+  $effect(() => {
+    if (!tables && surface === 'table') surface = 'online';
+  });
   const deviceOptions = $derived([
     { value: 'phone', label: m.settings_guest_preview_phone(), icon: 'device-phone' as const },
     { value: 'desktop', label: m.settings_guest_preview_desktop(), icon: 'device-desktop' as const },

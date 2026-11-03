@@ -125,7 +125,7 @@
   {#if brand.isError && !data}
     <ErrorState
       title={m.settings_section_error_title({ what: m.settings_brand_noun() })}
-      message={toPresentedError(brand.error).message}
+      message={m.settings_section_error_body({ message: toPresentedError(brand.error).message })}
       onRetry={() => brand.refetch()}
       retrying={brand.isFetching}
     />

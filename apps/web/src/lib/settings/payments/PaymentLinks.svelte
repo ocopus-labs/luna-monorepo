@@ -29,9 +29,7 @@
         id: 'payments' as const,
         href: `${ws.base}/payments`,
         label: paymentsLabel(ws.access),
-        description: ws.access.qrOrdering.read
-          ? m.set_u4m_links_upi_qr()
-          : m.set_u4m_links_upi(),
+        description: ws.access.qrOrdering.read ? m.set_u4m_links_upi_qr() : m.set_u4m_links_upi(),
       },
       {
         id: 'credentials' as const,

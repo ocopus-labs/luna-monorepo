@@ -26,33 +26,39 @@
     Alert,
     Badge,
     Button,
-    Field,
+    ErrorState,
     FormSkeleton,
     Icon,
     Input,
     PageHeader,
     Select,
+    SettingRow,
+    SettingsGroup,
     Switch,
   } from '@ocopus/ui';
-  import RichText from '$lib/i18n/RichText.svelte';
-  import { slot } from '$lib/i18n/rich';
-  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
+  import { businessVertical } from '$lib/i18n/vertical';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { businessQuery, settingsWorkspace, taxQuery } from '$lib/settings/context.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import RateInEffect from '$lib/settings/RateInEffect.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
-  import ReadOnlyRow from '$lib/settings/ReadOnlyRow.svelte';
-  import SaveBar from '$lib/settings/SaveBar.svelte';
-  import SectionError from '$lib/settings/SectionError.svelte';
+  import SettingsSave from '$lib/settings/SettingsSave.svelte';
 
   /**
    * Settings › Tax and charges (PRD 16 §5.7, settings-brief §4.7): the rate in
    * effect, GST (the only regime at launch) and the POS service charge. GST
    * and the service charge are separate sections with their own versions;
    * the server prices every order, so nothing here computes tax.
+   *
+   * UI-4f (Settings form): the rate in effect on top, then GST in three
+   * groups (registration; rates and invoice numbers; e-invoicing), the
+   * dependants shown only while GST or e-invoicing is on. Readers see the
+   * same rows with the values as text. The service charge is a dine-in
+   * charge, so only food businesses see it (hidden for shops, not
+   * relabelled). "AATO" is said in words, and e-invoicing with no legal
+   * name gets a warning: the legal name is printed on every e-invoice.
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -298,6 +304,28 @@
       !!gstForm.draft.placeOfSupply &&
       gstForm.draft.placeOfSupply !== gstForm.draft.regionCode,
   );
+  const food = $derived(businessVertical() === 'restaurant');
+  const legalNameMissing = $derived(
+    !!gstForm.draft &&
+      gstForm.draft.enabled &&
+      gstForm.draft.eInvoiceEnabled &&
+      !gstForm.draft.legalName.trim(),
+  );
+  /** The prefix's rule and how numbers will look, as one line. */
+  const prefixLine = $derived(
+    `${m.settings_tax_prefix_hint({
+      max: INVOICE_PREFIX_MAX_LENGTH,
+      total: INVOICE_NUMBER_MAX_LENGTH,
+    })} ${
+      preview?.nextYear
+        ? m.settings_tax_prefix_both_years({
+            example,
+            fy: String(preview.nextFinancialYear ?? ''),
+            next: preview.nextYear,
+          })
+        : m.settings_tax_prefix_this_year({ example })
+    }`,
+  );
 </script>
 
 <svelte:head
@@ -305,351 +333,371 @@
   ></svelte:head
 >
 
-<PageHeader
-  class="pb-8 sm:pb-10"
-  title={m.settings_rail_tax()}
-  description={m.settings_tax_lead()}
-/>
+{#snippet value(text: string)}
+  <span class="block text-right text-sm text-foreground">{text}</span>
+{/snippet}
+{#snippet pricedNote()}{m.settings_tax_keep_priced()}{/snippet}
+{#snippet aatoNote()}{m.set_u4m_tax_aato_note()}{/snippet}
+{#snippet chargeNote()}
+  <span class="text-warning-ink">{m.settings_tax_not_decided_note()}</span>
+{/snippet}
 
-{#if tax.data || business.data}
-  <div class="pb-8">
-    <RateInEffect tax={tax.data ?? null} flatRate={business.data?.taxRate} />
-  </div>
-{/if}
+<div class="flex flex-col gap-10">
+  <PageHeader
+    title={m.settings_rail_tax()}
+    description={food ? m.settings_tax_lead() : m.set_u4m_tax_lead_shop()}
+  />
 
-<SettingsBlock id="gst" title={m.settings_tax_gst()} description={m.settings_tax_gst_desc()}>
-  {#snippet aside()}
-    {#if tax.data}
-      <Badge tone={tax.data.enabled ? 'success' : 'neutral'}
-        >{tax.data.enabled ? m.settings_on() : m.settings_off()}</Badge
-      >
-    {/if}
-  {/snippet}
-  {#if tax.isError}
-    <SectionError
-      what={m.settings_tax_noun_gst()}
-      message={toPresentedError(tax.error).message}
-      onRetry={() => tax.refetch()}
-      retrying={tax.isFetching}
-    />
-  {:else if !gstForm.loaded || !gstForm.draft}
-    <FormSkeleton rows={4} />
-  {:else if !gstForm.editable}
-    {@const d = gstForm.draft}
-    <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-      <ReadOnlyRow
-        label={m.settings_tax_gst()}
-        value={d.enabled ? m.settings_tax_collecting() : m.settings_tax_not_collecting()}
+  {#if gstForm.loaded && !gstForm.editable}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
+
+  <div class="flex flex-col gap-8">
+    {#if !gstForm.loaded && tax.isError}
+      <ErrorState
+        title={m.settings_section_error_title({ what: m.settings_tax_noun_gst() })}
+        message={m.settings_section_error_body({ message: toPresentedError(tax.error).message })}
+        onRetry={() => tax.refetch()}
+        retrying={tax.isFetching}
       />
-      {#if d.enabled}
-        <ReadOnlyRow label={m.settings_tax_gstin()} value={d.registrationNumber} />
-        <ReadOnlyRow label={m.settings_tax_legal_name()} value={d.legalName} />
-        <ReadOnlyRow label={m.settings_tax_state()} value={stateName(d.regionCode)} />
-        <ReadOnlyRow label={m.settings_tax_default_rate()} value="{d.defaultTaxRate}%" />
-        <ReadOnlyRow label={m.settings_tax_invoice_numbers()} value={example} />
-      {/if}
-    </div>
-    <ReadOnlyNote text={MANAGERS_PLUS} />
-  {:else}
-    {@const d = gstForm.draft}
-    <ConflictAlert form={gstForm} />
-    {#if stored && d.regime === stored}
-      <Alert
-        tone="destructive"
-        title={m.settings_tax_unknown_regime({ regime: stored })}
-        role="alert"
-      >
-        {m.settings_tax_unknown_regime_body()}
-        {#snippet actions()}
-          <Button variant="outline" size="sm" onclick={() => (d.regime = 'gst_india')}
-            >{m.settings_tax_use_gst()}</Button
-          >
-        {/snippet}
-      </Alert>
-    {/if}
-
-    <Field.Root orientation="horizontal" class="flex-nowrap items-start justify-between gap-6">
-      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Field.Label class="text-sm font-medium text-foreground"
-          >{m.settings_tax_charge_gst()}</Field.Label
+    {:else if !gstForm.loaded || !gstForm.draft}
+      <FormSkeleton rows={6} toggles />
+    {:else}
+      {@const d = gstForm.draft}
+      {@const ro = !gstForm.editable}
+      <RateInEffect tax={tax.data ?? null} flatRate={business.data?.taxRate} />
+      <ConflictAlert form={gstForm} />
+      {#if !ro && stored && d.regime === stored}
+        <Alert
+          tone="destructive"
+          title={m.settings_tax_unknown_regime({ regime: stored })}
+          role="alert"
         >
-        <Field.Description>
-          {d.enabled ? m.settings_tax_charge_on() : m.settings_tax_charge_off()}
-        </Field.Description>
-      </div>
-      <Switch bind:checked={d.enabled} class="mt-0.5" />
-    </Field.Root>
-
-    {#if d.enabled}
-      <div class="flex flex-col gap-5 border-t pt-5">
-        <div class="flex flex-col gap-2">
-          <Field.Root invalid={!!ge.registrationNumber}>
-            <Field.Label>{gst?.registrationLabel ?? m.settings_tax_gstin()}</Field.Label>
-            <div class="flex max-w-md gap-2">
-              <Input
-                bind:value={
-                  () => d.registrationNumber,
-                  (v) => (d.registrationNumber = String(v ?? '').toUpperCase())
-                }
-                maxlength={15}
-                autocapitalize="characters"
-                spellcheck={false}
-                class="font-mono uppercase"
-              />
-              <Button
-                variant="outline"
-                loading={checking}
-                disabled={!d.registrationNumber.trim()}
-                onclick={validateGstin}>{m.settings_tax_validate()}</Button
-              >
-            </div>
-            <Field.Description>{m.settings_tax_gstin_empty_hint()}</Field.Description>
-            <Field.Error message={ge.registrationNumber} />
-          </Field.Root>
-          {#if check}
-            <p
-              class="flex items-center gap-1.5 text-sm {check.ok
-                ? 'text-success-soft-foreground'
-                : 'text-destructive'}"
-              role="status"
+          {m.settings_tax_unknown_regime_body()}
+          {#snippet actions()}
+            <Button variant="outline" size="sm" onclick={() => (d.regime = 'gst_india')}
+              >{m.settings_tax_use_gst()}</Button
             >
-              <Icon name={check.ok ? 'check-circle' : 'x-circle'} size={16} />
-              {check.text}
-            </p>
+          {/snippet}
+        </Alert>
+      {/if}
+      {#if legalNameMissing}
+        <Alert tone="warning" title={m.set_u4m_tax_legal_missing_title()} role="status">
+          {m.set_u4m_tax_legal_missing_body()}
+        </Alert>
+      {/if}
+
+      <SettingsGroup
+        id="gst"
+        title={m.settings_tax_gst()}
+        description={m.settings_tax_gst_desc()}
+        footnote={pricedNote}
+      >
+        {#snippet aside()}
+          {#if tax.data}
+            <Badge tone={tax.data.enabled ? 'success' : 'neutral'}
+              >{tax.data.enabled ? m.settings_on() : m.settings_off()}</Badge
+            >
           {/if}
-        </div>
-
-        <Field.Root invalid={!!ge.legalName}>
-          <Field.Label>{m.settings_tax_legal_name()}</Field.Label>
-          <Input bind:value={d.legalName} maxlength={255} autocomplete="organization" />
-          <Field.Description>{m.settings_tax_legal_name_hint()}</Field.Description>
-          <Field.Error message={ge.legalName} />
-        </Field.Root>
-
-        <div class="grid gap-5 sm:grid-cols-2">
-          <Field.Root invalid={!!ge.regionCode} required>
-            <Field.Label>{m.settings_tax_state_reg()}</Field.Label>
-            <Select
-              options={stateOptions}
-              placeholder={m.settings_tax_choose_state()}
-              bind:value={() => d.regionCode, setState}
-            />
-            <Field.Error message={ge.regionCode} />
-          </Field.Root>
-          <Field.Root>
-            <Field.Label>{m.settings_tax_place_of_supply()}</Field.Label>
-            <Select
-              options={stateOptions}
-              placeholder={m.settings_tax_same_state_ph()}
-              bind:value={d.placeOfSupply}
-            />
-            <Field.Description>
-              {interState ? m.settings_tax_inter_state() : m.settings_tax_intra_state()}
-            </Field.Description>
-          </Field.Root>
-        </div>
-
-        <div class="grid gap-5 sm:grid-cols-2">
-          <Field.Root>
-            <Field.Label>{m.settings_tax_default_gst_rate()}</Field.Label>
-            <Select options={rateOptions} bind:value={d.defaultTaxRate} />
-          </Field.Root>
-          <Field.Root>
-            <Field.Label>{m.settings_tax_fy_starts()}</Field.Label>
-            <Select options={monthOptions} bind:value={d.financialYearStart} />
-          </Field.Root>
-        </div>
-
-        {#if storedPreview}
-          <Alert tone="warning" title={m.settings_tax_new_prefix_title()} role="status">
-            {m.settings_tax_prefix_limit({ max: INVOICE_NUMBER_MAX_LENGTH })}
-            <RichText
-              text={storedPreview.format === 'compact'
-                ? m.settings_tax_prefix_compact({
-                    derived: slot('derived'),
-                    stored: slot('stored'),
-                    example: slot('example'),
-                  })
-                : m.settings_tax_prefix_next_fy({
-                    fy: String(storedPreview.nextFinancialYear ?? ''),
-                    derived: slot('derived'),
-                    stored: slot('stored'),
-                    example: slot('example'),
-                  })}
-            >
-              {#snippet part(name)}<span class="font-mono"
-                  >{name === 'derived'
-                    ? storedPreview.derivedPrefix
-                    : name === 'stored'
-                      ? storedPrefix
-                      : storedPreview.format === 'compact'
-                        ? storedPreview.thisYear
-                        : storedPreview.nextYear}</span
-                >{/snippet}
-            </RichText>
-            {m.settings_tax_prefix_keep({ max: INVOICE_PREFIX_MAX_LENGTH })}
-          </Alert>
-        {/if}
-
-        <Field.Root invalid={!!ge.invoicePrefix}>
-          <Field.Label>{m.settings_tax_invoice_prefix()}</Field.Label>
-          <Input
-            bind:value={d.invoicePrefix}
-            maxlength={legacyPrefix && !prefixChanged(d) ? undefined : INVOICE_PREFIX_MAX_LENGTH}
-            autocapitalize="characters"
-            spellcheck={false}
-            class="max-w-40 font-mono"
-          />
-          <Field.Description>
-            {m.settings_tax_prefix_hint({
-              max: INVOICE_PREFIX_MAX_LENGTH,
-              total: INVOICE_NUMBER_MAX_LENGTH,
-            })}
-            <RichText
-              text={preview?.nextYear
-                ? m.settings_tax_prefix_both_years({
-                    example: slot('example'),
-                    fy: String(preview.nextFinancialYear ?? ''),
-                    next: slot('next'),
-                  })
-                : m.settings_tax_prefix_this_year({ example: slot('example') })}
-            >
-              {#snippet part(name)}<span class="font-mono text-foreground"
-                  >{name === 'next' ? preview?.nextYear : example}</span
-                >{/snippet}
-            </RichText>
-          </Field.Description>
-          <Field.Error message={ge.invoicePrefix} />
-        </Field.Root>
-
-        <ul class="flex flex-col divide-y border-y">
-          <li class="py-4">
-            <Field.Root
-              orientation="horizontal"
-              class="flex-nowrap items-start justify-between gap-6"
-            >
-              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <Field.Label class="text-sm font-medium text-foreground"
-                  >{m.settings_tax_prices_include()}</Field.Label
+        {/snippet}
+        <SettingRow
+          label={m.settings_tax_charge_gst()}
+          description={d.enabled
+            ? food
+              ? m.settings_tax_charge_on()
+              : m.set_u4m_tax_charge_on_shop()
+            : m.settings_tax_charge_off()}
+        >
+          {#snippet control()}
+            {#if ro}
+              {@render value(
+                d.enabled ? m.settings_tax_collecting() : m.settings_tax_not_collecting(),
+              )}
+            {:else}
+              <Switch bind:checked={d.enabled} />
+            {/if}
+          {/snippet}
+        </SettingRow>
+        {#if d.enabled}
+          <SettingRow
+            indent
+            label={gst?.registrationLabel ?? m.settings_tax_gstin()}
+            description={check ? check.text : m.settings_tax_gstin_empty_hint()}
+            error={ge.registrationNumber}
+          >
+            {#snippet control()}
+              {#if ro}
+                <span class="font-mono text-sm text-foreground"
+                  >{d.registrationNumber || m.settings_not_set()}</span
                 >
-                <Field.Description>{m.settings_tax_prices_include_hint()}</Field.Description>
-              </div>
-              <Switch bind:checked={d.pricesIncludeTax} class="mt-0.5" />
-            </Field.Root>
-          </li>
-          <li class="py-4">
-            <Field.Root
-              orientation="horizontal"
-              class="flex-nowrap items-start justify-between gap-6"
-            >
-              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <Field.Label class="text-sm font-medium text-foreground"
-                  >{m.settings_tax_composition()}</Field.Label
-                >
-                <Field.Description>{m.settings_tax_composition_hint()}</Field.Description>
-              </div>
-              <Switch bind:checked={d.compositionScheme} class="mt-0.5" />
-            </Field.Root>
-          </li>
-          <li class="py-4">
-            <Field.Root
-              orientation="horizontal"
-              class="flex-nowrap items-start justify-between gap-6"
-            >
-              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <Field.Label class="text-sm font-medium text-foreground"
-                  >{m.settings_tax_einvoicing()}</Field.Label
-                >
-                <Field.Description>{m.settings_tax_einvoicing_hint()}</Field.Description>
-              </div>
-              <Switch bind:checked={d.eInvoiceEnabled} class="mt-0.5" />
-            </Field.Root>
-          </li>
-          {#if d.eInvoiceEnabled}
-            <li class="py-4 sm:pl-6">
-              <Field.Root>
-                <Field.Label class="text-sm font-medium text-foreground"
-                  >{m.settings_tax_aato()}</Field.Label
-                >
-                <Select
-                  options={aatoOptions}
-                  placeholder={m.settings_tax_aato_unset()}
-                  bind:value={d.aatoBand}
-                  class="max-w-72"
-                />
-                <Field.Description>{m.settings_tax_aato_hint()}</Field.Description>
-              </Field.Root>
-            </li>
-            <li class="py-4 sm:pl-6">
-              <Field.Root
-                orientation="horizontal"
-                class="flex-nowrap items-start justify-between gap-6"
-              >
-                <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <Field.Label class="text-sm font-medium text-foreground"
-                    >{m.settings_tax_auto()}</Field.Label
+              {:else}
+                <span class="flex items-center gap-2">
+                  <Input
+                    bind:value={
+                      () => d.registrationNumber,
+                      (v) => (d.registrationNumber = String(v ?? '').toUpperCase())
+                    }
+                    maxlength={15}
+                    autocapitalize="characters"
+                    spellcheck={false}
+                    class="w-48 font-mono uppercase"
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    loading={checking}
+                    disabled={!d.registrationNumber.trim()}
+                    onclick={validateGstin}
                   >
-                  <Field.Description>{m.settings_tax_auto_hint()}</Field.Description>
-                </div>
-                <Switch bind:checked={d.autoGenerateEinvoice} class="mt-0.5" />
-              </Field.Root>
-            </li>
+                    {#if check}<Icon
+                        name={check.ok ? 'check-circle' : 'x-circle'}
+                        size={16}
+                        class={check.ok ? 'text-success' : 'text-destructive'}
+                      />{/if}
+                    {m.settings_tax_validate()}</Button
+                  >
+                </span>
+              {/if}
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            indent
+            layout={ro ? 'inline' : 'stacked'}
+            label={m.settings_tax_legal_name()}
+            description={m.settings_tax_legal_name_hint()}
+            error={ge.legalName}
+          >
+            {#snippet control()}
+              {#if ro}
+                {@render value(d.legalName || m.settings_not_set())}
+              {:else}
+                <Input
+                  bind:value={d.legalName}
+                  maxlength={255}
+                  autocomplete="organization"
+                  class="w-full max-w-md"
+                />
+              {/if}
+            {/snippet}
+          </SettingRow>
+          <SettingRow indent label={m.settings_tax_state_reg()} error={ge.regionCode}>
+            {#snippet control()}
+              {#if ro}
+                {@render value(stateName(d.regionCode) || m.settings_not_set())}
+              {:else}
+                <Select
+                  options={stateOptions}
+                  placeholder={m.settings_tax_choose_state()}
+                  bind:value={() => d.regionCode, setState}
+                  class="w-64"
+                />
+              {/if}
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            indent
+            label={m.settings_tax_place_of_supply()}
+            description={interState ? m.settings_tax_inter_state() : m.settings_tax_intra_state()}
+          >
+            {#snippet control()}
+              {#if ro}
+                {@render value(stateName(d.placeOfSupply || d.regionCode))}
+              {:else}
+                <Select
+                  options={stateOptions}
+                  placeholder={m.settings_tax_same_state_ph()}
+                  bind:value={d.placeOfSupply}
+                  class="w-64"
+                />
+              {/if}
+            {/snippet}
+          </SettingRow>
+        {/if}
+      </SettingsGroup>
+
+      {#if d.enabled}
+        <SettingsGroup
+          id="invoices"
+          title={m.set_u4m_tax_g_invoices()}
+          description={m.set_u4m_tax_g_invoices_desc()}
+        >
+          <SettingRow
+            label={m.settings_tax_default_gst_rate()}
+            description={m.set_u4m_tax_rate_desc()}
+          >
+            {#snippet control()}
+              {#if ro}
+                {@render value(`${d.defaultTaxRate}%`)}
+              {:else}
+                <Select options={rateOptions} bind:value={d.defaultTaxRate} class="w-28" />
+              {/if}
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            label={m.settings_tax_prices_include()}
+            description={m.settings_tax_prices_include_hint()}
+          >
+            {#snippet control()}
+              <Switch bind:checked={d.pricesIncludeTax} disabled={ro} />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            label={m.settings_tax_composition()}
+            description={m.settings_tax_composition_hint()}
+          >
+            {#snippet control()}
+              <Switch bind:checked={d.compositionScheme} disabled={ro} />
+            {/snippet}
+          </SettingRow>
+          <SettingRow label={m.settings_tax_fy_starts()}>
+            {#snippet control()}
+              {#if ro}
+                {@render value(
+                  monthOptions.find((o) => o.value === d.financialYearStart)?.label ?? '',
+                )}
+              {:else}
+                <Select options={monthOptions} bind:value={d.financialYearStart} class="w-44" />
+              {/if}
+            {/snippet}
+          </SettingRow>
+          {#if storedPreview && !ro}
+            <div class="py-4 first:pt-0 last:pb-0">
+              <Alert tone="warning" title={m.settings_tax_new_prefix_title()} role="status">
+                {m.settings_tax_prefix_limit({ max: INVOICE_NUMBER_MAX_LENGTH })}
+                {storedPreview.format === 'compact'
+                  ? m.settings_tax_prefix_compact({
+                      derived: storedPreview.derivedPrefix,
+                      stored: storedPrefix,
+                      example: storedPreview.thisYear,
+                    })
+                  : m.settings_tax_prefix_next_fy({
+                      fy: String(storedPreview.nextFinancialYear ?? ''),
+                      derived: storedPreview.derivedPrefix,
+                      stored: storedPrefix,
+                      example: storedPreview.nextYear ?? '',
+                    })}
+                {m.settings_tax_prefix_keep({ max: INVOICE_PREFIX_MAX_LENGTH })}
+              </Alert>
+            </div>
           {/if}
-        </ul>
-      </div>
-    {/if}
-    <p class="text-sm text-muted-foreground">
-      {m.settings_tax_keep_priced()}
-    </p>
-  {/if}
-</SettingsBlock>
+          <SettingRow
+            label={m.settings_tax_invoice_prefix()}
+            description={prefixLine}
+            error={ge.invoicePrefix}
+          >
+            {#snippet control()}
+              {#if ro}
+                <span class="font-mono text-sm text-foreground">{example}</span>
+              {:else}
+                <Input
+                  bind:value={d.invoicePrefix}
+                  maxlength={legacyPrefix && !prefixChanged(d)
+                    ? undefined
+                    : INVOICE_PREFIX_MAX_LENGTH}
+                  autocapitalize="characters"
+                  spellcheck={false}
+                  class="w-24 font-mono"
+                />
+              {/if}
+            {/snippet}
+          </SettingRow>
+        </SettingsGroup>
 
-<SettingsBlock
-  id="service-charge"
-  title={m.settings_tax_service_charge()}
-  description={m.settings_tax_service_desc()}
->
-  {#if business.isError}
-    <SectionError
-      what={m.settings_tax_noun_service()}
-      message={toPresentedError(business.error).message}
-      onRetry={() => business.refetch()}
-      retrying={business.isFetching}
-    />
-  {:else if !chargeForm.loaded || !chargeForm.draft}
-    <FormSkeleton rows={1} />
-  {:else if !chargeForm.editable}
-    <ReadOnlyRow
-      label={m.settings_tax_service_charge()}
-      value={chargeForm.draft.percent === ''
-        ? m.settings_tax_not_decided()
-        : chargeForm.draft.percent === '0'
-          ? m.settings_tax_no_service()
-          : `${chargeForm.draft.percent}%`}
-    />
-    <ReadOnlyNote text={MANAGERS_PLUS} />
-  {:else}
-    <ConflictAlert form={chargeForm} />
-    <Field.Root invalid={!!ce.percent}>
-      <Field.Label>{m.settings_tax_service_pct()}</Field.Label>
-      <Input
-        bind:value={chargeForm.draft.percent}
-        inputmode="decimal"
-        placeholder="0"
-        class="max-w-32"
-      />
-      <Field.Description>
-        {m.settings_tax_service_hint()}
-      </Field.Description>
-      <Field.Error message={ce.percent} />
-    </Field.Root>
-    {#if business.data?.serviceCharge === null}
-      <p class="flex items-center gap-2 text-sm text-warning-soft-foreground">
-        <Icon name="warning" size={16} />
-        {m.settings_tax_not_decided_note()}
-      </p>
+        <SettingsGroup
+          id="einvoice"
+          title={m.settings_tax_einvoicing()}
+          description={m.set_u4m_tax_g_einvoice_desc()}
+          footnote={d.eInvoiceEnabled ? aatoNote : undefined}
+        >
+          <SettingRow
+            label={m.settings_tax_einvoicing()}
+            description={m.settings_tax_einvoicing_hint()}
+          >
+            {#snippet control()}
+              <Switch bind:checked={d.eInvoiceEnabled} disabled={ro} />
+            {/snippet}
+          </SettingRow>
+          {#if d.eInvoiceEnabled}
+            <SettingRow indent label={m.set_u4m_tax_aato()} description={m.set_u4m_tax_aato_hint()}>
+              {#snippet control()}
+                {#if ro}
+                  {@render value(
+                    aatoOptions.find((o) => o.value === d.aatoBand)?.label ??
+                      m.settings_tax_aato_unset(),
+                  )}
+                {:else}
+                  <Select
+                    options={aatoOptions}
+                    placeholder={m.settings_tax_aato_unset()}
+                    bind:value={d.aatoBand}
+                    class="w-56"
+                  />
+                {/if}
+              {/snippet}
+            </SettingRow>
+            <SettingRow
+              indent
+              label={m.settings_tax_auto()}
+              description={m.settings_tax_auto_hint()}
+            >
+              {#snippet control()}
+                <Switch bind:checked={d.autoGenerateEinvoice} disabled={ro} />
+              {/snippet}
+            </SettingRow>
+          {/if}
+        </SettingsGroup>
+      {/if}
     {/if}
-  {/if}
-</SettingsBlock>
 
-<SaveBar {forms} />
+    {#if food}
+      <SettingsGroup
+        id="service-charge"
+        title={m.settings_tax_service_charge()}
+        description={m.settings_tax_service_desc()}
+        footnote={chargeForm.loaded && business.data?.serviceCharge === null
+          ? chargeNote
+          : undefined}
+      >
+        {#if !chargeForm.loaded && business.isError}
+          <ErrorState
+            title={m.settings_section_error_title({ what: m.settings_tax_noun_service() })}
+            message={m.settings_section_error_body({
+              message: toPresentedError(business.error).message,
+            })}
+            onRetry={() => business.refetch()}
+            retrying={business.isFetching}
+            class="items-start text-left"
+          />
+        {:else if !chargeForm.loaded || !chargeForm.draft}
+          <FormSkeleton rows={1} />
+        {:else}
+          <ConflictAlert form={chargeForm} />
+          <SettingRow
+            label={m.settings_tax_service_pct()}
+            description={m.settings_tax_service_hint()}
+            error={ce.percent}
+          >
+            {#snippet control()}
+              {#if !chargeForm.editable}
+                {@render value(
+                  chargeForm.draft!.percent === ''
+                    ? m.settings_tax_not_decided()
+                    : chargeForm.draft!.percent === '0'
+                      ? m.settings_tax_no_service()
+                      : `${chargeForm.draft!.percent}%`,
+                )}
+              {:else}
+                <Input
+                  bind:value={chargeForm.draft!.percent}
+                  inputmode="decimal"
+                  placeholder="0"
+                  class="w-20 text-right tabular-nums"
+                />
+              {/if}
+            {/snippet}
+          </SettingRow>
+        {/if}
+      </SettingsGroup>
+    {/if}
+  </div>
+
+  <SettingsSave {forms} />
+</div>

@@ -155,7 +155,7 @@
   {#if !form.loaded && settings.isError}
     <ErrorState
       title={m.settings_section_error_title({ what: m.settings_apps_noun() })}
-      message={toPresentedError(settings.error).message}
+      message={m.settings_section_error_body({ message: toPresentedError(settings.error).message })}
       onRetry={() => settings.refetch()}
       retrying={settings.isFetching}
     />

@@ -247,7 +247,7 @@
 {/snippet}
 
 {#snippet text(value: string)}
-  <span class="text-sm font-medium text-foreground tabular-nums">{value}</span>
+  <span class="block text-right text-sm text-foreground">{value}</span>
 {/snippet}
 
 <SettingsGroup
@@ -258,14 +258,19 @@
     : m.settings_pay_gw_desc_stripe()}
   footnote={credential ? eventsNote : undefined}
 >
+  {#snippet aside()}
+    {#if credential}
+      <Badge tone={status.tone} data-testid="gateway-status-{provider}">{status.label}</Badge>
+    {/if}
+  {/snippet}
   {#if !credential}
     <FormSkeleton rows={3} />
   {:else}
-    <SettingRow label={m.settings_pay_gw_status()} description={statusLine || undefined}>
-      {#snippet control()}
-        <Badge tone={status.tone} data-testid="gateway-status-{provider}">{status.label}</Badge>
-      {/snippet}
-    </SettingRow>
+    {#if statusLine}
+      <p class="py-4 text-[0.8125rem] leading-5 text-pretty text-muted-foreground first:pt-0">
+        {statusLine}
+      </p>
+    {/if}
 
     {#if !editable || !form.draft}
       <SettingRow label={m.settings_pay_gw_take_with({ name })}>
@@ -369,10 +374,7 @@
       </SettingRow>
     {/if}
 
-    <div
-      class="flex min-h-12 flex-col gap-2 py-4 last:pb-0"
-      data-testid="webhook-panel-{provider}"
-    >
+    <div class="flex min-h-12 flex-col gap-2 py-4 last:pb-0" data-testid="webhook-panel-{provider}">
       <span class="text-sm font-medium text-foreground">{m.set_u4m_gw_webhook_address()}</span>
       <p class="text-[0.8125rem] leading-5 text-pretty text-muted-foreground">
         {hook ? m.set_u4m_gw_webhook_how({ name }) : m.set_u4m_gw_no_address({ name })}
@@ -398,35 +400,33 @@
     </div>
 
     {#if isBusiness && (ws.access.credentialsVerify || ws.access.credentialsDelete)}
-        <SettingRow
-          label={m.set_u4m_gw_check()}
-          description={verifyResult?.ok ? verifyResult.text : m.set_u4m_gw_check_desc({ name })}
-          error={verifyResult && !verifyResult.ok ? verifyResult.text : null}
-        >
-          {#snippet control()}
-            <span class="flex flex-wrap items-center justify-end gap-2">
-              {#if ws.access.credentialsVerify}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  loading={verifying}
-                  onclick={verify}
-                  disabled={form.dirty}
-                >
-                  {#if verifyResult?.ok}<Icon name="check-circle" size={16} />{/if}
-                  {m.settings_pay_gw_verify()}</Button
-                >
-              {/if}
-              {#if ws.access.credentialsDelete}
-                <Button
-                  variant="destructive-ghost"
-                  size="sm"
-                  onclick={() => (confirmDelete = true)}>{m.settings_pay_gw_delete()}</Button
-                >
-              {/if}
-            </span>
-          {/snippet}
-        </SettingRow>
+      <SettingRow
+        label={m.set_u4m_gw_check()}
+        description={verifyResult?.ok ? verifyResult.text : m.set_u4m_gw_check_desc({ name })}
+        error={verifyResult && !verifyResult.ok ? verifyResult.text : null}
+      >
+        {#snippet control()}
+          <span class="flex flex-wrap items-center justify-end gap-2">
+            {#if ws.access.credentialsVerify}
+              <Button
+                variant="outline"
+                size="sm"
+                loading={verifying}
+                onclick={verify}
+                disabled={form.dirty}
+              >
+                {#if verifyResult?.ok}<Icon name="check-circle" size={16} />{/if}
+                {m.settings_pay_gw_verify()}</Button
+              >
+            {/if}
+            {#if ws.access.credentialsDelete}
+              <Button variant="destructive-ghost" size="sm" onclick={() => (confirmDelete = true)}
+                >{m.settings_pay_gw_delete()}</Button
+              >
+            {/if}
+          </span>
+        {/snippet}
+      </SettingRow>
     {/if}
   {/if}
 </SettingsGroup>

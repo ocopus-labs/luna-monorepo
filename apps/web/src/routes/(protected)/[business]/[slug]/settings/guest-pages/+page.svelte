@@ -1,6 +1,4 @@
 <script lang="ts">
-  import LanguageName from '$lib/i18n/LanguageName.svelte';
-  import { slot } from '$lib/i18n/rich';
   import '$lib/store/guest-fonts.css';
   import { onMount } from 'svelte';
   import {
@@ -46,6 +44,7 @@
     BrandIcon,
     Button,
     Checkbox,
+    ErrorState,
     Field,
     FileButton,
     FormSkeleton,
@@ -57,6 +56,8 @@
     RadioGroup,
     SegmentedControl,
     Select,
+    SettingRow,
+    SettingsGroup,
     Sheet,
     Switch,
     Textarea,
@@ -65,6 +66,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { LOCALE_NAMES } from '@ocopus/i18n';
   import { publicEnv } from '$lib/env';
+  import { businessVertical } from '$lib/i18n/vertical';
   import { absoluteGuestLink } from '$lib/guest-host';
   import { cloudImage } from '$lib/media/image';
   import { imageToDataUrl } from '$lib/onboarding/essentials';
@@ -75,9 +77,7 @@
   import PaletteSwatch from '$lib/settings/PaletteSwatch.svelte';
   import { PALETTE_OPTIONS } from '$lib/settings/palettes';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
-  import SaveBar from '$lib/settings/SaveBar.svelte';
-  import SectionError from '$lib/settings/SectionError.svelte';
-  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
+  import SettingsSave from '$lib/settings/SettingsSave.svelte';
   import CoverField from '$lib/settings/guest/CoverField.svelte';
   import FeaturedPicker from '$lib/settings/guest/FeaturedPicker.svelte';
   import GuestPreview from '$lib/settings/guest/GuestPreview.svelte';
@@ -110,9 +110,24 @@
    * `SETTINGS_CONFLICT`. Links are cleaned up with the API's own rules as
    * they are typed, so an error here is the one the server would send.
    * Owners and managers edit (STOREFRONT_EDITOR_ROLES); the server enforces.
+   *
+   * UI-4f: the editor keeps its live preview beside the form; the form's
+   * blocks are `SettingsGroup`s of rows with one shared `SettingsSave`.
+   * Restaurant-only parts are hidden for other verticals, not relabelled:
+   * the QR table menu (its surface checkboxes and the "Table" preview tab),
+   * "Book a table" on the home and dish ratings. A shop's featured row is
+   * products, not dishes.
    */
   const ws = settingsWorkspace();
   const uid = $props.id();
+  const vertical = $derived(businessVertical());
+  /** Only restaurants have a QR table menu, table bookings and dish ratings. */
+  const tables = $derived(vertical === 'restaurant');
+  /** A row in a SettingsGroup that isn't a SettingRow (same padding, so hairlines line up). */
+  const ROW = 'py-4 first:pt-0 last:pb-0';
+  /** A link in a footnote, with a 40 px tap target. */
+  const LINK =
+    'inline-flex min-h-10 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline';
   const env = publicEnv();
   const access = $derived(ws.access.sections['guest-pages']);
   const business = businessQuery(ws);
@@ -343,6 +358,7 @@
   );
   /** The home's actions, in page order (book: online table bookings, CX12). */
   const HOME_ACTION_ROWS: readonly StorefrontHomeAction[] = ['order', 'menu', 'book', 'reviews', 'call', 'directions'];
+  const homeActionRows = $derived(HOME_ACTION_ROWS.filter((a) => tables || a !== 'book'));
   const homeActionLabel = (a: StorefrontHomeAction) =>
     a === 'order'
       ? m.settings_guest_home_action_order()
@@ -575,7 +591,8 @@
 
 <svelte:head><title>{m.settings_guest_title()} · {m.settings_guest_settings()} · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
-<PageHeader class="pb-8 sm:pb-10" title={m.settings_guest_title()} description={m.settings_guest_lead()}>
+<div class="flex flex-col gap-10">
+<PageHeader title={m.settings_guest_title()} description={m.set_u4o_guest_lead({ vertical })}>
   {#snippet actions()}
     <Button variant="outline" size="sm" href={onlineUrl} target="_blank" rel="noopener">
       <Icon name="arrow-up-right" size={16} />
@@ -592,16 +609,18 @@
 </PageHeader>
 
 <div bind:clientWidth={pageWidth} class="min-w-0">
-{#if view.isError}
-  <SectionError
-    what={m.settings_guest_what()}
-    message={toPresentedError(view.error).message}
+{#if view.isError && !view.data}
+  <ErrorState
+    level={3}
+    title={m.settings_section_error_title({ what: m.settings_guest_what() })}
+    message={m.settings_section_error_body({ message: toPresentedError(view.error).message })}
     onRetry={() => view.refetch()}
     retrying={view.isFetching}
+    class="items-start text-left"
   />
 {:else if !form.loaded || !form.draft}
   <div class={['grid gap-10', wide && 'grid-cols-[minmax(0,1fr)_19rem] 2xl:grid-cols-[minmax(0,1fr)_22rem]']}>
-    <FormSkeleton rows={6} />
+    <FormSkeleton rows={6} toggles />
     {#if wide}<FormSkeleton rows={2} />{/if}
   </div>
 {:else}
@@ -613,695 +632,722 @@
       wide && 'grid-cols-[minmax(0,1fr)_19rem] 2xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:gap-14',
     ]}
   >
-    <div class="flex max-w-2xl min-w-0 flex-col">
+    <div class="flex max-w-2xl min-w-0 flex-col gap-8">
       <ConflictAlert {form} />
-      {#if ro}<div class="mb-6"><ReadOnlyNote text={MANAGERS_PLUS} /></div>{/if}
+      {#if ro}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
 
       <!-- Home (CX2): what the business link opens, and the home's actions -->
-      <SettingsBlock id="home" title={m.settings_guest_home()} description={m.settings_guest_home_lead()} stacked>
-        <Field.Root disabled={ro} data-testid="home-landing">
-          <Field.Label>{m.settings_guest_home_landing()}</Field.Label>
-          <RadioGroup
-            variant="card"
-            columns={1}
-            class="max-w-xl"
-            options={landingOptions}
-            value={d.home.landing}
-            onValueChange={(v) => (d.home = { ...d.home, landing: v as StorefrontHomeLanding })}
-            disabled={ro}
-          />
-        </Field.Root>
-        <fieldset class="flex flex-col gap-2" data-testid="home-actions">
-          <legend class="mb-1 text-sm font-medium">{m.settings_guest_home_actions()}</legend>
-          {#each HOME_ACTION_ROWS as a (a)}
-            {@const hint = homeActionHint(a)}
-            <Field.Root orientation="horizontal" disabled={ro} class="items-start gap-3">
-              <Checkbox
-                checked={!d.home.hidden.includes(a)}
-                onCheckedChange={(v) => toggleHomeAction(a, v === true)}
+      <SettingsGroup id="home" title={m.settings_guest_home()} description={m.settings_guest_home_lead()}>
+        <SettingRow layout="stacked" label={m.settings_guest_home_landing()}>
+          {#snippet control()}
+            <div data-testid="home-landing">
+              <RadioGroup
+                variant="card"
+                columns={1}
+                options={landingOptions}
+                value={d.home.landing}
+                onValueChange={(v) => (d.home = { ...d.home, landing: v as StorefrontHomeLanding })}
                 disabled={ro}
-                data-testid="home-action-{a}"
               />
-              <div class="flex flex-col gap-0.5">
-                <Field.Label class="font-normal">{homeActionLabel(a)}</Field.Label>
-                {#if hint}<Field.Description>{hint}</Field.Description>{/if}
-              </div>
-            </Field.Root>
-          {/each}
-        </fieldset>
-        <Button variant="link" class="h-11 self-start px-0" href={homeUrl} target="_blank" rel="noopener">
-          {m.settings_guest_home_open()}
-          <Icon name="arrow-up-right" size={16} />
-          <span class="sr-only">{m.store_link_new_tab()}</span>
-        </Button>
-      </SettingsBlock>
+            </div>
+          {/snippet}
+        </SettingRow>
+        <div class={ROW} data-testid="home-actions">
+          <fieldset class="flex flex-col">
+            <legend class="mb-1 text-sm font-medium text-foreground">{m.settings_guest_home_actions()}</legend>
+            {#each homeActionRows as a (a)}
+              {@const hint = homeActionHint(a)}
+              <Field.Root orientation="horizontal" disabled={ro} class="min-h-11 items-start gap-3 py-1.5">
+                <Checkbox
+                  checked={!d.home.hidden.includes(a)}
+                  onCheckedChange={(v) => toggleHomeAction(a, v === true)}
+                  disabled={ro}
+                  class="mt-0.5"
+                  data-testid="home-action-{a}"
+                />
+                <div class="flex flex-col gap-0.5">
+                  <Field.Label class="font-normal">{homeActionLabel(a)}</Field.Label>
+                  {#if hint}<Field.Description>{hint}</Field.Description>{/if}
+                </div>
+              </Field.Root>
+            {/each}
+          </fieldset>
+        </div>
+        {#snippet footnote()}
+          <a href={homeUrl} target="_blank" rel="noopener" class={LINK}>
+            {m.settings_guest_home_open()}
+            <Icon name="arrow-up-right" size={14} />
+            <span class="sr-only">{m.store_link_new_tab()}</span>
+          </a>
+        {/snippet}
+      </SettingsGroup>
 
       <!-- Reviews (CX9): public reviews, dish ratings, the Google hand-off, the rules -->
-      <SettingsBlock id="reviews" title={m.settings_guest_reviews()} description={m.settings_guest_reviews_lead()} stacked>
+      <SettingsGroup id="reviews" title={m.settings_guest_reviews()} description={m.settings_guest_reviews_lead()}>
         {@const gv = socialView('googleReviews')}
-        <div class="flex flex-col gap-4 border-y py-4">
-          <Field.Root orientation="horizontal" disabled={ro} class="flex-nowrap items-start justify-between gap-6">
-            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-              <Field.Label>{m.settings_guest_reviews_public()}</Field.Label>
-              <Field.Description>{m.settings_guest_reviews_public_hint()}</Field.Description>
-            </div>
+        <SettingRow label={m.settings_guest_reviews_public()} description={m.settings_guest_reviews_public_hint()}>
+          {#snippet control()}
             <Switch
               checked={d.reviews.public}
               onCheckedChange={(v) => (d.reviews = { ...d.reviews, public: v })}
               disabled={ro}
-              class="mt-0.5"
               data-testid="reviews-public"
             />
-          </Field.Root>
-          <Field.Root
-            orientation="horizontal"
-            disabled={ro || !d.reviews.public}
-            class="flex-nowrap items-start justify-between gap-6"
-          >
-            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-              <Field.Label>{m.settings_guest_reviews_dish()}</Field.Label>
-              <Field.Description>{m.settings_guest_reviews_dish_hint()}</Field.Description>
-            </div>
-            <Switch
-              checked={d.reviews.public && d.reviews.dishReviews}
-              onCheckedChange={(v) => (d.reviews = { ...d.reviews, dishReviews: v })}
-              disabled={ro || !d.reviews.public}
-              class="mt-0.5"
-              data-testid="reviews-dish"
-            />
-          </Field.Root>
-        </div>
-        <Field.Root invalid={!!err('social.googleReviews')} disabled={ro} class="max-w-xl">
-          <Field.Label class="flex items-center gap-2">
-            <BrandIcon name={SOCIAL_ICON.googleReviews} size={16} />
-            {m.settings_guest_reviews_google()}
-          </Field.Label>
-          <Input
-            bind:value={d.social.googleReviews}
-            placeholder={SOCIAL_HINT.googleReviews()}
-            maxlength={LIMITS.url}
-            autocomplete="off"
-            spellcheck={false}
-            onblur={() => tidySocial('googleReviews')}
-            disabled={ro}
-            data-testid="reviews-google"
-          />
-          {#if gv.state === 'ok' && !err('social.googleReviews')}
-            <Field.Description class="break-all">{m.settings_guest_link_goes({ url: gv.url })}</Field.Description>
-          {/if}
-          <Field.Description>{m.settings_guest_reviews_google_hint()}</Field.Description>
-          <Field.Error message={err('social.googleReviews')} />
-        </Field.Root>
-        <div class="flex flex-col gap-2" data-testid="reviews-rules">
-          <h3 class="text-sm font-medium">{m.settings_guest_reviews_rules()}</h3>
-          <ul class="flex list-disc flex-col gap-1.5 pl-5 text-sm leading-6 text-muted-foreground">
-            {#each REVIEW_RULES as rule, i (i)}<li>{rule()}</li>{/each}
-          </ul>
-        </div>
-        {#if d.reviews.public}
-          <Button variant="link" class="h-11 self-start px-0" href={reviewsUrl} target="_blank" rel="noopener">
-            {m.settings_guest_reviews_open()}
-            <Icon name="arrow-up-right" size={16} />
-            <span class="sr-only">{m.store_link_new_tab()}</span>
-          </Button>
+          {/snippet}
+        </SettingRow>
+        {#if tables && d.reviews.public}
+          <SettingRow indent label={m.settings_guest_reviews_dish()} description={m.settings_guest_reviews_dish_hint()}>
+            {#snippet control()}
+              <Switch
+                checked={d.reviews.dishReviews}
+                onCheckedChange={(v) => (d.reviews = { ...d.reviews, dishReviews: v })}
+                disabled={ro}
+                data-testid="reviews-dish"
+              />
+            {/snippet}
+          </SettingRow>
         {/if}
-      </SettingsBlock>
+        <SettingRow
+          layout="stacked"
+          label={m.settings_guest_reviews_google()}
+          description={gv.state === 'ok' && !err('social.googleReviews')
+            ? `${m.settings_guest_reviews_google_hint()} ${m.settings_guest_link_goes({ url: gv.url })}`
+            : m.settings_guest_reviews_google_hint()}
+          error={err('social.googleReviews')}
+        >
+          {#snippet control()}
+            <Input
+              bind:value={d.social.googleReviews}
+              placeholder={SOCIAL_HINT.googleReviews()}
+              maxlength={LIMITS.url}
+              autocomplete="off"
+              spellcheck={false}
+              onblur={() => tidySocial('googleReviews')}
+              disabled={ro}
+              data-testid="reviews-google"
+            />
+          {/snippet}
+        </SettingRow>
+        <div class={ROW} data-testid="reviews-rules">
+          <details class="group text-sm">
+            <summary
+              class="flex min-h-10 cursor-pointer list-none items-center gap-2 font-medium text-foreground [&::-webkit-details-marker]:hidden"
+            >
+              <Icon name="chevron-right" size={16} class="transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+              {m.settings_guest_reviews_rules()}
+            </summary>
+            <ul class="flex list-disc flex-col gap-1.5 pt-1 pl-11 text-sm leading-6 text-muted-foreground">
+              {#each REVIEW_RULES as rule, i (i)}<li>{rule()}</li>{/each}
+            </ul>
+          </details>
+        </div>
+        {#snippet footnote()}
+          {#if d.reviews.public}
+            <a href={reviewsUrl} target="_blank" rel="noopener" class={LINK}>
+              {m.settings_guest_reviews_open()}
+              <Icon name="arrow-up-right" size={14} />
+              <span class="sr-only">{m.store_link_new_tab()}</span>
+            </a>
+          {/if}
+        {/snippet}
+      </SettingsGroup>
 
       <!-- 1. Theme -->
-      <SettingsBlock id="theme" title={m.settings_guest_theme()} description={m.settings_guest_theme_lead()} stacked>
-        <Field.Root disabled={ro}>
-          <Field.Label>{m.settings_guest_base()}</Field.Label>
-          <RadioGroup
-            variant="card"
-            columns={1}
-            class="max-w-xl"
-            options={baseOptions}
-            bind:value={() => d.base, (v) => (d.base = v as GuestDraft['base'])}
-            disabled={ro}
-          >
-            {#snippet trailing(option)}
-              <PaletteSwatch palette={option.value === 'app' ? (business.data?.palette ?? 'luna') : option.value} />
-            {/snippet}
-          </RadioGroup>
-        </Field.Root>
-
-        <div class="flex flex-col gap-4 border-y py-4">
-          <Field.Root orientation="horizontal" disabled={ro} class="flex-nowrap items-start justify-between gap-6">
-            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-              <Field.Label>{m.settings_guest_accent_own()}</Field.Label>
-              <Field.Description>{m.settings_guest_accent_own_hint()}</Field.Description>
-            </div>
-            <Switch checked={d.customAccent} onCheckedChange={setCustomAccent} disabled={ro} class="mt-0.5" />
-          </Field.Root>
-          {#if d.customAccent}
-            <Field.Root invalid={!!err('accent')} disabled={ro}>
-              <Field.Label>{m.settings_guest_accent()}</Field.Label>
-              <div class="flex items-center gap-2">
-                <Input
-                  type="color"
-                  id="{uid}-accent-picker"
-                  value={pickerValue}
-                  oninput={(e) => (d.accent = (e.currentTarget as HTMLInputElement).value)}
-                  aria-label={m.settings_guest_accent_picker()}
-                  class="h-11 w-14 shrink-0 cursor-pointer p-1"
-                  disabled={ro}
-                />
-                <Input
-                  bind:value={d.accent}
-                  maxlength={7}
-                  spellcheck={false}
-                  autocomplete="off"
-                  class="w-32 font-mono uppercase"
-                  onblur={leave('accent')}
-                  disabled={ro}
-                  data-testid="accent-hex"
-                />
-              </div>
-              <Field.Error message={err('accent')} />
-            </Field.Root>
-            <div aria-live="polite">
-            {#if readout && !readout.invalid}
-              <ul class="flex flex-col gap-2 text-sm" data-testid="accent-readout">
-                {#if readout.fallback}
-                  <li class="flex items-start gap-2 text-warning-soft-foreground">
-                    <Icon name="warning" size={16} class="mt-0.5 shrink-0" />
-                    {m.settings_guest_accent_fallback()}
-                  </li>
-                {:else}
-                  <li class="flex items-start gap-2 text-foreground">
-                    <Icon name="check-circle" size={16} class="mt-0.5 shrink-0 text-success" />
-                    {m.settings_guest_accent_aa()}
-                  </li>
-                  {#if readout.inkAdjusted}
-                    <li class="flex items-start gap-2 text-muted-foreground">
-                      <Icon name="info" size={16} class="mt-0.5 shrink-0" />
-                      {m.settings_guest_accent_ink()}
-                    </li>
+      <SettingsGroup id="theme" title={m.settings_guest_theme()} description={m.settings_guest_theme_lead()}>
+        <SettingRow layout="stacked" label={m.settings_guest_base()}>
+          {#snippet control()}
+            <RadioGroup
+              variant="card"
+              columns={1}
+              options={baseOptions}
+              bind:value={() => d.base, (v) => (d.base = v as GuestDraft['base'])}
+              disabled={ro}
+            >
+              {#snippet trailing(option)}
+                <PaletteSwatch palette={option.value === 'app' ? (business.data?.palette ?? 'luna') : option.value} />
+              {/snippet}
+            </RadioGroup>
+          {/snippet}
+        </SettingRow>
+        <SettingRow label={m.settings_guest_accent_own()} description={m.settings_guest_accent_own_hint()}>
+          {#snippet control()}
+            <Switch checked={d.customAccent} onCheckedChange={setCustomAccent} disabled={ro} />
+          {/snippet}
+        </SettingRow>
+        {#if d.customAccent}
+          <SettingRow indent layout="stacked" label={m.settings_guest_accent()} error={err('accent')}>
+            {#snippet control()}
+              <div class="flex flex-col gap-3">
+                <div class="flex items-center gap-2">
+                  <Input
+                    type="color"
+                    id="{uid}-accent-picker"
+                    value={pickerValue}
+                    oninput={(e) => (d.accent = (e.currentTarget as HTMLInputElement).value)}
+                    aria-label={m.settings_guest_accent_picker()}
+                    class="h-11 w-14 shrink-0 cursor-pointer p-1"
+                    disabled={ro}
+                  />
+                  <Input
+                    bind:value={d.accent}
+                    maxlength={7}
+                    spellcheck={false}
+                    autocomplete="off"
+                    class="w-32 font-mono uppercase"
+                    onblur={leave('accent')}
+                    disabled={ro}
+                    data-testid="accent-hex"
+                  />
+                </div>
+                <div aria-live="polite">
+                  {#if readout && !readout.invalid}
+                    <ul class="flex flex-col gap-2 text-sm" data-testid="accent-readout">
+                      {#if readout.fallback}
+                        <li class="flex items-start gap-2 text-warning-soft-foreground">
+                          <Icon name="warning" size={16} class="mt-0.5 shrink-0" />
+                          {m.settings_guest_accent_fallback()}
+                        </li>
+                      {:else}
+                        <li class="flex items-start gap-2 text-foreground">
+                          <Icon name="check-circle" size={16} class="mt-0.5 shrink-0 text-success" />
+                          {m.settings_guest_accent_aa()}
+                        </li>
+                        {#if readout.inkAdjusted}
+                          <li class="flex items-start gap-2 text-muted-foreground">
+                            <Icon name="info" size={16} class="mt-0.5 shrink-0" />
+                            {m.settings_guest_accent_ink()}
+                          </li>
+                        {/if}
+                      {/if}
+                      {#if readout.warnings.includes('accent_near_status')}
+                        <li class="flex items-start gap-2 text-warning-soft-foreground" data-testid="accent-near-status">
+                          <Icon name="warning" size={16} class="mt-0.5 shrink-0" />
+                          {m.settings_guest_accent_near_status()}
+                        </li>
+                      {/if}
+                    </ul>
                   {/if}
-                {/if}
-                {#if readout.warnings.includes('accent_near_status')}
-                  <li class="flex items-start gap-2 text-warning-soft-foreground" data-testid="accent-near-status">
-                    <Icon name="warning" size={16} class="mt-0.5 shrink-0" />
-                    {m.settings_guest_accent_near_status()}
-                  </li>
-                {/if}
-              </ul>
-            {/if}
-            </div>
-          {/if}
-        </div>
-
-        <Field.Root disabled={ro}>
-          <Field.Label>{m.settings_guest_mode()}</Field.Label>
-          <SegmentedControl
-            bind:value={() => d.mode, (v) => (d.mode = v as GuestDraft['mode'])}
-            options={modeOptions}
-            disabled={ro}
-            class="self-start"
-          />
-          <Field.Description>
-            {d.mode === 'auto'
-              ? m.settings_guest_mode_auto_hint()
-              : d.mode === 'light'
-                ? m.settings_guest_mode_light_hint()
-                : m.settings_guest_mode_dark_hint()}
-          </Field.Description>
-        </Field.Root>
-
-        <Field.Root disabled={ro}>
-          <Field.Label>{m.settings_guest_font()}</Field.Label>
-          <RadioGroup
-            variant="card"
-            columns={1}
-            class="max-w-xl"
-            options={fontOptions}
-            bind:value={() => d.font, (v) => (d.font = v as GuestDraft['font'])}
-            disabled={ro}
-          >
-            {#snippet trailing(option)}
-              <span
-                data-guest-font={option.value === 'default' ? undefined : option.value}
-                class="max-w-40 truncate font-heading text-lg leading-tight font-semibold text-foreground"
-                aria-hidden="true">{ws.name}</span
-              >
+                </div>
+              </div>
             {/snippet}
-          </RadioGroup>
-          <Field.Description>{m.settings_guest_font_hint()}</Field.Description>
-        </Field.Root>
-      </SettingsBlock>
+          </SettingRow>
+        {/if}
+        <SettingRow
+          layout="stacked"
+          label={m.settings_guest_mode()}
+          description={d.mode === 'auto'
+            ? m.settings_guest_mode_auto_hint()
+            : d.mode === 'light'
+              ? m.settings_guest_mode_light_hint()
+              : m.settings_guest_mode_dark_hint()}
+        >
+          {#snippet control()}
+            <SegmentedControl
+              bind:value={() => d.mode, (v) => (d.mode = v as GuestDraft['mode'])}
+              options={modeOptions}
+              disabled={ro}
+            />
+          {/snippet}
+        </SettingRow>
+        <SettingRow layout="stacked" label={m.settings_guest_font()} description={m.settings_guest_font_hint()}>
+          {#snippet control()}
+            <RadioGroup
+              variant="card"
+              columns={1}
+              options={fontOptions}
+              bind:value={() => d.font, (v) => (d.font = v as GuestDraft['font'])}
+              disabled={ro}
+            >
+              {#snippet trailing(option)}
+                <span
+                  data-guest-font={option.value === 'default' ? undefined : option.value}
+                  class="max-w-40 truncate font-heading text-lg leading-tight font-semibold text-foreground"
+                  aria-hidden="true">{ws.name}</span
+                >
+              {/snippet}
+            </RadioGroup>
+          {/snippet}
+        </SettingRow>
+      </SettingsGroup>
 
       <!-- 2. Logo and cover -->
-      <SettingsBlock id="images" title={m.settings_guest_images()} description={m.settings_guest_images_lead()} stacked>
-        <div class="flex items-center gap-4">
-          <div class="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted">
-            {#if sources?.logo}
-              <Img
-                image={cloudImage(sources.logo, 'logo')}
-                alt={m.settings_guest_logo_alt({ name: ws.name })}
-                class="size-full object-contain"
-              >
-                {#snippet fallback()}<Icon name="image" size={20} class="text-muted-foreground" />{/snippet}
-              </Img>
-            {:else}
-              <Icon name="image" size={20} class="text-muted-foreground" />
-            {/if}
-          </div>
-          <div class="flex min-w-0 flex-col gap-1.5">
-            <p class="text-sm font-medium">{m.settings_guest_logo()}</p>
-            {#if ws.access.logoWrite}
-              <div class="flex flex-wrap items-center gap-2">
+      <SettingsGroup id="images" title={m.settings_guest_images()} description={m.settings_guest_images_lead()}>
+        <SettingRow
+          label={m.settings_guest_logo()}
+          description={ws.access.logoWrite ? m.settings_guest_logo_now() : m.settings_guest_logo_owner()}
+          error={logoError}
+        >
+          {#snippet control()}
+            <div class="flex items-center gap-3">
+              <div class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted">
+                {#if sources?.logo}
+                  <Img
+                    image={cloudImage(sources.logo, 'logo')}
+                    alt={m.settings_guest_logo_alt({ name: ws.name })}
+                    class="size-full object-contain"
+                  >
+                    {#snippet fallback()}<Icon name="image" size={20} class="text-muted-foreground" />{/snippet}
+                  </Img>
+                {:else}
+                  <Icon name="image" size={20} class="text-muted-foreground" />
+                {/if}
+              </div>
+              {#if ws.access.logoWrite}
                 <FileButton accept="image/png,image/jpeg,image/webp" size="sm" disabled={logoBusy} onSelect={pickLogo}>
                   {logoBusy ? m.settings_guest_logo_saving() : sources?.logo ? m.settings_guest_logo_replace() : m.settings_guest_logo_upload()}
                 </FileButton>
-                <span class="text-xs text-muted-foreground">{m.settings_guest_logo_now()}</span>
-              </div>
-            {:else}
-              <p class="text-sm text-muted-foreground">{m.settings_guest_logo_owner()}</p>
-            {/if}
-            {#if logoError}<p class="text-sm font-medium text-destructive" role="alert">{logoError}</p>{/if}
+              {/if}
+            </div>
+          {/snippet}
+        </SettingRow>
+        <div class={ROW}>
+          <div class="flex flex-col gap-2">
+            <p id="{uid}-cover-label" class="text-sm font-medium text-foreground">{m.settings_guest_cover()}</p>
+            <CoverField
+              labelledby="{uid}-cover-label"
+              bind:url={d.coverUrl}
+              client={ws.client}
+              businessId={ws.businessId}
+              disabled={ro}
+              error={fe.cover}
+              onBusy={(b) => (coverBusy = b)}
+            />
           </div>
         </div>
-
-        <div class="flex flex-col gap-1.5">
-          <p id="{uid}-cover-label" class="text-sm font-medium">{m.settings_guest_cover()}</p>
-          <CoverField
-            labelledby="{uid}-cover-label"
-            bind:url={d.coverUrl}
-            client={ws.client}
-            businessId={ws.businessId}
-            disabled={ro}
-            error={fe.cover}
-            onBusy={(b) => (coverBusy = b)}
-          />
-        </div>
         {#if d.coverUrl}
-          <Field.Root invalid={!!err('coverAlt')} disabled={ro}>
-            <Field.Label>{m.settings_guest_cover_alt()}</Field.Label>
-            <Input bind:value={d.coverAlt} maxlength={LIMITS.coverAlt} onblur={leave('coverAlt')} disabled={ro} />
-            <Field.Description>{m.settings_guest_cover_alt_hint()}</Field.Description>
-            <Field.Error message={err('coverAlt')} />
-          </Field.Root>
+          <SettingRow
+            indent
+            layout="stacked"
+            label={m.settings_guest_cover_alt()}
+            description={m.settings_guest_cover_alt_hint()}
+            error={err('coverAlt')}
+          >
+            {#snippet control()}
+              <Input bind:value={d.coverAlt} maxlength={LIMITS.coverAlt} onblur={leave('coverAlt')} disabled={ro} />
+            {/snippet}
+          </SettingRow>
+          {@render surfacesRow(
+            m.settings_guest_cover_show(),
+            tables ? m.settings_guest_cover_show_hint() : null,
+            (s) => d.surfaces[s].cover,
+            (s, on) => (d.surfaces[s].cover = on),
+          )}
         {/if}
-        <fieldset class="flex flex-col gap-2">
-          <legend class="mb-1 text-sm font-medium">{m.settings_guest_cover_show()}</legend>
-          {#each STOREFRONT_SURFACES as s (s)}
-            <Field.Root orientation="horizontal" disabled={ro} class="items-center gap-3">
-              <Checkbox bind:checked={d.surfaces[s].cover} disabled={ro} />
-              <Field.Label class="font-normal">{surfaceLabel(s)}</Field.Label>
-            </Field.Root>
-          {/each}
-          <p class="text-sm text-muted-foreground">{m.settings_guest_cover_show_hint()}</p>
-        </fieldset>
-      </SettingsBlock>
+      </SettingsGroup>
 
       <!-- Languages (i18n PR 4) -->
-      <SettingsBlock
-        id="languages"
-        title={m.settings_guest_languages()}
-        description={m.settings_guest_languages_lead()}
-        stacked
-      >
-        <fieldset
-          class="flex flex-col gap-2"
-          data-testid="guest-languages"
-          aria-describedby={err('languages') ? 'guest-languages-error' : undefined}
-        >
-          <legend class="mb-1 text-sm font-medium">{m.settings_guest_languages_offered()}</legend>
-          {#each GUEST_LANGUAGES as lang (lang)}
-            {@const on = d.languages.offered.includes(lang)}
-            <Field.Root orientation="horizontal" disabled={ro || (on && d.languages.offered.length === 1)} class="items-center gap-3">
-              <Checkbox
-                checked={on}
-                onCheckedChange={(v) => toggleLanguage(lang, v === true)}
-                disabled={ro || (on && d.languages.offered.length === 1)}
-                data-testid="guest-language-{lang}"
-              />
-              <Field.Label class="font-normal"><span lang={lang}>{LOCALE_NAMES[lang].native}</span></Field.Label>
-            </Field.Root>
-          {/each}
-          {#if err('languages')}<p id="guest-languages-error" class="text-sm text-destructive" role="alert">{m.settings_guest_languages_min()}</p>{/if}
-        </fieldset>
+      <SettingsGroup id="languages" title={m.settings_guest_languages()} description={m.settings_guest_languages_lead()}>
+        <div class={ROW}>
+          <fieldset
+            class="flex flex-col"
+            data-testid="guest-languages"
+            aria-describedby={err('languages') ? 'guest-languages-error' : undefined}
+          >
+            <legend class="mb-1 text-sm font-medium text-foreground">{m.settings_guest_languages_offered()}</legend>
+            {#each GUEST_LANGUAGES as lang (lang)}
+              {@const on = d.languages.offered.includes(lang)}
+              <Field.Root orientation="horizontal" disabled={ro || (on && d.languages.offered.length === 1)} class="min-h-11 items-center gap-3">
+                <Checkbox
+                  checked={on}
+                  onCheckedChange={(v) => toggleLanguage(lang, v === true)}
+                  disabled={ro || (on && d.languages.offered.length === 1)}
+                  data-testid="guest-language-{lang}"
+                />
+                <Field.Label class="font-normal"><span lang={lang}>{LOCALE_NAMES[lang].native}</span></Field.Label>
+              </Field.Root>
+            {/each}
+            {#if err('languages')}<p id="guest-languages-error" class="text-sm text-destructive" role="alert">{m.settings_guest_languages_min()}</p>{/if}
+          </fieldset>
+        </div>
         {#if d.languages.offered.length > 1}
-          <Field.Root disabled={ro}>
-            <Field.Label>{m.settings_guest_languages_default()}</Field.Label>
-            <RadioGroup
-              options={d.languages.offered.map((l) => ({ value: l, label: LOCALE_NAMES[l].native, lang: l }))}
-              value={d.languages.default}
-              onValueChange={(v) => (d.languages = { ...d.languages, default: v as GuestLanguage })}
-              disabled={ro}
-            />
-            <Field.Description>{m.settings_guest_languages_default_hint()}</Field.Description>
-          </Field.Root>
+          <SettingRow
+            indent
+            layout="stacked"
+            label={m.settings_guest_languages_default()}
+            description={m.settings_guest_languages_default_hint()}
+          >
+            {#snippet control()}
+              <RadioGroup
+                options={d.languages.offered.map((l) => ({ value: l, label: LOCALE_NAMES[l].native, lang: l }))}
+                value={d.languages.default}
+                onValueChange={(v) => (d.languages = { ...d.languages, default: v as GuestLanguage })}
+                disabled={ro}
+              />
+            {/snippet}
+          </SettingRow>
         {/if}
-        <p class="text-sm text-muted-foreground">{m.settings_guest_languages_names_hint()}</p>
-      </SettingsBlock>
+        {#snippet footnote()}{m.set_u4o_guest_names_hint({ vertical })}{/snippet}
+      </SettingsGroup>
 
       <!-- 3. Announcement -->
-      <SettingsBlock
-        id="announcement"
-        title={m.settings_guest_announce()}
-        description={m.settings_guest_announce_lead()}
-        stacked
-      >
-        <Field.Root invalid={!!err('announcement.text')} disabled={ro}>
-          <Field.Label>{m.settings_guest_announce_text()}</Field.Label>
-          <Textarea
-            bind:value={d.announcement.text}
-            maxlength={LIMITS.announcement}
-            rows={2}
-            placeholder={m.settings_guest_announce_placeholder()}
-            disabled={ro}
-          />
-          <Field.Error message={err('announcement.text')} />
-        </Field.Root>
-        {#if d.announcement.text.trim()}
-        {#each translatedLangs as locale (locale)}
-          <Field.Root disabled={ro}>
-            <Field.Label><LanguageName text={m.settings_guest_announce_in({ language: slot('language') })} {locale} /></Field.Label>
+      <SettingsGroup id="announcement" title={m.settings_guest_announce()} description={m.settings_guest_announce_lead()}>
+        <SettingRow layout="stacked" label={m.settings_guest_announce_text()} error={err('announcement.text')}>
+          {#snippet control()}
             <Textarea
-              lang={locale}
-              bind:value={d.announcement.translations[locale]}
+              bind:value={d.announcement.text}
               maxlength={LIMITS.announcement}
               rows={2}
-              placeholder={d.announcement.text}
+              placeholder={m.settings_guest_announce_placeholder()}
               disabled={ro}
             />
-            <Field.Description>{m.settings_guest_translation_hint()}</Field.Description>
-          </Field.Root>
-        {/each}
+          {/snippet}
+        </SettingRow>
+        {#if d.announcement.text.trim()}
+          {#each translatedLangs as locale (locale)}
+            <SettingRow
+              indent
+              layout="stacked"
+              label={m.settings_guest_announce_in({ language: LOCALE_NAMES[locale].native })}
+              description={m.settings_guest_translation_hint()}
+            >
+              {#snippet control()}
+                <Textarea
+                  lang={locale}
+                  bind:value={d.announcement.translations[locale]}
+                  maxlength={LIMITS.announcement}
+                  rows={2}
+                  placeholder={d.announcement.text}
+                  disabled={ro}
+                />
+              {/snippet}
+            </SettingRow>
+          {/each}
           {@const annLink = externalPreview(d.announcement.link, blockedHosts)}
-          <Field.Root invalid={!!err('announcement.link')} disabled={ro}>
-            <Field.Label>{m.settings_guest_announce_link()}</Field.Label>
-            <Input
-              bind:value={d.announcement.link}
-              inputmode="url"
-              placeholder={m.settings_guest_link_url_placeholder()}
-              maxlength={LIMITS.url}
-              onblur={() =>
-                tidyUrl(
-                  () => d.announcement.link,
-                  (u) => (d.announcement.link = u),
-                  'announcement.link',
-                )}
-              disabled={ro}
-            />
-            {#if annLink.state === 'ok'}
-              <Field.Description>{m.settings_guest_link_goes({ url: annLink.url })}</Field.Description>
-            {:else if !err('announcement.link')}
-              <Field.Description>{m.settings_guest_announce_link_hint()}</Field.Description>
-            {/if}
-            <Field.Error message={err('announcement.link')} />
-          </Field.Root>
-          <div class="grid gap-5 sm:grid-cols-2">
-            <Field.Root disabled={ro}>
-              <Field.Label>{m.settings_guest_announce_from()}</Field.Label>
-              <Input type="date" bind:value={d.announcement.startsAt} disabled={ro} />
-              <Field.Description>{m.settings_guest_announce_from_hint()}</Field.Description>
-              <Field.Error message={err('announcement.startsAt')} />
-            </Field.Root>
-            <Field.Root invalid={!!err('announcement.endsAt')} disabled={ro}>
-              <Field.Label>{m.settings_guest_announce_until()}</Field.Label>
+          <SettingRow
+            indent
+            layout="stacked"
+            label={m.settings_guest_announce_link()}
+            description={annLink.state === 'ok'
+              ? m.settings_guest_link_goes({ url: annLink.url })
+              : err('announcement.link')
+                ? undefined
+                : m.settings_guest_announce_link_hint()}
+            error={err('announcement.link')}
+          >
+            {#snippet control()}
+              <Input
+                bind:value={d.announcement.link}
+                inputmode="url"
+                placeholder={m.settings_guest_link_url_placeholder()}
+                maxlength={LIMITS.url}
+                onblur={() =>
+                  tidyUrl(
+                    () => d.announcement.link,
+                    (u) => (d.announcement.link = u),
+                    'announcement.link',
+                  )}
+                disabled={ro}
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            indent
+            label={m.settings_guest_announce_from()}
+            description={m.settings_guest_announce_from_hint()}
+            error={err('announcement.startsAt')}
+          >
+            {#snippet control()}
+              <Input type="date" bind:value={d.announcement.startsAt} disabled={ro} class="w-44" />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            indent
+            label={m.settings_guest_announce_until()}
+            description={m.settings_guest_announce_until_hint()}
+            error={err('announcement.endsAt')}
+          >
+            {#snippet control()}
               <Input
                 type="date"
                 bind:value={d.announcement.endsAt}
                 min={d.announcement.startsAt || undefined}
                 onblur={leave('announcement.endsAt')}
                 disabled={ro}
+                class="w-44"
               />
-              <Field.Description>{m.settings_guest_announce_until_hint()}</Field.Description>
-              <Field.Error message={err('announcement.endsAt')} />
-            </Field.Root>
-          </div>
-          <p class="flex items-center gap-2 text-sm text-muted-foreground" data-testid="announce-window">
-            <Icon name={annWindow === 'now' ? 'check-circle' : 'time'} size={16} class={annWindow === 'now' ? 'text-success' : ''} />
-            {annWindow === 'now'
-              ? m.settings_guest_announce_now()
-              : annWindow === 'scheduled'
-                ? m.settings_guest_announce_scheduled({ date: dayLabel(d.announcement.startsAt) })
-                : m.settings_guest_announce_ended({ date: dayLabel(d.announcement.endsAt) })}
-          </p>
-          <fieldset class="flex flex-col gap-2">
-            <legend class="mb-1 text-sm font-medium">{m.settings_guest_show_on()}</legend>
-            {#each STOREFRONT_SURFACES as s (s)}
-              <Field.Root orientation="horizontal" disabled={ro} class="items-center gap-3">
-                <Checkbox
-                  checked={d.announcement.surfaces.includes(s)}
-                  onCheckedChange={(v) => (d.announcement.surfaces = toggleSurface(d.announcement.surfaces, s, v === true))}
+            {/snippet}
+          </SettingRow>
+          {@render surfacesRow(
+            m.settings_guest_show_on(),
+            null,
+            (s) => d.announcement.surfaces.includes(s),
+            (s, on) => (d.announcement.surfaces = toggleSurface(d.announcement.surfaces, s, on)),
+          )}
+        {/if}
+        {#snippet footnote()}
+          {#if d.announcement.text.trim()}
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="flex items-center gap-2" data-testid="announce-window">
+                <Icon name={annWindow === 'now' ? 'check-circle' : 'time'} size={14} class={annWindow === 'now' ? 'text-success' : ''} />
+                {annWindow === 'now'
+                  ? m.settings_guest_announce_now()
+                  : annWindow === 'scheduled'
+                    ? m.settings_guest_announce_scheduled({ date: dayLabel(d.announcement.startsAt) })
+                    : m.settings_guest_announce_ended({ date: dayLabel(d.announcement.endsAt) })}
+              </p>
+              {#if !ro}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onclick={() =>
+                    (d.announcement = {
+                      text: '',
+                      link: '',
+                      startsAt: '',
+                      endsAt: '',
+                      surfaces: [...STOREFRONT_SURFACES],
+                      translations: { hi: '', mr: '' },
+                    })}
+                >
+                  {m.settings_guest_announce_clear()}
+                </Button>
+              {/if}
+            </div>
+          {/if}
+        {/snippet}
+      </SettingsGroup>
+
+      <!-- 4. About and contact -->
+      <SettingsGroup id="about" title={m.settings_guest_about()} description={m.settings_guest_about_lead()}>
+        <SettingRow
+          layout="stacked"
+          label={m.settings_guest_about_text()}
+          description={m.settings_guest_about_hint()}
+          error={err('about')}
+        >
+          {#snippet control()}
+            <Textarea
+              bind:value={d.about}
+              maxlength={LIMITS.about}
+              rows={4}
+              placeholder={sources?.description ?? ''}
+              disabled={ro}
+            />
+          {/snippet}
+        </SettingRow>
+        {#if d.about.trim()}
+          {#each translatedLangs as locale (locale)}
+            <SettingRow
+              indent
+              layout="stacked"
+              label={m.settings_guest_about_in({ language: LOCALE_NAMES[locale].native })}
+              description={m.settings_guest_translation_hint()}
+            >
+              {#snippet control()}
+                <Textarea
+                  lang={locale}
+                  bind:value={d.aboutTranslations[locale]}
+                  maxlength={LIMITS.about}
+                  rows={3}
+                  placeholder={d.about}
                   disabled={ro}
                 />
-                <Field.Label class="font-normal">{surfaceLabel(s)}</Field.Label>
+              {/snippet}
+            </SettingRow>
+          {/each}
+        {/if}
+        <div class={ROW}>
+          <fieldset class="flex flex-col">
+            <legend class="mb-1 text-sm font-medium text-foreground">{m.settings_guest_contact_show()}</legend>
+            {#each contactRows as row (row.key)}
+              <Field.Root orientation="horizontal" disabled={ro} class="min-h-11 flex-nowrap items-start gap-3 py-1.5">
+                <Checkbox bind:checked={d.contact[row.key]} disabled={ro} class="mt-0.5" />
+                <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <Field.Label>{row.label}</Field.Label>
+                  <Field.Description class="break-words">
+                    {row.value ?? m.settings_guest_contact_not_set()}{#if row.hint}<br />{row.hint}{/if}
+                  </Field.Description>
+                </div>
               </Field.Root>
             {/each}
           </fieldset>
-          {#if !ro}
-            <div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onclick={() =>
-                  (d.announcement = {
-                    text: '',
-                    link: '',
-                    startsAt: '',
-                    endsAt: '',
-                    surfaces: [...STOREFRONT_SURFACES],
-                    translations: { hi: '', mr: '' },
-                  })}
-              >
-                {m.settings_guest_announce_clear()}
-              </Button>
-            </div>
-          {/if}
-        {/if}
-      </SettingsBlock>
-
-      <!-- 4. About and contact -->
-      <SettingsBlock id="about" title={m.settings_guest_about()} description={m.settings_guest_about_lead()} stacked>
-        <Field.Root invalid={!!err('about')} disabled={ro}>
-          <Field.Label>{m.settings_guest_about_text()}</Field.Label>
-          <Textarea
-            bind:value={d.about}
-            maxlength={LIMITS.about}
-            rows={4}
-            placeholder={sources?.description ?? ''}
-            disabled={ro}
-          />
-          <Field.Description>{m.settings_guest_about_hint()}</Field.Description>
-          <Field.Error message={err('about')} />
-        </Field.Root>
-        {#if d.about.trim()}
-        {#each translatedLangs as locale (locale)}
-          <Field.Root disabled={ro}>
-            <Field.Label><LanguageName text={m.settings_guest_about_in({ language: slot('language') })} {locale} /></Field.Label>
-            <Textarea
-              lang={locale}
-              bind:value={d.aboutTranslations[locale]}
-              maxlength={LIMITS.about}
-              rows={3}
-              placeholder={d.about}
-              disabled={ro}
-            />
-            <Field.Description>{m.settings_guest_translation_hint()}</Field.Description>
-          </Field.Root>
-        {/each}
-        {/if}
-
-        <fieldset>
-          <legend class="mb-2 text-sm font-medium">{m.settings_guest_contact_show()}</legend>
-          <ul class="flex flex-col divide-y border-y">
-            {#each contactRows as row (row.key)}
-              <li class="py-3">
-                <Field.Root orientation="horizontal" disabled={ro} class="flex-nowrap items-start gap-3">
-                  <Checkbox bind:checked={d.contact[row.key]} disabled={ro} class="mt-0.5" />
-                  <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <Field.Label>{row.label}</Field.Label>
-                    <Field.Description class="break-words">
-                      {row.value ?? m.settings_guest_contact_not_set()}{#if row.hint}<br />{row.hint}{/if}
-                    </Field.Description>
-                  </div>
-                </Field.Root>
-              </li>
-            {/each}
-          </ul>
-        </fieldset>
-        <p class="text-sm text-muted-foreground">
-          {sources?.contact.website
-            ? m.settings_guest_contact_website({ url: sources.contact.website })
-            : m.settings_guest_contact_website_none()}
-        </p>
-        <div class="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" href={ws.base}>{m.settings_guest_edit_details()}</Button>
-          <Button variant="outline" size="sm" href="{ws.base}/hours">{m.settings_guest_edit_hours()}</Button>
         </div>
-      </SettingsBlock>
+        {#snippet footnote()}
+          <p>
+            {sources?.contact.website
+              ? m.settings_guest_contact_website({ url: sources.contact.website })
+              : m.settings_guest_contact_website_none()}
+          </p>
+          <p class="flex flex-wrap gap-x-4">
+            <a href={ws.base} class={LINK}>{m.settings_guest_edit_details()}</a>
+            <a href="{ws.base}/hours" class={LINK}>{m.settings_guest_edit_hours()}</a>
+          </p>
+        {/snippet}
+      </SettingsGroup>
 
       <!-- 5. Social links -->
-      <SettingsBlock id="social" title={m.settings_guest_social()} description={m.settings_guest_social_lead()} stacked>
-        <div class="grid gap-5 sm:grid-cols-2">
-          {#each SOCIAL_ROWS as p (p)}
-            {@const sv = socialView(p)}
-            {@const key = `social.${p}`}
-            <Field.Root invalid={!!err(key)} disabled={ro}>
-              <Field.Label class="flex items-center gap-2">
-                <BrandIcon name={SOCIAL_ICON[p]} size={16} />
-                {socialName(p)}
-              </Field.Label>
-              <Input
-                bind:value={d.social[p]}
-                placeholder={SOCIAL_HINT[p]()}
-                maxlength={LIMITS.url}
-                autocomplete="off"
-                spellcheck={false}
-                onblur={() => tidySocial(p)}
-                disabled={ro}
-                data-testid="social-{p}"
-              />
-              {#if sv.state === 'ok' && !err(key)}
-                <Field.Description class="break-all">{m.settings_guest_link_goes({ url: sv.url })}</Field.Description>
-              {/if}
-              <Field.Error message={err(key)} />
-            </Field.Root>
-          {/each}
-        </div>
-      </SettingsBlock>
+      <SettingsGroup id="social" title={m.settings_guest_social()} description={m.settings_guest_social_lead()}>
+        {#each SOCIAL_ROWS as p (p)}
+          {@const sv = socialView(p)}
+          {@const key = `social.${p}`}
+          <SettingRow
+            layout="stacked"
+            label={socialName(p)}
+            description={sv.state === 'ok' && !err(key) ? m.settings_guest_link_goes({ url: sv.url }) : undefined}
+            error={err(key)}
+          >
+            {#snippet control()}
+              <span class="flex items-center gap-2">
+                <BrandIcon name={SOCIAL_ICON[p]} size={20} class="shrink-0" />
+                <Input
+                  bind:value={d.social[p]}
+                  placeholder={SOCIAL_HINT[p]()}
+                  maxlength={LIMITS.url}
+                  autocomplete="off"
+                  spellcheck={false}
+                  onblur={() => tidySocial(p)}
+                  disabled={ro}
+                  data-testid="social-{p}"
+                />
+              </span>
+            {/snippet}
+          </SettingRow>
+        {/each}
+      </SettingsGroup>
 
       <!-- 6. Extra links -->
-      <SettingsBlock id="links" title={m.settings_guest_links()} description={m.settings_guest_links_lead()} stacked>
-        {#if d.links.length > 0}
-          <ul class="flex flex-col divide-y border-y">
-            {#each d.links as link, i (link.key)}
-              {@const lv = externalPreview(link.url, blockedHosts)}
-              <li class="grid gap-4 py-4 sm:grid-cols-[9rem_minmax(0,1fr)_auto] sm:items-start">
-                <Field.Root disabled={ro}>
-                  <Field.Label>{m.settings_guest_link_kind()}</Field.Label>
-                  <Select
-                    bind:value={() => link.kind, (v) => (link.kind = v as typeof link.kind)}
-                    options={kindOptions}
+      <SettingsGroup id="links" title={m.settings_guest_links()} description={m.set_u4o_guest_links_lead({ vertical })}>
+        {#each d.links as link, i (link.key)}
+          {@const lv = externalPreview(link.url, blockedHosts)}
+          <div class={ROW}>
+            <div class="grid gap-4 sm:grid-cols-[9rem_minmax(0,1fr)_auto] sm:items-start">
+              <Field.Root disabled={ro}>
+                <Field.Label>{m.settings_guest_link_kind()}</Field.Label>
+                <Select
+                  bind:value={() => link.kind, (v) => (link.kind = v as typeof link.kind)}
+                  options={kindOptions}
+                  disabled={ro}
+                />
+              </Field.Root>
+              <div class="flex min-w-0 flex-col gap-4">
+                <Field.Root invalid={!!err(`links.${i}.label`)} disabled={ro}>
+                  <Field.Label>{m.settings_guest_link_label()}</Field.Label>
+                  <Input
+                    bind:value={link.label}
+                    maxlength={LIMITS.linkLabel}
+                    placeholder={m.settings_guest_link_label_placeholder()}
+                    onblur={leave(`links.${i}.label`)}
                     disabled={ro}
                   />
+                  <Field.Error message={err(`links.${i}.label`)} />
                 </Field.Root>
-                <div class="flex min-w-0 flex-col gap-4">
-                  <Field.Root invalid={!!err(`links.${i}.label`)} disabled={ro}>
-                    <Field.Label>{m.settings_guest_link_label()}</Field.Label>
-                    <Input
-                      bind:value={link.label}
-                      maxlength={LIMITS.linkLabel}
-                      placeholder={m.settings_guest_link_label_placeholder()}
-                      onblur={leave(`links.${i}.label`)}
-                      disabled={ro}
-                    />
-                    <Field.Error message={err(`links.${i}.label`)} />
-                  </Field.Root>
-                  <Field.Root invalid={!!err(`links.${i}.url`)} disabled={ro}>
-                    <Field.Label>{m.settings_guest_link_url()}</Field.Label>
-                    <Input
-                      bind:value={link.url}
-                      inputmode="url"
-                      placeholder={m.settings_guest_link_url_placeholder()}
-                      maxlength={LIMITS.url}
-                      onblur={() => tidyUrl(() => link.url, (u) => (link.url = u), `links.${i}.url`)}
-                      disabled={ro}
-                    />
-                    {#if lv.state === 'ok' && !err(`links.${i}.url`)}
-                      <Field.Description class="break-all">{m.settings_guest_link_goes({ url: lv.url })}</Field.Description>
-                    {/if}
-                    <Field.Error message={err(`links.${i}.url`)} />
-                  </Field.Root>
-                </div>
-                {#if !ro}
-                  <IconButton
-                    icon="trash"
-                    variant="ghost"
-                    label={m.settings_guest_link_remove({ n: String(i + 1) })}
-                    class="sm:mt-7"
-                    onclick={() => removeLink(link.key)}
+                <Field.Root invalid={!!err(`links.${i}.url`)} disabled={ro}>
+                  <Field.Label>{m.settings_guest_link_url()}</Field.Label>
+                  <Input
+                    bind:value={link.url}
+                    inputmode="url"
+                    placeholder={m.settings_guest_link_url_placeholder()}
+                    maxlength={LIMITS.url}
+                    onblur={() => tidyUrl(() => link.url, (u) => (link.url = u), `links.${i}.url`)}
+                    disabled={ro}
                   />
-                {/if}
-              </li>
-            {/each}
-          </ul>
-        {/if}
+                  {#if lv.state === 'ok' && !err(`links.${i}.url`)}
+                    <Field.Description class="break-all">{m.settings_guest_link_goes({ url: lv.url })}</Field.Description>
+                  {/if}
+                  <Field.Error message={err(`links.${i}.url`)} />
+                </Field.Root>
+              </div>
+              {#if !ro}
+                <IconButton
+                  icon="trash"
+                  variant="ghost"
+                  label={m.settings_guest_link_remove({ n: String(i + 1) })}
+                  class="sm:mt-7"
+                  onclick={() => removeLink(link.key)}
+                />
+              {/if}
+            </div>
+          </div>
+        {/each}
         {#if !ro}
-          <div class="flex flex-wrap items-center gap-3">
-            <Button variant="outline" size="sm" onclick={addLink} disabled={d.links.length >= LIMITS.links}>
-              <Icon name="plus" size={16} />
-              {m.settings_guest_link_add()}
-            </Button>
-            <span class="text-sm text-muted-foreground">
-              {m.settings_guest_link_count({ n: String(d.links.length), max: String(LIMITS.links) })}
-            </span>
+          <div class={ROW}>
+            <div class="flex flex-wrap items-center gap-3">
+              <Button variant="outline" size="sm" onclick={addLink} disabled={d.links.length >= LIMITS.links}>
+                <Icon name="plus" size={16} />
+                {m.settings_guest_link_add()}
+              </Button>
+              <span class="text-sm text-muted-foreground">
+                {m.settings_guest_link_count({ n: String(d.links.length), max: String(LIMITS.links) })}
+              </span>
+            </div>
           </div>
         {/if}
-      </SettingsBlock>
+      </SettingsGroup>
 
-      <!-- 7. Featured dishes -->
-      <SettingsBlock id="featured" title={m.settings_guest_featured()} description={m.settings_guest_featured_lead()} stacked>
+      <!-- 7. Featured items -->
+      <SettingsGroup
+        id="featured"
+        title={m.set_u4o_guest_featured({ vertical })}
+        description={m.set_u4o_guest_featured_lead({ vertical })}
+      >
         {#if items.isError}
-          <Alert tone="warning" role="status">{m.settings_guest_featured_menu_error()}</Alert>
+          <div class={ROW}>
+            <Alert tone="warning" role="status">{m.set_u4o_guest_featured_menu_error({ vertical })}</Alert>
+          </div>
         {/if}
-        <FeaturedPicker
-          bind:ids={d.featuredIds}
-          items={pickerItems}
-          onSearch={(items.data?.total ?? 0) > MENU_PAGE.limit ? (q) => (dishQuery = q.trim().slice(0, 100)) : undefined}
-          max={LIMITS.featured}
-          currency={ws.currency}
-          loading={items.isPending}
-          disabled={ro}
-          error={fe.featured}
-        />
-        <Field.Root invalid={!!err('featuredTitle')} disabled={ro}>
-          <Field.Label>{m.settings_guest_featured_title()}</Field.Label>
-          <Input
-            bind:value={d.featuredTitle}
-            maxlength={LIMITS.featuredTitle}
-            placeholder={m.store_featured_title()}
+        <div class={ROW}>
+          <FeaturedPicker
+            bind:ids={d.featuredIds}
+            items={pickerItems}
+            onSearch={(items.data?.total ?? 0) > MENU_PAGE.limit ? (q) => (dishQuery = q.trim().slice(0, 100)) : undefined}
+            max={LIMITS.featured}
+            currency={ws.currency}
+            loading={items.isPending}
             disabled={ro}
+            error={fe.featured}
           />
-          <Field.Error message={err('featuredTitle')} />
-        </Field.Root>
-        {#if d.featuredTitle.trim()}
-        {#each translatedLangs as locale (locale)}
-          <Field.Root disabled={ro}>
-            <Field.Label><LanguageName text={m.settings_guest_featured_title_in({ language: slot('language') })} {locale} /></Field.Label>
+        </div>
+        <SettingRow layout="stacked" label={m.settings_guest_featured_title()} error={err('featuredTitle')}>
+          {#snippet control()}
             <Input
-              lang={locale}
-              bind:value={d.featuredTitleTranslations[locale]}
+              bind:value={d.featuredTitle}
               maxlength={LIMITS.featuredTitle}
-              placeholder={d.featuredTitle}
+              placeholder={m.set_u4o_guest_featured_ph({ vertical })}
               disabled={ro}
             />
-            <Field.Description>{m.settings_guest_translation_hint()}</Field.Description>
-          </Field.Root>
-        {/each}
-        {/if}
-        <fieldset class="flex flex-col gap-2">
-          <legend class="mb-1 text-sm font-medium">{m.settings_guest_featured_show()}</legend>
-          {#each STOREFRONT_SURFACES as s (s)}
-            <Field.Root orientation="horizontal" disabled={ro} class="items-center gap-3">
-              <Checkbox bind:checked={d.surfaces[s].featured} disabled={ro} />
-              <Field.Label class="font-normal">{surfaceLabel(s)}</Field.Label>
-            </Field.Root>
+          {/snippet}
+        </SettingRow>
+        {#if d.featuredTitle.trim()}
+          {#each translatedLangs as locale (locale)}
+            <SettingRow
+              indent
+              layout="stacked"
+              label={m.settings_guest_featured_title_in({ language: LOCALE_NAMES[locale].native })}
+              description={m.settings_guest_translation_hint()}
+            >
+              {#snippet control()}
+                <Input
+                  lang={locale}
+                  bind:value={d.featuredTitleTranslations[locale]}
+                  maxlength={LIMITS.featuredTitle}
+                  placeholder={d.featuredTitle}
+                  disabled={ro}
+                />
+              {/snippet}
+            </SettingRow>
           {/each}
-          <p class="text-sm text-muted-foreground">{m.settings_guest_featured_show_hint()}</p>
-        </fieldset>
-        <Field.Root orientation="horizontal" disabled={ro} class="flex-nowrap items-start justify-between gap-6 border-t pt-4">
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label>{m.settings_guest_surprise()}</Field.Label>
-            <Field.Description>{m.settings_guest_surprise_hint()}</Field.Description>
-          </div>
-          <Switch
-            checked={d.surfaces.online.quickActions}
-            onCheckedChange={(v) => {
-              d.surfaces.online.quickActions = v;
-              d.surfaces.table.quickActions = v;
-            }}
-            disabled={ro}
-            class="mt-0.5"
-          />
-        </Field.Root>
-      </SettingsBlock>
+        {/if}
+        {@render surfacesRow(
+          m.settings_guest_featured_show(),
+          m.settings_guest_featured_show_hint(),
+          (s) => d.surfaces[s].featured,
+          (s, on) => (d.surfaces[s].featured = on),
+        )}
+        <SettingRow label={m.settings_guest_surprise()} description={m.set_u4o_guest_surprise_hint({ vertical })}>
+          {#snippet control()}
+            <Switch
+              checked={d.surfaces.online.quickActions}
+              onCheckedChange={(v) => {
+                d.surfaces.online.quickActions = v;
+                d.surfaces.table.quickActions = v;
+              }}
+              disabled={ro}
+            />
+          {/snippet}
+        </SettingRow>
+      </SettingsGroup>
 
-      <SaveBar
+      <SettingsSave
         {forms}
         blockedReason={coverBusy
           ? m.settings_guest_cover_wait()
@@ -1314,7 +1360,7 @@
     {#if wide}
       <aside class="sticky top-6 flex flex-col gap-3" aria-label={m.settings_guest_preview()}>
         <div class="flex items-center justify-between gap-2">
-          <h2 class="text-base font-semibold">{m.settings_guest_preview()}</h2>
+          <h2 class="text-[0.9375rem] font-semibold">{m.settings_guest_preview()}</h2>
           <Button variant="ghost" size="sm" onclick={() => (previewOpen = true)} aria-haspopup="dialog">
             <Icon name="fullscreen" size={16} />
             {m.settings_guest_preview_larger()}
@@ -1327,6 +1373,7 @@
           bind:device
           bind:dark
           {forcedMode}
+          {tables}
         />
       </aside>
     {/if}
@@ -1349,6 +1396,7 @@
           bind:device
           bind:dark
           {forcedMode}
+          {tables}
           fill
         />
       {/if}
@@ -1356,3 +1404,33 @@
   </Sheet.Root>
 {/if}
 </div>
+</div>
+
+<!-- Which guest pages show a part (QR table menu and online store). Only restaurants have a QR table menu. -->
+{#snippet surfacesRow(
+  label: string,
+  hint: string | null,
+  get: (s: StorefrontSurface) => boolean,
+  set: (s: StorefrontSurface, on: boolean) => void,
+)}
+  {#if tables}
+    <div class={ROW}>
+      <fieldset class="flex flex-col">
+        <legend class="mb-1 text-sm font-medium text-foreground">{label}</legend>
+        {#each STOREFRONT_SURFACES as s (s)}
+          <Field.Root orientation="horizontal" disabled={!form.editable} class="min-h-11 items-center gap-3">
+            <Checkbox checked={get(s)} onCheckedChange={(v) => set(s, v === true)} disabled={!form.editable} />
+            <Field.Label class="font-normal">{surfaceLabel(s)}</Field.Label>
+          </Field.Root>
+        {/each}
+        {#if hint}<p class="mt-1 text-[0.8125rem] leading-5 text-muted-foreground">{hint}</p>{/if}
+      </fieldset>
+    </div>
+  {:else}
+    <SettingRow label={m.set_u4o_guest_show_online()} description={hint ?? undefined}>
+      {#snippet control()}
+        <Switch checked={get('online')} onCheckedChange={(v) => set('online', v)} disabled={!form.editable} />
+      {/snippet}
+    </SettingRow>
+  {/if}
+{/snippet}

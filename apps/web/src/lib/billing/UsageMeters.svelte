@@ -5,7 +5,8 @@
     type BusinessUsageView,
     type UsageMetric,
   } from '@ocopus/client-core';
-  import { Badge, Button, Progress } from '@ocopus/ui';
+  import { Badge, Button } from '@ocopus/ui';
+  import { ProgressRing } from '@ocopus/ui/charts';
   import { METRIC_COPY, billingDate, count } from './copy';
   import { m } from '@ocopus/i18n/messages';
 
@@ -14,6 +15,11 @@
    * §3.8): the team and this month's orders. `null` is unlimited and `0` is
    * not included; neither draws a bar or a percentage. A not-included metric
    * links to the plans instead.
+   *
+   * UI-4f: each limited metric is a `ProgressRing` (plain SVG, no chart
+   * engine) with "12 / 300" beside it, in warning or destructive tone near
+   * and over the limit, words always beside the colour. The one chart on
+   * Settings: "how close am I to my plan's limits" is the question here.
    */
   interface Props {
     usage: BusinessUsageView;
@@ -41,21 +47,20 @@
         <span class="text-xs text-muted-foreground">{METRIC_COPY[metric].hint}</span>
       </div>
       {#if view.bar}
-        <div class="flex items-center gap-4">
-          <Progress
-            value={view.bar.value}
-            max={view.bar.max}
-            hatched
-            label={METRIC_COPY[metric].label}
-            valueText={m.billing_usage_of({ used: count(view.used), max: count(view.bar.max) })}
-          />
-          <span
-            class="w-20 shrink-0 text-right text-sm font-medium whitespace-nowrap text-foreground tabular-nums"
-            >{count(view.used)}<span class="text-muted-foreground"
-              >&nbsp;/&nbsp;{count(view.bar.max)}</span
-            ></span
-          >
-        </div>
+        <ProgressRing
+          size="kpi"
+          label={METRIC_COPY[metric].label}
+          value={view.bar.value}
+          max={view.bar.max}
+          display={count(view.used)}
+          maxDisplay={count(view.bar.max)}
+          caption={m.billing_usage_of({ used: count(view.used), max: count(view.bar.max) })}
+          tone={view.state === 'over'
+            ? 'destructive'
+            : view.state === 'at' || view.state === 'near'
+              ? 'warning'
+              : 'primary'}
+        />
       {:else if view.kind === 'unlimited'}
         <p class="text-sm text-foreground tabular-nums">
           <span class="font-medium">{count(view.used)}</span>

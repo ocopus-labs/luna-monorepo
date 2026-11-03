@@ -10,9 +10,21 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { assistantDisclosure } from '@ocopus/domain/browser';
-  import { Alert, Button, Checkbox, Field, Icon, Input, Skeleton, Switch, toast } from '@ocopus/ui';
-  import SectionError from './SectionError.svelte';
-  import SettingsBlock from './SettingsBlock.svelte';
+  import {
+    Alert,
+    Button,
+    Checkbox,
+    ErrorState,
+    Field,
+    FormFooter,
+    FormSkeleton,
+    Icon,
+    Input,
+    SettingRow,
+    SettingsGroup,
+    Switch,
+    toast,
+  } from '@ocopus/ui';
   import { settingsWorkspace } from './context.svelte';
   import {
     acknowledgedLine,
@@ -118,76 +130,59 @@
   }
 </script>
 
-<SettingsBlock
+<SettingsGroup
   id="assistant"
   title={m.settings_feature_ai_assistant()}
   description={m.settings_assistant_desc()}
 >
-  {#if query.isError}
-    <SectionError
-      what={m.settings_assistant_noun()}
-      message={toPresentedError(query.error).message}
+  {#if query.isError && !query.data}
+    <ErrorState
+      title={m.settings_section_error_title({ what: m.settings_assistant_noun() })}
+      message={m.settings_section_error_body({ message: toPresentedError(query.error).message })}
       onRetry={() => query.refetch()}
       retrying={query.isFetching}
     />
   {:else if !settings || !form}
-    <div
-      class="flex flex-col divide-y border-y"
-      aria-busy="true"
-      data-testid="assistant-settings-loading"
-    >
+    <div data-testid="assistant-settings-loading">
       <span class="sr-only">{m.settings_assistant_loading()}</span>
-      {#each [0, 1, 2, 3] as i (i)}
-        <div class="flex flex-col gap-2 py-4" aria-hidden="true">
-          <Skeleton class="h-4 w-40" />
-          <Skeleton class="h-4 w-72 max-w-full" />
-        </div>
-      {/each}
+      <FormSkeleton rows={4} toggles />
     </div>
   {:else}
-    <div class="flex flex-col divide-y border-y" data-testid="assistant-settings">
+    <div class="flex flex-col divide-y" data-testid="assistant-settings">
       <!-- Monthly allowance (read-only, from the plan) -->
-      <div class="flex flex-col gap-1 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
-        <div class="flex min-w-0 flex-col gap-0.5">
-          <span class="text-sm font-medium text-foreground">{m.settings_assistant_allowance()}</span
-          >
-          <span class="text-sm leading-6 text-muted-foreground" data-testid="assistant-allowance">
-            {allowanceSummary(settings.allowance, ws.timezone)}
-          </span>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          class="self-start"
-          href={`${ws.tenant}/settings/assistant-usage`}
-        >
-          {m.settings_rail_assistant_usage()}
-          <Icon name="arrow-right" size={16} />
-        </Button>
-      </div>
+      <SettingRow
+        label={m.settings_assistant_allowance()}
+        description={allowanceSummary(settings.allowance, ws.timezone)}
+      >
+        {#snippet control()}
+          <Button variant="ghost" href={`${ws.tenant}/settings/assistant-usage`}>
+            {m.settings_rail_assistant_usage()}
+            <Icon name="arrow-right" size={16} />
+          </Button>
+        {/snippet}
+      </SettingRow>
 
       <!-- Daily limit per person -->
-      <div class="py-4">
-        <Field.Root class="max-w-sm">
-          <Field.Label>{m.settings_assistant_daily_limit()}</Field.Label>
-          <Field.Description>
-            {m.settings_assistant_daily_limit_hint()}
-          </Field.Description>
+      <SettingRow
+        label={m.settings_assistant_daily_limit()}
+        description={m.settings_assistant_daily_limit_hint()}
+        error={attempted ? errors.dailyLimit : null}
+      >
+        {#snippet control()}
           <Input
-            bind:value={form.dailyLimit}
+            bind:value={form!.dailyLimit}
             inputmode="numeric"
             placeholder={m.settings_assistant_no_limit()}
-            class="max-w-40"
+            class="w-32 text-right tabular-nums"
             data-testid="assistant-daily-limit"
           />
-          {#if attempted && errors.dailyLimit}<Field.Error>{errors.dailyLimit}</Field.Error>{/if}
-        </Field.Root>
-      </div>
+        {/snippet}
+      </SettingRow>
 
       <!-- Who can use it -->
       <fieldset class="flex flex-col gap-2 py-4">
         <legend class="text-sm font-medium text-foreground">{m.settings_assistant_who()}</legend>
-        <p class="text-sm leading-6 text-muted-foreground">
+        <p class="text-[0.8125rem] leading-5 text-muted-foreground">
           {m.settings_assistant_who_hint()}
         </p>
         <div class="flex flex-wrap gap-x-8 gap-y-1">
@@ -208,7 +203,7 @@
           <span class="text-sm font-medium text-foreground" id="assistant-providers"
             >{m.settings_assistant_services()}</span
           >
-          <p class="text-sm leading-6 text-pretty text-muted-foreground">
+          <p class="text-[0.8125rem] leading-5 text-pretty text-muted-foreground">
             {m.settings_assistant_services_hint()}
           </p>
           <ul class="mt-1 flex flex-col divide-y" aria-labelledby="assistant-providers">
@@ -228,7 +223,7 @@
             {/each}
           </ul>
           {#if form.enabledProviders.length === 1}
-            <p id="assistant-provider-last" class="text-sm text-muted-foreground">
+            <p id="assistant-provider-last" class="text-xs text-muted-foreground">
               {m.settings_assistant_last_service()}
             </p>
           {/if}
@@ -247,10 +242,10 @@
           </span>
         </div>
         {#each disclosure.body as paragraph, i (i)}
-          <p class="max-w-prose text-sm leading-6 text-pretty text-muted-foreground">{paragraph}</p>
+          <p class="text-[0.8125rem] leading-5 text-pretty text-muted-foreground">{paragraph}</p>
         {/each}
         {#if enabledLabels.join() !== savedLabels.join()}
-          <p class="text-sm text-muted-foreground">
+          <p class="text-[0.8125rem] text-muted-foreground">
             {m.settings_assistant_after_save({
               list: enabledLabels.join(', ') || m.settings_assistant_no_services(),
             })}
@@ -263,26 +258,18 @@
       <Alert tone="warning" title={m.settings_assistant_conflict_title()}>
         {m.settings_assistant_conflict_body()}
         {#snippet actions()}
-          <Button variant="outline" size="sm" onclick={reload}>{m.common_reload()}</Button>
+          <Button variant="outline" onclick={reload}>{m.common_reload()}</Button>
         {/snippet}
       </Alert>
     {/if}
-    {#if saveError}<p class="text-sm font-medium text-destructive" role="alert">{saveError}</p>{/if}
 
-    <div class="flex flex-wrap items-center gap-3">
-      <Button
-        onclick={save}
-        loading={saving}
-        disabled={!changed || saving}
-        data-testid="assistant-save"
-      >
-        {m.common_save()}
-      </Button>
-      {#if changed}
-        <Button variant="ghost" onclick={reset} disabled={saving}
-          >{m.settings_discard_changes()}</Button
-        >
-      {/if}
-    </div>
+    <FormFooter
+      changes={changed && !conflict ? 1 : 0}
+      {saving}
+      error={saveError}
+      onSave={() => void save()}
+      onDiscard={reset}
+      saveTestId="assistant-save"
+    />
   {/if}
-</SettingsBlock>
+</SettingsGroup>

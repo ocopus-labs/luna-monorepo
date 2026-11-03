@@ -60,6 +60,7 @@ test.describe('role gates', () => {
     // An owner-only URL renders the forbidden state, not a form.
     await open(page, '/appearance');
     await expect(page.getByRole('heading', { name: /You can't open appearance/ })).toBeVisible();
+    await expect(page.locator('[data-settings-gate="restricted"]')).toBeVisible();
     await expect(page.getByTestId('settings-save')).toHaveCount(0);
   });
 
@@ -100,7 +101,7 @@ test.describe('a failed load blocks save', () => {
         : route.continue(),
     );
     await open(page, '/online-ordering');
-    await expect(page.getByTestId('section-error')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: /^Couldn't load/ })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('switch')).toHaveCount(0);
     await expect(page.getByTestId('settings-save')).toHaveCount(0);
     await page.unroute('**/online-ordering/settings');
@@ -114,7 +115,7 @@ test.describe('a failed load blocks save', () => {
         : route.continue(),
     );
     await open(page);
-    await expect(page.getByTestId('section-error')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: /^Couldn't load/ })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('textbox', { name: 'Business name' })).toHaveCount(0);
     await expect(page.getByTestId('settings-save')).toHaveCount(0);
     await page.unroute(`**/api/v1/business/${host.business.id}`);
@@ -136,7 +137,8 @@ test('a concurrent save is a 409 conflict that keeps the edits until Reload', as
   await expect(page.getByTestId('settings-save')).toBeDisabled();
   await page.getByRole('button', { name: /^Reload opening hours/ }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Updated elsewhere' })).toHaveCount(0);
-  await expect(page.getByTestId('settings-save')).toHaveCount(0);
+  // The shared FormFooter stays, with Save off until something changes again.
+  await expect(page.getByTestId('settings-save')).toBeDisabled();
 });
 
 test('unsaved edits ask before leaving, and Stay keeps them', async ({ browser }) => {
