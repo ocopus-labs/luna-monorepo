@@ -38,6 +38,16 @@ export interface SectionFormOptions<T> {
 const clone = <T>(v: T): T =>
   v === null || v === undefined ? v : structuredClone($state.snapshot(v) as T);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** Top-level fields that differ between two drafts (at least 1); 1 for non-object drafts. */
+function changedFields(draft: unknown, baseline: unknown): number {
+  if (!isRecord(draft) || !isRecord(baseline)) return 1;
+  const keys = new Set([...Object.keys(draft), ...Object.keys(baseline)]);
+  const n = [...keys].filter((k) => !same(draft[k], baseline[k])).length;
+  return Math.max(1, n);
+}
 
 export class SectionForm<T> {
   draft = $state<T | null>(null);
@@ -89,16 +99,7 @@ export class SectionForm<T> {
    * changed (at least 1 while dirty), else 1.
    */
   get changes(): number {
-    if (!this.dirty) return 0;
-    const d = this.draft as unknown;
-    const b = this.baseline as unknown;
-    if (!d || !b || typeof d !== 'object' || typeof b !== 'object' || Array.isArray(d)) return 1;
-    const keys = new Set([...Object.keys(d), ...Object.keys(b)]);
-    let n = 0;
-    for (const k of keys) {
-      if (!same((d as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) n += 1;
-    }
-    return Math.max(1, n);
+    return this.dirty ? changedFields(this.draft, this.baseline) : 0;
   }
 
   /** Errors to show now: live after a failed attempt, else only on fields already wrong. */
