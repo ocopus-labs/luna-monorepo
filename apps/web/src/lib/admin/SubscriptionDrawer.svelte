@@ -36,6 +36,7 @@
   } from '@ocopus/ui';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import { billingDate, paise } from '$lib/billing/copy';
+  import { timelineStatusWords } from './format';
 
   /**
    * pa07, the subscription drawer (phase A, read only; UI-4g): the facts
@@ -306,8 +307,7 @@
               >{/if}
             {#if can.cancel}<Button
                 size="sm"
-                variant="outline"
-                class="text-destructive"
+                variant="destructive-ghost"
                 onclick={() => startAction('cancel')}
                 ><Icon name="x-circle" size={16} /> Cancel plan</Button
               >{/if}
@@ -352,7 +352,9 @@
                     >{/if}
                   {#if item.error}<span class="text-sm text-destructive">{item.error}</span>{/if}
                   <time class="text-xs text-muted-foreground tabular-nums" datetime={item.at}
-                    >{formatDateTime(item.at)}{item.status ? ` · ${item.status}` : ''}</time
+                    >{formatDateTime(item.at)}{item.status
+                      ? ` · ${timelineStatusWords(item.status)}`
+                      : ''}</time
                   >
                 </div>
               </li>

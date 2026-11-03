@@ -146,7 +146,10 @@
         disabled={plans.isFetching}
         onclick={() => plans.refetch()}
       />
-      <Button href="/admin/plans/new"><Icon name="plus" size={16} /> New plan</Button>
+      <!-- First run: the empty state carries New plan, not the header. -->
+      {#if section.current.status !== 'empty'}
+        <Button href="/admin/plans/new"><Icon name="plus" size={16} /> New plan</Button>
+      {/if}
     {/snippet}
   </PageHeader>
 

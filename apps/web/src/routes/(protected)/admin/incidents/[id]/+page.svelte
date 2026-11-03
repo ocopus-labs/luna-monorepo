@@ -1,6 +1,8 @@
 <script lang="ts">
   import {
+    adminConsoleKeys,
     clockDistance,
+    fetchAdminBusinesses,
     fetchSecurityIncident,
     formatDateTime,
     incidentKeys,
@@ -27,13 +29,16 @@
     Badge,
     Button,
     Checkbox,
+    Combobox,
     DataTable,
     ErrorState,
     FactList,
     Field,
     FormSkeleton,
     Icon,
+    IconButton,
     Input,
+    PageEmpty,
     PageHeader,
     Section,
     Select,
@@ -41,18 +46,16 @@
     SettingsGroup,
     Skeleton,
     Textarea,
+    Cell,
     createDataTable,
     namesText,
+    renderComponent,
     textColumn,
     toast,
+    type ColumnDef,
     type Fact,
   } from '@ocopus/ui';
-  import {
-    GanttChart,
-    type GanttKind,
-    type GanttLane,
-    type GanttTask,
-  } from '@ocopus/ui/charts';
+  import { GanttChart, type GanttKind, type GanttLane, type GanttTask } from '@ocopus/ui/charts';
   import { page } from '$app/state';
   import TenantNoticeDialog from '$lib/admin/incidents/TenantNoticeDialog.svelte';
   import {
@@ -106,7 +109,9 @@
   let times = $state<Record<TimelineKey, string>>({} as Record<TimelineKey, string>);
   let certInReference = $state('');
   let summary = $state('');
-  let businessIds = $state('');
+  /** Affected businesses, chosen by name; the save sends their ids. */
+  let affected = $state<{ id: string; name: string | null }[]>([]);
+  let bizSearch = $state('');
   let userCount = $state('');
   let guestCount = $state('');
   let categories = $state<string[]>([]);
@@ -122,7 +127,7 @@
     }
     if (parts.includes('scope')) {
       summary = i.summary ?? '';
-      businessIds = i.affectedBusinesses.map((b) => b.id).join('\n');
+      affected = i.affectedBusinesses.map((b) => ({ id: b.id, name: b.name ?? null }));
       userCount = i.affectedUserCount == null ? '' : String(i.affectedUserCount);
       guestCount = i.affectedGuestCount == null ? '' : String(i.affectedGuestCount);
       categories = [...i.dataCategories];
@@ -179,11 +184,23 @@
     times[k] = toLocalInput(new Date());
   }
 
+  const bizCandidates = createQuery(() => ({
+    queryKey: adminConsoleKeys.businesses({ page: 1, search: bizSearch, picker: true }),
+    queryFn: () => fetchAdminBusinesses(client, { page: 1, search: bizSearch }),
+    enabled: bizSearch.trim().length >= 2,
+  }));
+  const bizOptions = $derived(
+    (bizCandidates.data?.data ?? [])
+      .filter((b) => !affected.some((a) => a.id === b.id))
+      .map((b) => ({ value: b.id, label: b.name })),
+  );
+  function addAffected(id: string) {
+    const o = bizOptions.find((x) => x.value === id);
+    if (o && !affected.some((a) => a.id === id)) affected = [...affected, { id, name: o.label }];
+  }
+
   function saveScope() {
-    const ids = businessIds
-      .split(/[\s,]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const ids = affected.map((b) => b.id);
     const count = (v: string) => (v.trim() === '' ? null : Math.max(0, Math.floor(Number(v))));
     void save('scope', {
       summary: summary.trim() || null,
@@ -323,12 +340,19 @@
         primary: true,
         def: { size: 400 },
       }),
-      textColumn<Clock>({
+      // Exceptions only: the When column already says done or due.
+      {
         id: 'state',
         header: 'State',
-        value: (c) => CLOCK_STATE_LABELS[c.state] ?? c.state,
-        def: { size: 140 },
-      }),
+        enableSorting: false,
+        size: 140,
+        meta: { label: 'State' },
+        cell: ({ row }) =>
+          renderComponent(Cell, {
+            value: row.original.state === 'overdue' ? CLOCK_STATE_LABELS.overdue : null,
+            tone: 'destructive',
+          }),
+      } satisfies ColumnDef<Clock>,
       textColumn<Clock>({
         id: 'when',
         header: 'When',
@@ -361,7 +385,8 @@
       textColumn<Notice>({
         id: 'status',
         header: 'Outcome',
-        value: (n) => noticeStatusLabel(n.status, n.error),
+        // Exceptions only: a sent notice says nothing here.
+        value: (n) => (n.status === 'sent' ? null : noticeStatusLabel(n.status, n.error)),
         def: { size: 220 },
       }),
       textColumn<Notice>({
@@ -437,21 +462,25 @@
           model={clockModel}
           label="Deadlines"
           folded={clocksFolded.length
-            ? `Doesn’t apply here: ${namesText(clocksFolded.map((c) => c.label), 5)}.`
+            ? `Doesn’t apply here: ${namesText(
+                clocksFolded.map((c) => c.label),
+                5,
+              )}.`
             : null}
         >
           {#snippet empty()}
-            <p class="border-y py-4 text-sm text-muted-foreground">
-              No legal clock applies to this incident.
-            </p>
+            <PageEmpty kind="first-run" level={3} title="No legal clock applies to this incident" />
           {/snippet}
         </DataTable>
       </div>
-      {#snippet footnote()}Chart times are India time. Filling in a time under Timeline stops
-        its clock.{/snippet}
+      {#snippet footnote()}Chart times are India time. Filling in a time under Timeline stops its
+        clock.{/snippet}
     </Section>
 
-    <SettingsGroup title="Timeline" description="Times in your time zone. Filling one in stops its clock.">
+    <SettingsGroup
+      title="Timeline"
+      description="Times in your time zone. Filling one in stops its clock."
+    >
       {#each TIMELINE as [key, label, hint] (key)}
         <SettingRow {label} description={hint}>
           {#snippet control()}
@@ -502,27 +531,38 @@
       </SettingRow>
       <SettingRow
         label="Affected businesses"
-        description="Business ids from Admin › Businesses, one per line. Unknown ids are refused."
+        description="Search by name. Each business’s owners get the notice."
         layout="stacked"
       >
         {#snippet control()}
           <div class="flex flex-col gap-2">
-            <Textarea
-              bind:value={businessIds}
-              rows={3}
-              class="font-mono text-xs"
-              aria-label="Affected business ids"
+            <Combobox
+              options={bizOptions}
+              value=""
+              placeholder="Search businesses by name"
+              emptyText={bizSearch.trim().length < 2
+                ? 'Type at least 2 characters'
+                : 'No matching business'}
+              onSearch={(q) => (bizSearch = q)}
+              onValueChange={addAffected}
             />
-            {#if i.affectedBusinesses.length > 0}
-              <p class="flex flex-wrap gap-x-4 text-sm">
-                {#each i.affectedBusinesses as b (b.id)}
-                  <a
-                    href="/admin/businesses/{b.id}"
-                    class="inline-flex min-h-10 items-center hover:underline"
-                    >{b.name ?? 'A removed business'}</a
-                  >
+            {#if affected.length > 0}
+              <ul class="flex flex-col divide-y border-y" aria-label="Affected businesses">
+                {#each affected as b (b.id)}
+                  <li class="flex min-h-11 items-center justify-between gap-3 text-sm">
+                    <a href="/admin/businesses/{b.id}" class="hover:underline"
+                      >{b.name ?? 'A removed business'}</a
+                    >
+                    <IconButton
+                      icon="close"
+                      label="Remove {b.name ?? 'this business'}"
+                      variant="ghost"
+                      size="md"
+                      onclick={() => (affected = affected.filter((a) => a.id !== b.id))}
+                    />
+                  </li>
                 {/each}
-              </p>
+              </ul>
             {/if}
           </div>
         {/snippet}
@@ -580,11 +620,14 @@
     >
       <DataTable model={noticeModel} label="Owner notices">
         {#snippet empty()}
-          <p class="border-y py-4 text-sm text-muted-foreground">
-            {i.affectedBusinesses.length === 0
-              ? 'No notices sent yet. Add the affected businesses under Scope first; then Notify owners sends each owner one email.'
-              : 'No notices sent yet. Notify owners sends each owner of the affected businesses one email, and logs it here.'}
-          </p>
+          <PageEmpty
+            kind="first-run"
+            level={3}
+            title="No notices sent yet"
+            description={i.affectedBusinesses.length === 0
+              ? 'Add the affected businesses under Scope first; then Notify owners sends each owner one email.'
+              : 'Notify owners sends each owner of the affected businesses one email, and logs it here.'}
+          />
         {/snippet}
       </DataTable>
     </Section>

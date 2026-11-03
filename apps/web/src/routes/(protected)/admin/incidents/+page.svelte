@@ -174,7 +174,11 @@
       textColumn<Row>({
         id: 'status',
         header: 'Status',
-        value: (i) => INCIDENT_STATUS_LABELS[i.status as IncidentStatus] ?? i.status,
+        // Closed incidents say nothing; open, contained and resolved ones are what to act on.
+        value: (i) =>
+          i.status === 'closed'
+            ? null
+            : (INCIDENT_STATUS_LABELS[i.status as IncidentStatus] ?? i.status),
         def: { enableSorting: false, size: 110 },
       }),
       {
@@ -212,7 +216,8 @@
     {#snippet meta()}{#if !firstRun}{metaLine}{/if}{/snippet}
     {#snippet actions()}
       {#if !firstRun}
-        <Button onclick={() => (creating = true)}><Icon name="plus" size={16} /> Log incident</Button
+        <Button onclick={() => (creating = true)}
+          ><Icon name="plus" size={16} /> Log incident</Button
         >
       {/if}
     {/snippet}

@@ -11,6 +11,7 @@
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
   import {
     ActionList,
+    Button,
     FactList,
     Icon,
     Kpi,
@@ -122,19 +123,20 @@
     if (!w) return [];
     return [
       { id: 'done', label: 'Processed', value: count(w.processed) },
-      { id: 'wait', label: 'Waiting', value: count(w.pending) },
-      {
-        id: 'failed',
-        label: 'Failed',
-        value: count(w.failed),
-        tone: w.failed > 0 ? 'destructive' : 'default',
-      },
-      {
-        id: 'attention',
-        label: 'Need attention',
-        value: count(w.needsAttention),
-        tone: w.needsAttention > 0 ? 'warning' : 'default',
-      },
+      ...(w.pending > 0 ? [{ id: 'wait', label: 'Waiting', value: count(w.pending) }] : []),
+      ...(w.failed > 0
+        ? [{ id: 'failed', label: 'Failed', value: count(w.failed), tone: 'destructive' as const }]
+        : []),
+      ...(w.needsAttention > 0
+        ? [
+            {
+              id: 'attention',
+              label: 'Need attention',
+              value: count(w.needsAttention),
+              tone: 'warning' as const,
+            },
+          ]
+        : []),
     ];
   });
   const hooksQuiet = $derived(
@@ -268,10 +270,8 @@
       {#snippet footnote()}
         {#if health.data}Checked {formatTime(health.data.asOf)}.{/if}
         {#if health.data && health.data.failedWebhooks > 0}
-          <a
-            href="/admin/webhooks?status=needs_attention"
-            class="inline-flex min-h-11 items-center font-medium text-primary hover:underline"
-            >Review failed webhooks</a
+          <Button variant="link" class="px-0" href="/admin/webhooks?status=needs_attention"
+            >Review failed webhooks</Button
           >
         {/if}
       {/snippet}

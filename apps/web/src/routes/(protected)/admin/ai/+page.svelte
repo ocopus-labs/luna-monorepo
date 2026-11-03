@@ -17,6 +17,7 @@
   import {
     Alert,
     Button,
+    Cell,
     DataTable,
     Icon,
     IconButton,
@@ -27,6 +28,8 @@
     actionsColumn,
     countColumn,
     createDataTable,
+    namesText,
+    renderComponent,
     renderSnippet,
     textColumn,
     toast,
@@ -143,7 +146,8 @@
   const missingKeys = $derived(providerRows.filter((p) => !p.hasKey));
   const statusWord = (p: AiProviderView) => AI_STATUS[p.status]?.label ?? p.status;
   /** A short reason, cut on a word: the full error is in the test toast. */
-  const shortError = (e: string) => (e.length > 70 ? `${e.slice(0, 68).replace(/\s+\S*$/, '')}…` : e);
+  const shortError = (e: string) =>
+    e.length > 70 ? `${e.slice(0, 68).replace(/\s+\S*$/, '')}…` : e;
 
   const providerModel = createDataTable<AiProviderView>({
     get data() {
@@ -156,24 +160,35 @@
         header: 'Provider',
         value: (p) => p.label,
         sub: (p) =>
-          p.modalities.map((x, i) => (i === 0 ? x.charAt(0).toUpperCase() + x.slice(1) : x)).join(', '),
+          p.modalities
+            .map((x, i) => (i === 0 ? x.charAt(0).toUpperCase() + x.slice(1) : x))
+            .join(', '),
         primary: true,
         def: { enableSorting: false, size: 220 },
       }),
-      textColumn<AiProviderView>({
+      {
         id: 'status',
         header: 'Status',
-        value: (p) => (p.hasKey ? statusWord(p) : 'Not configured'),
-        sub: (p) =>
-          p.lastError && p.status === 'ERROR'
-            ? shortError(p.lastError)
-            : p.lastCheckAt
-              ? `Checked ${formatDateTime(p.lastCheckAt)}`
-              : p.hasKey
-                ? 'Never checked'
-                : 'No key on the server',
-        def: { enableSorting: false, size: 300 },
-      }),
+        enableSorting: false,
+        size: 300,
+        meta: { label: 'Status' },
+        // Exceptions only: a working provider says when it was last checked.
+        cell: ({ row }) => {
+          const p = row.original;
+          return renderComponent(Cell, {
+            value: !p.hasKey ? 'Not configured' : p.status === 'ERROR' ? statusWord(p) : null,
+            sub:
+              p.lastError && p.status === 'ERROR'
+                ? shortError(p.lastError)
+                : p.lastCheckAt
+                  ? `Checked ${formatDateTime(p.lastCheckAt)}`
+                  : p.hasKey
+                    ? 'Never checked'
+                    : 'No key on the server yet',
+            tone: !p.hasKey ? 'warning' : p.status === 'ERROR' ? 'destructive' : 'default',
+          });
+        },
+      } satisfies ColumnDef<AiProviderView>,
       countColumn<AiProviderView>({
         id: 'models',
         header: 'Models',
@@ -190,8 +205,14 @@
       } satisfies ColumnDef<AiProviderView>,
       actionsColumn<AiProviderView>({
         label: (p) => p.label,
-        actions: (p) =>
-          p.hasKey ? [{ label: 'Test now', icon: 'refresh', onSelect: () => void test(p) }] : [],
+        actions: (p) => [
+          ...(p.hasKey
+            ? [{ label: 'Test now', icon: 'refresh' as const, onSelect: () => void test(p) }]
+            : []),
+          ...(!p.hasKey && p.keyUrl
+            ? [{ label: 'Get a key', icon: 'link' as const, href: p.keyUrl }]
+            : []),
+        ],
       }),
     ],
   });
@@ -216,7 +237,7 @@
         id: 'label',
         header: 'Model',
         value: (m) => m.label,
-        sub: (m) => `${providerLabel.get(m.providerSlug) ?? m.providerSlug} · ${m.modelId}`,
+        sub: (m) => providerLabel.get(m.providerSlug) ?? m.providerSlug,
         tag: (m) => (m.isDefault ? 'Default' : null),
         primary: true,
         def: { size: 360 },
@@ -226,8 +247,9 @@
         header: 'Kind',
         value: (m) => m.modality.charAt(0).toUpperCase() + m.modality.slice(1),
         sub: (m) =>
-          [m.isFree ? 'Free' : null, m.supportsTools ? null : 'No tools'].filter(Boolean).join(' · ') ||
-          null,
+          [m.isFree ? 'Free' : null, m.supportsTools ? null : 'No tools']
+            .filter(Boolean)
+            .join(' · ') || null,
         def: { size: 140 },
       }),
       textColumn<AiModel>({
@@ -292,8 +314,7 @@
 
   {#if providers.data && !providers.data.gateway.configured}
     <Alert tone="warning" title="The AI gateway isn’t configured">
-      Until an engineer configures it on the server, the assistant can’t reach any provider. The
-      settings it needs are in the note under Providers.
+      Until an engineer sets it in the API’s configuration, the assistant can’t reach any provider.
     </Alert>
   {/if}
 
@@ -320,31 +341,10 @@
       {/snippet}
     </DataTable>
     {#snippet footnote()}
-      {#if providers.data && (missingKeys.length > 0 || !providers.data.gateway.configured)}
-        <span class="flex flex-col gap-1">
-          <span>For the engineer, in the API’s environment:</span>
-          {#if !providers.data.gateway.configured}
-            <span
-              >Gateway: <code class="font-mono text-foreground"
-                >{providers.data.gateway.accountEnv}</code
-              >
-              and
-              <code class="font-mono text-foreground">{providers.data.gateway.gatewayEnv}</code
-              ></span
-            >
-          {/if}
-          {#each missingKeys as p (p.slug)}
-            <span
-              >{p.label}: <code class="font-mono text-foreground">{p.envVar}</code> ·
-              <a
-                href={p.keyUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-primary underline-offset-2 hover:underline">get a key</a
-              ></span
-            >
-          {/each}
-        </span>
+      {#if providers.data && missingKeys.length > 0}
+        {namesText(missingKeys.map((p) => p.label))}
+        {missingKeys.length === 1 ? 'has' : 'have'} no key on the server yet. An engineer adds keys in
+        the API’s configuration (see the AI providers runbook); “Get a key” is in each row’s menu.
       {/if}
     {/snippet}
   </Section>

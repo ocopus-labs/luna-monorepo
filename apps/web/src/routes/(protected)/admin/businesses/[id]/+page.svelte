@@ -32,6 +32,7 @@
     FactList,
     Field,
     FormSkeleton,
+    PageEmpty,
     Icon,
     IconButton,
     PageHeader,
@@ -62,9 +63,11 @@
   } from '$lib/admin/format';
   import { billingDate, count } from '$lib/billing/copy';
   import { roleLabel as teamRoleLabel } from '$lib/team/format';
+  import { orderPaymentStatusLabel, orderStatusLabel, orderTypeLabel } from '$lib/i18n/labels';
   import { listFreshness } from '$lib/admin/list/freshness.svelte';
   import { AdminList } from '$lib/admin/list/list-state.svelte';
   import { tableStatus } from '$lib/admin/list/table-status';
+  import { setUrlParams } from '$lib/admin/url';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
 
@@ -143,7 +146,7 @@
   const platformAudit = createQuery(() => ({
     queryKey: adminConsoleKeys.audit({ businessId: id }),
     queryFn: () => fetchPlatformAudit(client, { businessId: id }),
-    enabled: tab === 'audit' || tab === 'billing',
+    enabled: tab === 'audit',
     ...listFreshness,
   }));
 
@@ -229,6 +232,14 @@
       : `${live.plan.displayName}, ${state.toLowerCase()}`;
   });
 
+  /** An order's state only when it isn't the usual one (paid, or still open). */
+  function orderException(status: string, paymentStatus: string): string | null {
+    if (status === 'cancelled' || status === 'refunded') return orderStatusLabel(status);
+    if (paymentStatus === 'refunded' || paymentStatus === 'partially_refunded')
+      return orderPaymentStatusLabel(paymentStatus);
+    return null;
+  }
+
   type Member = AdminBusinessDetail['businessUsers'][number];
   const teamModel = createDataTable<Member>({
     get data() {
@@ -263,8 +274,8 @@
       textColumn<Recent>({
         id: 'order',
         header: 'Order',
-        value: (o) => `${words(o.status)} · ${words(o.paymentStatus)}`,
-        sub: (o) => `#${o.orderNumber}`,
+        value: (o) => `#${o.orderNumber}`,
+        tag: (o) => orderException(o.status, o.paymentStatus),
         primary: true,
         def: { enableSorting: false },
       }),
@@ -297,15 +308,18 @@
       textColumn<Sub>({
         id: 'status',
         header: 'Status',
+        // Exceptions only: a running paid plan says nothing.
         value: (s) =>
-          adminStatusView({
-            status: s.status,
-            source: s.source,
-            cancelAtPeriodEnd: s.cancelAtPeriodEnd,
-            currentPeriodEnd: s.currentPeriodEnd,
-            trialEnd: s.trialEnd,
-            compUntil: s.compUntil,
-          }).label,
+          s.status === 'active' && !s.cancelAtPeriodEnd && s.source !== 'free'
+            ? null
+            : adminStatusView({
+                status: s.status,
+                source: s.source,
+                cancelAtPeriodEnd: s.cancelAtPeriodEnd,
+                currentPeriodEnd: s.currentPeriodEnd,
+                trialEnd: s.trialEnd,
+                compUntil: s.compUntil,
+              }).label,
         def: { enableSorting: false, size: 200 },
       }),
       textColumn<Sub>({
@@ -320,7 +334,12 @@
       }),
       actionsColumn<Sub>({
         label: (s) => s.plan.displayName,
-        actions: (s) => [{ label: 'Manage subscription', onSelect: () => openDrawer(s.id) }],
+        actions: (s) => [
+          {
+            label: 'Manage subscription',
+            href: `/admin/businesses/${id}?tab=billing&open=${s.id}`,
+          },
+        ],
       }),
     ],
   });
@@ -342,9 +361,10 @@
       textColumn<Order>({
         id: 'order',
         header: 'Order',
-        value: (o) => words(o.orderChannel ?? o.orderType ?? 'order'),
-        sub: (o) => `#${o.orderNumber}`,
-        tag: (o) => (o.status === 'cancelled' || o.status === 'refunded' ? words(o.status) : null),
+        value: (o) => `#${o.orderNumber}`,
+        sub: (o) =>
+          (o.orderChannel ?? o.orderType) ? orderTypeLabel(o.orderChannel ?? o.orderType) : null,
+        tag: (o) => orderException(o.status, o.paymentStatus),
         primary: true,
         def: { enableSorting: false, size: 170 },
       }),
@@ -360,7 +380,6 @@
         header: 'Total',
         amount: (o) => o.total,
         currency: (o) => o.currency,
-        sub: (o) => words(o.paymentStatus),
         def: { enableSorting: false, size: 140 },
       }),
       textColumn<Order>({
@@ -421,7 +440,6 @@
         id: 'date',
         header: 'Date',
         value: (p) => formatDateTime(p.processedAt ?? p.createdAt),
-        sub: (p) => p.paymentNumber,
         def: { enableSorting: false, size: 190 },
       }),
     ],
@@ -538,12 +556,23 @@
   let guestResetOpen = $state(false);
   let revealOpen = $state(false);
   let revealOrder = $state<{ id: string; number: string } | null>(null);
+  // A subscription row opens the drawer through the URL (`?tab=billing&open=<id>`),
+  // like Subscriptions; closing it drops `open`, so the same row opens again.
   let drawerOpen = $state(false);
   let drawerId = $state<string | null>(null);
-  function openDrawer(subId: string) {
-    drawerId = subId;
-    drawerOpen = true;
-  }
+  $effect(() => {
+    const open = page.url.searchParams.get('open');
+    if (tab === 'billing' && open && open !== drawerId) {
+      drawerId = open;
+      drawerOpen = true;
+    }
+  });
+  $effect(() => {
+    if (!drawerOpen && drawerId) {
+      drawerId = null;
+      if (page.url.searchParams.get('open')) setUrlParams(page.url, { open: null }, true);
+    }
+  });
 </script>
 
 <svelte:head><title>{b?.name ?? 'Business'} · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>
@@ -626,23 +655,21 @@
       <div class="grid gap-10 xl:grid-cols-2">
         <Section title="Team" count={b.businessUsers.length}>
           <DataTable model={teamModel} label="Team">
-            {#snippet empty()}<p class="py-4 text-sm text-muted-foreground">
-                No members.
-              </p>{/snippet}
+            {#snippet empty()}<PageEmpty kind="first-run" level={3} title="No members." />{/snippet}
           </DataTable>
         </Section>
         <Section title="Recent orders">
           {#snippet actions()}
-            <a
-              href="/admin/businesses/{b.id}?tab=orders"
-              class="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline"
-              >All orders</a
+            <Button variant="link" class="px-0" href="/admin/businesses/{b.id}?tab=orders"
+              >All orders</Button
             >
           {/snippet}
           <DataTable model={recentModel} label="Recent orders">
-            {#snippet empty()}<p class="py-4 text-sm text-muted-foreground">
-                No orders yet.
-              </p>{/snippet}
+            {#snippet empty()}<PageEmpty
+                kind="first-run"
+                level={3}
+                title="No orders yet."
+              />{/snippet}
           </DataTable>
         </Section>
       </div>
@@ -652,12 +679,17 @@
         count={b.subscriptions.length}
         description="Newest first. Billing actions go through the payment provider and need a reason: open a row’s menu to act."
       >
-        <DataTable model={subModel} label="Subscriptions, newest first">
-          {#snippet empty()}
-            <p class="py-4 text-sm text-muted-foreground">
-              No subscription yet: the business is on Free.
-            </p>
-          {/snippet}
+        <DataTable
+          model={subModel}
+          label="Subscriptions, newest first"
+          rowHref={(s) => `/admin/businesses/${id}?tab=billing&open=${s.id}`}
+          rowLabel={(s) => s.plan.displayName}
+        >
+          {#snippet empty()}<PageEmpty
+              kind="first-run"
+              level={3}
+              title="No subscription yet: the business is on Free."
+            />{/snippet}
         </DataTable>
       </Section>
     {:else if tab === 'orders'}
@@ -673,9 +705,11 @@
           onRetry={() => orders.refetch()}
           stickyFirstColumn
         >
-          {#snippet empty()}<p class="py-4 text-sm text-muted-foreground">
-              No orders yet.
-            </p>{/snippet}
+          {#snippet empty()}<PageEmpty
+              kind="first-run"
+              level={3}
+              title="No orders yet."
+            />{/snippet}
         </DataTable>
       </Section>
     {:else if tab === 'payments'}
@@ -695,9 +729,11 @@
           onRetry={() => payments.refetch()}
           stickyFirstColumn
         >
-          {#snippet empty()}<p class="py-4 text-sm text-muted-foreground">
-              No payments yet.
-            </p>{/snippet}
+          {#snippet empty()}<PageEmpty
+              kind="first-run"
+              level={3}
+              title="No payments yet."
+            />{/snippet}
         </DataTable>
       </Section>
     {:else if tab === 'audit'}
@@ -728,9 +764,11 @@
           onRetry={() => platformAudit.refetch()}
           skeletonRows={3}
         >
-          {#snippet empty()}
-            <p class="py-4 text-sm text-muted-foreground">No platform actions on this business.</p>
-          {/snippet}
+          {#snippet empty()}<PageEmpty
+              kind="first-run"
+              level={3}
+              title="No platform actions on this business."
+            />{/snippet}
         </DataTable>
       </Section>
       <Section
@@ -748,7 +786,7 @@
               : 'data'}
           onRetry={() => tenantAudit.refetch()}
         >
-          {#snippet empty()}<p class="py-4 text-sm text-muted-foreground">No entries.</p>{/snippet}
+          {#snippet empty()}<PageEmpty kind="first-run" level={3} title="No entries." />{/snippet}
         </DataTable>
       </Section>
     {/if}

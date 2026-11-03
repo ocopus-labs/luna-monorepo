@@ -42,3 +42,32 @@ export function businessStatusView(status: string): {
 /** Initials for an avatar-free row. */
 export const nameOrEmail = (u: { name?: string | null; email: string }) =>
   u.name?.trim() || u.email;
+
+const SUBSCRIPTION_STATUS_LABELS: Record<string, string> = {
+  trialing: 'Trial',
+  active: 'Active',
+  past_due: 'Payment failed',
+  on_hold: 'On hold',
+  canceled: 'Cancelled',
+  expired: 'Ended',
+  failed: 'Failed',
+};
+
+/** A subscription row's status in words ("past_due" → "Payment failed"). */
+export const subscriptionStatusLabel = (status: string) =>
+  SUBSCRIPTION_STATUS_LABELS[status] ?? words(status);
+
+/**
+ * A subscription timeline item's status in words. It is an MRR kind, a
+ * webhook event type, a payment status or an admin action, so known ones
+ * have a label and the rest are spelled out ("subscription.renewed" →
+ * "Subscription renewed").
+ */
+export function timelineStatusWords(status: string): string {
+  return SUBSCRIPTION_STATUS_LABELS[status] ?? words(status);
+}
+
+function words(s: string): string {
+  const t = s.replace(/[._]+/g, ' ').trim();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}

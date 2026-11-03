@@ -324,8 +324,7 @@
         >
         <Button
           size="sm"
-          variant="ghost"
-          class="text-destructive"
+          variant="destructive-ghost"
           disabled={count > 50}
           onclick={() => askBulk('suspend', ids)}><Icon name="suspend" size={16} /> Suspend</Button
         >

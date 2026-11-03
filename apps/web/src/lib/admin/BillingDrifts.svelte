@@ -147,6 +147,11 @@
   const nothingYet = $derived(
     !resolved && list.view.activeFilters === 0 && drifts.data?.total === 0,
   );
+  const RESOLUTION_WORDS: Record<string, string> = {
+    acknowledged: 'Acknowledged by an admin',
+    cleared: 'Cleared by the next check',
+    auto_cleared: 'Cleared by the next check',
+  };
   const PAGE = 25;
   const bound = list.table(PAGE);
   const model = createDataTable<BillingDriftRow>({
@@ -197,7 +202,7 @@
         id: 'resolvedAt',
         header: 'Resolved',
         value: (r) => (r.resolvedAt ? formatDateTime(r.resolvedAt) : null),
-        sub: (r) => (r.resolution ? r.resolution.replace(/_/g, ' ') : null),
+        sub: (r) => (r.resolution ? (RESOLUTION_WORDS[r.resolution] ?? 'Closed') : null),
         def: { enableSorting: true, sortDescFirst: true, size: 150 },
       }),
       actionsColumn<BillingDriftRow>({

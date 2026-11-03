@@ -15,6 +15,7 @@
     Input,
     Kpi,
     KpiGrid,
+    PageEmpty,
     PageHeader,
     Popover,
     Section,
@@ -260,9 +261,9 @@
             <Field.Root invalid={!!customError}>
               <Field.Label>To</Field.Label>
               <Input type="date" max={today} bind:value={customTo} />
+              {#if customError}<Field.Error>{customError}</Field.Error>{/if}
             </Field.Root>
           </div>
-          {#if customError}<p class="text-sm text-destructive">{customError}</p>{/if}
           <div class="flex justify-end gap-2">
             <Button
               variant="ghost"
@@ -329,7 +330,14 @@
     {error}
   >
     {#if seriesCurrencies.length === 0}
-      <p class="border-y py-4 text-sm text-muted-foreground">No sales in this range.</p>
+      <PageEmpty
+        kind="filtered"
+        level={3}
+        title="No sales from {rangeWords}"
+        action={preset === '30'
+          ? null
+          : { label: 'Back to the last 30 days', onclick: () => choose('30') }}
+      />
     {:else}
       <div class="flex flex-col gap-6">
         {#each seriesCurrencies as cur (cur)}
@@ -363,9 +371,7 @@
     {error}
   >
     {#if d && d.top.length === 0}
-      <p class="border-y py-4 text-sm text-muted-foreground">
-        No business sold anything in this range.
-      </p>
+      <PageEmpty kind="filtered" level={3} title="No business sold anything from {rangeWords}" />
     {/if}
     {#if topRows.length > 0}
       <DataTable

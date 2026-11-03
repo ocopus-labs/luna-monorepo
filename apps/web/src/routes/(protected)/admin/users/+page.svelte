@@ -15,7 +15,6 @@
     PageEmpty,
     PageHeader,
     Select,
-    actionsColumn,
     countColumn,
     createDataTable,
     textColumn,
@@ -111,7 +110,7 @@
 
   const rows = $derived(result.data?.data ?? []);
 
-  /** Exceptions only: banned, unverified email, super admin. A normal account says nothing. */
+  /** Exceptions only: banned or unverified email. A normal account says nothing. */
   const statusTag = (u: Row) =>
     u.banned ? 'Banned' : !u.emailVerified ? 'Email not verified' : null;
   const sortable = (id: string) => ({
@@ -143,8 +142,9 @@
       textColumn<Row>({
         id: 'access',
         header: 'Access',
-        value: (u) => (u.role === 'super_admin' ? 'Super admin' : 'User'),
-        sub: (u) => (u.twoFactorEnabled ? '2FA on' : '2FA off'),
+        // Exceptions only: a super admin, or an account without two-step verification.
+        value: (u) => (u.role === 'super_admin' ? 'Super admin' : null),
+        sub: (u) => (u.twoFactorEnabled ? null : '2FA off'),
         def: { enableSorting: false, size: 140 },
       }),
       countColumn<Row>({
@@ -164,10 +164,6 @@
         header: 'Joined',
         value: (u) => dateOrDash(u.createdAt),
         def: { ...sortable('createdAt'), size: 130 },
-      }),
-      actionsColumn<Row>({
-        label: (u) => u.name || u.email,
-        actions: (u) => [{ label: 'Open user', href: `/admin/users/${u.id}` }],
       }),
     ],
   });

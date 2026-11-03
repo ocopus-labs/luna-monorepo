@@ -121,9 +121,7 @@
     queryFn: () => fetchAdminDaily(client, from, to),
     ...listFreshness,
   }));
-  const failedTotal = $derived(
-    (daily.data?.days ?? []).reduce((a, d) => a + d.webhooksFailed, 0),
-  );
+  const failedTotal = $derived((daily.data?.days ?? []).reduce((a, d) => a + d.webhooksFailed, 0));
   const receivedTotal = $derived(
     (daily.data?.days ?? []).reduce((a, d) => a + d.webhooksReceived, 0),
   );
@@ -179,12 +177,17 @@
   }
 
   /** Normal rows say nothing in Status: only what needs a look does. */
-  const statusException = (s: string) =>
-    s === 'processed' ? null : webhookStatus(s).label;
+  const statusException = (s: string) => (s === 'processed' ? null : webhookStatus(s).label);
   const errorLine = (e: string | null | undefined) =>
     e ? (e.length > 70 ? `${e.slice(0, 68).replace(/\s+\S*$/, '')}…` : e) : null;
 
   const rows = $derived(result.data?.data ?? []);
+  // The business chip names the business, from the rows it filtered to.
+  const businessFilterName = $derived(
+    list.view.facets.businessId
+      ? (rows.find((w) => w.businessId === list.view.facets.businessId)?.businessName ?? null)
+      : null,
+  );
   const model = createDataTable<Row>({
     get data() {
       return rows;
@@ -275,21 +278,17 @@
     {#snippet meta()}{#if !firstRun}{metaLine}{/if}{/snippet}
   </PageHeader>
 
-  {#if daily.isError && !daily.data}
-    <Section
-      title="Failures, last 30 days"
-      error={{
-        message: toPresentedError(daily.error).message,
-        onRetry: () => void daily.refetch(),
-        retrying: daily.isFetching,
-      }}
-    >
-      <span></span>
-    </Section>
-  {:else if daily.isPending || failedTotal > 0}
+  {#if (daily.isError && !daily.data) || daily.isPending || failedTotal > 0}
     <Section
       title="Failures, last 30 days"
       description="Deliveries that failed or need attention, by the day they arrived (India time)."
+      error={daily.isError && !daily.data
+        ? {
+            message: toPresentedError(daily.error).message,
+            onRetry: () => void daily.refetch(),
+            retrying: daily.isFetching,
+          }
+        : null}
     >
       <BarChart
         label="Webhook failures per day, last 30 days"
@@ -299,8 +298,8 @@
         loading={daily.isPending}
         class="h-48"
       />
-      {#snippet footnote()}{fmt.format(failedTotal)} of {fmt.format(receivedTotal)} deliveries
-        failed in 30 days.{/snippet}
+      {#snippet footnote()}{fmt.format(failedTotal)} of {fmt.format(receivedTotal)} deliveries failed
+        in 30 days.{/snippet}
     </Section>
   {/if}
 
@@ -350,8 +349,8 @@
           {/if}
           {#if list.view.facets.businessId}
             <Button variant="outline" size="touch" onclick={() => list.set({ businessId: null })}
-              >One business <Icon name="close" size={16} /><span class="sr-only"
-                >: show every business</span
+              >Only {businessFilterName ?? 'one business'}
+              <Icon name="close" size={16} /><span class="sr-only">: show every business</span
               ></Button
             >
           {/if}

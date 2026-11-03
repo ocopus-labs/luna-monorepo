@@ -169,6 +169,9 @@
         header: 'Request',
         value: (r) => kindLabel(r.kind),
         sub: (r) => `${r.reference} · ${subjectKindLabel(r.subjectKind)}`,
+        // Exceptions only: "Days left" already says closed or not started.
+        tag: (r) =>
+          r.status === 'rejected' || r.status === 'withdrawn' ? statusLabel(r.status) : null,
         primary: true,
         def: { enableSorting: false, size: 260 },
       }),
@@ -197,17 +200,12 @@
           const running = c.state !== 'not_started' && c.state !== 'closed';
           return renderComponent(Cell, {
             value: running ? daysRemainingLabel(c.daysRemaining) : clockLabel(c.state),
-            tone: c.state === 'overdue' ? 'destructive' : c.state === 'alert' ? 'warning' : 'default',
+            tone:
+              c.state === 'overdue' ? 'destructive' : c.state === 'alert' ? 'warning' : 'default',
             quiet: !running,
           });
         },
       } satisfies ColumnDef<Row>,
-      textColumn<Row>({
-        id: 'status',
-        header: 'Status',
-        value: (r) => statusLabel(r.status),
-        def: { enableSorting: false, size: 130 },
-      }),
     ],
   });
 </script>

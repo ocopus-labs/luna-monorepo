@@ -125,6 +125,14 @@
     queryFn: () => fetchRestoredReviews(client, restoredFilter),
     placeholderData: (previous: AdminRestoredReviewList | undefined) => previous,
   }));
+  /** The filtered business's name, from the rows it filtered to (for the chip). */
+  const businessName = $derived(
+    businessId
+      ? ([...(result.data?.items ?? []), ...(restored.data?.items ?? [])].find(
+          (r) => r.business.id === businessId,
+        )?.business.name ?? null)
+      : null,
+  );
   const restoredSection = sectionState(
     () => restored,
     () => ({ isEmpty: (r) => r.items.length === 0 && restoredPage === 1 }),
@@ -143,9 +151,7 @@
 
   /** Nothing hidden and nothing restored: one empty state for the page. */
   const firstRun = $derived(
-    !filtered &&
-      section.current.status === 'empty' &&
-      restoredSection.current.status === 'empty',
+    !filtered && section.current.status === 'empty' && restoredSection.current.status === 'empty',
   );
 
   // ── Restore ──
@@ -242,7 +248,11 @@
         label: (r) => `${r.business.name}, ${kindWord(r.kind).toLowerCase()}`,
         actions: (r) => [
           { label: 'Restore…', icon: 'reactivate', onSelect: () => ask(r) },
-          { label: 'Open the business', icon: 'businesses', href: `/admin/businesses/${r.business.id}` },
+          {
+            label: 'Open the business',
+            icon: 'businesses',
+            href: `/admin/businesses/${r.business.id}`,
+          },
           {
             label: 'Only this business',
             icon: 'filter',
@@ -279,6 +289,8 @@
         header: 'Business',
         value: (r) => r.business.name,
         sub: (r) => kindAndRating(r.kind, r.rating),
+        // Exceptions only: one hidden again after the restore.
+        tag: (r) => (r.hiddenNow ? 'Hidden again' : null),
         primary: true,
         def: { size: 220 },
       }),
@@ -300,7 +312,6 @@
         id: 'restoredAt',
         header: 'Restored',
         value: (r) => formatWhen(r.restoredAt),
-        sub: (r) => (r.hiddenNow ? 'Hidden again' : 'Shown now'),
         def: { size: 170 },
       }),
     ],
@@ -311,7 +322,10 @@
   {#if c.gone}
     <span class="text-sm text-muted-foreground">Deleted by the guest</span>
   {:else if c.text}
-    <span class="line-clamp-2 block max-w-[18rem] text-sm break-words whitespace-normal" title={c.text}>{c.text}</span>
+    <span
+      class="line-clamp-2 block max-w-[18rem] text-sm break-words whitespace-normal"
+      title={c.text}>{c.text}</span
+    >
   {:else}
     <span class="text-sm text-muted-foreground">No text</span>
   {/if}
@@ -360,8 +374,8 @@
                 size="touch"
                 onclick={() => setUrlParams(page.url, { business: null })}
                 data-testid="clear-business"
-                >One business only <Icon name="close" size={16} /><span class="sr-only"
-                  >: show every business</span
+                >Only {businessName ?? 'one business'}
+                <Icon name="close" size={16} /><span class="sr-only">: show every business</span
                 ></Button
               >
             {/if}
@@ -393,9 +407,7 @@
                   onClear={clearFilters}
                 />
               {:else}
-                <p class="border-y py-4 text-sm text-muted-foreground">
-                  Nothing is hidden right now.
-                </p>
+                <PageEmpty kind="first-run" level={3} title="Nothing is hidden right now" />
               {/if}
             {/snippet}
           </DataTable>
@@ -421,9 +433,11 @@
           class={restored.isPlaceholderData ? 'opacity-70' : ''}
         >
           {#snippet empty()}
-            <p class="border-y py-4 text-sm text-muted-foreground">
-              Nothing restored in the last 90 days{businessId ? ' at this business' : ''}.
-            </p>
+            <PageEmpty
+              kind="first-run"
+              level={3}
+              title="Nothing restored in the last 90 days{businessId ? ' at this business' : ''}"
+            />
           {/snippet}
         </DataTable>
       </div>

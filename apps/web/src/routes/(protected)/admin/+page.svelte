@@ -9,10 +9,12 @@
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
   import {
     ActionList,
+    Button,
     DataTable,
     IconButton,
     Kpi,
     KpiGrid,
+    PageEmpty,
     PageHeader,
     Section,
     createDataTable,
@@ -221,6 +223,7 @@
           <Kpi
             label="Paying businesses"
             value={count(paying)}
+            sub={atRisk > 0 ? `${count(atRisk)} at risk` : 'None at risk'}
             action={{ href: '/admin/subscriptions?source=dodo', label: 'Subscriptions' }}
           />
         {/if}
@@ -246,7 +249,16 @@
       {/if}
     </KpiGrid>
 
-    <Section title="Needs you">
+    <Section
+      title="Needs you"
+      error={failed
+        ? {
+            message: "Couldn't load what needs you.",
+            onRetry: () => void overview.refetch(),
+            retrying: overview.isFetching,
+          }
+        : null}
+    >
       <ActionList
         label="Needs you"
         items={attention}
@@ -310,11 +322,7 @@
   <div class="grid gap-10 xl:grid-cols-2">
     <Section title="Newest businesses">
       {#snippet actions()}
-        <a
-          href="/admin/businesses"
-          class="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline"
-          >All businesses</a
-        >
+        <Button variant="link" class="px-0" href="/admin/businesses">All businesses</Button>
       {/snippet}
       <DataTable
         model={bizModel}
@@ -324,18 +332,16 @@
         rowHref={(b) => `/admin/businesses/${b.id}`}
         skeletonRows={5}
       >
-        {#snippet empty()}
-          <p class="py-4 text-sm text-muted-foreground">No businesses yet.</p>
-        {/snippet}
+        {#snippet empty()}<PageEmpty
+            kind="first-run"
+            level={3}
+            title="No businesses yet."
+          />{/snippet}
       </DataTable>
     </Section>
     <Section title="Newest sign-ups">
       {#snippet actions()}
-        <a
-          href="/admin/users"
-          class="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline"
-          >All users</a
-        >
+        <Button variant="link" class="px-0" href="/admin/users">All users</Button>
       {/snippet}
       <DataTable
         model={userModel}
@@ -345,9 +351,11 @@
         rowHref={(u) => `/admin/users/${u.id}`}
         skeletonRows={5}
       >
-        {#snippet empty()}
-          <p class="py-4 text-sm text-muted-foreground">No sign-ups yet.</p>
-        {/snippet}
+        {#snippet empty()}<PageEmpty
+            kind="first-run"
+            level={3}
+            title="No sign-ups yet."
+          />{/snippet}
       </DataTable>
     </Section>
   </div>

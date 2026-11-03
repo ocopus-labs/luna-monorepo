@@ -23,6 +23,7 @@
     subjectKindLabel,
   } from '$lib/privacy/labels';
   import {
+    Badge,
     Button,
     Cell,
     DataTable,
@@ -185,12 +186,6 @@
           quiet: quietClock(row.original),
         }),
     },
-    textColumn<PrivacyRequestRow>({
-      id: 'status',
-      header: m.privacy_head_status(),
-      value: (r) => statusLabel(r.status),
-      def: { enableSorting: false, size: 150 },
-    }),
   ];
 
   const model = createDataTable<PrivacyRequestRow>({
@@ -261,7 +256,7 @@
       variant="link"
       class="h-auto min-h-10 px-0 font-medium text-foreground"
       data-row-primary
-      href={`${ws.base}/privacy-requests?q=${r.id}`}
+      href={`${ws.base}/privacy-requests?q=${r.reference}`}
       onclick={(e: MouseEvent) => {
         e.preventDefault();
         openId = r.id;
@@ -270,6 +265,10 @@
     <span class="text-xs text-muted-foreground">
       <span class="tabular-nums">{r.reference}</span> · {subjectKindLabel(r.subjectKind)}
     </span>
+    <!-- Exceptions only: "Days left" already says closed or not started. -->
+    {#if r.status === 'rejected' || r.status === 'withdrawn'}
+      <Badge tone="neutral" class="mt-1 h-5 px-2">{statusLabel(r.status)}</Badge>
+    {/if}
   </div>
 {/snippet}
 
@@ -403,12 +402,7 @@
         retrying={detail.isFetching}
       />
     {:else}
-      <FactList
-        label={m.privacy_settings_detail_loading()}
-        facts={[]}
-        loading
-        skeleton={5}
-      />
+      <FactList label={m.privacy_settings_detail_loading()} facts={[]} loading skeleton={5} />
     {/if}
   </Sheet.Content>
 </Sheet.Root>

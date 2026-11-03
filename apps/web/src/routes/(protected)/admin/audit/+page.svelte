@@ -175,6 +175,17 @@
   const businessOf = (r: Row) => r.businessId ?? r.restaurantId ?? null;
 
   const rows = $derived(result.data?.data ?? []);
+  // The chips name what they filter by, from the rows they filtered to.
+  const actorName = $derived(
+    list.view.facets.actor
+      ? (rows.find((r) => r.actorUserId === list.view.facets.actor)?.actorLabel ?? null)
+      : null,
+  );
+  const businessFilterName = $derived(
+    list.view.facets.businessId
+      ? (rows.find((r) => businessOf(r) === list.view.facets.businessId)?.businessName ?? null)
+      : null,
+  );
   const model = createDataTable<Row>({
     get data() {
       return rows;
@@ -229,10 +240,18 @@
               icon: 'filter',
               onSelect: () => list.set({ businessId: b }),
             });
-            out.push({ label: 'Open the business', icon: 'businesses', href: `/admin/businesses/${b}` });
+            out.push({
+              label: 'Open the business',
+              icon: 'businesses',
+              href: `/admin/businesses/${b}`,
+            });
           }
           if (r.actorUserId)
-            out.push({ label: 'Open the person', icon: 'profile', href: `/admin/users/${r.actorUserId}` });
+            out.push({
+              label: 'Open the person',
+              icon: 'profile',
+              href: `/admin/users/${r.actorUserId}`,
+            });
           return out;
         },
       }),
@@ -300,12 +319,7 @@
         >
       {/snippet}
     </PageHeader>
-    <AuditChainCheck
-      subject="the platform audit log"
-      run={runChain}
-      {chain}
-      button={false}
-    />
+    <AuditChainCheck subject="the platform audit log" run={runChain} {chain} button={false} />
   </div>
 
   <Section
@@ -330,7 +344,8 @@
           }
         : null}
     />
-    {#snippet footnote()}{#if volume.data}{fmt.format(yearTotal)} entries in the last year, reads of business data included{#if pickedDay}
+    {#snippet footnote()}{#if volume.data}{fmt.format(yearTotal)} entries in the last year, reads of business
+        data included{#if pickedDay}
           · showing {dayLongLabel(pickedDay)}{/if}.{/if}{/snippet}
   </Section>
 
@@ -360,15 +375,14 @@
           />
           {#if list.view.facets.actor}
             <Button variant="outline" size="touch" onclick={() => list.set({ actor: null })}
-              >One person <Icon name="close" size={16} /><span class="sr-only"
-                >: show everyone</span
-              ></Button
+              >Only {actorName ?? 'one person'}
+              <Icon name="close" size={16} /><span class="sr-only">: show everyone</span></Button
             >
           {/if}
           {#if list.view.facets.businessId}
             <Button variant="outline" size="touch" onclick={() => list.set({ businessId: null })}
-              >One business <Icon name="close" size={16} /><span class="sr-only"
-                >: show every business</span
+              >Only {businessFilterName ?? 'one business'}
+              <Icon name="close" size={16} /><span class="sr-only">: show every business</span
               ></Button
             >
           {/if}

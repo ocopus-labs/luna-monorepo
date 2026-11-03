@@ -22,10 +22,13 @@
     Badge,
     Button,
     DataTable,
+    DropdownMenu,
     ErrorState,
     FactList,
     Field,
     Icon,
+    IconButton,
+    PageEmpty,
     PageHeader,
     Section,
     Select,
@@ -102,7 +105,31 @@
         label: 'Last sign-in',
         value: u.lastLogin ? formatDateTime(u.lastLogin) : 'Never',
       },
+      ...(u.banned
+        ? [
+            {
+              id: 'ban',
+              label: 'Banned',
+              value: u.banExpires ? `Until ${formatDateTime(u.banExpires)}` : 'Permanent',
+              sub: u.banReason ?? 'No reason given',
+              tone: 'destructive' as const,
+            },
+          ]
+        : []),
     ];
+  });
+
+  /** Why the account can't be deleted yet, or null when it can. */
+  const deleteBlocked = $derived.by(() => {
+    const u = detail.data;
+    if (!u || (u.ownedRestaurants.length === 0 && u.paidSubscriptions === 0)) return null;
+    const own = u.ownedRestaurants.length;
+    const paid = u.paidSubscriptions;
+    const parts = [
+      own > 0 ? `own ${own} ${own === 1 ? 'business' : 'businesses'}` : null,
+      paid > 0 ? `pay for ${paid} ${paid === 1 ? 'plan' : 'plans'}` : null,
+    ].filter(Boolean);
+    return `They ${parts.join(' and ')}: transfer${own > 0 && paid > 0 ? ' and cancel' : paid > 0 ? ' or cancel' : ''} ${own + paid === 1 ? 'it' : 'those'} first.`;
   });
 
   const owned = $derived(detail.data?.ownedRestaurants ?? []);
@@ -286,10 +313,41 @@
             ><Icon name="eye" size={16} /> Impersonate</Button
           >
         {/if}
+        {#if !admin}
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>
+              {#snippet child({ props })}
+                <IconButton {...props} icon="more" label="More actions" variant="outline" />
+              {/snippet}
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align="end">
+              {#if u.banned}
+                <DropdownMenu.Item onSelect={() => simple('unban', 'Ban lifted')}
+                  ><Icon name="reactivate" size={16} /> Lift ban</DropdownMenu.Item
+                >
+              {/if}
+              <DropdownMenu.Separator />
+              {#if !u.banned}
+                <DropdownMenu.Item variant="destructive" onSelect={() => (banOpen = true)}
+                  ><Icon name="suspend" size={16} /> Ban</DropdownMenu.Item
+                >
+              {/if}
+              <DropdownMenu.Item
+                variant="destructive"
+                disabled={cannotDelete}
+                onSelect={() => (deleteOpen = true)}
+                ><Icon name="trash" size={16} /> Delete account</DropdownMenu.Item
+              >
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
+        {/if}
       {/snippet}
     </PageHeader>
 
     <FactList label="About this user" {facts} />
+    {#if !admin && deleteBlocked}
+      <p class="-mt-4 text-xs text-muted-foreground">Can’t be deleted yet. {deleteBlocked}</p>
+    {/if}
 
     <Section
       title="Businesses they own"
@@ -304,7 +362,7 @@
         stickyFirstColumn
       >
         {#snippet empty()}
-          <p class="py-3 text-sm text-muted-foreground">They don’t own a business.</p>
+          <PageEmpty kind="first-run" level={3} title="They don’t own a business" />
         {/snippet}
       </DataTable>
     </Section>
@@ -343,7 +401,7 @@
         skeletonRows={2}
       >
         {#snippet empty()}
-          <p class="py-3 text-sm text-muted-foreground">Not signed in anywhere.</p>
+          <PageEmpty kind="first-run" level={3} title="Not signed in anywhere" />
         {/snippet}
       </DataTable>
     </Section>
@@ -401,41 +459,6 @@
           >
         {/snippet}
       </SettingRow>
-      {#if !admin}
-        <SettingRow
-          label={u.banned ? 'Banned' : 'Ban'}
-          description={u.banned
-            ? `${u.banReason ?? 'No reason given'}${u.banExpires ? ` · until ${formatDateTime(u.banExpires)}` : ' · permanent'}`
-            : 'Signs them out everywhere and blocks sign-in. Their businesses keep running.'}
-        >
-          {#snippet control()}
-            {#if u.banned}
-              <Button variant="outline" onclick={() => simple('unban', 'Ban lifted')}
-                >Lift ban</Button
-              >
-            {:else}
-              <Button variant="outline" class="text-destructive" onclick={() => (banOpen = true)}
-                >Ban</Button
-              >
-            {/if}
-          {/snippet}
-        </SettingRow>
-        <SettingRow
-          label="Delete account"
-          description={cannotDelete
-            ? `Not possible yet: they own ${u.ownedRestaurants.length} ${u.ownedRestaurants.length === 1 ? 'business' : 'businesses'} and pay for ${u.paidSubscriptions} ${u.paidSubscriptions === 1 ? 'plan' : 'plans'}. Transfer and cancel those first.`
-            : 'Anonymises the account: sign-in, sessions and memberships go; orders and audit history keep an id.'}
-        >
-          {#snippet control()}
-            <Button
-              variant="outline"
-              class="text-destructive"
-              disabled={cannotDelete}
-              onclick={() => (deleteOpen = true)}><Icon name="trash" size={16} /> Delete</Button
-            >
-          {/snippet}
-        </SettingRow>
-      {/if}
     </SettingsGroup>
 
     <ConfirmDialog
@@ -493,7 +516,7 @@
     <ConfirmDialog
       bind:open={deleteOpen}
       title="Delete {u.name || u.email}?"
-      description="This can’t be undone. The account is anonymised: name, email and sign-in methods go."
+      description="This can’t be undone. The account is anonymised: sign-in, sessions and memberships go; orders and audit history keep an id. An account that owns a business or pays for a plan can’t be deleted until those are transferred and cancelled."
       confirmLabel="Delete account"
       tone="destructive"
       onConfirm={remove}

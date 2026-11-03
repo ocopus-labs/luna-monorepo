@@ -12,6 +12,7 @@
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import {
     Button,
+    CopyButton,
     ErrorState,
     FactList,
     Icon,
@@ -21,6 +22,7 @@
     type Fact,
   } from '@ocopus/ui';
   import { providerLabel, webhookEventLabel } from './webhook-words';
+  import { subscriptionStatusLabel } from './format';
 
   /**
    * pa14 Webhook detail: what arrived, how often it ran, why it failed, the
@@ -114,10 +116,13 @@
       ] satisfies Fact[]}
       <Sheet.Header class="pr-12">
         <Sheet.Title>{webhookEventLabel(e.eventType)}</Sheet.Title>
-        <Sheet.Description class="font-mono text-xs break-all"
-          >{e.eventType} · {e.eventId}</Sheet.Description
-        >
+        <Sheet.Description>{providerLabel(e.provider)}</Sheet.Description>
       </Sheet.Header>
+      <p class="-mt-3 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+        <span class="shrink-0">Provider event id</span>
+        <span class="min-w-0 truncate font-mono">{e.eventId}</span>
+        <CopyButton value={e.eventId} variant="ghost" aria-label="Copy the provider event id" />
+      </p>
 
       <FactList label="Webhook event" {facts} />
       {#if e.businessId ?? e.restaurantId ?? e.subscription}
@@ -130,10 +135,9 @@
           {#if e.subscription}<a
               href="/admin/subscriptions?open={e.subscription.id}"
               class="inline-flex min-h-10 items-center hover:underline"
-              >{e.subscription.plan.displayName} subscription · {e.subscription.status.replace(
-                /_/g,
-                ' ',
-              )}</a
+              >{e.subscription.plan.displayName} subscription · {subscriptionStatusLabel(
+                e.subscription.status,
+              ).toLowerCase()}</a
             >{/if}
         </p>
       {/if}
