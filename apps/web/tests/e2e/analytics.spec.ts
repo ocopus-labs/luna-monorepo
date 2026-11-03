@@ -9,6 +9,9 @@ import { fin, refundPayment, sale } from './finance-fixtures';
 import { istDay, seedMinimal, seedTradingDay, type AnalyticsScenario } from './analytics-fixtures';
 import { expectNoA11yViolations, passConsent, settle, signIn } from './support';
 
+/** A figure as the summary draws it (whole money, a real minus sign). */
+const shown = (v: number) => formatMoney(v, 'INR').replace('-', '−');
+
 /**
  * The business home (analytics-brief §13.2, an01–an07): one figure of
  * sales on the home, `orders/stats` and the GST summary; a refund moves it
@@ -88,8 +91,9 @@ test('owner: net sales on the home equals orders/stats and the GST summary', asy
   const page = await session(browser, host.email);
   await page.goto(home(host));
   const strip = page.getByRole('region', { name: /^Today’s sales/ });
-  await expect(strip.getByText(formatMoney(net, 'INR'), { exact: true }).first()).toBeVisible();
-  await expect(strip.getByText(/vs last \w{3} by \d{2}:\d{2}/)).toBeVisible();
+  await expect(strip.getByText(shown(net), { exact: true }).first()).toBeVisible();
+  // UI-4h: like for like; the hours say what they're compared with (no delta without a basis).
+  await expect(strip.getByRole('list', { name: /vs last \w{3} by \d{2}:\d{2}/ })).toBeAttached();
   await expect(page.getByRole('list', { name: 'Needs you' }).first()).toBeVisible();
   await settle(page);
   await expectNoA11yViolations(page);
@@ -107,12 +111,12 @@ test('owner: a refund made now moves the home without a reload', async ({ browse
       `${fin(host)}/analytics/overview?from=${day}&to=${day}`,
     )
   ).figures.netSales.value;
-  await expect(strip.getByText(formatMoney(before, 'INR'), { exact: true }).first()).toBeVisible();
+  await expect(strip.getByText(shown(before), { exact: true }).first()).toBeVisible();
   const paid = await sale(host, s.menu.chai, 'Masala chai', 40, 'cash', { quantity: 2 });
   await refundPayment(host, paid.paymentId, 40, 'cash', 'Spilled');
   // +80 sale, −40 refund, all today.
   await expect(
-    strip.getByText(formatMoney(before + 40, 'INR'), { exact: true }).first(),
+    strip.getByText(shown(before + 40), { exact: true }).first(),
   ).toBeVisible({
     timeout: 45_000,
   });

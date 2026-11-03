@@ -679,6 +679,7 @@
 
 {#snippet summary(d: ReportHubData)}
   {@const s = d.summary}
+  <div data-summary>
   <KpiGrid label={m.dash_rep_summary()}>
     {#snippet lead()}
       <Kpi
@@ -699,6 +700,7 @@
       sub={m.dash_rep_avg_hint()}
     />
   </KpiGrid>
+  </div>
   {#if d.excluded.count > 0}
     <p class="text-xs text-muted-foreground">
       {m.dash_rep_excluded({

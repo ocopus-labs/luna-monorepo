@@ -107,7 +107,8 @@ test('owner: the last 30 days on every request; strip and trend equal the API', 
   expect(sources.total.value).toBe(net);
   expect(Math.round(sources.rows.reduce((a, r) => a + r.value * 100, 0)) / 100).toBe(net);
   await expect(strip.getByText(formatMoney(net, 'INR'), { exact: true }).first()).toBeVisible();
-  await expect(strip.getByText(/vs previous 30 days/).first()).toBeVisible();
+  // UI-4h: the comparison is on the header's meta line (a delta only with a basis).
+  await expect(page.getByText(/vs previous 30 days/).first()).toBeVisible();
 
   await page.locator('[data-trend-chart]').waitFor();
   await page.locator('[data-section="items"]').waitFor();

@@ -206,7 +206,9 @@ test('a manager corrects a forgotten clock-out, and the entry says so', async ({
   await dialog.getByLabel('Reason').fill('Forgot to clock out after closing.');
   await dialog.getByRole('button', { name: 'Save correction' }).click();
   await expect(page.getByText(/Edited by Ravi Menon/)).toBeVisible();
-  await expect(page.getByText('5 h 30', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('table', { name: /^Clock entries/ }).getByText('5 h 30', { exact: true }),
+  ).toBeVisible();
 });
 
 test('commissions stay deferred: no request, and the route is not found', async ({ page }) => {
