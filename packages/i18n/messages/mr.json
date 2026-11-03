@@ -19150,6 +19150,7 @@
   "finance_books_acct_sales_returns_at": "विक्री परतावा @ {rate}%",
   "finance_books_acct_sales_returns_ecom": "विक्री परतावा (कलम 9(5))",
   "finance_books_acct_stock_in_transit": "वाटेतील साठा",
+  "finance_books_acct_stock_revaluation_pending": "प्रलंबित साठा पुनर्मूल्यांकन (बिले)",
   "finance_books_acct_tax_input": "इनपुट GST",
   "finance_books_acct_tips_payable": "कर्मचाऱ्यांना देय टिप",
   "finance_books_acct_upi_clearing": "UPI सेटलमेंट (क्लिअरिंग)",

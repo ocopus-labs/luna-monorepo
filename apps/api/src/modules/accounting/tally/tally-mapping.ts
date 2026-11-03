@@ -23,7 +23,9 @@ import { findIndianState } from '@ocopus/domain';
  *    Journal voucher on its own date and the original stays as imported.
  *  - **Voucher type from the lines**: a credit to a sales head = Sales; a
  *    debit to a sales-returns head = Credit Note; a purchase bill =
- *    Purchase; a debit note = Debit Note; otherwise money in = Receipt,
+ *    Purchase (its stock revaluation booked on a later day, Stock in hand
+ *    against Stock revaluation pending, is a Journal numbered
+ *    `REVAL-<bill>`); a debit note = Debit Note; otherwise money in = Receipt,
  *    money out = Payment, both = Contra, neither = Journal. Stock moves
  *    (COGS, GRN, transfers, counts) are Journal vouchers: the export is
  *    accounts-only (no Tally stock items), so a Stock Journal would carry
@@ -288,15 +290,37 @@ const isSalesHead = (code: string) =>
 const isSalesReturnsHead = (code: string) =>
   code === 'sales_returns' || code.startsWith('sales_returns.');
 
+/** The heads of a bill's later-day stock revaluation (purchase-projection). */
+const BILL_REVALUATION_HEADS: ReadonlySet<string> = new Set([
+  'inventory',
+  'stock_revaluation_pending',
+]);
+
+/** A purchase bill's later-day stock revaluation: only those two heads. */
+const isBillRevaluation = (
+  sourceType: string,
+  lines: readonly JournalLineIn[],
+) =>
+  sourceType === 'purchase_bill' &&
+  lines.every((l) => BILL_REVALUATION_HEADS.has(l.accountCode));
+
+/** Documents whose voucher type is fixed by what they are. */
+const FIXED_VOUCHER_TYPES: Readonly<Record<string, TallyVoucherType>> = {
+  purchase_bill: 'Purchase',
+  debit_note: 'Debit Note',
+  // RX-45: the opening balances are one journal, never a receipt.
+  opening_balance: 'Journal',
+};
+
 /** The voucher type a posting reads as in Tally (see the header). */
 export function voucherTypeOf(
   sourceType: string,
   lines: readonly JournalLineIn[],
 ): TallyVoucherType {
-  if (sourceType === 'purchase_bill') return 'Purchase';
-  if (sourceType === 'debit_note') return 'Debit Note';
-  // RX-45: the opening balances are one journal, never a receipt.
-  if (sourceType === 'opening_balance') return 'Journal';
+  // A bill's revaluation booked on a later day (no supplier) is a journal.
+  if (isBillRevaluation(sourceType, lines)) return 'Journal';
+  const fixed = FIXED_VOUCHER_TYPES[sourceType];
+  if (fixed) return fixed;
   if (lines.some((l) => isSalesReturnsHead(l.accountCode) && l.debit.gt(0)))
     return 'Credit Note';
   if (lines.some((l) => isSalesHead(l.accountCode) && l.credit.gt(0)))
@@ -520,8 +544,14 @@ export function buildTallyBook(input: MappingInput): TallyBook {
     const isCogs =
       e.sourceType === 'sales_invoice' &&
       !e.lines.some((l) => isSalesHead(l.accountCode));
-    const baseNumber = isCogs
-      ? `${PREFIX.sales_invoice}-${doc.number ?? shortId(e.sourceId)}`
+    // … and so does a bill's later-day stock revaluation.
+    const sharedPrefix = isCogs
+      ? PREFIX.sales_invoice
+      : isBillRevaluation(e.sourceType, e.lines)
+        ? 'REVAL'
+        : null;
+    const baseNumber = sharedPrefix
+      ? `${sharedPrefix}-${doc.number ?? shortId(e.sourceId)}`
       : (doc.number ?? `${PREFIX[e.sourceType] ?? 'J'}-${shortId(e.sourceId)}`);
     const number = isReversal ? `REV-${baseNumber}` : baseNumber;
     const cancelled = reversedOn !== undefined && reversedOn === e.entryDate;

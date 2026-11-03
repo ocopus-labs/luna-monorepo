@@ -19150,6 +19150,7 @@
   "finance_books_acct_sales_returns_at": "बिक्री वापसी @ {rate}%",
   "finance_books_acct_sales_returns_ecom": "बिक्री वापसी (धारा 9(5))",
   "finance_books_acct_stock_in_transit": "रास्ते में स्टॉक",
+  "finance_books_acct_stock_revaluation_pending": "लंबित स्टॉक पुनर्मूल्यांकन (बिल)",
   "finance_books_acct_tax_input": "इनपुट GST",
   "finance_books_acct_tips_payable": "स्टाफ़ को देय टिप",
   "finance_books_acct_upi_clearing": "UPI सेटलमेंट (क्लियरिंग)",

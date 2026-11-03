@@ -41,6 +41,7 @@ import { rowsValue } from './stock-projection';
  *                                           the receipt charges a charges
  *                                           line bills
  *                  Dr Stock in hand         Σ the bill's `revalue` rows
+ *                                           performed on the invoice date
  *                  Dr Purchase price variance  the rest of the taxable value
  *                                           (= RX-05's variance-account part)
  *                  Dr Input CGST/SGST/IGST @ c  heads of ITC-eligible lines
@@ -48,6 +49,15 @@ import { rowsValue } from './stock-projection';
  *                                           s.16(4), no GSTIN, not on GST)
  *                  Dr/Cr Round off          the bill's round-off (≤ ₹1)
  *                  Cr Creditors (supplier)  total
+ *                  (rows posted on a later day than the invoice date go to
+ *                  Stock revaluation pending instead, see below)
+ *   Bill revalued  Dr Stock in hand / Cr Stock revaluation pending: the
+ *   on a later day   `revalue` rows posted on another day than the invoice
+ *                  date (a bill entered after its invoice date), on the day
+ *                  they were posted, so Stock in hand = the stock ledger on
+ *                  every date. The pending head is a current asset, so the
+ *                  month of the invoice date keeps its profit; it nets to
+ *                  zero once the bill is posted
  *   Debit note     Dr Creditors (supplier)  total
  *                  Cr Stock in hand         Σ its `purchase_return` rows
  *                                           (= `stock_value`, never landed +
@@ -207,8 +217,12 @@ export interface PurchaseBillSnapshot {
   }>;
   /** GRNI each line clears (`grniShares`); a line not in it clears its `grnValue`. */
   grni: ReadonlyMap<string, Dec>;
-  /** The bill's `revalue` rows (source `purchase_bill_line`). */
-  revalueRows: Array<{ value: unknown }>;
+  /**
+   * The bill's `revalue` rows (source `purchase_bill_line`). `performedAt`
+   * dates the revaluation (with `ctx.timeZone`); a row without it books on
+   * the invoice date.
+   */
+  revalueRows: Array<{ value: unknown; performedAt?: Date | null }>;
 }
 
 /** Input tax per head at the head's own rate (CGST/SGST half the slab). */
@@ -241,9 +255,68 @@ function taxLines(
   return out;
 }
 
+/**
+ * The bill's revaluation by business day: the stock ledger dates a `revalue`
+ * row when the bill was posted, so Stock in hand must move that day too, or
+ * the books and the stock ledger disagree between the invoice date and the
+ * posting (and a month close across them is blocked for good). The invoice
+ * day's share stays in the bill's own entry.
+ */
+function revaluationByDay(
+  b: PurchaseBillSnapshot,
+  timeZone: string,
+): { onInvoiceDay: Dec; later: Map<string, Dec> } {
+  const invoiceDay = dateKey(b.supplierInvoiceDate);
+  let onInvoiceDay = ZERO();
+  const later = new Map<string, Dec>();
+  for (const r of b.revalueRows) {
+    const v = paisa(dec(r.value));
+    const day = r.performedAt
+      ? formatDateOnlyInTz(r.performedAt, timeZone)
+      : invoiceDay;
+    if (day === invoiceDay) onInvoiceDay = onInvoiceDay.plus(v);
+    else later.set(day, (later.get(day) ?? ZERO()).plus(v));
+  }
+  return { onInvoiceDay, later };
+}
+
+/** Dr/Cr Stock in hand ↔ Stock revaluation pending on the day stock was revalued. */
+function revaluationEntries(
+  b: PurchaseBillSnapshot,
+  byDay: ReadonlyMap<string, Dec>,
+  currency: string,
+): DesiredEntry[] {
+  const out: DesiredEntry[] = [];
+  for (const [day, amount] of [...byDay].sort(([x], [y]) =>
+    x.localeCompare(y),
+  )) {
+    const lines = buildLines([
+      { account: templateAccount('inventory'), amount },
+      {
+        account: templateAccount('stock_revaluation_pending'),
+        amount: amount.negated(),
+      },
+    ]);
+    if (!lines.length) continue;
+    out.push({
+      sourceType: 'purchase_bill',
+      sourceId: b.id,
+      currency,
+      documentDate: day,
+      narration:
+        `Stock revalued by purchase bill ${formatPurchaseBillNumber(b.number)} (${b.supplierInvoiceNo})`.slice(
+          0,
+          300,
+        ),
+      lines,
+    });
+  }
+  return out;
+}
+
 export function projectPurchaseBill(
   b: PurchaseBillSnapshot | null,
-  ctx: { currency: string },
+  ctx: { currency: string; timeZone: string },
 ): DesiredEntry[] {
   if (!b || b.status !== 'posted') return [];
   const signed: SignedLine[] = [];
@@ -258,7 +331,12 @@ export function projectPurchaseBill(
       signed.push(t);
     }
   }
-  const revalued = rowsValue(b.revalueRows);
+  const revaluation = revaluationByDay(b, ctx.timeZone);
+  const revalued = revaluation.onInvoiceDay;
+  const pending = [...revaluation.later.values()].reduce(
+    (s, v) => s.plus(v),
+    ZERO(),
+  );
   const total = paisa(dec(b.totalAmount));
   const roundOff = total.minus(taxable).minus(tax);
   if (roundOff.abs().gt(ROUND_OFF_LIMIT)) {
@@ -273,9 +351,10 @@ export function projectPurchaseBill(
       ...supplier(b.supplierId),
     },
     { account: templateAccount('inventory'), amount: revalued },
+    { account: templateAccount('stock_revaluation_pending'), amount: pending },
     {
       account: templateAccount('purchase_price_variance'),
-      amount: taxable.minus(grni).minus(revalued),
+      amount: taxable.minus(grni).minus(revalued).minus(pending),
     },
     { account: templateAccount('round_off'), amount: roundOff },
     {
@@ -285,7 +364,8 @@ export function projectPurchaseBill(
     },
   );
   const lines = buildLines(signed);
-  if (!lines.length) return [];
+  const later = revaluationEntries(b, revaluation.later, ctx.currency);
+  if (!lines.length) return later;
   return [
     {
       sourceType: 'purchase_bill',
@@ -299,6 +379,7 @@ export function projectPurchaseBill(
         ),
       lines,
     },
+    ...later,
   ];
 }
 
