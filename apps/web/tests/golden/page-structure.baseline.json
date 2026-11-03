@@ -93,6 +93,45 @@
     },
     "assistant": {
       "smallTargets": 0
+    },
+    "settings-general": {
+      "smallTargets": 3
+    },
+    "settings-hours": {
+      "smallTargets": 7
+    },
+    "settings-payment-methods": {
+      "smallTargets": 4
+    },
+    "settings-payment-gateways": {
+      "smallTargets": 2
+    },
+    "settings-tax": {
+      "smallTargets": 5
+    },
+    "settings-promotions": {
+      "smallTargets": 0
+    },
+    "settings-online-store": {
+      "smallTargets": 4
+    },
+    "settings-guest-pages": {
+      "smallTargets": 20
+    },
+    "settings-devices": {
+      "smallTargets": 0
+    },
+    "settings-offline": {
+      "smallTargets": 4
+    },
+    "settings-notifications": {
+      "smallTargets": 2
+    },
+    "settings-features": {
+      "smallTargets": 15
+    },
+    "settings-billing": {
+      "smallTargets": 0
     }
   }
 }
