@@ -3689,7 +3689,6 @@
   "dash_as_of": "as of {time}",
   "dash_ask_placeholder": "Ask about your business",
   "dash_avg_bill": "Average bill",
-  "dash_awaiting_confirmation": "{amount} awaiting confirmation",
   "dash_before": "Before",
   "dash_before_discounts": "Before discounts and refunds",
   "dash_billed_refunded": "{billed} billed, {refunded} refunded",
@@ -3778,9 +3777,7 @@
   "dash_bld_then_by": "Then by",
   "dash_bld_title": "Report builder",
   "dash_bld_truncated": "Showing {shown} of {total} rows; totals cover all rows. Narrow the range or add a filter to see them all.",
-  "dash_by_hour": "{noun} by hour",
   "dash_by_quantity": "By quantity",
-  "dash_by_time_ordered_cmp": "By time ordered · {comparison}",
   "dash_cancelled_count": "{count} cancelled",
   "dash_categories": "Categories",
   "dash_categories_failed": "Couldn’t load categories.",
@@ -3975,22 +3972,6 @@
       }
     }
   ],
-  "dash_count_payments": [
-    {
-      "declarations": [
-        "input count",
-        "input shown",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{shown} payment",
-        "countPlural=other": "{shown} payments"
-      }
-    }
-  ],
   "dash_count_walk_in_bills": [
     {
       "declarations": [
@@ -4026,16 +4007,12 @@
   ],
   "dash_feature_off_body": "That page belongs to {feature}, which is off for this business. An owner can turn it on in Settings.",
   "dash_feature_off_title": "{feature} is turned off",
-  "dash_first_body": "Sales, the busiest hours and what’s selling fill in as soon as you take one. Until then there’s nothing to count, so we don’t show zeros.",
-  "dash_first_title": "Your first {noun} will show up here",
   "dash_first_run_title": "Your first sale shows up here",
   "dash_first_run_body": "Today’s sales, what’s selling and what needs you appear on this page once the till takes a bill.",
   "dash_home_failed_body": "Check your connection and try again.",
   "dash_home_failed_title": "Couldn’t load your home",
   "dash_home_head_title": "Home · {business}",
-  "dash_hour": "Hour",
   "dash_hour_range": "{from} to {to}",
-  "dash_hours_chart_label": "{noun} by hour, {range} {comparison}",
   "dash_hours_label": "{noun} by hour, {comparison}",
   "dash_in_kitchen": [
     {
@@ -4055,13 +4032,9 @@
   ],
   "dash_item_sales": "Item sales",
   "dash_last_weekday": "Last {day}",
-  "dash_money_taken": "Money taken",
-  "dash_money_taken_title": "Payments taken minus refunds paid out, as on the Payments page.",
   "dash_net_sales": "Net sales",
-  "dash_net_sales_title_period": "Bills settled in this period minus refunds made in it, including GST and service charge.",
   "dash_new_noun": "New {noun}",
   "dash_no_noun_period": "No {noun} in this period.",
-  "dash_no_noun_yet": "No {noun} in this period yet.",
   "dash_nothing_sold": "Nothing sold in this period yet.",
   "dash_noun_accounting_exports": "accounting exports",
   "dash_noun_alerts": "alerts",
@@ -4079,7 +4052,6 @@
   "dash_noun_sources": "sources",
   "dash_noun_staff": "staff",
   "dash_noun_trend": "the trend",
-  "dash_now": "Now",
   "dash_now_all_stocked": "All stocked",
   "dash_now_cash_drawer": "Cash drawer",
   "dash_now_closed": "Closed",
@@ -4142,11 +4114,8 @@
   ],
   "dash_now_waiting": "{count} waiting",
   "dash_of_total": "{value} of {total}",
-  "dash_offline_not_saved_line": "{title}. {message}",
   "dash_offline_saved": "Offline · saved {time}",
-  "dash_offline_title_dot": "{title}.",
   "dash_on_this_device": "{time} · On this device",
-  "dash_open_count": "{count} open",
   "dash_open_menu": [
     {
       "declarations": [
@@ -4216,9 +4185,6 @@
   "dash_owner_approvals_empty": "Nothing is waiting. When a till asks for a discount, it shows up here and on your lock screen.",
   "dash_owner_approve_offline": "You can approve or decline once the internet is back.",
   "dash_owner_approved_toast": "Approved. The till can apply it now.",
-  "dash_owner_avg_bill_title": "Bills settled ÷ the number of bills. Refunds don’t change it.",
-  "dash_owner_by_time_ordered": "By time ordered",
-  "dash_owner_by_time_ordered_cmp": "By time ordered · {comparison}",
   "dash_owner_denied_toast": "Denied. The till has been told.",
   "dash_owner_from_till": "From the till",
   "dash_owner_full_dashboard": "Full dashboard",
@@ -4235,9 +4201,7 @@
   "dash_owner_locked_title": "Owner home is locked",
   "dash_owner_minutes": "{count} min",
   "dash_owner_more_figures": "More figures",
-  "dash_owner_net_sales_title": "Bills settled today minus refunds made today, including GST and service charge.",
   "dash_owner_new_sale": "new sale",
-  "dash_owner_no_sales_today": "No sales yet today.",
   "dash_owner_no_screen_lock": "This phone has no screen lock, so Owner home can’t lock. Set one up in the phone’s settings.",
   "dash_owner_not_allowed_body": "Your role in {business} doesn’t include it. Choose another mode for this phone in Account › This device.",
   "dash_owner_not_allowed_title": "Owner home is for owners and managers",
@@ -4278,14 +4242,11 @@
   "dash_owner_relock_hint": "Away from the app for this long, and it asks for your fingerprint, face or screen lock before showing figures again.",
   "dash_owner_relock_label": "Lock Owner home after",
   "dash_owner_request_gone": "That request was already answered or has expired.",
-  "dash_owner_sales_by_hour": "Sales by hour",
   "dash_owner_this_phone": "This phone",
   "dash_owner_today_failed": "Couldn’t load today’s figures.",
   "dash_owner_turn_on_alerts": "Turn on alerts",
   "dash_owner_unlock": "Unlock",
   "dash_previous_period": "Previous period",
-  "dash_range_as_of": "{range} · as of {time}",
-  "dash_recent_noun": "Recent {noun}",
   "dash_recent_sales": "Recent {noun}",
   "dash_recent_col_bill": "Bill",
   "dash_recent_col_where": "Where",
@@ -4443,17 +4404,13 @@
   "dash_sales_range": "Sales, {range}",
   "dash_saved_at": "saved {time}",
   "dash_saved_meta": "Saved {time}",
-  "dash_setup": "Setup",
   "dash_setup_all_done": "Everything is in place. Launch when you are ready.",
   "dash_setup_continue": "Continue setup",
   "dash_setup_failed": "Couldn’t check your setup.",
-  "dash_setup_of": "of {total}",
   "dash_setup_progress": "Setup progress",
   "dash_setup_still_to_do": "Still to do: {steps}.",
   "dash_setup_title": "Finish setting up",
   "dash_share_qr": "Share your QR menu",
-  "dash_show_all_count": "Show all {count}",
-  "dash_show_less": "Show less",
   "dash_sold_count": "{count} sold",
   "dash_sp_caption": "Sales and commission by salesperson, {range}",
   "dash_sp_col_commission": "Commission",

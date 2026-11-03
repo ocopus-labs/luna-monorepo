@@ -323,12 +323,17 @@ export class AnalyticsService {
           total: paidBy.total.range,
           share: sharePct(paidBy.method.range, paidBy.total.range),
           cutShare: sharePct(paidBy.method.cut, paidBy.total.cut),
-          previousShare: sharePct(paidBy.method.previous, paidBy.total.previous),
+          previousShare: sharePct(
+            paidBy.method.previous,
+            paidBy.total.previous,
+          ),
         },
         methods: Object.entries(summary.byMethod ?? {})
           .map(([method, b]) => ({ method, amount: b.gross }))
           .filter((x) => x.amount > 0)
-          .sort((a, b) => b.amount - a.amount || a.method.localeCompare(b.method)),
+          .sort(
+            (a, b) => b.amount - a.amount || a.method.localeCompare(b.method),
+          ),
       },
       excluded: current.excluded,
       spark: spark.map((d) => ({
@@ -388,11 +393,7 @@ export class AnalyticsService {
     businessId: string,
     range: FinanceRange,
   ): Promise<{ approvedAmount: number; paidAmount: number }> {
-    const s = await this.expenses.getSummary(
-      businessId,
-      range.from,
-      range.to,
-    );
+    const s = await this.expenses.getSummary(businessId, range.from, range.to);
     return { approvedAmount: s.approvedAmount, paidAmount: s.paidAmount };
   }
 

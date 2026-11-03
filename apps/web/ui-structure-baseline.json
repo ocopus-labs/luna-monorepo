@@ -5,22 +5,15 @@
   ],
   "rawTables": {
     "src/lib/onboarding/steps/CatalogStep.svelte": 1,
-    "src/routes/(protected)/[business]/[slug]/team/attendance/+page.svelte": 1,
     "src/routes/(store)/order/track/[token]/receipt/+page.svelte": 1
   },
   "pageH1": {
     "src/routes/(device)/pair/[[code]]/+page.svelte": 3,
-    "src/routes/(protected)/[business]/[slug]/dashboard/+page.svelte": 1,
-    "src/routes/(protected)/[business]/[slug]/dashboard/analytics/+page.svelte": 1,
-    "src/routes/(protected)/[business]/[slug]/dashboard/reports/+page.svelte": 1,
-    "src/routes/(protected)/[business]/[slug]/dashboard/reports/builder/+page.svelte": 2,
     "src/routes/(protected)/[business]/[slug]/inventory/transfers/[transferId]/+page.svelte": 1,
     "src/routes/(protected)/[business]/[slug]/inventory/transfers/new/+page.svelte": 1,
     "src/routes/(protected)/[business]/[slug]/owner/+page.svelte": 1,
     "src/routes/(protected)/business/setup/+page.svelte": 2,
-    "src/routes/(protected)/consent/+page.svelte": 1,
-    "src/routes/(protected)/dashboard/subscriptions/result/+page.svelte": 3,
-    "src/routes/(protected)/device/+page.svelte": 1
+    "src/routes/(protected)/consent/+page.svelte": 1
   },
   "privateCopies": {
     "src/lib/account/AccountShell.svelte": 4,
@@ -31,7 +24,7 @@
     "src/lib/account/security/SessionsList.svelte": 1,
     "src/lib/alterations/OrderAlterationsSection.svelte": 1,
     "src/lib/billing/InvoiceList.svelte": 1,
-    "src/lib/billing/PlanLockedNotice.svelte": 5,
+    "src/lib/billing/PlanLockedNotice.svelte": 2,
     "src/lib/billing/PlanSummary.svelte": 1,
     "src/lib/delivery/DeliveryPanel.svelte": 1,
     "src/lib/device/SavedDataSection.svelte": 1,
@@ -44,7 +37,7 @@
     "src/lib/receivables/CustomerAccountSection.svelte": 1,
     "src/lib/returns/CreditPanel.svelte": 2,
     "src/lib/returns/OrderReturnsSection.svelte": 1,
-    "src/lib/section/StateNotice.svelte": 21,
+    "src/lib/section/StateNotice.svelte": 10,
     "src/lib/settings/brand/ConsentSummary.svelte": 2,
     "src/lib/settings/payments/GatewaySection.svelte": 1,
     "src/lib/shell/PlanCard.svelte": 1,

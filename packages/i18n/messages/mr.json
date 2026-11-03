@@ -3689,7 +3689,6 @@
   "dash_as_of": "{time} पर्यंत",
   "dash_ask_placeholder": "तुमच्या बिझनेसबद्दल विचारा",
   "dash_avg_bill": "सरासरी बिल",
-  "dash_awaiting_confirmation": "{amount} खात्री बाकी",
   "dash_before": "आधी",
   "dash_before_discounts": "सूट आणि रिफंडपूर्वी",
   "dash_billed_refunded": "{billed} बिल, {refunded} रिफंड",
@@ -3778,9 +3777,7 @@
   "dash_bld_then_by": "नंतर",
   "dash_bld_title": "रिपोर्ट बिल्डर",
   "dash_bld_truncated": "{total} पैकी {shown} ओळी दिसत आहेत; एकूण सर्व ओळींचे आहे. सर्व पाहण्यासाठी कालावधी कमी करा किंवा फिल्टर जोडा.",
-  "dash_by_hour": "तासानुसार {noun}",
   "dash_by_quantity": "प्रमाणानुसार",
-  "dash_by_time_ordered_cmp": "ऑर्डरच्या वेळेनुसार · {comparison}",
   "dash_cancelled_count": "{count} रद्द",
   "dash_categories": "कॅटेगरी",
   "dash_categories_failed": "कॅटेगरी लोड होऊ शकल्या नाहीत.",
@@ -3975,22 +3972,6 @@
       }
     }
   ],
-  "dash_count_payments": [
-    {
-      "declarations": [
-        "input count",
-        "input shown",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{shown} पेमेंट",
-        "countPlural=other": "{shown} पेमेंट"
-      }
-    }
-  ],
   "dash_count_walk_in_bills": [
     {
       "declarations": [
@@ -4026,16 +4007,12 @@
   ],
   "dash_feature_off_body": "ते पान {feature} चे आहे, जे या बिझनेससाठी बंद आहे. मालक ते सेटिंग्जमध्ये चालू करू शकतात.",
   "dash_feature_off_title": "{feature} बंद आहे",
-  "dash_first_body": "पहिली घेताच विक्री, सर्वात गर्दीचे तास आणि काय विकले जात आहे हे भरले जाईल. तोपर्यंत मोजण्यासारखे काही नाही, म्हणून आम्ही शून्य दाखवत नाही.",
-  "dash_first_title": "तुमची पहिली {noun} इथे दिसेल",
   "dash_first_run_title": "तुमची पहिली विक्री इथे दिसेल",
   "dash_first_run_body": "टिलवर पहिले बिल झाले की आजची विक्री, काय विकले जात आहे आणि तुमच्यासाठी काय आहे ते इथे दिसेल.",
   "dash_home_failed_body": "तुमचे कनेक्शन तपासा आणि पुन्हा प्रयत्न करा.",
   "dash_home_failed_title": "तुमचे होम लोड होऊ शकले नाही",
   "dash_home_head_title": "होम · {business}",
-  "dash_hour": "तास",
   "dash_hour_range": "{from} ते {to}",
-  "dash_hours_chart_label": "तासानुसार {noun}, {range} {comparison}",
   "dash_hours_label": "तासानुसार {noun}, {comparison}",
   "dash_in_kitchen": [
     {
@@ -4055,13 +4032,9 @@
   ],
   "dash_item_sales": "आयटम विक्री",
   "dash_last_weekday": "मागील {day}",
-  "dash_money_taken": "मिळालेली रक्कम",
-  "dash_money_taken_title": "मिळालेली पेमेंट वजा दिलेले रिफंड, पेमेंट पानावर असल्याप्रमाणे.",
   "dash_net_sales": "निव्वळ विक्री",
-  "dash_net_sales_title_period": "या कालावधीत सेटल झालेली बिले वजा याच कालावधीतील रिफंड, GST आणि सर्व्हिस चार्जसह.",
   "dash_new_noun": "नवीन {noun}",
   "dash_no_noun_period": "या कालावधीत {noun} नाहीत.",
-  "dash_no_noun_yet": "या कालावधीत अजून {noun} नाहीत.",
   "dash_nothing_sold": "या कालावधीत अजून काही विकले नाही.",
   "dash_noun_accounting_exports": "अकाउंटिंग एक्सपोर्ट",
   "dash_noun_alerts": "अलर्ट",
@@ -4079,7 +4052,6 @@
   "dash_noun_sources": "स्रोत",
   "dash_noun_staff": "स्टाफ",
   "dash_noun_trend": "ट्रेंड",
-  "dash_now": "आत्ता",
   "dash_now_all_stocked": "सर्व स्टॉकमध्ये",
   "dash_now_cash_drawer": "कॅश ड्रॉवर",
   "dash_now_closed": "बंद",
@@ -4142,11 +4114,8 @@
   ],
   "dash_now_waiting": "{count} बाकी",
   "dash_of_total": "{total} पैकी {value}",
-  "dash_offline_not_saved_line": "{title}. {message}",
   "dash_offline_saved": "ऑफलाइन · {time} ला सेव्ह",
-  "dash_offline_title_dot": "{title}.",
   "dash_on_this_device": "{time} · या डिव्हाइसवर",
-  "dash_open_count": "{count} सुरू",
   "dash_open_menu": [
     {
       "declarations": [
@@ -4216,9 +4185,6 @@
   "dash_owner_approvals_empty": "काहीही बाकी नाही. काउंटरने सूट मागितली की ती इथे आणि तुमच्या लॉक स्क्रीनवर दिसेल.",
   "dash_owner_approve_offline": "इंटरनेट परत आल्यावर तुम्ही मंजूर किंवा नाकारू शकता.",
   "dash_owner_approved_toast": "मंजूर. काउंटर आता ते लावू शकतो.",
-  "dash_owner_avg_bill_title": "सेटल झालेली बिले ÷ बिलांची संख्या. रिफंडने हे बदलत नाही.",
-  "dash_owner_by_time_ordered": "ऑर्डरच्या वेळेनुसार",
-  "dash_owner_by_time_ordered_cmp": "ऑर्डरच्या वेळेनुसार · {comparison}",
   "dash_owner_denied_toast": "नाकारले. काउंटरला कळवले आहे.",
   "dash_owner_from_till": "काउंटरवरून",
   "dash_owner_full_dashboard": "पूर्ण डॅशबोर्ड",
@@ -4235,9 +4201,7 @@
   "dash_owner_locked_title": "ओनर होम लॉक आहे",
   "dash_owner_minutes": "{count} मिनिटे",
   "dash_owner_more_figures": "आणखी आकडे",
-  "dash_owner_net_sales_title": "आज सेटल झालेली बिले वजा आज दिलेले रिफंड, GST आणि सर्व्हिस चार्जसह.",
   "dash_owner_new_sale": "नवीन विक्री",
-  "dash_owner_no_sales_today": "आज अजून विक्री नाही.",
   "dash_owner_no_screen_lock": "या फोनला स्क्रीन लॉक नाही, त्यामुळे ओनर होम लॉक होऊ शकत नाही. फोनच्या सेटिंग्जमध्ये तो लावा.",
   "dash_owner_not_allowed_body": "{business} मधील तुमच्या रोलमध्ये हे नाही. अकाउंट › हे डिव्हाइस मध्ये या फोनसाठी दुसरा मोड निवडा.",
   "dash_owner_not_allowed_title": "ओनर होम मालक आणि मॅनेजरसाठी आहे",
@@ -4278,14 +4242,11 @@
   "dash_owner_relock_hint": "ॲपपासून इतका वेळ दूर राहिल्यास, आकडे पुन्हा दाखवण्यापूर्वी ते तुमचा फिंगरप्रिंट, चेहरा किंवा स्क्रीन लॉक मागेल.",
   "dash_owner_relock_label": "ओनर होम किती वेळाने लॉक व्हावे",
   "dash_owner_request_gone": "त्या विनंतीला आधीच उत्तर दिले आहे किंवा तिची वेळ संपली आहे.",
-  "dash_owner_sales_by_hour": "तासानुसार विक्री",
   "dash_owner_this_phone": "हा फोन",
   "dash_owner_today_failed": "आजचे आकडे लोड होऊ शकले नाहीत.",
   "dash_owner_turn_on_alerts": "अलर्ट चालू करा",
   "dash_owner_unlock": "अनलॉक करा",
   "dash_previous_period": "मागील कालावधी",
-  "dash_range_as_of": "{range} · {time} पर्यंत",
-  "dash_recent_noun": "अलीकडील {noun}",
   "dash_recent_sales": "अलीकडील {noun}",
   "dash_recent_col_bill": "बिल",
   "dash_recent_col_where": "कुठे",
@@ -4443,17 +4404,13 @@
   "dash_sales_range": "विक्री, {range}",
   "dash_saved_at": "{time} ला सेव्ह",
   "dash_saved_meta": "{time} ला जतन केले",
-  "dash_setup": "सेटअप",
   "dash_setup_all_done": "सर्व तयार आहे. तुम्ही तयार असाल तेव्हा लॉन्च करा.",
   "dash_setup_continue": "सेटअप सुरू ठेवा",
   "dash_setup_failed": "तुमचा सेटअप तपासता आला नाही.",
-  "dash_setup_of": "/ {total}",
   "dash_setup_progress": "सेटअपची प्रगती",
   "dash_setup_still_to_do": "अजून बाकी: {steps}.",
   "dash_setup_title": "सेटअप पूर्ण करा",
   "dash_share_qr": "तुमचा QR मेनू शेअर करा",
-  "dash_show_all_count": "सर्व {count} दाखवा",
-  "dash_show_less": "कमी दाखवा",
   "dash_sold_count": "{count} विकले",
   "dash_sp_caption": "सेल्सपर्सननुसार विक्री आणि कमिशन, {range}",
   "dash_sp_col_commission": "कमिशन",

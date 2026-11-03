@@ -89,7 +89,7 @@ export interface ShareWindows {
  * (completed, and those refunded since: the refund is its own day's, as in
  * the payments summary's gross), not deleted, not a disputed UPI, in the
  * business currency, receivable and stored-value tenders left out (they
- * aren't money received). Gross, like the summary's `byMethod.amount`.
+ * aren't money received). Gross, like the summary's `byMethod.gross` (its `amount` is net).
  */
 export async function paymentShareWindows(
   prisma: ReportingClient,
@@ -130,7 +130,9 @@ export async function paymentShareWindows(
   };
 }
 
-function windowed(rows: ReadonlyArray<{ k: string; v: number }>): WindowedFigure {
+function windowed(
+  rows: ReadonlyArray<{ k: string; v: number }>,
+): WindowedFigure {
   const out: WindowedFigure = {
     range: 0,
     cut: 0,
