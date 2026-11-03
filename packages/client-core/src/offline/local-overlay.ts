@@ -315,6 +315,13 @@ export function overlayHome(h: HomeData, f: LocalDayFigures, day: string): HomeD
 }
 
 /** The money overview (`GET …/analytics/overview`, MANAGER+ only) with this device's unsent sales. */
+type SparkPoint = OverviewData['spark'][number];
+const sparkWithLocal = (d: SparkPoint, f: LocalDayFigures): SparkPoint => ({
+  ...d,
+  netSales: round2(d.netSales + f.settledValue),
+  bills: (d.bills ?? 0) + f.settledBills,
+});
+
 export function overlayOverview(o: OverviewData, f: LocalDayFigures, day: string): OverviewData {
   if (!hasLocalFigures(f) || o.range.from !== day || o.range.to !== day) return o;
   const fig = o.figures;
@@ -335,9 +342,10 @@ export function overlayOverview(o: OverviewData, f: LocalDayFigures, day: string
     },
     hours: o.hours.map((h) => {
       const add = f.hours.get(h.hour);
-      return add
-        ? { ...h, orders: h.orders + add.orders, value: round2(h.value + add.value) }
-        : h;
+      return add ? { ...h, orders: h.orders + add.orders, value: round2(h.value + add.value) } : h;
     }),
+    // UI-4h: today's spark point moves with the strip (pieces and the UPI
+    // share have no device-side figure: they stay as saved).
+    spark: (o.spark ?? []).map((d) => (d.date === day ? sparkWithLocal(d, f) : d)),
   };
 }

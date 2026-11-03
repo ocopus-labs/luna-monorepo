@@ -285,7 +285,7 @@
             <Sheet.Title class="truncate text-[1.125rem] leading-7"
               >{displayName(mem.user.name, mem.user.email)}</Sheet.Title
             >
-            {#if mem.user.email}<p class="truncate text-[0.8125rem] text-muted-foreground">
+            {#if mem.user.email}<p class="truncate text-[0.8125rem] text-muted-foreground" data-private>
                 {mem.user.email}
               </p>{/if}
             <p class="mt-1 flex flex-wrap items-center gap-x-2 text-[0.8125rem] text-foreground">

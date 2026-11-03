@@ -9994,6 +9994,20 @@ export const zOverviewItemsDto = z.object({
     totalValue: z.number()
 });
 
+export const zOverviewMethodDto = z.object({
+    amount: z.number(),
+    method: z.string()
+});
+
+export const zOverviewPaidByDto = z.object({
+    amount: z.number(),
+    cutShare: z.number().nullable(),
+    method: z.string(),
+    previousShare: z.number().nullable(),
+    share: z.number().nullable(),
+    total: z.number()
+});
+
 export const zOverviewPendingDto = z.object({
     refundAmount: z.number(),
     selfReportAmount: z.number(),
@@ -10010,8 +10024,11 @@ export const zOverviewFiguresDto = z.object({
     bills: zAnalyticsCountFigureDto,
     discounts: z.number(),
     grossSales: zAnalyticsMoneyFigureDto,
+    itemsSold: zAnalyticsCountFigureDto,
+    methods: z.array(zOverviewMethodDto),
     moneyTaken: zOverviewMoneyTakenDto,
     netSales: zAnalyticsMoneyFigureDto,
+    paidBy: zOverviewPaidByDto,
     refunds: zAnalyticsMoneyFigureDto,
     serviceCharge: z.number(),
     tax: z.number(),
@@ -10030,8 +10047,12 @@ export const zOverviewRecentOrderAmountDto = z.object({
 });
 
 export const zOverviewSparkPointDto = z.object({
+    averageBill: z.number().nullable(),
+    bills: z.number(),
     date: z.string(),
-    netSales: z.number()
+    itemsSold: z.number(),
+    netSales: z.number(),
+    paidByShare: z.number().nullable()
 });
 
 export const zAnalyticsOverviewResponseDto = z.object({

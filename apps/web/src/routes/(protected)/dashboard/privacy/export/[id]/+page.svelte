@@ -78,7 +78,10 @@
 >
 
 <div class="flex max-w-xl flex-col gap-6">
-  <PageHeader class="pb-8 sm:pb-10" title={m.account_privacy_export_title()} />
+  <PageHeader
+    back={{ href: '/dashboard/privacy', label: m.account_privacy_title() }}
+    title={m.account_privacy_export_title()}
+  />
 
   {#if phase === 'working'}
     <p class="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">

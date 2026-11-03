@@ -35,19 +35,30 @@
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
   import {
-    Badge,
+    BucketBar,
     Button,
+    FactList,
     Field,
     Icon,
+    Kpi,
+    KpiGrid,
     PageEmpty,
     PageHeader,
     PageTabs,
     PeriodStepper,
+    Section,
     SegmentedControl,
     Select,
-    Table,
     TableSkeleton,
+    countColumn,
+    moneyColumn,
+    textColumn,
+    type Bucket,
+    type ColumnDef,
   } from '@ocopus/ui';
+  import { TreemapChart } from '@ocopus/ui/charts';
+  import RetailTable from '$lib/reports/retail/RetailTable.svelte';
+  import { figureColumn, nameColumn, retailName } from '$lib/reports/retail/columns';
   import { publicEnv } from '$lib/env';
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
@@ -253,8 +264,200 @@
   );
   const barW = (s: number | null) => (s ? `${(s / curveMax) * 100}%` : '0');
   const csvHref = $derived(`${api}${retailExportPath(businessId, report, query)}`);
-  const nameOf = (r: { name: string; linked: boolean; key: string }) =>
-    r.name || (r.key === 'none' ? m.dash_rr_uncategorised() : m.dash_rr_unnamed());
+
+  // ── UI-4h: tables on the shared DataTable, a summary per report ──────
+  type StRow = RetailSellThroughData['rows'][number];
+  type SizeRow = RetailSizeCurveData['rows'][number];
+  type AgeRow = RetailAgeingData['rows'][number];
+  type AbcRow = RetailAbcData['currencies'][number]['rows'][number];
+  type ValRow = RetailValuationData['rows'][number];
+  type GmRow = RetailGmroiData['rows'][number];
+  const units = (v: number) => m.dash_rr_units({ count: n(v) });
+  const stColumns = (g: RetailGrouping, received: boolean): ColumnDef<StRow>[] => [
+    nameColumn<StRow>(groupingLabel(g)),
+    countColumn<StRow>({ id: 'opening', header: m.dash_rr_col_opening(), count: (r) => r.opening }),
+    ...(received
+      ? [
+          countColumn<StRow>({
+            id: 'received',
+            header: m.dash_rr_col_received(),
+            count: (r) => r.received,
+          }),
+        ]
+      : []),
+    countColumn<StRow>({ id: 'sold', header: m.dash_rr_col_sold(), count: (r) => r.sold }),
+    countColumn<StRow>({ id: 'closing', header: m.dash_rr_col_closing(), count: (r) => r.closing }),
+    figureColumn<StRow>({
+      id: 'st',
+      header: m.dash_rr_col_sell_through(),
+      text: (r) => pct(r.sellThrough),
+      sort: (r) => r.sellThrough,
+    }),
+  ];
+  const sizeColumns: ColumnDef<SizeRow>[] = [
+    textColumn<SizeRow>({
+      id: 'size',
+      header: m.dash_rr_col_size(),
+      value: (r) => r.size,
+      primary: true,
+      def: { enableSorting: false },
+    }),
+    countColumn<SizeRow>({
+      id: 'sold',
+      header: m.dash_rr_col_sold(),
+      count: (r) => r.sold,
+      sub: (r) => pct(r.soldShare),
+      def: { enableSorting: false },
+    }),
+    countColumn<SizeRow>({
+      id: 'onHand',
+      header: m.dash_rr_col_on_hand(),
+      count: (r) => r.onHand,
+      sub: (r) => pct(r.stockShare),
+      def: { enableSorting: false },
+    }),
+    figureColumn<SizeRow>({
+      id: 'gap',
+      header: m.dash_rr_col_gap(),
+      text: (r) => pts(r.gapPts),
+      sort: (r) => r.gapPts,
+      tone: (r) =>
+        r.gapPts !== null && r.gapPts > 5
+          ? 'warning'
+          : r.gapPts !== null && r.gapPts < -5
+            ? 'destructive'
+            : 'default',
+      def: { enableSorting: false },
+    }),
+  ];
+  const ageColumns = (
+    g: RetailGrouping,
+    buckets: readonly string[],
+    unknown: boolean,
+    live: readonly boolean[],
+  ): ColumnDef<AgeRow>[] => [
+    nameColumn<AgeRow>(groupingLabel(g)),
+    moneyColumn<AgeRow>({
+      id: 'value',
+      header: m.dash_rr_col_value(),
+      amount: (r) => r.value,
+      currency: () => stockCurrency,
+      sub: (r) => units(r.onHand),
+    }),
+    ...buckets.flatMap((b, i) =>
+      // A bucket empty on every row is a dead column: its zero is said by the bar.
+      !live[i]
+        ? []
+        : moneyColumn<AgeRow>({
+        id: `b${i}`,
+        header: m.dash_rr_col_days({ range: b }),
+        amount: (r) => r.bucketValue[i] ?? 0,
+        currency: () => stockCurrency,
+        sub: (r) => ((r.bucketQty[i] ?? 0) !== 0 ? units(r.bucketQty[i] ?? 0) : null),
+      }),
+    ),
+    // No stock of unknown age anywhere: the column goes (archetypes §4, no dead columns).
+    ...(unknown
+      ? [
+          moneyColumn<AgeRow>({
+            id: 'unknown',
+            header: m.dash_rr_col_unknown(),
+            amount: (r) => r.unknownValue,
+            currency: () => stockCurrency,
+          }),
+        ]
+      : []),
+  ];
+  const abcColumns = (g: RetailGrouping, measure: string, currency: string): ColumnDef<AbcRow>[] => [
+    nameColumn<AbcRow>(groupingLabel(g)),
+    textColumn<AbcRow>({
+      id: 'class',
+      header: m.dash_rr_col_class(),
+      value: (r) => r.abc,
+      sub: (r) => m.dash_ui4h_rr_rank({ rank: n(r.rank) }),
+      def: { size: 96 },
+    }),
+    countColumn<AbcRow>({ id: 'units', header: m.dash_rr_col_units(), count: (r) => r.units }),
+    moneyColumn<AbcRow>({
+      id: 'value',
+      header: measure === 'margin' ? m.dash_rr_col_margin() : m.dash_rr_col_revenue(),
+      amount: (r) => r.value,
+      currency: () => currency,
+      sub: (r) => m.dash_ui4h_rr_share_cum({ share: pct(r.share), cum: pct(r.cumulative) }),
+    }),
+  ];
+  const valColumns = (g: RetailGrouping, currency: string): ColumnDef<ValRow>[] => [
+    nameColumn<ValRow>(groupingLabel(g)),
+    countColumn<ValRow>({ id: 'items', header: m.dash_rr_col_items(), count: (r) => r.items }),
+    countColumn<ValRow>({
+      id: 'onHand',
+      header: m.dash_rr_col_on_hand(),
+      count: (r) => r.onHand,
+      sub: (r) => (r.negativeItems > 0 ? m.dash_rr_negative({ count: n(r.negativeItems) }) : null),
+      tone: (r) => (r.negativeItems > 0 ? 'warning' : 'default'),
+    }),
+    moneyColumn<ValRow>({
+      id: 'value',
+      header: m.dash_rr_col_value(),
+      amount: (r) => r.value,
+      currency: () => currency,
+    }),
+  ];
+  const ratio = (v: number | null) => (v === null ? '—' : v.toFixed(2));
+  const gmColumns = (g: RetailGrouping, currency: string): ColumnDef<GmRow>[] => [
+    nameColumn<GmRow>(groupingLabel(g)),
+    moneyColumn<GmRow>({
+      id: 'revenue',
+      header: m.dash_rr_col_revenue(),
+      amount: (r) => r.revenue,
+      currency: () => currency,
+      sub: (r) => m.dash_ui4h_rr_cost({ amount: fm(r.cogs, currency) }),
+    }),
+    moneyColumn<GmRow>({
+      id: 'margin',
+      header: m.dash_rr_col_margin(),
+      amount: (r) => r.margin,
+      currency: () => currency,
+      sub: (r) => pct(r.marginPct),
+    }),
+    moneyColumn<GmRow>({
+      id: 'avgInv',
+      header: m.dash_rr_col_avg_inventory(),
+      amount: (r) => r.averageInventory,
+      currency: () => currency,
+    }),
+    figureColumn<GmRow>({
+      id: 'gmroi',
+      header: m.dash_ui4h_rr_col_return(),
+      text: (r) => ratio(r.gmroi),
+      sort: (r) => r.gmroi,
+      sub: (r) =>
+        r.gmroiAnnualised === null
+          ? null
+          : m.dash_ui4h_rr_per_year({ value: ratio(r.gmroiAnnualised) }),
+    }),
+  ];
+  /** Stock value by age, the bucket bar's parts: newest solid, older warmer. */
+  const ageBuckets = (d: RetailAgeingData): Bucket[] => {
+    const last = d.buckets.length - 1;
+    return [
+      ...d.buckets.map((b, i) => ({
+        id: `b${i}`,
+        label: m.dash_rr_col_days({ range: b }),
+        value: d.total.bucketValue[i] ?? 0,
+        display: fm(d.total.bucketValue[i] ?? 0),
+        tone: (i === 0 ? 1 : i >= last ? 'destructive' : i >= last - 1 ? 'warning' : 3) as Bucket['tone'],
+      })),
+      {
+        id: 'unknown',
+        label: m.dash_rr_col_unknown(),
+        value: d.total.unknownValue,
+        display: fm(d.total.unknownValue),
+        tone: 8 as Bucket['tone'],
+        hatched: true,
+      },
+    ];
+  };
 </script>
 
 {#snippet tableSkeleton(rows: number, cols: number)}
@@ -267,22 +470,6 @@
 
 {#snippet quiet(text: string)}
   <p class="border-y py-8 text-center text-sm text-muted-foreground">{text}</p>
-{/snippet}
-
-{#snippet nameCell(r: { name: string; code: string | null; linked: boolean; key: string })}
-  <Table.Cell class="h-11 min-w-32 py-1.5 sm:min-w-40">
-    <span class="flex flex-col">
-      <span class="flex items-center gap-2">
-        <span class={r.name ? 'text-foreground' : 'text-muted-foreground'}>{nameOf(r)}</span>
-        {#if !r.linked && r.key !== 'none'}
-          <Badge tone="neutral">{m.dash_rr_unlinked()}</Badge>
-        {/if}
-      </span>
-      {#if r.code}
-        <span class="font-mono text-[0.75rem] text-muted-foreground">{r.code}</span>
-      {/if}
-    </span>
-  </Table.Cell>
 {/snippet}
 
 {#snippet more(shown: number, count: number)}
@@ -449,7 +636,7 @@
         {/if}
       </div>
 
-      <section aria-labelledby="report-title" class="flex flex-col gap-4" data-section="report">
+      <section aria-labelledby="report-title" class="flex flex-col gap-6" data-section="report">
         <h2 id="report-title" class="sr-only">{reportTitle(report)}</h2>
 
         {#if report === 'sell-through'}
@@ -461,62 +648,27 @@
             {#snippet loading()}{@render tableSkeleton(8, 5)}{/snippet}
             {#snippet empty()}{@render quiet(m.dash_rr_none())}{/snippet}
             {#snippet data(d)}
-              <Table.Root
-                caption={m.dash_rr_caption({ report: reportTitle(report), range: rangeLabel })}
-              >
-                <Table.Header>
-                  <tr class="border-b">
-                    <Table.Head>{groupingLabel(d.by)}</Table.Head>
-                    <Table.Head numeric class="hidden md:table-cell"
-                      >{m.dash_rr_col_opening()}</Table.Head
-                    >
-                    {#if d.total.received !== 0}<Table.Head numeric class="hidden md:table-cell"
-                        >{m.dash_rr_col_received()}</Table.Head
-                      >{/if}
-                    <Table.Head numeric>{m.dash_rr_col_sold()}</Table.Head>
-                    <Table.Head numeric class="hidden sm:table-cell"
-                      >{m.dash_rr_col_closing()}</Table.Head
-                    >
-                    <Table.Head numeric>{m.dash_rr_col_sell_through()}</Table.Head>
-                  </tr>
-                </Table.Header>
-                <Table.Body>
-                  {#each d.rows as r (r.key)}
-                    <Table.Row>
-                      {@render nameCell(r)}
-                      <Table.Cell numeric class="hidden h-11 py-1.5 md:table-cell"
-                        >{n(r.opening)}</Table.Cell
-                      >
-                      {#if d.total.received !== 0}<Table.Cell
-                          numeric
-                          class="hidden h-11 py-1.5 md:table-cell">{n(r.received)}</Table.Cell
-                        >{/if}
-                      <Table.Cell numeric class="h-11 py-1.5">{n(r.sold)}</Table.Cell>
-                      <Table.Cell numeric class="hidden h-11 py-1.5 sm:table-cell"
-                        >{n(r.closing)}</Table.Cell
-                      >
-                      <Table.Cell numeric class="h-11 py-1.5 font-medium"
-                        >{pct(r.sellThrough)}</Table.Cell
-                      >
-                    </Table.Row>
-                  {/each}
-                  <Table.Row class="border-t font-medium" data-total>
-                    <Table.Cell class="h-11 py-1.5">{m.dash_rr_total()}</Table.Cell>
-                    <Table.Cell numeric class="hidden h-11 py-1.5 md:table-cell"
-                      >{n(d.total.opening)}</Table.Cell
-                    >
-                    {#if d.total.received !== 0}<Table.Cell
-                        numeric
-                        class="hidden h-11 py-1.5 md:table-cell">{n(d.total.received)}</Table.Cell
-                      >{/if}
-                    <Table.Cell numeric class="h-11 py-1.5">{n(d.total.sold)}</Table.Cell>
-                    <Table.Cell numeric class="hidden h-11 py-1.5 sm:table-cell"
-                      >{n(d.total.closing)}</Table.Cell
-                    >
-                    <Table.Cell numeric class="h-11 py-1.5">{pct(d.total.sellThrough)}</Table.Cell>
-                  </Table.Row>
-                </Table.Body>
-              </Table.Root>
+              <KpiGrid label={m.dash_rr_caption({ report: reportTitle(report), range: rangeLabel })}>
+                {#snippet lead()}
+                  <Kpi
+                    emphasis="lead"
+                    label={m.dash_rr_col_sell_through()}
+                    value={pct(d.total.sellThrough)}
+                    sub={m.dash_ui4h_rr_st_sub({ sold: n(d.total.sold), opening: n(d.total.opening + d.total.received) })}
+                  />
+                {/snippet}
+                <Kpi label={m.dash_rr_col_sold()} value={n(d.total.sold)} sub={rangeLabel} />
+                <Kpi label={m.dash_rr_col_closing()} value={n(d.total.closing)} sub={m.dash_ui4h_rr_left_now()} />
+              </KpiGrid>
+              {#key `${d.by}|${d.total.received !== 0}`}
+                <RetailTable
+                  rows={d.rows}
+                  columns={stColumns(d.by, d.total.received !== 0)}
+                  getRowId={(r) => r.key}
+                  label={m.dash_rr_caption({ report: reportTitle(report), range: rangeLabel })}
+                  sortBy="sold"
+                />
+              {/key}
               {@render more(d.rows.length, d.count)}
               {@render note(
                 d.total.received === 0
@@ -531,7 +683,7 @@
             noun={m.dash_rr_noun()}
             onRetry={() => void sizeCurve.refetch()}
           >
-            {#snippet loading()}{@render tableSkeleton(7, 5)}{/snippet}
+            {#snippet loading()}{@render tableSkeleton(7, 3)}{/snippet}
             {#snippet empty()}{@render quiet(m.dash_rr_none())}{/snippet}
             {#snippet data(d)}
               <ul class="flex flex-col gap-2" aria-hidden="true" data-curve>
@@ -542,7 +694,7 @@
                       <span class="h-2 rounded-full bg-primary" style="width: {barW(r.soldShare)}"
                       ></span>
                       <span
-                        class="h-2 rounded-full bg-muted-foreground/40"
+                        class="hatch h-2 rounded-full text-muted-foreground/60"
                         style="width: {barW(r.stockShare)}"
                       ></span>
                     </span>
@@ -558,59 +710,19 @@
                   ></span>{m.dash_rr_col_sold_share()}</span
                 >
                 <span class="flex items-center gap-1.5"
-                  ><span class="h-2 w-4 rounded-full bg-muted-foreground/40"
+                  ><span class="hatch h-2 w-4 rounded-full text-muted-foreground/60"
                   ></span>{m.dash_rr_col_stock_share()}</span
                 >
               </p>
-              <Table.Root
-                caption={m.dash_rr_caption({ report: reportTitle(report), range: rangeLabel })}
-              >
-                <Table.Header>
-                  <tr class="border-b">
-                    <Table.Head>{m.dash_rr_col_size()}</Table.Head>
-                    <Table.Head numeric>{m.dash_rr_col_sold()}</Table.Head>
-                    <Table.Head numeric class="hidden sm:table-cell"
-                      >{m.dash_rr_col_sold_share()}</Table.Head
-                    >
-                    <Table.Head numeric>{m.dash_rr_col_on_hand()}</Table.Head>
-                    <Table.Head numeric class="hidden sm:table-cell"
-                      >{m.dash_rr_col_stock_share()}</Table.Head
-                    >
-                    <Table.Head numeric>{m.dash_rr_col_gap()}</Table.Head>
-                  </tr>
-                </Table.Header>
-                <Table.Body>
-                  {#each d.rows as r (r.size)}
-                    <Table.Row>
-                      <Table.Cell class="h-11 py-1.5 font-medium">{r.size}</Table.Cell>
-                      <Table.Cell numeric class="h-11 py-1.5">{n(r.sold)}</Table.Cell>
-                      <Table.Cell numeric class="hidden h-11 py-1.5 sm:table-cell"
-                        >{pct(r.soldShare)}</Table.Cell
-                      >
-                      <Table.Cell numeric class="h-11 py-1.5">{n(r.onHand)}</Table.Cell>
-                      <Table.Cell numeric class="hidden h-11 py-1.5 sm:table-cell"
-                        >{pct(r.stockShare)}</Table.Cell
-                      >
-                      <Table.Cell
-                        numeric
-                        class="h-11 py-1.5 {r.gapPts !== null && r.gapPts > 5
-                          ? 'text-warning-soft-foreground'
-                          : r.gapPts !== null && r.gapPts < -5
-                            ? 'text-destructive'
-                            : ''}">{pts(r.gapPts)}</Table.Cell
-                      >
-                    </Table.Row>
-                  {/each}
-                  <Table.Row class="border-t font-medium" data-total>
-                    <Table.Cell class="h-11 py-1.5">{m.dash_rr_total()}</Table.Cell>
-                    <Table.Cell numeric class="h-11 py-1.5">{n(d.totalSold)}</Table.Cell>
-                    <Table.Cell class="hidden sm:table-cell"></Table.Cell>
-                    <Table.Cell numeric class="h-11 py-1.5">{n(d.totalOnHand)}</Table.Cell>
-                    <Table.Cell class="hidden sm:table-cell"></Table.Cell>
-                    <Table.Cell></Table.Cell>
-                  </Table.Row>
-                </Table.Body>
-              </Table.Root>
+              <RetailTable
+                rows={d.rows}
+                columns={sizeColumns}
+                getRowId={(r) => r.size}
+                label={m.dash_rr_caption({ report: reportTitle(report), range: rangeLabel })}
+              />
+              {@render note(
+                m.dash_ui4h_rr_size_total({ sold: n(d.totalSold), onHand: n(d.totalOnHand) }),
+              )}
               {#if d.unsizedSold > 0 || d.unsizedOnHand > 0}
                 {@render note(
                   m.dash_rr_unsized({ sold: n(d.unsizedSold), onHand: n(d.unsizedOnHand) }),
@@ -628,64 +740,49 @@
             {#snippet loading()}{@render tableSkeleton(6, 6)}{/snippet}
             {#snippet empty()}{@render quiet(m.dash_rr_none_stock())}{/snippet}
             {#snippet data(d)}
-              <Table.Root caption={m.dash_rr_caption_now({ report: reportTitle(report) })}>
-                <Table.Header>
-                  <tr class="border-b">
-                    <Table.Head>{groupingLabel(d.by)}</Table.Head>
-                    <Table.Head numeric>{m.dash_rr_col_value()}</Table.Head>
-                    {#each d.buckets as b (b)}
-                      <Table.Head numeric>{m.dash_rr_col_days({ range: b })}</Table.Head>
-                    {/each}
-                    <Table.Head numeric>{m.dash_rr_col_unknown()}</Table.Head>
-                  </tr>
-                </Table.Header>
-                <Table.Body>
-                  {#each [...d.rows, { ...d.total, name: m.dash_rr_total(), key: 'total' }] as r (r.key)}
-                    <Table.Row class={r.key === 'total' ? 'border-t font-medium' : ''}>
-                      {#if r.key === 'total'}
-                        <Table.Cell class="h-11 py-1.5">{m.dash_rr_total()}</Table.Cell>
-                      {:else}
-                        {@render nameCell(r)}
-                      {/if}
-                      <Table.Cell numeric class="h-11 py-1.5 font-medium">
-                        <span class="flex flex-col items-end">
-                          <span>{fm(r.value)}</span>
-                          <span class="text-[0.75rem] font-normal text-muted-foreground"
-                            >{m.dash_rr_units({ count: n(r.onHand) })}</span
-                          >
-                        </span>
-                      </Table.Cell>
-                      {#each r.bucketValue as v, i (i)}
-                        <Table.Cell numeric class="h-11 py-1.5">
-                          <span class="flex flex-col items-end">
-                            <span class={v === 0 ? 'text-muted-foreground' : ''}
-                              >{v === 0 ? '—' : fm(v)}</span
-                            >
-                            {#if r.bucketQty[i] !== 0}
-                              <span class="text-[0.75rem] text-muted-foreground"
-                                >{m.dash_rr_units({ count: n(r.bucketQty[i] ?? 0) })}</span
-                              >
-                            {/if}
-                          </span>
-                        </Table.Cell>
-                      {/each}
-                      <Table.Cell numeric class="h-11 py-1.5">
-                        {r.unknownValue === 0 ? '—' : fm(r.unknownValue)}
-                      </Table.Cell>
-                    </Table.Row>
-                  {/each}
-                </Table.Body>
-              </Table.Root>
+              <KpiGrid label={m.dash_rr_caption_now({ report: reportTitle(report) })}>
+                {#snippet lead()}
+                  <Kpi
+                    emphasis="lead"
+                    label={m.dash_ui4h_rr_stock_value()}
+                    amount={d.total.value}
+                    currency={stockCurrency}
+                    sub={ageBuckets(d).filter((b) => b.value > 0).length === 1
+                      ? m.dash_ui4h_rr_all_in({
+                          units: units(d.total.onHand),
+                          bucket: ageBuckets(d).find((b) => b.value > 0)?.label ?? '',
+                        })
+                      : units(d.total.onHand)}
+                  >
+                    <BucketBar
+                      label={m.dash_ui4h_rr_by_age()}
+                      buckets={ageBuckets(d)}
+                      total={d.total.value}
+                    />
+                  </Kpi>
+                {/snippet}
+              </KpiGrid>
+              {@const live = d.buckets.map((_, i) => (d.total.bucketValue[i] ?? 0) !== 0)}
+              {#key `${d.by}|${d.buckets.join(',')}|${d.total.unknownValue !== 0}|${live.join(',')}`}
+                <RetailTable
+                  rows={d.rows}
+                  columns={ageColumns(d.by, d.buckets, d.total.unknownValue !== 0, live)}
+                  getRowId={(r) => r.key}
+                  label={m.dash_rr_caption_now({ report: reportTitle(report) })}
+                  sortBy="value"
+                />
+              {/key}
               {@render note(m.dash_rr_ageing_note())}
             {/snippet}
           </SectionView>
         {:else if report === 'abc'}
           <SectionView state={abcState} noun={m.dash_rr_noun()} onRetry={() => void abc.refetch()}>
-            {#snippet loading()}{@render tableSkeleton(8, 4)}{/snippet}
+            {#snippet loading()}{@render tableSkeleton(8, 3)}{/snippet}
             {#snippet empty()}{@render quiet(m.dash_rr_none())}{/snippet}
             {#snippet data(d)}
               {#if abcCurrencies.length > 1}
                 <SegmentedControl
+                  size="touch"
                   aria-label={m.dash_rr_currency()}
                   value={abcCurrency}
                   options={abcCurrencies.map((c) => ({ value: c, label: c }))}
@@ -693,81 +790,26 @@
                 />
               {/if}
               {#if abcBucket}
-                <dl
-                  class="grid grid-cols-1 divide-y border-y sm:grid-cols-3 sm:divide-x sm:divide-y-0"
-                  data-abc-classes
-                >
+                <div data-abc-classes>
+                <KpiGrid label={m.dash_rr_caption({ report: reportTitle(report), range: rangeLabel })}>
                   {#each abcBucket.classes as c (c.abc)}
-                    <div class="flex min-w-0 flex-col gap-0.5 py-3 sm:px-3 sm:first:pl-0">
-                      <dt class="text-[0.8125rem] text-muted-foreground">
-                        {m.dash_rr_class({ abc: c.abc, count: n(c.count) })}
-                      </dt>
-                      <dd class="text-lg font-semibold text-foreground tabular-nums">
-                        {fm(c.value, abcBucket.currency)}
-                      </dd>
-                      <dd class="text-[0.75rem] text-muted-foreground tabular-nums">
-                        {pct(c.share)}
-                      </dd>
-                    </div>
+                    <Kpi
+                      label={m.dash_rr_class({ abc: c.abc, count: n(c.count) })}
+                      amount={c.value}
+                      currency={abcBucket.currency}
+                      sub={m.dash_ui4h_rr_class_share({ share: pct(c.share) })}
+                    />
                   {/each}
-                </dl>
-                <Table.Root
-                  caption={m.dash_rr_caption({ report: reportTitle(report), range: rangeLabel })}
-                >
-                  <Table.Header>
-                    <tr class="border-b">
-                      <Table.Head numeric class="hidden w-12 sm:table-cell"
-                        >{m.dash_rr_col_rank()}</Table.Head
-                      >
-                      <Table.Head>{groupingLabel(d.by)}</Table.Head>
-                      <Table.Head>{m.dash_rr_col_class()}</Table.Head>
-                      <Table.Head numeric class="hidden sm:table-cell"
-                        >{m.dash_rr_col_units()}</Table.Head
-                      >
-                      <Table.Head numeric
-                        >{d.measure === 'margin'
-                          ? m.dash_rr_col_margin()
-                          : m.dash_rr_col_revenue()}</Table.Head
-                      >
-                      <Table.Head numeric class="hidden md:table-cell"
-                        >{m.dash_rr_col_share()}</Table.Head
-                      >
-                      <Table.Head numeric class="hidden md:table-cell"
-                        >{m.dash_rr_col_cumulative()}</Table.Head
-                      >
-                    </tr>
-                  </Table.Header>
-                  <Table.Body>
-                    {#each abcBucket.rows as r (r.key)}
-                      <Table.Row>
-                        <Table.Cell
-                          numeric
-                          class="hidden h-11 py-1.5 text-muted-foreground sm:table-cell"
-                          >{r.rank}</Table.Cell
-                        >
-                        {@render nameCell(r)}
-                        <Table.Cell class="h-11 py-1.5">
-                          <Badge
-                            tone={r.abc === 'A' ? 'success' : r.abc === 'B' ? 'warning' : 'neutral'}
-                            >{r.abc}</Badge
-                          >
-                        </Table.Cell>
-                        <Table.Cell numeric class="hidden h-11 py-1.5 sm:table-cell"
-                          >{n(r.units)}</Table.Cell
-                        >
-                        <Table.Cell numeric class="h-11 py-1.5 font-medium"
-                          >{fm(r.value, abcBucket.currency)}</Table.Cell
-                        >
-                        <Table.Cell numeric class="hidden h-11 py-1.5 md:table-cell"
-                          >{pct(r.share)}</Table.Cell
-                        >
-                        <Table.Cell numeric class="hidden h-11 py-1.5 md:table-cell"
-                          >{pct(r.cumulative)}</Table.Cell
-                        >
-                      </Table.Row>
-                    {/each}
-                  </Table.Body>
-                </Table.Root>
+                </KpiGrid>
+                </div>
+                {#key `${d.by}|${d.measure}|${abcBucket.currency}`}
+                  <RetailTable
+                    rows={abcBucket.rows}
+                    columns={abcColumns(d.by, d.measure, abcBucket.currency)}
+                    getRowId={(r) => r.key}
+                    label={m.dash_rr_caption({ report: reportTitle(report), range: rangeLabel })}
+                  />
+                {/key}
                 {@render more(abcBucket.rows.length, abcBucket.count)}
               {/if}
               {@render note(m.dash_rr_abc_note())}
@@ -782,181 +824,134 @@
             {#snippet loading()}{@render tableSkeleton(6, 3)}{/snippet}
             {#snippet empty()}{@render quiet(m.dash_rr_none_stock())}{/snippet}
             {#snippet data(d)}
-              <Table.Root caption={m.dash_rr_caption_now({ report: reportTitle(report) })}>
-                <Table.Header>
-                  <tr class="border-b">
-                    <Table.Head>{groupingLabel(d.by)}</Table.Head>
-                    <Table.Head numeric class="hidden sm:table-cell"
-                      >{m.dash_rr_col_items()}</Table.Head
-                    >
-                    <Table.Head numeric>{m.dash_rr_col_on_hand()}</Table.Head>
-                    <Table.Head numeric>{m.dash_rr_col_value()}</Table.Head>
-                  </tr>
-                </Table.Header>
-                <Table.Body>
-                  {#each d.rows as r (r.key)}
-                    <Table.Row>
-                      {@render nameCell(r)}
-                      <Table.Cell numeric class="hidden h-11 py-1.5 sm:table-cell"
-                        >{n(r.items)}</Table.Cell
-                      >
-                      <Table.Cell numeric class="h-11 py-1.5">
-                        <span class="flex flex-col items-end">
-                          <span>{n(r.onHand)}</span>
-                          {#if r.negativeItems > 0}
-                            <span class="text-[0.75rem] text-warning-soft-foreground"
-                              >{m.dash_rr_negative({ count: n(r.negativeItems) })}</span
-                            >
-                          {/if}
-                        </span>
-                      </Table.Cell>
-                      <Table.Cell numeric class="h-11 py-1.5 font-medium"
-                        >{fm(r.value, d.currency)}</Table.Cell
-                      >
-                    </Table.Row>
-                  {/each}
-                  <Table.Row class="border-t font-medium" data-total>
-                    <Table.Cell class="h-11 py-1.5">{m.dash_rr_total()}</Table.Cell>
-                    <Table.Cell numeric class="hidden h-11 py-1.5 sm:table-cell"
-                      >{n(d.totalItems)}</Table.Cell
-                    >
-                    <Table.Cell numeric class="h-11 py-1.5">{n(d.totalOnHand)}</Table.Cell>
-                    <Table.Cell numeric class="h-11 py-1.5"
-                      >{fm(d.totalValue, d.currency)}</Table.Cell
-                    >
-                  </Table.Row>
-                </Table.Body>
-              </Table.Root>
+              <KpiGrid label={m.dash_rr_caption_now({ report: reportTitle(report) })}>
+                {#snippet lead()}
+                  <Kpi
+                    emphasis="lead"
+                    label={m.dash_ui4h_rr_stock_value()}
+                    amount={d.totalValue}
+                    currency={d.currency}
+                    sub={m.dash_ui4h_rr_val_sub({ items: n(d.totalItems), units: units(d.totalOnHand) })}
+                  />
+                {/snippet}
+              </KpiGrid>
+              {#if d.rows.filter((r) => r.value > 0).length >= 3}
+                <TreemapChart
+                  label={m.dash_ui4h_rr_val_map({ by: groupingLabel(d.by).toLowerCase() })}
+                  items={d.rows
+                    .filter((r) => r.value > 0)
+                    .map((r) => ({ id: r.key, label: retailName(r), value: r.value, display: fm(r.value, d.currency) }))}
+                  scale={{ kind: 'money', currency: d.currency }}
+                  tone={3}
+                  itemLabel={groupingLabel(d.by)}
+                  valueLabel={m.dash_rr_col_value()}
+                  height="h-64"
+                />
+              {/if}
+              {#key d.by}
+                <RetailTable
+                  rows={d.rows}
+                  columns={valColumns(d.by, d.currency)}
+                  getRowId={(r) => r.key}
+                  label={m.dash_rr_caption_now({ report: reportTitle(report) })}
+                  sortBy="value"
+                />
+              {/key}
               {@render more(d.rows.length, d.count)}
-              <section
-                class="flex flex-col gap-2 border-t pt-6"
-                aria-labelledby="parity-title"
-                data-parity
-              >
-                <h3 id="parity-title" class="text-base font-semibold text-foreground">
-                  {m.dash_rr_parity_title()}
-                </h3>
-                {#if !d.parity.complete}
-                  {@render note(m.dash_rr_parity_filtered())}
-                {:else}
-                  <dl class="flex max-w-xl flex-col text-[0.875rem] leading-7">
-                    <div class="flex justify-between gap-6">
-                      <dt class="text-muted-foreground">{m.dash_rr_parity_valuation()}</dt>
-                      <dd class="tabular-nums">{fm(d.parity.valuation, d.currency)}</dd>
-                    </div>
-                    <div class="flex justify-between gap-6">
-                      <dt class="text-muted-foreground">{m.dash_rr_parity_ledger()}</dt>
-                      <dd class="tabular-nums">{fm(d.parity.stockLedger, d.currency)}</dd>
-                    </div>
-                    <div class="flex justify-between gap-6">
-                      <dt class="text-muted-foreground">{m.dash_rr_parity_books()}</dt>
-                      <dd class="tabular-nums">
-                        {d.parity.books === null ? '—' : fm(d.parity.books, d.currency)}
-                      </dd>
-                    </div>
-                  </dl>
-                  {#if d.parity.offLedgerItems > 0}
-                    {@render note(
-                      m.dash_rr_parity_off_ledger({
-                        count: n(d.parity.offLedgerItems),
-                        amount: fm(d.parity.offLedgerDifference, d.currency),
-                      }),
-                    )}
-                  {/if}
-                  {#if d.parity.roundingDifference !== 0}
-                    {@render note(
-                      m.dash_rr_parity_rounding({
-                        amount: fm(d.parity.roundingDifference, d.currency),
-                      }),
-                    )}
-                  {/if}
-                  {#if d.parity.books === null}
-                    {@render note(m.dash_rr_parity_no_books())}
-                  {:else if d.parity.booksDifference === 0}
-                    <p
-                      class="flex items-center gap-1.5 text-[0.8125rem] text-success"
-                      data-parity-ok
-                    >
-                      <Icon name="check-circle" size={16} />{m.dash_rr_parity_match()}
-                    </p>
+              <Section title={m.dash_rr_parity_title()} level={3}>
+                <div data-parity>
+                  {#if !d.parity.complete}
+                    {@render note(m.dash_rr_parity_filtered())}
                   {:else}
-                    <p class="text-[0.8125rem] text-warning-soft-foreground" data-parity-gap>
-                      {m.dash_rr_parity_gap({
-                        amount: fm(d.parity.booksDifference ?? 0, d.currency),
-                      })}
-                      {#if d.parity.pendingDocuments > 0}
-                        {m.dash_rr_parity_pending({ count: n(d.parity.pendingDocuments) })}
-                      {/if}
-                    </p>
+                    <FactList
+                      label={m.dash_rr_parity_title()}
+                      facts={[
+                        { id: 'val', label: m.dash_rr_parity_valuation(), value: fm(d.parity.valuation, d.currency) },
+                        { id: 'ledger', label: m.dash_rr_parity_ledger(), value: fm(d.parity.stockLedger, d.currency) },
+                        {
+                          id: 'books',
+                          label: m.dash_rr_parity_books(),
+                          value: d.parity.books === null ? '—' : fm(d.parity.books, d.currency),
+                        },
+                      ]}
+                    />
+                    {#if d.parity.offLedgerItems > 0}
+                      {@render note(
+                        m.dash_rr_parity_off_ledger({
+                          count: n(d.parity.offLedgerItems),
+                          amount: fm(d.parity.offLedgerDifference, d.currency),
+                        }),
+                      )}
+                    {/if}
+                    {#if d.parity.roundingDifference !== 0}
+                      {@render note(
+                        m.dash_rr_parity_rounding({
+                          amount: fm(d.parity.roundingDifference, d.currency),
+                        }),
+                      )}
+                    {/if}
+                    {#if d.parity.books === null}
+                      {@render note(m.dash_rr_parity_no_books())}
+                    {:else if d.parity.booksDifference === 0}
+                      <p
+                        class="mt-3 flex items-center gap-1.5 text-[0.8125rem] text-success"
+                        data-parity-ok
+                      >
+                        <Icon name="check-circle" size={16} />{m.dash_rr_parity_match()}
+                      </p>
+                    {:else}
+                      <p class="mt-3 text-[0.8125rem] text-warning-ink" data-parity-gap>
+                        {m.dash_rr_parity_gap({
+                          amount: fm(d.parity.booksDifference ?? 0, d.currency),
+                        })}
+                        {#if d.parity.pendingDocuments > 0}
+                          {m.dash_rr_parity_pending({ count: n(d.parity.pendingDocuments) })}
+                        {/if}
+                      </p>
+                    {/if}
                   {/if}
-                {/if}
-              </section>
+                </div>
+              </Section>
             {/snippet}
           </SectionView>
         {:else if report === 'gmroi'}
           <SectionView state={gmState} noun={m.dash_rr_noun()} onRetry={() => void gmroi.refetch()}>
-            {#snippet loading()}{@render tableSkeleton(6, 5)}{/snippet}
+            {#snippet loading()}{@render tableSkeleton(6, 4)}{/snippet}
             {#snippet empty()}{@render quiet(m.dash_rr_none())}{/snippet}
             {#snippet data(d)}
-              <Table.Root
-                caption={m.dash_rr_caption({ report: reportTitle(report), range: rangeLabel })}
-              >
-                <Table.Header>
-                  <tr class="border-b">
-                    <Table.Head>{groupingLabel(d.by)}</Table.Head>
-                    <Table.Head numeric class="hidden md:table-cell"
-                      >{m.dash_rr_col_revenue()}</Table.Head
-                    >
-                    <Table.Head numeric class="hidden lg:table-cell"
-                      >{m.dash_rr_col_cogs()}</Table.Head
-                    >
-                    <Table.Head numeric>{m.dash_rr_col_margin()}</Table.Head>
-                    <Table.Head numeric class="hidden sm:table-cell"
-                      >{m.dash_rr_col_avg_inventory()}</Table.Head
-                    >
-                    <Table.Head numeric>{m.dash_rr_col_gmroi()}</Table.Head>
-                    <Table.Head numeric class="hidden md:table-cell"
-                      >{m.dash_rr_col_gmroi_year()}</Table.Head
-                    >
-                  </tr>
-                </Table.Header>
-                <Table.Body>
-                  {#each [...d.rows, { ...d.total, key: 'total' }] as r (r.key)}
-                    <Table.Row class={r.key === 'total' ? 'border-t font-medium' : ''}>
-                      {#if r.key === 'total'}
-                        <Table.Cell class="h-11 py-1.5">{m.dash_rr_total()}</Table.Cell>
-                      {:else}
-                        {@render nameCell(r)}
-                      {/if}
-                      <Table.Cell numeric class="hidden h-11 py-1.5 md:table-cell"
-                        >{fm(r.revenue, d.currency)}</Table.Cell
-                      >
-                      <Table.Cell numeric class="hidden h-11 py-1.5 lg:table-cell"
-                        >{fm(r.cogs, d.currency)}</Table.Cell
-                      >
-                      <Table.Cell numeric class="h-11 py-1.5">
-                        <span class="flex flex-col items-end">
-                          <span>{fm(r.margin, d.currency)}</span>
-                          <span class="text-[0.75rem] text-muted-foreground"
-                            >{pct(r.marginPct)}</span
-                          >
-                        </span>
-                      </Table.Cell>
-                      <Table.Cell numeric class="hidden h-11 py-1.5 sm:table-cell"
-                        >{fm(r.averageInventory, d.currency)}</Table.Cell
-                      >
-                      <Table.Cell numeric class="h-11 py-1.5 font-medium"
-                        >{r.gmroi === null ? '—' : r.gmroi.toFixed(2)}</Table.Cell
-                      >
-                      <Table.Cell numeric class="hidden h-11 py-1.5 md:table-cell"
-                        >{r.gmroiAnnualised === null
-                          ? '—'
-                          : r.gmroiAnnualised.toFixed(2)}</Table.Cell
-                      >
-                    </Table.Row>
-                  {/each}
-                </Table.Body>
-              </Table.Root>
+              <KpiGrid label={m.dash_rr_caption({ report: reportTitle(report), range: rangeLabel })}>
+                {#snippet lead()}
+                  <Kpi
+                    emphasis="lead"
+                    label={m.dash_ui4h_rr_col_return()}
+                    value={ratio(d.total.gmroi)}
+                    sub={d.total.gmroiAnnualised === null
+                      ? null
+                      : m.dash_ui4h_rr_per_year({ value: ratio(d.total.gmroiAnnualised) })}
+                  />
+                {/snippet}
+                <Kpi
+                  label={m.dash_rr_col_margin()}
+                  amount={d.total.margin}
+                  currency={d.currency}
+                  sub={pct(d.total.marginPct)}
+                />
+                <Kpi
+                  label={m.dash_rr_col_avg_inventory()}
+                  amount={d.total.averageInventory}
+                  currency={d.currency}
+                  sub={m.dash_ui4h_rr_cost({ amount: fm(d.total.cogs, d.currency) })}
+                />
+              </KpiGrid>
+              {#key `${d.by}|${d.currency}`}
+                <RetailTable
+                  rows={d.rows}
+                  columns={gmColumns(d.by, d.currency)}
+                  getRowId={(r) => r.key}
+                  label={m.dash_rr_caption({ report: reportTitle(report), range: rangeLabel })}
+                  sortBy="margin"
+                />
+              {/key}
               {@render more(d.rows.length, d.count)}
               {@render note(m.dash_rr_gmroi_note())}
               {#if d.otherCurrencies.length}

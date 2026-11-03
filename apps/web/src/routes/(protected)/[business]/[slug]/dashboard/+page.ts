@@ -22,6 +22,8 @@ export const load: PageLoad = async ({ parent }) => {
       setup: allowed('home.setup'),
       newOrder: allowed('home.newOrder'),
       assistant: allowed('home.assistant'),
+      // UI-4h: the items tile's "Top items" link (the analytics page).
+      analytics: allowed('analytics.sales'),
       reports: {
         gst: allowed('gst.summary'),
         exports: allowed('exports.accounting'),

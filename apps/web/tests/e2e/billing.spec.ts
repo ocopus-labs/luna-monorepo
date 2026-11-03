@@ -67,7 +67,11 @@ test('two businesses: trial on the first, Free with the reason on the second; up
 
   // pa21: one row per business, each with its own plan.
   await open(page, '/dashboard/billing');
-  const rows = page.getByRole('list', { name: 'Your businesses' }).locator(':scope > li');
+  // UI-4h: the shared DataTable (a header row, then one row per business).
+  const rows = page
+    .getByRole('table', { name: 'Your businesses' })
+    .getByRole('row')
+    .filter({ hasNot: page.getByRole('columnheader') });
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({ hasText: 'Bandra Social' })).toContainText(/Trial · 1[34] days left/);
   await expect(rows.filter({ hasText: 'Powai Corner' })).toContainText('Free');

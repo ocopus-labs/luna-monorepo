@@ -124,7 +124,7 @@
       />
       <Field.Description>{m.account_region_zone_hint()}</Field.Description>
     </Field.Root>
-    <div class="grid max-w-md gap-5 sm:grid-cols-2">
+    <div class="grid max-w-xl gap-5 sm:grid-cols-[minmax(16rem,1fr)_minmax(10rem,1fr)]">
       <Field.Root>
         <Field.Label>{m.account_region_date_format()}</Field.Label>
         <Select options={dateOptions} bind:value={() => dateFormat, (v) => (dateFormat = v)} />

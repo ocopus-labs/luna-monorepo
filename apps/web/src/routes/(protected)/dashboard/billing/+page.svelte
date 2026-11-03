@@ -4,12 +4,17 @@
   import {
     Alert,
     Button,
-    EmptyState,
+    DataTable,
     ErrorState,
     Icon,
+    PageEmpty,
     PageHeader,
     Skeleton,
     StatusBadge,
+    actionsColumn,
+    createDataTable,
+    renderSnippet,
+    type ColumnDef,
   } from '@ocopus/ui';
   import MovePlanDialog from '$lib/billing/MovePlanDialog.svelte';
   import { accountRowView, trialLine } from '$lib/billing/account-rows';
@@ -48,7 +53,99 @@
   let moveOpen = $state(false);
   const trial = $derived(account.data ? trialLine(account.data.trial) : null);
   const migration = $derived(account.data?.migration ?? null);
+
+  type BillingRow = NonNullable<typeof account.data>['businesses'][number];
+  const columns = $derived<ColumnDef<BillingRow>[]>([
+    {
+      id: 'name',
+      accessorFn: (r) => r.name,
+      header: m.billing_move_business(),
+      meta: { primary: true, label: m.billing_move_business() },
+      cell: ({ row }) => renderSnippet(nameCell, row.original),
+    },
+    {
+      id: 'plan',
+      accessorFn: (r) => r.plan.displayName,
+      header: m.billing_dash_col_plan(),
+      meta: { label: m.billing_dash_col_plan() },
+      cell: ({ row }) => renderSnippet(planCell, row.original),
+    },
+    // No row renews or ends: a column of dashes is dead (archetypes §4).
+    ...((account.data?.businesses ?? []).some((r) => accountRowView(r).next)
+      ? [
+          {
+            id: 'renews',
+            header: m.billing_dash_col_renews(),
+            enableSorting: false,
+            meta: { label: m.billing_dash_col_renews() },
+            cell: ({ row }: { row: { original: BillingRow } }) => renderSnippet(renewsCell, row.original),
+          } satisfies ColumnDef<BillingRow>,
+        ]
+      : []),
+    {
+      id: 'month',
+      header: m.billing_dash_col_month(),
+      enableSorting: false,
+      meta: { numeric: true, label: m.billing_dash_col_month() },
+      cell: ({ row }) => accountRowView(row.original).price,
+    },
+    actionsColumn<BillingRow>({
+      label: (r) => r.name,
+      actions: (r) => [{ label: m.billing_dash_manage(), href: manageHref(r), icon: 'billing' }],
+    }),
+  ]);
+  const table = createDataTable<BillingRow>({
+    get data() {
+      return account.data?.businesses ?? [];
+    },
+    get columns() {
+      return columns;
+    },
+    getRowId: (r) => r.businessId,
+  });
 </script>
+
+{#snippet nameCell(row: BillingRow)}
+  {@const view = accountRowView(row)}
+  <a href={manageHref(row)} class="flex min-h-11 min-w-0 items-center gap-3 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-ring">
+    <span
+      class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground"
+      aria-hidden="true"><Icon name={view.icon} size={20} /></span
+    >
+    <span class="flex min-w-0 flex-col">
+      <span class="truncate text-sm font-medium text-foreground">{row.name}</span>
+      <span class="text-xs text-muted-foreground">{typeLabel(row.type)}</span>
+    </span>
+  </a>
+{/snippet}
+
+{#snippet planCell(row: BillingRow)}
+  {@const view = accountRowView(row)}
+  <span class="flex min-w-0 flex-col gap-0.5">
+    <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span class="text-sm font-medium text-foreground">{row.plan.displayName}</span>
+      {#if view.status.label !== row.plan.displayName && view.status.label !== view.price}<StatusBadge
+          tone={view.status.tone}
+          label={view.status.label}
+        />{/if}
+    </span>
+    {#if view.pending}<span class="text-xs text-muted-foreground">{view.pending}</span>{/if}
+  </span>
+{/snippet}
+
+{#snippet renewsCell(row: BillingRow)}
+  {@const view = accountRowView(row)}
+  {#if view.next}
+    <span class="text-sm whitespace-nowrap"
+      ><span class="text-muted-foreground">{`${view.next.label} `}</span><span
+        class="text-foreground tabular-nums">{view.next.date}</span
+      ></span
+    >
+  {:else}
+    <span class="text-sm text-muted-foreground" title={m.billing_dash_no_renewal()}>—</span>
+  {/if}
+{/snippet}
+
 
 <svelte:head><title>{m.billing_page_title()} · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
@@ -90,20 +187,15 @@
       retrying={account.isFetching}
     />
   {:else if section.current.status === 'empty'}
-    <EmptyState
-      align="start"
-      level={2}
+    <PageEmpty
+      kind="first-run"
       icon="businesses"
       title={m.billing_dash_empty()}
       description={trial?.available
         ? m.billing_dash_empty_trial({ trial: trial.text })
         : m.billing_dash_empty_desc()}
-    >
-      {#snippet actions()}
-        <Button href="/business/setup">{m.billing_dash_create()} <Icon name="arrow-right" /></Button
-        >
-      {/snippet}
-    </EmptyState>
+      action={{ label: m.billing_dash_create(), href: '/business/setup', icon: 'arrow-right' }}
+    />
   {:else if account.data}
     {@const data = account.data}
     <div class="flex flex-col gap-6">
@@ -136,71 +228,7 @@
         </p>
       {/if}
 
-      <div class="flex flex-col">
-        <div
-          class="hidden gap-4 border-b pb-2 text-xs font-medium text-muted-foreground md:grid md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_10rem_7rem_6rem]"
-          aria-hidden="true"
-        >
-          <span>{m.billing_move_business()}</span><span>{m.billing_dash_col_plan()}</span><span
-            >{m.billing_dash_col_renews()}</span
-          ><span class="text-right">{m.billing_dash_col_month()}</span><span></span>
-        </div>
-        <ul
-          class="flex flex-col divide-y border-b md:border-t-0"
-          aria-label={m.billing_dash_your_businesses()}
-        >
-          {#each data.businesses as row (row.businessId)}
-            {@const view = accountRowView(row)}
-            <li
-              class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 py-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_10rem_7rem_6rem]"
-            >
-              <div class="flex min-w-0 items-center gap-3">
-                <span
-                  class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground"
-                  aria-hidden="true"><Icon name={view.icon} size={20} /></span
-                >
-                <div class="flex min-w-0 flex-col">
-                  <span class="truncate text-sm font-medium text-foreground">{row.name}</span>
-                  <span class="text-xs text-muted-foreground">{typeLabel(row.type)}</span>
-                </div>
-              </div>
-              <div
-                class="col-span-2 col-start-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 md:col-span-1 md:col-start-2"
-              >
-                <span class="text-sm font-medium text-foreground">{row.plan.displayName}</span>
-                {#if view.status.label !== row.plan.displayName}<StatusBadge
-                    tone={view.status.tone}
-                    label={view.status.label}
-                  />{/if}
-                {#if view.pending}<span class="w-full text-xs text-muted-foreground"
-                    >{view.pending}</span
-                  >{/if}
-              </div>
-              <div class="col-start-1 text-sm md:col-start-3">
-                {#if view.next}
-                  <span
-                    class="text-muted-foreground {view.next.label === m.billing_row_renews()
-                      ? 'md:sr-only'
-                      : ''}">{`${view.next.label} `}</span
-                  ><span class="text-foreground tabular-nums">{view.next.date}</span>
-                {:else}
-                  <span class="text-muted-foreground">{m.billing_dash_no_renewal()}</span>
-                {/if}
-              </div>
-              <div
-                class="col-start-2 row-start-3 text-right text-sm font-medium text-foreground tabular-nums md:col-start-4 md:row-start-1"
-              >
-                {view.price}
-              </div>
-              <div class="col-start-2 row-start-1 justify-self-end md:col-start-5">
-                <Button href={manageHref(row)} variant="outline" size="sm" class="min-h-11"
-                  >{m.billing_dash_manage()}<span class="sr-only"> {row.name}</span></Button
-                >
-              </div>
-            </li>
-          {/each}
-        </ul>
-      </div>
+      <DataTable model={table} label={m.billing_dash_your_businesses()} stickyFirstColumn />
     </div>
 
     {#if migration?.canMove}

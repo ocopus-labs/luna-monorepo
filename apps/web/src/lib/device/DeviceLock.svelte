@@ -213,7 +213,7 @@
       {:else}
         <form class="flex flex-col gap-5" onsubmit={submit} novalidate autocomplete="off">
           <Field.Root invalid={!!error} required>
-            <Field.Label>PIN</Field.Label>
+            <Field.Label>{m.device_pin_word()}</Field.Label>
             <Input
               type="password"
               inputmode="numeric"
@@ -228,7 +228,7 @@
             />
             {#if error}<Field.Error message={error} />{/if}
           </Field.Root>
-          <Keypad label="PIN" pin onKey={key} disabled={busy} />
+          <Keypad label={m.device_pin_word()} pin onKey={key} disabled={busy} />
           <Button type="submit" size="touch" block loading={busy}>{m.device_unlock()}</Button>
         </form>
       {/if}

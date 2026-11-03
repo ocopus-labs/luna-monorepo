@@ -55,9 +55,9 @@ const analytics = (o: Owner) => `${o.business.base}/dashboard/analytics`;
 
 /** Wait for the strip and the charts to draw. */
 const ready = async (p: Page) => {
-  await p.locator('[data-analytics], [data-state-notice]').first().waitFor();
+  await p.locator('[data-analytics], [data-slot="page-empty"], [data-state-notice]').first().waitFor();
   await p
-    .locator('[data-section="strip"] [data-figure-strip]')
+    .locator('[data-section="strip"] section')
     .first()
     .waitFor({ timeout: 20_000 })
     .catch(() => {});

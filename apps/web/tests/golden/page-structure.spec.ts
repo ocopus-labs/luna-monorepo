@@ -91,6 +91,23 @@ const PAGES: { name: string; path: () => string }[] = [
   { name: 'settings-notifications', path: () => `${STORE}/settings/notifications` },
   { name: 'settings-features', path: () => `${STORE}/settings/features` },
   { name: 'settings-billing', path: () => `${STORE}/settings/billing` },
+  // UI-4h: analytics, team, account.
+  { name: 'owner-home', path: () => `${STORE}/owner` },
+  { name: 'analytics', path: () => `${STORE}/dashboard/analytics` },
+  { name: 'reports-builder', path: () => `${STORE}/dashboard/reports/builder` },
+  { name: 'retail-sell-through', path: () => `${STORE}/dashboard/reports/retail/sell-through` },
+  { name: 'retail-ageing', path: () => `${STORE}/dashboard/reports/retail/ageing` },
+  { name: 'salespeople', path: () => `${STORE}/dashboard/reports/salespeople` },
+  { name: 'exports', path: () => `${STORE}/exports` },
+  { name: 'team-attendance', path: () => `${STORE}/team/attendance` },
+  { name: 'team-leave', path: () => `${STORE}/team/leave` },
+  { name: 'team-schedule', path: () => `${STORE}/team/schedule` },
+  { name: 'account-home', path: () => '/dashboard' },
+  { name: 'account-profile', path: () => '/dashboard/settings' },
+  { name: 'account-security', path: () => '/dashboard/security' },
+  { name: 'account-notifications', path: () => '/dashboard/notifications' },
+  { name: 'account-privacy', path: () => '/dashboard/privacy' },
+  { name: 'account-billing', path: () => '/dashboard/billing' },
 ];
 
 interface PageBaseline {

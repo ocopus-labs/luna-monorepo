@@ -12,7 +12,7 @@ jest.mock('src/modules/expense/expense.service', () => ({
 }));
 
 import type { Prisma } from '@prisma/client';
-import { AnalyticsService } from './analytics.service';
+import { AnalyticsService, paidByMethodFor } from './analytics.service';
 
 /**
  * The overview's comparison wiring (analytics-brief D4): the figures'
@@ -90,5 +90,99 @@ describe('AnalyticsService.getOverview comparison windows', () => {
     const o = await service.getOverview('r-1', {}, 'accountant', NOW);
     expect(o.profit).toBeNull();
     expect(expenses.getSummary).not.toHaveBeenCalled();
+  });
+
+  it('UI-4h tiles: pieces and paid-by read the same cut window as the deltas', async () => {
+    const { service, calls } = build();
+    const o = await service.getOverview('r-1', {}, 'accountant', NOW);
+    expect(o.figures.itemsSold).toEqual({
+      value: 0,
+      compare: { previous: 0, change: 0, changePct: null },
+    });
+    expect(o.figures.paidBy).toMatchObject({
+      method: 'upi',
+      share: null,
+      previousShare: null,
+    });
+    expect(o.figures.methods).toEqual([]);
+    const tiles = calls.filter((q) => q.text.includes("'previous'"));
+    expect(tiles).toHaveLength(2);
+    for (const q of tiles) {
+      expect(hasDate(q, CUT)).toBe(true);
+      expect(q.values).toContain('r-1');
+    }
+    expect(o.spark).toHaveLength(14);
+    expect(o.spark[0]).toMatchObject({
+      bills: 0,
+      averageBill: null,
+      itemsSold: 0,
+      paidByShare: null,
+    });
+  });
+});
+
+describe('AnalyticsService.getOverview tile shapes', () => {
+  it('methods are gross, zeros out, largest first; a spark day averages gross ÷ bills (M9)', async () => {
+    const NOW = new Date('2026-10-10T08:35:00.000Z');
+    const prisma = {
+      business: {
+        findUnique: jest.fn().mockResolvedValue({
+          timezone: 'Asia/Kolkata',
+          currency: 'INR',
+          enabledFeatures: ['analytics'],
+        }),
+      },
+      order: { findMany: jest.fn().mockResolvedValue([]) },
+      $queryRaw: jest.fn((q: Prisma.Sql) =>
+        Promise.resolve(
+          // The by-day sales statement: one day with 3 bills worth 1000.00.
+          q.text.includes('WITH inv AS') && q.text.includes('YYYY-MM-DD')
+            ? [{ k: '2026-10-10', bills: 3, gross: '1000.00', notes: 0 }]
+            : [],
+        ),
+      ),
+    };
+    const g = (gross: number) => ({
+      gross,
+      count: 1,
+      refunds: 0,
+      net: gross,
+      amount: gross,
+      tips: 0,
+    });
+    const payments = {
+      getPaymentSummary: jest.fn().mockResolvedValue({
+        summary: {
+          netAmount: 0,
+          pendingSelfReportAmount: 0,
+          pendingSelfReportCount: 0,
+          pendingRefundAmount: 0,
+          byMethod: { cash: g(300), upi: g(500), card: g(300), other: g(0) },
+        },
+      }),
+    };
+    const service = new AnalyticsService(
+      prisma as never,
+      payments as never,
+      {
+        getCurrentSession: jest.fn().mockResolvedValue({ session: null }),
+      } as never,
+      { getSummary: jest.fn() } as never,
+    );
+    const o = await service.getOverview('r-1', {}, 'accountant', NOW);
+    expect(o.figures.methods).toEqual([
+      { method: 'upi', amount: 500 },
+      { method: 'card', amount: 300 },
+      { method: 'cash', amount: 300 },
+    ]);
+    const day = o.spark.find((d) => d.date === '2026-10-10');
+    expect(day).toMatchObject({ bills: 3, averageBill: 333.33 });
+  });
+});
+
+describe('paidByMethodFor', () => {
+  it('UPI in India, card elsewhere', () => {
+    expect(paidByMethodFor('INR')).toBe('upi');
+    expect(paidByMethodFor('AED')).toBe('card');
   });
 });

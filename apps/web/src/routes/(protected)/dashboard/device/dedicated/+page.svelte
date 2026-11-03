@@ -51,6 +51,7 @@
       opening = null;
     }
   }
+  let ownerSteps = $state(false);
 </script>
 
 <svelte:head><title>{m.device_dedicated_page_title({ app: appName })}</title></svelte:head>
@@ -58,16 +59,10 @@
 <!-- An emphasised term inside a guide sentence: an app or Android setting name. -->
 {#snippet term(name: string)}<span class="text-foreground">{TERMS[name]?.()}</span>{/snippet}
 
-<a
-  href="/dashboard/device"
-  class="-mt-2 mb-4 inline-flex min-h-11 items-center gap-1.5 self-start rounded-md text-sm font-medium text-muted-foreground hover:text-foreground"
->
-  <Icon name="arrow-left" size={16} />{m.device_page_title()}
-</a>
-
 <PageHeader
   class="pb-8 sm:pb-10"
-  title={m.device_page_dedicated_link()}
+  back={{ href: '/dashboard/device', label: m.device_page_title() }}
+    title={m.device_page_dedicated_link()}
   description={m.device_dedicated_lead({ app: appName })}
 />
 
@@ -144,6 +139,20 @@
         />
       </div>
     {/if}
+    <!-- UI-4h: the computer steps (adb) are for whoever sets the device up,
+         not for staff: folded until asked for. -->
+    <Button
+      variant="outline"
+      class="self-start"
+      aria-expanded={ownerSteps}
+      aria-controls="owner-steps"
+      onclick={() => (ownerSteps = !ownerSteps)}
+    >
+      <Icon name={ownerSteps ? 'arrow-up' : 'arrow-down'} size={16} />
+      {ownerSteps ? m.device_dedicated_hide_steps() : m.device_dedicated_show_steps()}
+    </Button>
+    {#if ownerSteps}
+      <div id="owner-steps" class="flex min-w-0 flex-col gap-5">
     <ol class="ml-5 flex list-decimal flex-col gap-2 text-sm leading-6 text-muted-foreground">
       <li>{m.device_dedicated_owner_step1()}</li>
       <li>
@@ -181,6 +190,8 @@
       <li>{m.device_dedicated_owner_step4({ app: appName })}</li>
       <li>{m.device_dedicated_owner_step5()}</li>
     </ol>
+      </div>
+    {/if}
   </div>
 </SettingsGroup>
 

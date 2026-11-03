@@ -5,7 +5,7 @@
       "smallTargets": 0
     },
     "store-dashboard": {
-      "smallTargets": 9
+      "smallTargets": 2
     },
     "products": {
       "smallTargets": 26
@@ -131,6 +131,54 @@
       "smallTargets": 15
     },
     "settings-billing": {
+      "smallTargets": 0
+    },
+    "owner-home": {
+      "smallTargets": 0
+    },
+    "analytics": {
+      "smallTargets": 0
+    },
+    "reports-builder": {
+      "smallTargets": 10
+    },
+    "retail-sell-through": {
+      "smallTargets": 0
+    },
+    "retail-ageing": {
+      "smallTargets": 0
+    },
+    "salespeople": {
+      "smallTargets": 0
+    },
+    "exports": {
+      "smallTargets": 0
+    },
+    "team-attendance": {
+      "smallTargets": 0
+    },
+    "team-leave": {
+      "smallTargets": 0
+    },
+    "team-schedule": {
+      "smallTargets": 0
+    },
+    "account-home": {
+      "smallTargets": 1
+    },
+    "account-profile": {
+      "smallTargets": 0
+    },
+    "account-security": {
+      "smallTargets": 6
+    },
+    "account-notifications": {
+      "smallTargets": 7
+    },
+    "account-privacy": {
+      "smallTargets": 23
+    },
+    "account-billing": {
       "smallTargets": 0
     }
   }

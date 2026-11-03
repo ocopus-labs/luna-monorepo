@@ -67,7 +67,8 @@
     /** Replaces the default "no results" message when filters hide every row. */
     noResults?: Snippet;
     /** Each row links here; the primary column's text becomes the link. */
-    rowHref?: (row: T) => string;
+    /** The row's page; `null` for a row with none (it stays plain text). */
+    rowHref?: (row: T) => string | null;
     /** The row's name for row focus and controls (default: the primary column's value). */
     rowLabel?: (row: T) => string;
     /** Expanded detail panel under a row. */
@@ -314,7 +315,7 @@
     </span>
   {:else if cell.getIsPlaceholder()}
     <span aria-hidden="true"></span>
-  {:else if rowHref && id === primaryId && !row.getIsGrouped()}
+  {:else if rowHref && id === primaryId && !row.getIsGrouped() && rowHref(row.original)}
     <a
       href={rowHref(row.original)}
       data-row-primary

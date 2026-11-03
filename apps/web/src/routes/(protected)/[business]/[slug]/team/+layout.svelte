@@ -2,10 +2,9 @@
   import { m } from '@ocopus/i18n/messages';
   import { teamExportPath } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Button, Icon, PageHeader, PageTabs, Skeleton, Tooltip, cn } from '@ocopus/ui';
+  import { Button, Icon, PageEmpty, PageHeader, PageTabs, Skeleton, countText } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { publicEnv } from '$lib/env';
   import { teamPage } from '$lib/team/access';
@@ -53,7 +52,7 @@
   const base = $derived(t ? `${t.tenant}/team` : '');
   const path = $derived(page.url.pathname.replace(/\/+$/, ''));
   const onMembers = $derived(path === base);
-  const tabs = $derived(
+  const tabList = $derived(
     t
       ? [
           { href: base, label: m.team_tab_members(), current: onMembers },
@@ -62,8 +61,6 @@
                 {
                   href: `${base}/attendance`,
                   label: m.team_member_attendance(),
-                  count: onDuty.data ? onDuty.data.count : null,
-                  countLabel: m.team_fig_on_duty(),
                   current: path === `${base}/attendance`,
                 },
               ]
@@ -95,20 +92,29 @@
 
   const exportHref = $derived(t ? `${publicEnv().PUBLIC_API_BASE}${teamExportPath(t.businessId)}` : '');
 
-  type Figure = { id: string; value: number | null; label: string; loading: boolean };
-  const figures = $derived<Figure[]>(
-    t?.access.stats
-      ? [
-          { id: 'total', value: stats.data?.total ?? null, label: m.team_fig_members({ count: stats.data?.total ?? 0 }), loading: stats.isPending },
-          { id: 'active', value: stats.data?.active ?? null, label: m.team_fig_active(), loading: stats.isPending },
-          ...(t.access.onDuty
-            ? [{ id: 'duty', value: onDuty.data?.count ?? null, label: m.team_fig_on_duty(), loading: onDuty.isPending }]
-            : []),
-          ...(stats.data && stats.data.suspended > 0
-            ? [{ id: 'suspended', value: stats.data.suspended, label: m.team_fig_suspended(), loading: false }]
-            : []),
-        ]
-      : [],
+  /**
+   * The header's meta line (MANAGER+, from `GET team/stats` + on duty): one
+   * sentence of plain counts ("12 members · 10 active · 3 on duty"), said
+   * once here, never as chips or a second strip on the tab.
+   */
+  const metaParts = $derived.by<string[]>(() => {
+    if (!t?.access.stats || !stats.data) return [];
+    const d = stats.data;
+    return [
+      `${countText(d.total)} ${m.team_fig_members({ count: d.total })}`,
+      `${countText(d.active)} ${m.team_fig_active()}`,
+      ...(t.access.onDuty && onDuty.data
+        ? [
+            onDuty.data.count > 0
+              ? `${countText(onDuty.data.count)} ${m.team_fig_on_duty()}`
+              : m.team_nobody_on_duty(),
+          ]
+        : []),
+      ...(d.suspended > 0 ? [`${countText(d.suspended)} ${m.team_fig_suspended()}`] : []),
+    ];
+  });
+  const metaFailed = $derived(
+    !!t?.access.stats && (stats.isError || (!!t.access.onDuty && onDuty.isError)),
   );
 
   function onKeydown(event: KeyboardEvent) {
@@ -126,7 +132,7 @@
         workspace.openInvite();
       }
     } else if (/^[1-9]$/.test(event.key)) {
-      const tab = tabs[Number(event.key) - 1];
+      const tab = tabList[Number(event.key) - 1];
       if (tab) {
         event.preventDefault();
         void goto(tab.href);
@@ -144,99 +150,99 @@
 {#if !t || !business}
   {@render children()}
 {:else if !t.access.read}
-  <PageHeader class="pb-8 sm:pb-10" title={m.nav_team()} />
-  {#if t.access.reason === 'feature_disabled' || t.access.reason === 'feature_unavailable_for_type'}
-    <StateNotice
-      icon="lock"
-      title={m.team_off_title()}
-      body={m.team_off_body()}
-      href="/{business.type}/{business.slug}/settings/features"
-      action={m.section_open_settings()}
-    />
-  {:else if t.access.reason === 'plan'}
-    <StateNotice
-      icon="lock"
-      title={m.team_plan_title()}
-      body={m.team_plan_body()}
-      href="/dashboard/billing"
-      action={m.section_see_plans()}
-    />
-  {:else}
-    <StateNotice
-      icon="forbidden"
-      title={m.team_forbidden_title()}
-      body={m.team_forbidden_body({ business: business.name })}
-    />
-  {/if}
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.nav_team()} />
+    {#if t.access.reason === 'feature_disabled' || t.access.reason === 'feature_unavailable_for_type'}
+      <PageEmpty
+        kind="locked"
+        icon="team"
+        title={m.team_off_title()}
+        description={m.team_off_body()}
+        action={{
+          label: m.section_open_settings(),
+          href: `/${business.type}/${business.slug}/settings/features`,
+        }}
+      />
+    {:else if t.access.reason === 'plan'}
+      <PageEmpty
+        kind="locked"
+        title={m.team_plan_title()}
+        description={m.team_plan_body()}
+        action={{ label: m.section_see_plans(), href: '/dashboard/billing' }}
+      />
+    {:else}
+      <PageEmpty
+        kind="restricted"
+        title={m.team_forbidden_title()}
+        description={m.team_forbidden_body({ business: business.name })}
+      />
+    {/if}
+  </div>
 {:else}
-  <div class="flex min-h-0 flex-col">
-    <header class="flex flex-col gap-2">
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 class="text-[1.5rem] leading-8 font-semibold tracking-[-0.02em] text-foreground">{m.nav_team()}</h1>
+  <div class="flex min-h-0 flex-col gap-6">
+    <PageHeader title={m.nav_team()}>
+      {#snippet meta()}
+        {#if t.access.stats && (stats.isPending || (t.access.onDuty && onDuty.isPending))}
+          <Skeleton class="h-4 w-56" />
+        {:else if metaFailed}
+          <span>{m.team_figure_error_tip()}</span>
+          <Button
+            variant="link"
+            size="sm"
+            class="h-auto px-0 after:-inset-y-3"
+            onclick={() => {
+              void stats.refetch();
+              void onDuty.refetch();
+            }}>{m.common_retry()}</Button
+          >
+        {:else}
+          {#each metaParts as part, i (i)}
+            {#if i > 0}<span aria-hidden="true">·</span>{/if}<span class="tabular-nums">{part}</span>
+          {/each}
+        {/if}
+      {/snippet}
+      {#snippet actions()}
         {#if onMembers}
-          <div class="ml-auto flex items-center gap-2">
-            {#if t.access.exportCsv}
-              <Button href={exportHref} variant="outline" download class="max-sm:hidden">
-                <Icon name="download" size={16} />{m.team_export()}
-              </Button>
-              <Button href={exportHref} download variant="outline" size="icon" aria-label={m.team_export_csv()} class="sm:hidden">
-                <Icon name="download" size={16} />
+          {#if t.access.exportCsv}
+            <Button href={exportHref} variant="outline" download aria-label={m.team_export_csv()}>
+              <Icon name="download" size={16} /><span class="max-sm:sr-only">{m.team_export()}</span>
+            </Button>
+          {/if}
+          {#if t.access.invite}
+            {#if t.access.graceReadOnly}
+              <Button disabled><Icon name="user-add" size={16} />{m.team_invite()}</Button>
+            {:else}
+              <Button
+                onclick={() => workspace.openInvite()}
+                aria-keyshortcuts="I"
+                title={m.team_invite_shortcut()}
+              >
+                <Icon name="user-add" size={16} />
+                <span>{m.team_invite()}</span>
               </Button>
             {/if}
-            {#if t.access.invite}
-              {#if t.access.graceReadOnly}
-                <Button disabled><Icon name="user-add" size={16} />{m.team_invite()}</Button>
-              {:else}
-                <Button onclick={() => workspace.openInvite()} aria-keyshortcuts="I" title={m.team_invite_shortcut()}>
-                  <Icon name="user-add" size={16} />
-                  <span>{m.team_invite()}</span>
-                </Button>
-              {/if}
-            {/if}
+          {/if}
+        {/if}
+      {/snippet}
+      {#snippet tabs()}
+        {#if tabList.length > 1}
+          <div class="border-b">
+            <PageTabs label={m.team_views()} tabs={tabList} />
           </div>
         {/if}
-      </div>
-      {#if figures.length > 0}
-        <div role="group" class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.8125rem] leading-5 text-muted-foreground" aria-label={m.team_figures()}>
-          {#each figures as f, i (f.id)}
-            {#if i > 0}<span aria-hidden="true">·</span>{/if}
-            <span class="inline-flex items-center gap-1">
-              {#if f.loading}
-                <Skeleton class="h-4 w-5" />
-              {:else if f.value === null}
-                <Tooltip content={m.team_figure_error_tip()}>
-                  {#snippet trigger(props)}
-                    <Button
-                      {...props}
-                      variant="link"
-                      size="sm"
-                      class="h-auto px-0 font-medium text-foreground"
-                      aria-label={m.team_figure_error_aria()}
-                      onclick={() => (f.id === 'duty' ? onDuty.refetch() : stats.refetch())}>—</Button
-                    >
-                  {/snippet}
-                </Tooltip>
-              {:else}
-                <span class={cn('font-medium tabular-nums', f.id === 'duty' && f.value > 0 ? 'text-primary' : 'text-foreground')}>{f.value}</span>
-              {/if}
-              {f.label}
-            </span>
-          {/each}
-        </div>
-      {/if}
-      {#if t.access.graceReadOnly}
-        <p class="text-[0.8125rem] text-muted-foreground">
-          {m.team_grace()}
-          {#if t.access.ownerPath}<a href="/dashboard/billing" class="font-medium text-primary underline-offset-4 hover:underline">{m.team_renew_plan()}</a>{/if}
-        </p>
-      {/if}
-      {#if tabs.length > 1}
-        <div class="border-b">
-          <PageTabs label={m.team_views()} {tabs} />
-        </div>
-      {/if}
-    </header>
-    <div class={cn('min-h-0', tabs.length > 1 ? 'pt-3' : 'pt-4')}>
+      {/snippet}
+    </PageHeader>
+    {#if t.access.graceReadOnly}
+      <p class="-mt-2 text-[0.8125rem] text-muted-foreground">
+        {m.team_grace()}
+        {#if t.access.ownerPath}<a
+            href="/dashboard/billing"
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            >{m.team_renew_plan()}</a
+          >{/if}
+      </p>
+    {/if}
+    <div class="min-h-0">
       {@render children()}
     </div>
   </div>

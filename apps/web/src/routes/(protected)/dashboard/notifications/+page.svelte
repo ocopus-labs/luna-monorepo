@@ -12,8 +12,8 @@
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import {
-    Button,
     ErrorState,
+    FormFooter,
     Field,
     PageHeader,
     SettingsGroup,
@@ -23,7 +23,6 @@
   } from '@ocopus/ui';
   import { beforeNavigate } from '$app/navigation';
   import { m } from '@ocopus/i18n/messages';
-  import FormAlert from '$lib/auth/FormAlert.svelte';
   import DeviceAppSection from '$lib/pwa/DeviceAppSection.svelte';
   import DailySummarySubscriptions from '$lib/account/DailySummarySubscriptions.svelte';
   import { publicEnv } from '$lib/env';
@@ -111,6 +110,15 @@
   );
   const marketingDirty = $derived(marketing !== null && marketing !== seedMarketing);
   const dirty = $derived(alertsDirty || marketingDirty);
+  /** How many settings differ from the saved ones (the shared FormFooter's count). */
+  const changes = $derived(
+    (draft && seed
+      ? (Object.keys(draft) as Alerts[]).filter((k) => draft![k] !== seed![k]).length
+      : 0) + (marketingDirty ? 1 : 0),
+  );
+  const loadFailed = $derived(
+    prefsSection.current.status === 'error' || consentSection.current.status === 'error',
+  );
   const canSave = $derived(
     prefsSection.current.status === 'data' && consentSection.current.status === 'data',
   );
@@ -118,8 +126,8 @@
   let saving = $state(false);
   let failure = $state<string | null>(null);
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
+  async function save(event?: Event) {
+    event?.preventDefault();
     if (!canSave || !draft || !dirty) return;
     saving = true;
     failure = null;
@@ -212,7 +220,6 @@
     description={m.account_notif_lead({ email: data.user.email })}
   />
 
-  <FormAlert message={failure} />
 
   <!-- This device (pwa-brief §5.1, §6.8): installing the app and order alerts. -->
   <DeviceAppSection userId={data.user.id} />
@@ -291,23 +298,14 @@
     </div>
   </SettingsGroup>
 
-  <div
-    class="sticky bottom-24 z-10 mt-8 flex flex-wrap items-center justify-end gap-3 border-t bg-background/95 py-4 backdrop-blur md:bottom-0"
-  >
-    <p class="mr-auto text-sm text-muted-foreground" aria-live="polite">
-      {#if !canSave && (prefsSection.current.status === 'error' || consentSection.current.status === 'error')}
-        {m.account_notif_save_off()}
-      {:else if dirty}
-        {m.account_notif_unsaved()}
-      {/if}
-    </p>
-    {#if dirty}<Button variant="ghost" onclick={discard} disabled={saving}
-        >{m.common_discard()}</Button
-      >{/if}
-    <Button type="submit" loading={saving} disabled={!canSave}
-      >{saving ? m.common_saving() : m.account_save_changes()}</Button
-    >
-  </div>
+  <FormFooter
+    class="max-md:bottom-24"
+    changes={canSave ? changes : 0}
+    {saving}
+    error={failure ?? (!canSave && loadFailed ? m.account_notif_save_off() : null)}
+    onSave={() => void save()}
+    onDiscard={discard}
+  />
 </form>
 
 <!-- The owner's daily summary (restroiq-gaps-brief §1.8): Stop per business,

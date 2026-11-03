@@ -35,6 +35,12 @@ import type {
   TopItemsResponseDto,
 } from './dto/home.dto';
 import { recentOrdersInRange } from './home.queries';
+import {
+  itemsSoldWindows,
+  paymentShareWindows,
+  sharePct,
+  type TileWindows,
+} from './home-tiles.queries';
 
 /** Who sees expenses and profit on the overview (§4: not ACCOUNTANT). */
 const PROFIT_ROLES: readonly string[] = [
@@ -45,6 +51,14 @@ const PROFIT_ROLES: readonly string[] = [
 ];
 
 const SPARK_DAYS = 14;
+
+/**
+ * UI-4h: the method the dashboard's "Paid by" tile follows: UPI for an
+ * Indian business, card everywhere else (UPI is India's).
+ */
+export function paidByMethodFor(currency: string): string {
+  return currency === 'INR' ? 'upi' : 'card';
+}
 
 export interface AnalyticsContext {
   timeZone: string;
@@ -145,6 +159,14 @@ export class AnalyticsService {
     );
     const showProfit =
       PROFIT_ROLES.includes(role) && ctx.enabledFeatures.includes('expenses');
+    // UI-4h tiles: like for like (the same cut as the deltas) + the spark days.
+    const tileWindows: TileWindows = {
+      range,
+      cut: cmp.current,
+      previous: cmp.previous,
+      spark: sparkRange,
+    };
+    const paidByMethod = paidByMethodFor(ctx.currency);
 
     // At most DB_FANOUT_LIMIT reads at once (throughput-tuning §5).
     const run = limitConcurrency(dbFanoutLimit());
@@ -160,6 +182,8 @@ export class AnalyticsService {
       recent,
       drawer,
       expenseSummary,
+      pieces,
+      paidBy,
     ] = await Promise.all([
       run(() => salesFigures(this.prisma, { ...base, window: range })),
       run(() => salesFigures(this.prisma, { ...base, window: cmp.previous })),
@@ -215,6 +239,23 @@ export class AnalyticsService {
       showProfit
         ? run(() => this.expenseTotals(businessId, range))
         : Promise.resolve(null),
+      run(() =>
+        itemsSoldWindows(this.prisma, {
+          businessId,
+          currency: ctx.currency,
+          timeZone: ctx.timeZone,
+          windows: tileWindows,
+        }),
+      ),
+      run(() =>
+        paymentShareWindows(this.prisma, {
+          businessId,
+          currency: ctx.currency,
+          timeZone: ctx.timeZone,
+          method: paidByMethod,
+          windows: tileWindows,
+        }),
+      ),
     ]);
 
     // In same-weekday mode the current day is compared only up to now.
@@ -272,9 +313,43 @@ export class AnalyticsService {
             refundAmount: summary.pendingRefundAmount,
           },
         },
+        itemsSold: {
+          value: pieces.range,
+          compare: changeOf(pieces.cut, pieces.previous),
+        },
+        paidBy: {
+          method: paidByMethod,
+          amount: paidBy.method.range,
+          total: paidBy.total.range,
+          share: sharePct(paidBy.method.range, paidBy.total.range),
+          cutShare: sharePct(paidBy.method.cut, paidBy.total.cut),
+          previousShare: sharePct(
+            paidBy.method.previous,
+            paidBy.total.previous,
+          ),
+        },
+        methods: Object.entries(summary.byMethod ?? {})
+          .map(([method, b]) => ({ method, amount: b.gross }))
+          .filter((x) => x.amount > 0)
+          .sort(
+            (a, b) => b.amount - a.amount || a.method.localeCompare(b.method),
+          ),
       },
       excluded: current.excluded,
-      spark: spark.map((d) => ({ date: d.date, netSales: d.netSales })),
+      spark: spark.map((d) => ({
+        date: d.date,
+        netSales: d.netSales,
+        bills: d.bills,
+        averageBill:
+          d.bills > 0
+            ? money(new Prisma.Decimal(d.grossSales).dividedBy(d.bills))
+            : null,
+        itemsSold: pieces.byDay.get(d.date) ?? 0,
+        paidByShare: sharePct(
+          paidBy.method.byDay.get(d.date) ?? 0,
+          paidBy.total.byDay.get(d.date) ?? 0,
+        ),
+      })),
       hours: hours.map((h, i) => ({
         hour: h.hour,
         orders: h.orders,
@@ -318,11 +393,7 @@ export class AnalyticsService {
     businessId: string,
     range: FinanceRange,
   ): Promise<{ approvedAmount: number; paidAmount: number }> {
-    const s = await this.expenses.getSummary(
-      businessId,
-      range.from,
-      range.to,
-    );
+    const s = await this.expenses.getSummary(businessId, range.from, range.to);
     return { approvedAmount: s.approvedAmount, paidAmount: s.paidAmount };
   }
 

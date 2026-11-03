@@ -40,21 +40,22 @@
     Button,
     Checkbox,
     Dialog,
-    EmptyState,
     Field,
     Icon,
     Input,
+    PageEmpty,
+    PageHeader,
     PeriodStepper,
+    Section,
     Select,
     Skeleton,
     Switch,
-    Table,
+    TableSkeleton,
   } from '@ocopus/ui';
+  import ReportResultTable from '$lib/analytics/reports/ReportResultTable.svelte';
   import { methodLabel } from '$lib/finance/format';
   import { orderSourceLabel } from '$lib/i18n/labels';
   import SectionView from '$lib/section/SectionView.svelte';
-  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { tenantBase } from '$lib/tenant/paths';
   import type { PageProps } from './$types';
@@ -264,8 +265,17 @@
       : c.format === 'currency'
         ? formatMoney(v, res?.meta.currency ?? cur)
         : v.toLocaleString('en-IN', { maximumFractionDigits: 3 });
-  const dimCols = $derived(res?.columns.filter((c) => c.kind === 'dimension') ?? []);
   const metCols = $derived(res?.columns.filter((c) => c.kind === 'metric') ?? []);
+  /** The server's TOTAL row (additive figures only), said under the table. */
+  const totalsWords = $derived(
+    res
+      ? metCols
+          .filter((c) => c.additive && res.totals[c.key] != null)
+          .map((c) => `${c.label} ${cell(c, res.totals[c.key])}`)
+          .join(' · ')
+      : '',
+  );
+  const backLink = $derived({ href: `${base}/dashboard/reports`, label: m.dash_reports() });
   const errorText = $derived(result.isError ? toPresentedError(result.error).message : null);
 
   // ── Export (server CSV of the shown result) ──────────────────────────
@@ -335,50 +345,46 @@
 {/snippet}
 
 {#if business && access && access.planLocked}
-  <div class="mx-auto flex w-full max-w-6xl flex-col gap-2 pb-24 sm:pb-8" data-builder>
-    <a
-      href="{base}/dashboard/reports"
-      class="inline-flex min-h-11 items-center gap-1 self-start rounded-md text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-      ><Icon name="arrow-left" size={16} />{m.dash_reports()}</a
-    >
-    <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-      {m.dash_bld_title()}
-    </h1>
-    <PlanLockedNotice
-      feature="full-analytics"
-      tenant={base}
-      owner={access.owner}
-      body={m.dash_bld_locked_body()}
+  <div class="flex flex-col gap-8" data-builder>
+    <PageHeader title={m.dash_bld_title()} back={backLink} />
+    <PageEmpty
+      kind="locked"
+      title={m.dash_an_full_analytics()}
+      description={m.dash_bld_locked_body()}
+      action={access.owner
+        ? { label: m.billing_see_plans(), href: `${base}/settings/billing` }
+        : null}
     />
   </div>
 {:else if business && access && !access.allowed}
-  <StateNotice
-    icon="forbidden"
-    title={m.dash_bld_forbidden_title()}
-    body={m.dash_bld_forbidden_body()}
-  />
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.dash_bld_title()} back={backLink} />
+    <PageEmpty
+      kind="restricted"
+      title={m.dash_bld_forbidden_title()}
+      description={m.dash_bld_forbidden_body()}
+    />
+  </div>
 {:else if business && access}
-  <div class="mx-auto flex w-full max-w-6xl flex-col gap-8 pb-24 sm:pb-8" data-builder>
-    <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div class="flex min-w-0 flex-col gap-1">
-        <a
-          href="{base}/dashboard/reports"
-          class="inline-flex min-h-11 items-center gap-1 self-start rounded-md text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          ><Icon name="arrow-left" size={16} />{m.dash_reports()}</a
+  <div class="flex flex-col gap-8 pb-24 sm:pb-8" data-builder>
+    <PageHeader
+      title={savedReport ? savedReport.name : m.dash_bld_title()}
+      description={m.dash_bld_intro()}
+      back={backLink}
+    >
+      {#snippet meta()}{#if access.readOnly}{m.dash_bld_support_view()}{/if}{/snippet}
+      {#snippet actions()}
+        <!-- Run stays in view at 1280 × 800: the form's submit, in the header. -->
+        <Button
+          type="submit"
+          form="report-form"
+          disabled={!canRun}
+          loading={result.isFetching && !!submitted}
         >
-        <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          {savedReport ? savedReport.name : m.dash_bld_title()}
-        </h1>
-        <p class="text-[0.875rem] leading-6 text-muted-foreground">
-          {m.dash_bld_intro()}
-        </p>
-      </div>
-      {#if access.readOnly}
-        <p class="text-[0.8125rem] text-muted-foreground">
-          {m.dash_bld_support_view()}
-        </p>
-      {/if}
-    </header>
+          <Icon name="start" size={16} />{m.dash_bld_run()}
+        </Button>
+      {/snippet}
+    </PageHeader>
 
     {#if savedMissing}<Alert tone="warning">{savedMissing}</Alert>{/if}
 
@@ -400,6 +406,7 @@
         <div class="grid gap-10 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-12">
           <!-- an17 left: the question. -->
           <form
+            id="report-form"
             class="flex flex-col divide-y border-y"
             aria-label={m.dash_bld_report()}
             onsubmit={(e) => {
@@ -458,10 +465,8 @@
               class="flex flex-col gap-3 py-5"
               aria-describedby={figuresHint ? 'figures-hint' : undefined}
             >
-              <legend class="p-0">
-                <h2 class="text-[0.9375rem] font-semibold text-foreground">
-                  {m.dash_bld_figures()}
-                </h2>
+              <legend class="p-0 text-[0.9375rem] font-semibold text-foreground">
+                {m.dash_bld_figures()}
               </legend>
               {#if figuresHint}
                 <p id="figures-hint" class="text-[0.8125rem] leading-5 text-muted-foreground">
@@ -474,7 +479,7 @@
                   <Field.Root
                     orientation="horizontal"
                     disabled={off}
-                    class="min-h-11 flex-nowrap items-start gap-3 py-1.5"
+                    class="min-h-12 flex-nowrap items-start gap-3 py-2"
                   >
                     <Checkbox
                       class="mt-0.5 shrink-0"
@@ -525,147 +530,107 @@
               </Field.Root>
             </div>
 
-            <div class="flex flex-wrap gap-2 py-5">
-              <Button type="submit" disabled={!canRun} loading={result.isFetching && !!submitted}>
-                <Icon name="start" size={16} />{m.dash_bld_run()}
-              </Button>
-            </div>
           </form>
 
           <!-- an17 right: the answer. -->
-          <section aria-labelledby="result-title" class="flex min-w-0 flex-col gap-4" data-result>
-            <div class="flex flex-wrap items-end justify-between gap-3">
-              <div class="flex flex-col gap-0.5">
-                <h2 id="result-title" class="text-base font-semibold tracking-tight">
-                  {m.dash_bld_result()}
-                </h2>
-                {#if res}
-                  <p class="text-[0.8125rem] text-muted-foreground">
-                    {m.dash_bld_meta({
-                      rows: m.dash_bld_rows_count({
-                        count: res.meta.totalRows,
-                        shown: res.meta.totalRows.toLocaleString('en-IN'),
-                      }),
-                      range:
-                        res.meta.from === res.meta.to
-                          ? res.meta.from
-                          : m.dash_bld_date_range({ from: res.meta.from, to: res.meta.to }),
-                      time: executedAt ?? '',
-                    })}
-                  </p>
-                {/if}
-              </div>
+          <Section
+            title={m.dash_bld_result()}
+            description={res
+              ? m.dash_bld_meta({
+                  rows: m.dash_bld_rows_count({
+                    count: res.meta.totalRows,
+                    shown: res.meta.totalRows.toLocaleString('en-IN'),
+                  }),
+                  range:
+                    res.meta.from === res.meta.to
+                      ? res.meta.from
+                      : m.dash_bld_date_range({ from: res.meta.from, to: res.meta.to }),
+                  time: executedAt ?? '',
+                })
+              : undefined}
+            class="min-w-0"
+          >
+            {#snippet actions()}
               {#if res && res.rows.length > 0}
-                <div class="flex flex-wrap gap-2">
-                  {#if access.exportCsv}
-                    <Button variant="outline" loading={exporting} onclick={exportCsv}>
-                      <Icon name="download" size={16} />{m.dash_bld_export_csv()}
-                    </Button>
-                  {/if}
-                  {#if access.save}
-                    <Button
-                      variant="outline"
-                      onclick={() => {
-                        saveError = null;
-                        saveName = savedReport?.name ?? '';
-                        saveOpen = true;
-                      }}><Icon name="favourite" size={16} />{m.common_save()}</Button
-                    >
-                  {/if}
-                </div>
+                {#if access.exportCsv}
+                  <Button variant="outline" loading={exporting} onclick={exportCsv}>
+                    <Icon name="download" size={16} />{m.dash_bld_export_csv()}
+                  </Button>
+                {/if}
+                {#if access.save}
+                  <Button
+                    variant="outline"
+                    onclick={() => {
+                      saveError = null;
+                      saveName = savedReport?.name ?? '';
+                      saveOpen = true;
+                    }}><Icon name="favourite" size={16} />{m.common_save()}</Button
+                  >
+                {/if}
+              {/if}
+            {/snippet}
+            <div class="flex min-w-0 flex-col gap-4" data-result>
+              {#if savedNote}<Alert tone="success">{savedNote}</Alert>{/if}
+              {#if exportError}<Alert tone="destructive">{exportError}</Alert>{/if}
+
+              {#if !submitted}
+                <PageEmpty
+                  kind="first-run"
+                  icon="reports"
+                  level={3}
+                  title={m.dash_bld_empty_title()}
+                  description={m.dash_bld_empty_body()}
+                />
+              {:else if result.isError && errorText}
+                <Alert tone="destructive" title={m.dash_bld_cant_run()}>{errorText}</Alert>
+              {:else}
+                <SectionView
+                  level={3}
+                  state={resultState}
+                  noun={m.dash_noun_report()}
+                  onRetry={() => void result.refetch()}
+                >
+                  {#snippet loading()}
+                    <TableSkeleton
+                      columns={[{}, { numeric: true }, { numeric: true }]}
+                      rows={6}
+                      label={m.dash_bld_result()}
+                    />
+                  {/snippet}
+                  {#snippet empty()}
+                    <p class="border-y py-8 text-center text-sm text-muted-foreground">
+                      {m.dash_bld_no_rows()}
+                    </p>
+                  {/snippet}
+                  {#snippet data(d)}
+                    {#if d.meta.truncated}
+                      <Alert tone="info">
+                        {m.dash_bld_truncated({
+                          shown: d.meta.rowCount.toLocaleString('en-IN'),
+                          total: d.meta.totalRows.toLocaleString('en-IN'),
+                        })}
+                      </Alert>
+                    {/if}
+                    {#key d.meta.executedAt + d.columns.map((c) => c.key).join(',')}
+                      <ReportResultTable result={d} label={m.dash_bld_result_caption()} />
+                    {/key}
+                    {#if totalsWords || d.meta.excluded.count > 0}
+                      <p class="text-xs text-muted-foreground">
+                        {#if totalsWords}{m.dash_ui4h_bld_totals({ figures: totalsWords })}{/if}
+                        {#if d.meta.excluded.count > 0}
+                          {m.dash_bld_excluded({
+                            count: d.meta.excluded.count.toLocaleString('en-IN'),
+                            currencies: d.meta.excluded.currencies.join(', '),
+                            currency: d.meta.currency,
+                          })}
+                        {/if}
+                      </p>
+                    {/if}
+                  {/snippet}
+                </SectionView>
               {/if}
             </div>
-            {#if savedNote}<Alert tone="success">{savedNote}</Alert>{/if}
-            {#if exportError}<Alert tone="destructive">{exportError}</Alert>{/if}
-
-            {#if !submitted}
-              <EmptyState
-                icon="reports"
-                align="start"
-                level={3}
-                title={m.dash_bld_empty_title()}
-                description={m.dash_bld_empty_body()}
-              />
-            {:else if result.isError && errorText}
-              <Alert tone="destructive" title={m.dash_bld_cant_run()}>{errorText}</Alert>
-            {:else}
-              <SectionView
-                level={3}
-                state={resultState}
-                noun={m.dash_noun_report()}
-                onRetry={() => void result.refetch()}
-              >
-                {#snippet loading()}
-                  <div class="flex flex-col divide-y border-y">
-                    {#each [0, 1, 2, 3, 4, 5] as i (i)}
-                      <div class="flex justify-between gap-4 py-3">
-                        <Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-24" />
-                      </div>
-                    {/each}
-                  </div>
-                {/snippet}
-                {#snippet empty()}
-                  <p class="border-y py-8 text-center text-sm text-muted-foreground">
-                    {m.dash_bld_no_rows()}
-                  </p>
-                {/snippet}
-                {#snippet data(d)}
-                  {#if d.meta.truncated}
-                    <Alert tone="info">
-                      {m.dash_bld_truncated({
-                        shown: d.meta.rowCount.toLocaleString('en-IN'),
-                        total: d.meta.totalRows.toLocaleString('en-IN'),
-                      })}
-                    </Alert>
-                  {/if}
-                  {#if d.meta.excluded.count > 0}
-                    <p class="text-xs text-muted-foreground">
-                      {m.dash_bld_excluded({
-                        count: d.meta.excluded.count.toLocaleString('en-IN'),
-                        currencies: d.meta.excluded.currencies.join(', '),
-                        currency: d.meta.currency,
-                      })}
-                    </p>
-                  {/if}
-                  <Table.Root caption={m.dash_bld_result_caption()}>
-                    <Table.Header>
-                      <tr class="border-b">
-                        {#each dimCols as c (c.key)}<Table.Head>{c.label}</Table.Head>{/each}
-                        {#each metCols as c (c.key)}<Table.Head numeric>{c.label}</Table.Head
-                          >{/each}
-                      </tr>
-                    </Table.Header>
-                    <Table.Body>
-                      {#each d.rows as row, i (row.keys.join('|') || i)}
-                        <Table.Row>
-                          {#each row.labels as label, j (j)}
-                            <Table.Cell class="h-11 max-w-56 truncate py-1.5">{label}</Table.Cell>
-                          {/each}
-                          {#each metCols as c (c.key)}
-                            <Table.Cell numeric class="h-11 py-1.5"
-                              >{cell(c, row.metrics[c.key])}</Table.Cell
-                            >
-                          {/each}
-                        </Table.Row>
-                      {/each}
-                      <Table.Row class="border-t font-medium">
-                        {#each dimCols as c, j (c.key)}
-                          <Table.Cell class="h-11 py-1.5"
-                            >{j === 0 ? m.dash_an_total() : ''}</Table.Cell
-                          >
-                        {/each}
-                        {#each metCols as c (c.key)}
-                          <Table.Cell numeric class="h-11 py-1.5"
-                            >{c.additive ? cell(c, d.totals[c.key]) : ''}</Table.Cell
-                          >
-                        {/each}
-                      </Table.Row>
-                    </Table.Body>
-                  </Table.Root>
-                {/snippet}
-              </SectionView>
-            {/if}
-          </section>
+          </Section>
         </div>
       {/snippet}
     </SectionView>
