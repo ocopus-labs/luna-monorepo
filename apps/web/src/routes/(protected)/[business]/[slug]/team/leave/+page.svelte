@@ -340,7 +340,7 @@
             value={period}
             options={periodOptions}
             onValueChange={onPeriod}
-            aria-label={m.team_leave_dates()}
+            aria-label={`${m.team_leave_dates()}: ${periodOptions.find((o) => o.value === period)?.label ?? ''}`}
             class="w-full sm:w-52"
           />
         {:else}

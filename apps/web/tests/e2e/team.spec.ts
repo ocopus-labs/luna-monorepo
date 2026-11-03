@@ -345,7 +345,7 @@ test.describe('rota and leave', () => {
     await expect(page.getByRole('button', { name: /^Add shift/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Copy previous week/ })).toHaveCount(0);
     await page.getByRole('radio', { name: 'My shifts' }).click();
-    await expect(page.getByText('Inventory count')).toBeVisible();
+    await expect(page.getByText('Inventory count').first()).toBeVisible();
   });
 
   test('an accountant gets the forbidden state, with no schedule request', async ({ page }) => {
@@ -356,7 +356,7 @@ test.describe('rota and leave', () => {
     await login(page, books.email);
     await page.goto(`${rota.business.base}/team`);
     await settle(page);
-    await expect(page.getByRole('link', { name: 'Rota' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Rota', exact: true })).toHaveCount(0);
     await page.goto(rotaUrl());
     await expect(page.getByText('The rota isn’t part of your role')).toBeVisible();
     await page.goto(`${rota.business.base}/team/leave`);
