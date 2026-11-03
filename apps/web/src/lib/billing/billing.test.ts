@@ -542,7 +542,7 @@ describe('plans v2: tier feature lists from the registry', () => {
         'Online ordering on your page, no commission',
         'Online table bookings',
         'Guest reviews and a public reviews page',
-        'Guest page themes, banner and featured dishes',
+        'Guest page themes, banner and featured items',
         'Daily summary on WhatsApp',
         'Staff scheduling',
       ],
