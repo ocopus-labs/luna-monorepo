@@ -482,7 +482,7 @@
         >
           {#each locked as f (f.slug)}
             <div data-feature={f.slug} data-locked class="py-4 first:pt-0 last:pb-0">
-              <SettingRow label={f.label} description={sentence(f.description)}>
+              <SettingRow label={f.label} description={sentence(featureDescription(f.slug, f.description))}>
                 {#snippet control()}
                   <span
                     class="flex items-center gap-1.5 text-sm whitespace-nowrap text-muted-foreground"
