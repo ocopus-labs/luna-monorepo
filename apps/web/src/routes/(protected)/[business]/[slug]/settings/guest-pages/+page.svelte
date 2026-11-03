@@ -676,7 +676,7 @@
         {#snippet footnote()}
           <a href={homeUrl} target="_blank" rel="noopener" class={LINK}>
             {m.settings_guest_home_open()}
-            <Icon name="arrow-up-right" size={14} />
+            <Icon name="arrow-up-right" size={16} />
             <span class="sr-only">{m.store_link_new_tab()}</span>
           </a>
         {/snippet}
@@ -745,7 +745,7 @@
           {#if d.reviews.public}
             <a href={reviewsUrl} target="_blank" rel="noopener" class={LINK}>
               {m.settings_guest_reviews_open()}
-              <Icon name="arrow-up-right" size={14} />
+              <Icon name="arrow-up-right" size={16} />
               <span class="sr-only">{m.store_link_new_tab()}</span>
             </a>
           {/if}
@@ -1078,7 +1078,7 @@
           {#if d.announcement.text.trim()}
             <div class="flex flex-wrap items-center justify-between gap-2">
               <p class="flex items-center gap-2" data-testid="announce-window">
-                <Icon name={annWindow === 'now' ? 'check-circle' : 'time'} size={14} class={annWindow === 'now' ? 'text-success' : ''} />
+                <Icon name={annWindow === 'now' ? 'check-circle' : 'time'} size={16} class={annWindow === 'now' ? 'text-success' : ''} />
                 {annWindow === 'now'
                   ? m.settings_guest_announce_now()
                   : annWindow === 'scheduled'

@@ -442,7 +442,6 @@
                   />
                   <Button
                     variant="outline"
-                    size="sm"
                     loading={checking}
                     disabled={!d.registrationNumber.trim()}
                     onclick={validateGstin}

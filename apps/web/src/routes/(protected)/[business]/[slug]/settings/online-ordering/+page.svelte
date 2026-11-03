@@ -173,7 +173,7 @@
     const s = form.baseline;
     if (!s) return [];
     if (!s.enabled) return [m.set_u4o_online_sum_closed()];
-    const lines = [m.set_u4o_online_sum_open({ vertical })];
+    const lines: string[] = [m.set_u4o_online_sum_open({ vertical })];
     lines.push(s.authEnabled ? m.set_u4o_online_sum_google() : m.set_u4o_online_sum_guest());
     if (s.methods.length > 0) {
       const methods = s.methods

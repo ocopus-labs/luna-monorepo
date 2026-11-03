@@ -52,6 +52,7 @@
   import { METRIC_COPY, billingDate } from '$lib/billing/copy';
   import { suggestedPlanSlug } from '$lib/onboarding/plan-intent';
   import { publicEnv } from '$lib/env';
+  import { businessVertical } from '$lib/i18n/vertical';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
@@ -106,6 +107,7 @@
   );
 
   const b = $derived(billing.data ?? null);
+  const food = $derived(businessVertical() === 'restaurant');
   const owner = $derived(b?.canManage === true);
   const plans = $derived(catalog.data?.plans ?? []);
   const freePlan = $derived(plans.find((p) => isFreePlan(p)) ?? null);
@@ -499,7 +501,9 @@
         ? m.billing_page_plans_desc_autopay()
         : onSale && b.gateway === 'dodo'
           ? m.billing_page_plans_desc_dodo()
-          : m.billing_page_plans_desc()}
+          : food
+            ? m.billing_page_plans_desc()
+            : m.set_u4m_billing_plans_desc()}
       loading={plansSection.current.status === 'loading'}
       class="scroll-mt-6"
     >

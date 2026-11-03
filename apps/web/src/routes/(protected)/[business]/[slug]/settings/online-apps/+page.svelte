@@ -168,12 +168,14 @@
     <ConflictAlert {form} />
     {#if strays.length > 0}
       <Alert tone="warning" title={m.set_u4m_apps_strays_title()}>
-        {m.set_u4m_apps_strays_body({ apps: strays.map((c) => appName(c.channel)).join(', ') })}
+        {m.set_u4m_apps_strays_body({
+          apps: strays
+            .map((c) => appName(c.channel))
+            .reduce((first, second) => m.settings_list_and({ first, second })),
+        })}
         {#snippet actions()}
           {#if !ro}
-            <Button variant="outline" size="sm" onclick={turnOffStrays}
-              >{m.set_u4m_apps_strays_off()}</Button
-            >
+            <Button variant="outline" onclick={turnOffStrays}>{m.set_u4m_apps_strays_off()}</Button>
           {/if}
         {/snippet}
       </Alert>

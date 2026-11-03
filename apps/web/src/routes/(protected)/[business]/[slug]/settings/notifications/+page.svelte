@@ -337,7 +337,7 @@
           {#snippet footnote()}
             {#if !whatsappOnPlan}
               <p class="flex flex-wrap items-center gap-x-2" data-plan-line>
-                <Icon name="lock" size={14} />
+                <Icon name="lock" size={16} />
                 <span>{m.settings_notif_plan_line()}</span>
                 {#if ws.access.isOwner && ws.access.sections.billing.read}
                   <a

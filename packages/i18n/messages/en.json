@@ -23372,5 +23372,6 @@
   "set_u4m_promo_report_desc": "How each offer did: the bills it was on, units and the discount it gave.",
   "set_u4m_promo_report_link": "Open the offers report",
   "set_u4m_offers_empty_desc": "Bills that got an offer at the till show up here. Coupon codes aren't offers: they are counted separately.",
-  "set_u4m_offers_coupons_note": "Only offers the till applies by itself are counted here. Discounts from coupon codes are counted separately, with your coupons."
+  "set_u4m_offers_coupons_note": "Only offers the till applies by itself are counted here. Discounts from coupon codes are counted separately, with your coupons.",
+  "set_u4m_billing_plans_desc": "What each plan adds for this business. Every plan includes GST billing."
 }
