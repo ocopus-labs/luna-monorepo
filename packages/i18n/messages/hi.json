@@ -3582,7 +3582,20 @@
   "dash_an_expenses": "खर्च",
   "dash_an_expenses_title": "इस अवधि की तारीख वाले मंज़ूर और भुगतान हुए खर्च।",
   "dash_an_export": "एक्सपोर्ट",
-  "dash_an_food_cost": "फ़ूड कॉस्ट",
+  "dash_an_food_cost": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "फ़ूड कॉस्ट",
+        "vertical=*": "बिक्री में लागत का हिस्सा"
+      }
+    }
+  ],
   "dash_an_forbidden_body": "इस बिज़नेस में आपके रोल में बिक्री का विश्लेषण शामिल नहीं है। ज़रूरत हो तो मालिक से पूछें।",
   "dash_an_forbidden_title": "एनालिटिक्स मैनेजर और मालिकों के लिए है",
   "dash_an_fridays": "शुक्रवार",

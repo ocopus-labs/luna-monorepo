@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tenderLabel } from '$lib/pos/tenders';
+  import { businessVertical } from '$lib/i18n/vertical';
   import { browser } from '$app/environment';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -1295,7 +1296,7 @@
                     : null}
                 />
                 <Kpi
-                  label={m.dash_an_food_cost()}
+                  label={m.dash_an_food_cost({ vertical: businessVertical() })}
                   value={costs.foodCostPct === null
                     ? '—'
                     : m.dash_an_percent({ value: costs.foodCostPct.toLocaleString('en-IN') })}

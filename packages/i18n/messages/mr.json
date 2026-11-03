@@ -3582,7 +3582,20 @@
   "dash_an_expenses": "खर्च",
   "dash_an_expenses_title": "या कालावधीतील तारखेचे मंजूर आणि भरलेले खर्च.",
   "dash_an_export": "एक्सपोर्ट",
-  "dash_an_food_cost": "फूड कॉस्ट",
+  "dash_an_food_cost": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "फूड कॉस्ट",
+        "vertical=*": "विक्रीतील खर्चाचा वाटा"
+      }
+    }
+  ],
   "dash_an_forbidden_body": "या बिझनेसमधील तुमच्या रोलमध्ये विक्री विश्लेषण नाही. गरज असल्यास मालकाला विचारा.",
   "dash_an_forbidden_title": "ॲनालिटिक्स मॅनेजर आणि मालकांसाठी आहे",
   "dash_an_fridays": "शुक्रवारी",

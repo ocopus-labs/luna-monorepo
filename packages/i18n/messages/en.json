@@ -3582,7 +3582,20 @@
   "dash_an_expenses": "Expenses",
   "dash_an_expenses_title": "Approved and paid expenses dated in this period.",
   "dash_an_export": "Export",
-  "dash_an_food_cost": "Food cost",
+  "dash_an_food_cost": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Food cost",
+        "vertical=*": "Cost share of sales"
+      }
+    }
+  ],
   "dash_an_forbidden_body": "Your role in this business doesn’t include sales analysis. Ask an owner if you need it.",
   "dash_an_forbidden_title": "Analytics is for managers and owners",
   "dash_an_fridays": "Fridays",
