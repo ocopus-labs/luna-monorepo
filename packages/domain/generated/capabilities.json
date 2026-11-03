@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1098,
+  "routeCount": 1100,
   "routes": [
     {
       "method": "GET",
@@ -1500,6 +1500,29 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/admin/metrics/daily",
+      "routePath": "/admin/metrics/daily",
+      "controller": "AdminMetricsController",
+      "handler": "daily",
+      "file": "src/modules/admin/admin-metrics.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/admin/metrics/mrr",
       "routePath": "/admin/metrics/mrr",
       "controller": "AdminMetricsController",
@@ -1527,6 +1550,29 @@
       "routePath": "/admin/metrics/overview",
       "controller": "AdminMetricsController",
       "handler": "overview",
+      "file": "src/modules/admin/admin-metrics.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/metrics/platform-mix",
+      "routePath": "/admin/metrics/platform-mix",
+      "controller": "AdminMetricsController",
+      "handler": "platformMix",
       "file": "src/modules/admin/admin-metrics.controller.ts",
       "mounted": true,
       "public": false,
@@ -6941,7 +6987,12 @@
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
-      "throttle": null,
+      "throttle": {
+        "medium": {
+          "ttl": 60000,
+          "limit": 20
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },

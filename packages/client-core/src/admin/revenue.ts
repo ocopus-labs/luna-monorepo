@@ -37,6 +37,9 @@ export type AiProviderView = Schema<'AiProviderViewDto'>;
 export type AiProviderTest = Schema<'AiProviderTestDto'>;
 export type AiModel = Schema<'AiModelDto'>;
 export type AiModelSync = Schema<'AiModelSyncDto'>;
+export type AdminDaily = Schema<'AdminDailyDto'>;
+export type AdminDailyRow = Schema<'AdminDailyRowDto'>;
+export type AdminPlatformMix = Schema<'AdminPlatformMixDto'>;
 
 export const adminRevenueKeys = {
   metricsOverview: () => ['admin', 'metrics', 'overview'] as const,
@@ -50,6 +53,8 @@ export const adminRevenueKeys = {
   announcements: (q: object) => ['admin', 'announcements', q] as const,
   aiProviders: () => ['admin', 'ai', 'providers'] as const,
   aiModels: () => ['admin', 'ai', 'models'] as const,
+  daily: (from: string, to: string) => ['admin', 'metrics', 'daily', from, to] as const,
+  platformMix: () => ['admin', 'metrics', 'platform-mix'] as const,
 } as const;
 
 // ── Revenue (pa10) ─────────────────────────────────────────────────────
@@ -130,6 +135,22 @@ export function countDelta(current: number, previous: number): string {
 
 /** Both pollers: every 10 s, never from cache, and only while the tab is visible. */
 export const MONITORING_POLL_MS = 10_000;
+
+/** UI-4g: counts per IST day (audit entries, webhooks received and failed), ≤ 366 days. */
+export function fetchAdminDaily(
+  client: PolicyClient,
+  from: string,
+  to: string,
+): Promise<AdminDaily> {
+  return unwrap(
+    client.api.GET('/api/v1/admin/metrics/daily', { params: { query: { from, to } } }),
+  );
+}
+
+/** UI-4g: businesses by plan and by state, and the 90-day signup funnel (counts only). */
+export function fetchPlatformMix(client: PolicyClient): Promise<AdminPlatformMix> {
+  return unwrap(client.api.GET('/api/v1/admin/metrics/platform-mix'));
+}
 
 export function fetchLiveStats(client: PolicyClient): Promise<AdminLiveStats> {
   return unwrap(client.api.GET('/api/v1/admin/live-stats'));

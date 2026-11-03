@@ -985,6 +985,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/metrics/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** UI-4g: counts per IST day (audit entries, webhooks received/failed), ≤ 366 days. */
+        get: operations["AdminMetricsController_daily"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/metrics/mrr": {
         parameters: {
             query?: never;
@@ -1011,6 +1028,23 @@ export interface paths {
         };
         /** P1, P3, P7, P8, P10, P12 + webhook health and open reconcile findings. */
         get: operations["AdminMetricsController_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/metrics/platform-mix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** UI-4g: businesses by plan and by state, and the 90-day signup funnel. */
+        get: operations["AdminMetricsController_platformMix"];
         put?: never;
         post?: never;
         delete?: never;
@@ -16151,6 +16185,24 @@ export interface components {
             /** @enum {string} */
             source: "grandfather" | "comp" | "addon";
         };
+        AdminDailyDto: {
+            /** Format: date-time */
+            asOf: string;
+            /** @description Every day of the range, oldest first, zeros included. */
+            days: components["schemas"]["AdminDailyRowDto"][];
+            from: string;
+            to: string;
+        };
+        AdminDailyRowDto: {
+            /** @description Platform audit log entries written that day. */
+            auditEntries: number;
+            /** @description IST calendar day, `YYYY-MM-DD`. */
+            day: string;
+            /** @description Of those, the ones that failed or need attention now. */
+            webhooksFailed: number;
+            /** @description Webhook deliveries received that day (every provider). */
+            webhooksReceived: number;
+        };
         AdminExtendTrialDto: {
             days: number;
             /** @description Why: goes on the platform audit (3 to 500 characters). */
@@ -16176,6 +16228,15 @@ export interface components {
         };
         AdminFeatureGrantListDto: {
             grants: components["schemas"]["AdminFeatureGrantDto"][];
+        };
+        AdminFunnelDto: {
+            created: number;
+            /** @description The cohort: businesses created in the last `days` days. */
+            days: number;
+            /** @description Made at least one invoiced sale. */
+            firstSale: number;
+            /** @description Of those with a sale, paying through the payment provider now (active or past due). */
+            paying: number;
         };
         AdminHealthDatabaseDto: {
             connected: boolean;
@@ -16383,6 +16444,12 @@ export interface components {
         AdminPlanListDto: {
             plans: components["schemas"]["AdminPlanDto"][];
         };
+        AdminPlanMixRowDto: {
+            businesses: number;
+            name: string;
+            /** @description Plan slug (`free` for a business with no live subscription). */
+            slug: string;
+        };
         AdminPlanMutationResponseDto: {
             message: string;
             plan: components["schemas"]["AdminPlanDetailDto"];
@@ -16437,6 +16504,15 @@ export interface components {
             sgstPaise: number;
             taxablePaise: number;
             totalPaise: number;
+        };
+        AdminPlatformMixDto: {
+            /** Format: date-time */
+            asOf: string;
+            /** @description Businesses (not deleted) by live plan, largest first. */
+            byPlan: components["schemas"]["AdminPlanMixRowDto"][];
+            /** @description Businesses (not deleted) by address state, largest first. */
+            byState: components["schemas"]["AdminStateMixRowDto"][];
+            funnel: components["schemas"]["AdminFunnelDto"];
         };
         AdminRecentBusinessDto: {
             /** Format: date-time */
@@ -16507,6 +16583,11 @@ export interface components {
         AdminRevokeFeatureGrantDto: {
             /** @description Why: goes on the platform audit (3 to 500 characters). */
             reason: string;
+        };
+        AdminStateMixRowDto: {
+            businesses: number;
+            /** @description The state on the business address as written (a code or a name), or null. */
+            state: string | null;
         };
         AdminSubscriptionBillingDetailsDto: {
             /** @description First two and last characters only. */
@@ -37513,6 +37594,30 @@ export interface operations {
             };
         };
     };
+    AdminMetricsController_daily: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM-DD` (IST), inclusive; default 29 days before `to`. */
+                from?: string;
+                /** @description `YYYY-MM-DD` (IST), inclusive; default today; at most 366 days after `from`. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDailyDto"];
+                };
+            };
+        };
+    };
     AdminMetricsController_mrr: {
         parameters: {
             query?: {
@@ -37557,6 +37662,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MetricsOverviewDto"];
+                };
+            };
+        };
+    };
+    AdminMetricsController_platformMix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPlatformMixDto"];
                 };
             };
         };
