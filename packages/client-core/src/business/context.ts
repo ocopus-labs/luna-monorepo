@@ -58,6 +58,8 @@ export interface BusinessSummary {
   readonly featureGraceExpiresAt?: string | null;
   /** The owner of record (from `GET /business`). */
   readonly ownerId?: string;
+  /** UI-4h: the outlet's city from its address (`GET /business`), for the account list. */
+  readonly city?: string | null;
 }
 
 export interface BusinessView extends BusinessSummary {
@@ -257,8 +259,15 @@ export function parseBusinessList(raw: BusinessListResponse): BusinessSummary[] 
         franchiseAccess: b.franchiseAccess,
         featureGraceExpiresAt: b.featureGraceExpiresAt ?? null,
         ownerId: b.ownerId,
+        city: cityOf(b.address),
       };
     });
+}
+
+/** The city line of a stored address, or null (UI-4h account list). */
+function cityOf(address: unknown): string | null {
+  const city = (address as { city?: unknown } | null | undefined)?.city;
+  return typeof city === 'string' && city.trim() ? city.trim() : null;
 }
 
 /** Map a failed context load to its §3.2 screen. Never `/login` for a non-401. */

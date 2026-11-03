@@ -15,7 +15,7 @@
     toPresentedError,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Button, Icon, Progress, Spinner } from '@ocopus/ui';
+  import { Button, Icon, PageHeader, Progress, Spinner } from '@ocopus/ui';
   import { invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
@@ -167,20 +167,11 @@
 {/snippet}
 
 {#snippet heading(title: string, body: string)}
-  <div class="flex flex-col gap-2">
-    <h1 id="result-title" class="text-2xl font-semibold tracking-[-0.02em] text-foreground">
-      {title}
-    </h1>
-    <p class="text-sm leading-6 text-pretty text-muted-foreground">{body}</p>
-  </div>
+  <PageHeader {title} description={body} />
 {/snippet}
 
 <div class="flex flex-1 items-start justify-center pt-6 sm:items-center sm:pt-0">
-  <section
-    class="flex w-full max-w-md flex-col items-start gap-5"
-    aria-labelledby="result-title"
-    aria-live="polite"
-  >
+  <section class="flex w-full max-w-md flex-col items-start gap-5" aria-live="polite">
     {#if !businessId}
       {@render mark('muted', 'minus-circle')}
       {@render heading(m.billing_result_which(), m.billing_result_which_body())}
@@ -191,16 +182,10 @@
       <Button href="/dashboard/billing">{m.billing_result_see_plans()}</Button>
     {:else if outcome.kind === 'pending'}
       {@render mark('muted', null)}
-      <div class="flex flex-col gap-2">
-        <h1 id="result-title" class="text-2xl font-semibold tracking-[-0.02em] text-foreground">
-          {m.billing_result_confirming({ business: businessName })}
-        </h1>
-        <p class="text-sm leading-6 text-pretty text-muted-foreground">
-          {from === 'change' ? m.billing_result_change_wait() : m.billing_result_payment_wait()}
-          {#if offline}
-            {m.billing_result_offline()}{/if}
-        </p>
-      </div>
+      <PageHeader
+        title={m.billing_result_confirming({ business: businessName })}
+        description={`${from === 'change' ? m.billing_result_change_wait() : m.billing_result_payment_wait()}${offline ? ` ${m.billing_result_offline()}` : ''}`}
+      />
       <Progress
         hatched
         value={waited}
@@ -266,9 +251,7 @@
     {:else}
       {@render mark('warning', 'waiting')}
       <div class="flex flex-col gap-2">
-        <h1 id="result-title" class="text-2xl font-semibold tracking-[-0.02em] text-foreground">
-          {m.billing_result_processing()}
-        </h1>
+        <PageHeader title={m.billing_result_processing()} />
         <p class="text-sm leading-6 text-pretty text-muted-foreground">
           <RichText
             text={m.billing_result_processing_body({

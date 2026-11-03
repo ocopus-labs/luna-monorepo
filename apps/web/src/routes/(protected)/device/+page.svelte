@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { AppMode } from '@ocopus/domain/browser';
-  import { Button } from '@ocopus/ui';
+  import { Button, PageHeader } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { personalModes, suggestedMode } from '$lib/device/mode';
   import ModePicker from '$lib/device/ModePicker.svelte';
@@ -36,24 +36,18 @@
 <AppFrame class="px-6 py-6 sm:px-10 sm:py-8">
   <Brand name={appName} />
   <main class="flex flex-1 items-start justify-center pt-10 pb-6 sm:items-center sm:pt-0">
-    <section aria-labelledby="mode-title" class="flex w-full max-w-md flex-col gap-6">
-      <div class="flex flex-col gap-2">
-        <h1
-          id="mode-title"
-          class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-balance text-foreground"
-        >
-          {m.device_setup_title({ app: appName })}
-        </h1>
-        <p id="mode-lead" class="text-sm leading-6 text-pretty text-muted-foreground">
-          {m.device_setup_lead()}
-        </p>
+    <section class="flex w-full max-w-md flex-col gap-6">
+      <div id="mode-title">
+        <PageHeader
+          title={m.device_setup_title({ app: appName })}
+          description={m.device_setup_lead()}
+        />
       </div>
       <ModePicker
         {modes}
         {value}
         onValueChange={(next) => (chosen = next)}
         aria-labelledby="mode-title"
-        aria-describedby="mode-lead"
       />
       <div class="flex flex-col gap-3">
         <Button size="lg" block loading={saving} onclick={next}>{m.device_setup_continue()}</Button>

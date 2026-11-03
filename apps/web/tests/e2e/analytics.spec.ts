@@ -87,10 +87,10 @@ test('owner: net sales on the home equals orders/stats and the GST summary', asy
 
   const page = await session(browser, host.email);
   await page.goto(home(host));
-  const strip = page.getByRole('region', { name: /^Sales, Today/ });
+  const strip = page.getByRole('region', { name: /^Today’s sales/ });
   await expect(strip.getByText(formatMoney(net, 'INR'), { exact: true }).first()).toBeVisible();
   await expect(strip.getByText(/vs last \w{3} by \d{2}:\d{2}/)).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Now' }).first()).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Needs you' }).first()).toBeVisible();
   await settle(page);
   await expectNoA11yViolations(page);
 });
@@ -99,7 +99,7 @@ test('owner: a refund made now moves the home without a reload', async ({ browse
   const host = s.host;
   const page = await session(browser, host.email);
   await page.goto(home(host));
-  const strip = page.getByRole('region', { name: /^Sales, Today/ });
+  const strip = page.getByRole('region', { name: /^Today’s sales/ });
   const day = istDay();
   const before = (
     await host.call<{ figures: { netSales: { value: number } } }>(
@@ -127,7 +127,7 @@ test('STAFF: no money in the DOM or the network', async ({ browser }) => {
   page.on('request', watch);
   await page.goto(home(s.host));
   await expect(page.getByRole('region', { name: /^Orders, Today/ })).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Now' }).first()).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Needs you' }).first()).toBeVisible();
   await page.waitForTimeout(1500);
   page.off('request', watch);
   expect(money).toEqual([]);
@@ -139,14 +139,14 @@ test('STAFF: no money in the DOM or the network', async ({ browser }) => {
 test('ACCOUNTANT: the money strip, no New order, no kitchen or tables', async ({ browser }) => {
   const page = await session(browser, s.accountant.email);
   await page.goto(home(s.host));
-  await expect(page.getByRole('region', { name: /^Sales, Today/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: /^Today’s sales/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /New order/ })).toHaveCount(0);
   const now = page.locator('[data-now="side"]');
   await expect(now.getByText('In the kitchen')).toHaveCount(0);
   await expect(now.getByText('Cash drawer')).toBeVisible();
 });
 
-test('first day: the checklist and one empty frame; no money requests', async ({ browser }) => {
+test('first day: the first-run state with the checklist; no money requests', async ({ browser }) => {
   const page = await session(browser, fresh.email);
   const money: string[] = [];
   page.on('request', (r) => {
@@ -155,7 +155,7 @@ test('first day: the checklist and one empty frame; no money requests', async ({
   await page.goto(home(fresh));
   await expect(page.locator('[data-first-day]')).toBeVisible();
   await expect(
-    page.getByRole('heading', { name: /Your first order will show up here/ }),
+    page.getByRole('heading', { name: /Your first sale shows up here/ }),
   ).toBeVisible();
   await page.waitForTimeout(1000);
   expect(money).toEqual([]);
@@ -165,7 +165,7 @@ test('features off leave no line and no request (an05)', async ({ browser }) => 
   const page = await session(browser, minimal.email);
   await page.goto(home(minimal));
   const now = page.locator('[data-now="side"]');
-  await expect(now.getByText(/^Open orders$/)).toBeVisible();
+  await expect(now.getByText(/^Open orders: /)).toBeVisible();
   for (const line of [
     'In the kitchen',
     'Tables',
@@ -174,7 +174,7 @@ test('features off leave no line and no request (an05)', async ({ browser }) => 
     'Next booking',
     'On duty',
   ]) {
-    await expect(now.getByText(line, { exact: true })).toHaveCount(0);
+    await expect(now.getByText(new RegExp(`^${line}: `))).toHaveCount(0);
   }
 });
 

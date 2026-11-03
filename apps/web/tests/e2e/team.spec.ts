@@ -137,7 +137,7 @@ test('invite → accept: the invited person joins through the link', async ({ pa
   await dialog.getByRole('radio', { name: /Staff/ }).check();
   await dialog.getByRole('button', { name: 'Send invite' }).click();
   await expect(page.getByText(`Invitation sent to ${invitee.email}`)).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Pending invitations' }).getByText(invitee.email)).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Pending invitations' }).getByText(invitee.email)).toBeVisible();
 
   const { invitations } = await host.call<{ invitations: { id: string; email: string }[] }>(
     'GET',
@@ -205,7 +205,7 @@ test('a manager corrects a forgotten clock-out, and the entry says so', async ({
   await expect(dialog.getByText('Say why you’re correcting it.')).toBeVisible();
   await dialog.getByLabel('Reason').fill('Forgot to clock out after closing.');
   await dialog.getByRole('button', { name: 'Save correction' }).click();
-  await expect(page.getByRole('button', { name: 'Edited by Ravi Menon' })).toBeVisible();
+  await expect(page.getByText(/Edited by Ravi Menon/)).toBeVisible();
   await expect(page.getByText('5 h 30', { exact: true })).toBeVisible();
 });
 
@@ -377,7 +377,7 @@ test.describe('rota and leave', () => {
     await expect(sheet.getByText('The last day can’t be before the first.')).toBeVisible();
     await sheet.getByLabel('Last day').fill(istKeyFromToday(11));
     await sheet.getByRole('button', { name: 'Request leave' }).click();
-    await expect(page.getByRole('list', { name: 'Leave requests' }).getByText('Pending')).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Leave requests' }).getByText('Pending')).toBeVisible();
 
     const other = await browser.newContext();
     const boss = await other.newPage();
@@ -385,9 +385,9 @@ test.describe('rota and leave', () => {
     await boss.goto(`${rota.business.base}/team/leave`);
     await settle(boss);
     await expect(boss.getByRole('link', { name: /Leave/ })).toContainText('2');
-    const list = boss.getByRole('list', { name: 'Leave requests' });
-    const priyaRow = list.getByRole('listitem').filter({ hasText: 'Priya Sharma' });
-    const ownRow = list.getByRole('listitem').filter({ hasText: 'Ravi Menon' });
+    const list = boss.getByRole('table', { name: 'Leave requests' });
+    const priyaRow = list.getByRole('row').filter({ hasText: 'Priya Sharma' });
+    const ownRow = list.getByRole('row').filter({ hasText: 'Ravi Menon' });
     await expect(ownRow.getByRole('button', { name: 'Approve' })).toHaveCount(0);
     await expect(ownRow.getByText('Another manager or an owner decides this')).toBeVisible();
     await expectNoA11yViolations(boss);
@@ -395,7 +395,7 @@ test.describe('rota and leave', () => {
     await boss.getByRole('alertdialog').getByRole('button', { name: 'Approve' }).click();
     await expect(boss.getByText('Priya Sharma’s leave approved')).toBeVisible();
     await boss.getByRole('radio', { name: 'Approved' }).click();
-    await expect(list.getByRole('listitem').filter({ hasText: 'Priya Sharma' }).getByText('Approved', { exact: true })).toBeVisible();
+    await expect(list.getByRole('row').filter({ hasText: 'Priya Sharma' }).getByText('Approved', { exact: true })).toBeVisible();
     await other.close();
 
     // The API agrees: approved, by the manager.

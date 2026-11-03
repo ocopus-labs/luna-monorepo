@@ -40731,11 +40731,28 @@
           "grossSales": {
             "$ref": "#/components/schemas/AnalyticsMoneyFigureDto"
           },
+          "itemsSold": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsCountFigureDto"
+              }
+            ],
+            "description": "UI-4h: pieces (items) sold: Σ quantity of the non-cancelled lines of the\nrange's invoices (the top items' `totalQuantity`), compared like for like."
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewMethodDto"
+            },
+            "type": "array"
+          },
           "moneyTaken": {
             "$ref": "#/components/schemas/OverviewMoneyTakenDto"
           },
           "netSales": {
             "$ref": "#/components/schemas/AnalyticsMoneyFigureDto"
+          },
+          "paidBy": {
+            "$ref": "#/components/schemas/OverviewPaidByDto"
           },
           "refunds": {
             "$ref": "#/components/schemas/AnalyticsMoneyFigureDto"
@@ -40760,7 +40777,10 @@
           "serviceCharge",
           "bills",
           "averageBill",
-          "moneyTaken"
+          "moneyTaken",
+          "itemsSold",
+          "paidBy",
+          "methods"
         ],
         "type": "object"
       },
@@ -40844,6 +40864,21 @@
         ],
         "type": "object"
       },
+      "OverviewMethodDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "method": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "amount"
+        ],
+        "type": "object"
+      },
       "OverviewMoneyTakenDto": {
         "properties": {
           "pending": {
@@ -40857,6 +40892,41 @@
         "required": [
           "value",
           "pending"
+        ],
+        "type": "object"
+      },
+      "OverviewPaidByDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "cutShare": {
+            "nullable": true,
+            "type": "number"
+          },
+          "method": {
+            "description": "`upi` for an INR business, else `card`.",
+            "type": "string"
+          },
+          "previousShare": {
+            "nullable": true,
+            "type": "number"
+          },
+          "share": {
+            "nullable": true,
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "method",
+          "amount",
+          "total",
+          "share",
+          "cutShare",
+          "previousShare"
         ],
         "type": "object"
       },
@@ -40918,16 +40988,38 @@
       },
       "OverviewSparkPointDto": {
         "properties": {
+          "averageBill": {
+            "description": "UI-4h: gross ÷ bills that day; null with no bills.",
+            "nullable": true,
+            "type": "number"
+          },
+          "bills": {
+            "description": "UI-4h: invoices that day.",
+            "type": "number"
+          },
           "date": {
             "type": "string"
           },
+          "itemsSold": {
+            "description": "UI-4h: pieces sold that day.",
+            "type": "number"
+          },
           "netSales": {
+            "type": "number"
+          },
+          "paidByShare": {
+            "description": "UI-4h: `paidBy.method`'s share of money received that day; null with none.",
+            "nullable": true,
             "type": "number"
           }
         },
         "required": [
           "date",
-          "netSales"
+          "netSales",
+          "bills",
+          "averageBill",
+          "itemsSold",
+          "paidByShare"
         ],
         "type": "object"
       },

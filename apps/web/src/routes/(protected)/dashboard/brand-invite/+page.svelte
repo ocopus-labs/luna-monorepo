@@ -28,6 +28,7 @@
   let consent = $state<MemberInviteConsent | null>(null);
   let busy = $state(false);
   let error = $state<string | null>(null);
+  let codeError = $state<string | null>(null);
 
   async function preview() {
     busy = true;
@@ -80,6 +81,12 @@
         class="flex flex-col gap-4 sm:flex-row sm:items-end"
         onsubmit={(e) => {
           e.preventDefault();
+          // UI-4h: Continue is never greyed out; a short code is said in words.
+          if (code.trim().length < 8) {
+            codeError = m.account_code_too_short();
+            return;
+          }
+          codeError = null;
           void preview();
         }}
       >
@@ -96,8 +103,9 @@
             data-testid="brand-invite-code"
           />
           <Field.Description>{m.account_brand_invite_code_hint()}</Field.Description>
+          {#if codeError}<Field.Error>{codeError}</Field.Error>{/if}
         </Field.Root>
-        <Button type="submit" disabled={busy || code.trim().length < 8} loading={busy}
+        <Button type="submit" disabled={busy} loading={busy}
           >{m.settings_brand_code_continue()}</Button
         >
       </form>

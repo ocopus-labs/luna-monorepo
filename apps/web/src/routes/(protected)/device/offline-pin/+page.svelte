@@ -17,6 +17,7 @@
     Field,
     Icon,
     Input,
+    PageEmpty,
     PageHeader,
     SettingsGroup,
     StatusBadge,
@@ -28,7 +29,6 @@
   import { publicEnv } from '$lib/env';
   import { devicePinsAvailable } from '$lib/offline/pin-bridge';
   import { offlineWrite } from '$lib/offline/write-gate.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -195,30 +195,26 @@
 <svelte:head><title>{m.device_pin_page_title({ app: appName })}</title></svelte:head>
 
 <AccountShell user={data.user} deletion={data.deletion}>
-  <a
-    href="/dashboard/device"
-    class="-mt-2 mb-4 inline-flex min-h-11 items-center gap-1.5 self-start rounded-md text-sm font-medium text-muted-foreground hover:text-foreground"
-  >
-    <Icon name="arrow-left" size={16} />{m.pwa_section_title()}
-  </a>
 
   <PageHeader
     class="pb-8 sm:pb-10"
+    back={{ href: '/dashboard/device', label: m.pwa_section_title() }}
     title={m.device_pin_title()}
     description={m.device_pin_lead({ app: appName })}
   />
 
   {#if !available}
-    <StateNotice
+    <PageEmpty
+      kind="first-run"
       icon="lock"
       title={m.device_pin_app_only_title({ app: appName })}
-      body={m.device_pin_app_only_body()}
+      description={m.device_pin_app_only_body()}
     />
   {:else}
     <SettingsGroup
       class="pb-8"
       id="pin"
-      title="PIN"
+      title={m.device_pin_word()}
       description={m.device_pin_section_description({ length: OFFLINE_PIN_LENGTH })}
     >
       {#snippet aside()}
@@ -261,7 +257,7 @@
             data-private="pause"
           >
             <Field.Root required invalid={!!error}>
-              <Field.Label>{mine ? m.device_pin_new() : 'PIN'}</Field.Label>
+              <Field.Label>{mine ? m.device_pin_new() : m.device_pin_word()}</Field.Label>
               <Input
                 type="password"
                 inputmode="numeric"

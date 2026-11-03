@@ -11,6 +11,7 @@
     Button,
     Field,
     Icon,
+    PageEmpty,
     PageHeader,
     SettingsGroup,
     StatusBadge,
@@ -34,7 +35,6 @@
   import { publicEnv } from '$lib/env';
   import { IS_SPA } from '$lib/platform';
   import { devicePrinting } from '$lib/print/device-printing.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { tenantBase } from '$lib/tenant/paths';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
@@ -150,10 +150,11 @@
 />
 
 {#if !data.app}
-  <StateNotice
+  <PageEmpty
+    kind="first-run"
     icon="device-phone"
     title={m.device_page_modes_app_only_title({ app: appName })}
-    body={m.device_page_modes_app_only_body()}
+    description={m.device_page_modes_app_only_body()}
   />
 {:else}
   <SettingsGroup class="pb-8" id="device-kind" title={m.device_page_what_it_is()}>

@@ -231,7 +231,7 @@ test.describe('OFF-04b: offline everywhere @spa', () => {
       await shoot(page, 'owner-home-offline');
 
       await open(page, `${base}/dashboard`);
-      await expect(page.locator('[data-home] [data-figure-strip]').first()).toBeVisible({
+      await expect(page.locator('[data-home] [data-slot="kpi-grid"]').first()).toBeVisible({
         timeout: 20_000,
       });
       await expect(figure(page, '[data-home]', ORDERS)).toHaveText('1');

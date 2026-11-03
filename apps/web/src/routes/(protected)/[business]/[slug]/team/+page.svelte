@@ -3,6 +3,7 @@
   import {
     cancelInvitation,
     daysUntil,
+    formatDate,
     resendInvitation,
     teamKeys,
     type OnDutyEntry,
@@ -15,16 +16,22 @@
     Badge,
     Button,
     ConfirmDialog,
-    DropdownMenu,
-    EmptyState,
+    DataTable,
     ErrorState,
+    FilterBar,
     Icon,
-    IconButton,
     Input,
+    PageEmpty,
     SegmentedControl,
     Select,
-    Skeleton,
+    TableSkeleton,
+    actionsColumn,
+    createDataTable,
+    renderSnippet,
+    textColumn,
     toast,
+    type ColumnDef,
+    type RowAction,
   } from '@ocopus/ui';
   import { cloudImage } from '$lib/media/image';
   import { goto } from '$app/navigation';
@@ -44,11 +51,13 @@
   } from '$lib/team/workspace';
 
   /**
-   * Members (team-brief §5.1): a calm table of people — avatar, name and
-   * email, role, status in words, and for managers "On duty since 09:05" —
-   * with search, status filters and Pending invites. Selecting a row opens
-   * the member sheet (`?member=`). Rows are plain rows with hairlines, never
-   * cards; at 375 they stack.
+   * Members (team-brief §5.1, List archetype): the shared DataTable of
+   * people — avatar, name and address, role, and for managers "On duty since
+   * 09:05" only for whoever is on duty (exceptions only, never "Off" on every
+   * row). Status is a tag only when it isn't active. Search and the status
+   * filter sit in the FilterBar; Pending invites are the same table frame.
+   * Selecting a row opens the member sheet (`?member=`); row actions are the
+   * 40 px row menu.
    */
   const w = getTeamWorkspace();
   const queryClient = useQueryClient();
@@ -60,7 +69,9 @@
   const invites = createQuery(() => invitationsQuery(w));
 
   const params = $derived(page.url.searchParams);
-  const view = $derived(params.get('view') === 'invites' && access.invitations ? 'invites' : 'members');
+  const view = $derived(
+    params.get('view') === 'invites' && access.invitations ? 'invites' : 'members',
+  );
   const statusFilter = $derived(params.get('status') ?? 'all');
   const memberId = $derived(params.get('member'));
   let q = $state(page.url.searchParams.get('q') ?? '');
@@ -71,7 +82,11 @@
       if (v === null || v === '') url.searchParams.delete(k);
       else url.searchParams.set(k, v);
     }
-    void goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true, noScroll: true });
+    void goto(`${url.pathname}${url.search}`, {
+      replaceState: true,
+      keepFocus: true,
+      noScroll: true,
+    });
   }
 
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -83,8 +98,11 @@
 
   const members = $derived(team.data?.members ?? []);
   const owners = $derived(activeOwners(members));
-  const duty = $derived(new Map((onDuty.data?.shifts ?? []).map((s) => [s.businessUserId ?? s.userId, s])));
-  const dutyOf = (mb: TeamMember): OnDutyEntry | null => duty.get(mb.id) ?? duty.get(mb.userId) ?? null;
+  const duty = $derived(
+    new Map((onDuty.data?.shifts ?? []).map((s) => [s.businessUserId ?? s.userId, s])),
+  );
+  const dutyOf = (mb: TeamMember): OnDutyEntry | null =>
+    duty.get(mb.id) ?? duty.get(mb.userId) ?? null;
 
   const needle = $derived(q.trim().toLowerCase());
   const filtered = $derived(
@@ -93,7 +111,8 @@
       if (statusFilter === 'suspended' && mb.status !== 'suspended') return false;
       if (!needle) return true;
       return (
-        (mb.user.name ?? '').toLowerCase().includes(needle) || (mb.user.email ?? '').toLowerCase().includes(needle)
+        (mb.user.name ?? '').toLowerCase().includes(needle) ||
+        (mb.user.email ?? '').toLowerCase().includes(needle)
       );
     }),
   );
@@ -111,7 +130,13 @@
       ? [{ value: 'suspended', label: m.team_status_suspended(), count: counts.suspended }]
       : []),
     ...(access.invitations
-      ? [{ value: 'invites', label: m.team_pending_invites(), count: invites.data ? pending.length : null }]
+      ? [
+          {
+            value: 'invites',
+            label: m.team_pending_invites(),
+            count: invites.data ? pending.length : null,
+          },
+        ]
       : []),
   ]);
   const segment = $derived(view === 'invites' ? 'invites' : statusFilter);
@@ -124,7 +149,9 @@
   const openMember = (id: string) => setParams({ member: id });
   let action = $state<PendingAction | null>(null);
   // The remove dialog states how many upcoming shifts get cancelled (BE-TEAM-11).
-  const upcoming = createQuery(() => rosterQuery(w, upcomingRange(w.today()), action?.kind === 'remove'));
+  const upcoming = createQuery(() =>
+    rosterQuery(w, upcomingRange(w.today()), action?.kind === 'remove'),
+  );
   const removeUpcoming = $derived(
     action?.kind === 'remove' && upcoming.data
       ? (upcoming.data.find((e) => e.businessUserId === action?.member.id)?.shifts.length ?? 0)
@@ -179,247 +206,334 @@
     'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"]';
   const rowKeyFor = (mb: TeamMember) => `member-${mb.id}`;
   const grace = $derived(access.graceReadOnly);
+
+  // ── Tables (archetypes §4): one value + one sub-line, exceptions only ──
+  function rowActionsOf(mb: TeamMember): RowAction[] {
+    const a = memberActions(access, w.page.userId, mb, owners);
+    const out: RowAction[] = [];
+    if (a.changeRole || a.editAccess)
+      out.push({
+        label: a.editAccess ? m.team_change_role_access() : m.team_role_change(),
+        icon: 'permission',
+        onSelect: () => openMember(mb.id),
+      });
+    if (a.suspend && !a.lastOwner && !grace)
+      out.push({
+        label: m.team_suspend(),
+        icon: 'suspend',
+        onSelect: () => (action = { kind: 'suspend', member: mb }),
+      });
+    if (a.reactivate && !grace)
+      out.push({
+        label: m.team_reactivate(),
+        icon: 'reactivate',
+        onSelect: () => (action = { kind: 'reactivate', member: mb }),
+      });
+    if (a.remove && !a.lastOwner && !grace)
+      out.push({
+        label: m.team_member_remove(),
+        icon: 'trash',
+        variant: 'destructive',
+        separatorBefore: out.length > 0,
+        onSelect: () => (action = { kind: 'remove', member: mb }),
+      });
+    if (a.leave && !a.lastOwner)
+      out.push({
+        label: m.team_leave_business(),
+        variant: 'destructive',
+        separatorBefore: out.length > 0 && !out.some((x) => x.variant === 'destructive'),
+        onSelect: () => (action = { kind: 'leave', member: mb }),
+      });
+    return out;
+  }
+
+  const memberColumns = $derived<ColumnDef<TeamMember>[]>([
+    {
+      id: 'name',
+      accessorFn: (mb) => displayName(mb.user.name, mb.user.email),
+      header: m.common_name(),
+      meta: { primary: true, label: m.common_name() },
+      cell: ({ row }) => renderSnippet(memberCell, row.original),
+    },
+    textColumn<TeamMember>({
+      id: 'role',
+      header: m.team_invite_role(),
+      value: (mb) => roleLabel(mb.role),
+      sub: (mb) => ((mb.permissions?.length ?? 0) > 0 ? m.team_custom_access() : null),
+    }),
+    // Only when someone is on duty: a column of blanks is a dead column.
+    ...(access.onDuty && duty.size > 0
+      ? [
+          {
+            id: 'today',
+            accessorFn: (mb: TeamMember) => dutyOf(mb)?.clockInAt ?? '',
+            header: m.common_today(),
+            meta: { label: m.common_today() },
+            cell: ({ row }) => renderSnippet(todayCell, row.original),
+          } satisfies ColumnDef<TeamMember>,
+        ]
+      : []),
+    actionsColumn<TeamMember>({
+      label: (mb) => displayName(mb.user.name, mb.user.email),
+      actions: rowActionsOf,
+    }),
+  ]);
+  const memberTable = createDataTable<TeamMember>({
+    get data() {
+      return filtered;
+    },
+    get columns() {
+      return memberColumns;
+    },
+    getRowId: (mb) => mb.id,
+  });
+
+  const inviteColumns = $derived<ColumnDef<TeamInvitation>[]>([
+    {
+      id: 'email',
+      accessorFn: (inv) => inv.email,
+      header: m.team_pending_invitations(),
+      meta: { primary: true, label: m.team_pending_invitations() },
+      cell: ({ row }) => renderSnippet(inviteCell, row.original),
+    },
+    textColumn<TeamInvitation>({
+      id: 'expires',
+      header: m.team_invite_expires_col(),
+      value: (inv) =>
+        inv.status === 'expired'
+          ? m.team_invite_expired()
+          : m.team_invite_expires_in({ count: daysUntil(inv.expiresAt) }),
+      sub: (inv) => formatDate(inv.expiresAt),
+    }),
+    actionsColumn<TeamInvitation>({
+      label: (inv) => inv.email,
+      actions: (inv) =>
+        grace || inviteBusy !== null
+          ? []
+          : [
+              { label: m.team_invite_resend(), icon: 'send', onSelect: () => void resend(inv) },
+              {
+                label: m.team_invite_cancel(),
+                icon: 'close',
+                variant: 'destructive',
+                separatorBefore: true,
+                onSelect: () => (cancelTarget = inv),
+              },
+            ],
+    }),
+  ]);
+  const inviteTable = createDataTable<TeamInvitation>({
+    get data() {
+      return pending;
+    },
+    get columns() {
+      return inviteColumns;
+    },
+    getRowId: (inv) => inv.id,
+  });
 </script>
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="flex flex-col gap-4">
-  <div class="flex flex-col gap-3 md:flex-row md:items-center">
-    {#if view === 'members'}
-      <div class="relative md:w-80">
-        <Icon name="search" size={16} class="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          id="team-search"
-          type="search"
-          value={q}
-          oninput={(e) => onSearch(e.currentTarget.value)}
-          placeholder={access.stats ? m.team_search_name_email() : m.team_search_name()}
-          aria-label={m.team_search_aria()}
-          class="pl-10"
-          autocomplete="off"
-        />
-      </div>
-    {/if}
-    <!-- Chips from lg; a select below, so counts never squeeze into labels. -->
-    <SegmentedControl value={segment} options={segments} onValueChange={onSegment} aria-label={m.team_show()} class="max-lg:hidden lg:ml-auto" />
-    <Select
-      value={segment}
-      options={segments.map((o) => ({ value: o.value, label: o.count === null || o.count === undefined ? o.label : m.team_segment_count({ label: o.label, count: o.count }) }))}
-      onValueChange={onSegment}
-      aria-label={m.team_show()}
-      class="w-full md:ml-auto md:w-56 lg:hidden"
-    />
-  </div>
+{#snippet memberCell(mb: TeamMember)}
+  {@const st = statusMeta(mb.status)}
+  {@const name = displayName(mb.user.name, mb.user.email)}
+  <a
+    href="?member={mb.id}"
+    onclick={(e) => {
+      e.preventDefault();
+      openMember(mb.id);
+    }}
+    id={rowKeyFor(mb)}
+    class="flex min-h-11 min-w-0 items-center gap-3 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-ring"
+  >
+    <Avatar {name} src={cloudImage(mb.user.image, 'avatar')} size="sm" />
+    <!-- Not `Cell`: the address is marked private for session replay. -->
+    <span class="flex min-w-0 flex-col gap-0.5">
+      <span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span class="truncate text-sm font-medium text-foreground">{name}</span>
+        {#if mb.userId === w.page.userId}<span class="text-xs font-normal text-muted-foreground"
+            >{m.team_you()}</span
+          >{/if}
+        {#if mb.status !== 'active'}<Badge tone="warning" class="h-5 px-2">{st.label}</Badge>{/if}
+      </span>
+      {#if mb.user.email}<span class="truncate text-xs text-muted-foreground" data-private
+          >{mb.user.email}</span
+        >{/if}
+    </span>
+  </a>
+{/snippet}
+
+{#snippet todayCell(mb: TeamMember)}
+  {@const d = dutyOf(mb)}
+  {#if d}
+    <span
+      class="inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap text-primary tabular-nums"
+    >
+      <span class="size-2 rounded-full bg-primary-ink" aria-hidden="true"
+      ></span>{m.team_member_on_duty_since({ time: clockTime(d.clockInAt, tz) })}
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet inviteCell(inv: TeamInvitation)}
+  <span class="flex min-w-0 flex-col gap-0.5">
+    <span class="flex min-w-0 flex-wrap items-center gap-x-2">
+      <span class="truncate text-sm font-medium text-foreground" data-private>{inv.email}</span>
+      {#if inv.permissions.length > 0}<Badge tone="neutral" class="h-5 px-2"
+          >{m.team_custom_access()}</Badge
+        >{/if}
+    </span>
+    <span class="truncate text-xs text-muted-foreground"
+      >{roleLabel(inv.role)} · {invitedAgo(inv.sentAt, inv.invitedBy?.name)}</span
+    >
+  </span>
+{/snippet}
+
+<div class="flex flex-col gap-6">
+  <FilterBar>
+    {#snippet search()}
+      {#if view === 'members'}
+        <div class="relative w-full md:w-80">
+          <Icon
+            name="search"
+            size={16}
+            class="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            id="team-search"
+            type="search"
+            value={q}
+            oninput={(e) => onSearch(e.currentTarget.value)}
+            placeholder={access.stats ? m.team_search_name_email() : m.team_search_name()}
+            aria-label={m.team_search_aria()}
+            class="pl-10"
+            autocomplete="off"
+          />
+        </div>
+      {/if}
+    {/snippet}
+    {#snippet filters()}
+      <!-- Chips from lg; a select below, so counts never squeeze into labels. -->
+      <SegmentedControl
+        value={segment}
+        options={segments}
+        onValueChange={onSegment}
+        aria-label={m.team_show()}
+        class="max-lg:hidden"
+      />
+      <Select
+        value={segment}
+        options={segments.map((o) => ({
+          value: o.value,
+          label:
+            o.count === null || o.count === undefined
+              ? o.label
+              : m.team_segment_count({ label: o.label, count: o.count }),
+        }))}
+        onValueChange={onSegment}
+        aria-label={m.team_show()}
+        class="w-full md:w-56 lg:hidden"
+      />
+    {/snippet}
+  </FilterBar>
 
   {#if view === 'invites'}
     <!-- Pending invites (BE-TEAM-06): resend issues a new link; cancel kills it. -->
     {#if invites.isPending}
-      <div aria-busy="true" class="divide-y border-y">
-        <span class="sr-only">{m.team_invites_loading()}</span>
-        {#each [0, 1, 2] as i (i)}
-          <div class="flex items-center gap-4 py-4"><Skeleton class="size-10 rounded-full" /><div class="flex flex-1 flex-col gap-2"><Skeleton class="h-4 w-48" /><Skeleton class="h-3.5 w-64" /></div><Skeleton class="h-9 w-24" /></div>
-        {/each}
-      </div>
-    {:else if invites.isError}
-      <ErrorState title={m.team_invites_error()} message={invites.error.message} onRetry={() => invites.refetch()} class="items-start text-left" />
+      <TableSkeleton
+        label={m.team_invites_loading()}
+        columns={[
+          { label: m.team_pending_invitations() },
+          { label: m.team_invite_expires_col() },
+          {},
+        ]}
+        rows={3}
+      />
+    {:else if invites.isError && !invites.data}
+      <ErrorState
+        title={m.team_invites_error()}
+        message={invites.error.message}
+        onRetry={() => invites.refetch()}
+        class="items-start text-left"
+      />
     {:else if pending.length === 0}
-      <EmptyState
+      <PageEmpty
+        kind="first-run"
         icon="invite"
         title={m.team_invites_empty_title()}
         description={m.team_invites_empty_body()}
-        align="start"
-      >
-        {#snippet actions()}
-          {#if access.invite && !grace}<Button onclick={() => w.openInvite()}><Icon name="user-add" size={16} />{m.team_invite()}</Button>{/if}
-        {/snippet}
-      </EmptyState>
+        action={access.invite && !grace
+          ? { label: m.team_invite(), icon: 'user-add', onclick: () => w.openInvite() }
+          : null}
+      />
     {:else}
-      <ul class="divide-y border-y" aria-label={m.team_pending_invitations()}>
-        {#each pending as inv (inv.id)}
-          {@const expired = inv.status === 'expired'}
-          {@const left = daysUntil(inv.expiresAt)}
-          <li class="flex flex-col gap-3 py-4 sm:flex-row sm:items-center">
-            <div class="flex min-w-0 flex-1 items-center gap-3.5">
-              <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
-                <Icon name="invite" size={20} />
-              </span>
-              <div class="flex min-w-0 flex-col">
-                <span class="truncate text-[0.9375rem] font-medium text-foreground">{inv.email}</span>
-                <span class="text-[0.8125rem] text-muted-foreground">
-                  {roleLabel(inv.role)} · {invitedAgo(inv.sentAt, inv.invitedBy?.name)}
-                  ·
-                  {#if expired}<span class="font-medium text-warning-soft-foreground">{m.team_invite_expired()}</span>{:else}{m.team_invite_expires_in({ count: left })}{/if}
-                </span>
-              </div>
-            </div>
-            <div class="flex items-center gap-2 pl-13.5 sm:pl-0">
-              {#if inv.permissions.length > 0}<Badge tone="neutral">{m.team_custom_access()}</Badge>{/if}
-              <Button variant="outline" size="sm" loading={inviteBusy === inv.id && !cancelOpen} disabled={grace} aria-label={m.team_invite_resend_aria({ email: inv.email })} onclick={() => resend(inv)}>{m.team_invite_resend()}</Button>
-              <Button variant="destructive-ghost" size="sm" disabled={grace} aria-label={m.team_invite_cancel_aria({ email: inv.email })} onclick={() => (cancelTarget = inv)}>{m.common_cancel()}</Button>
-            </div>
-          </li>
-        {/each}
-      </ul>
+      <DataTable model={inviteTable} label={m.team_pending_invitations()} stickyFirstColumn />
     {/if}
   {:else if team.isPending}
-    <div aria-busy="true" class="divide-y border-y">
-      <span class="sr-only">{m.team_loading()}</span>
-      {#each [0, 1, 2, 3, 4, 5, 6, 7] as i (i)}
-        <div class="flex items-center gap-4 py-3.5">
-          <Skeleton class="size-10 rounded-full" />
-          <div class="flex flex-1 flex-col gap-2"><Skeleton class="h-4 w-40" /><Skeleton class="h-3.5 w-56 max-w-full" /></div>
-          <Skeleton class="hidden h-4 w-20 lg:block" />
-          <Skeleton class="hidden h-4 w-16 lg:block" />
-          <Skeleton class="h-8 w-8 rounded-lg" />
-        </div>
-      {/each}
-    </div>
+    <TableSkeleton
+      label={m.team_loading()}
+      columns={[
+        { label: m.common_name() },
+        { label: m.team_invite_role() },
+
+        {},
+      ]}
+      rows={8}
+    />
   {:else if team.isError && !team.data}
-    <ErrorState title={m.team_load_error()} message={team.error.message} onRetry={() => team.refetch()} retrying={team.isFetching} class="items-start text-left" />
+    <ErrorState
+      title={m.team_load_error()}
+      message={team.error.message}
+      onRetry={() => team.refetch()}
+      retrying={team.isFetching}
+      class="items-start text-left"
+    />
   {:else if members.length <= 1 && !needle && statusFilter === 'all'}
-    <EmptyState
+    <PageEmpty
+      kind="first-run"
       icon="team"
       title={m.team_empty_title()}
       description={access.invite ? m.team_empty_body_invite() : m.team_empty_body()}
-      align="start"
-    >
-      {#snippet actions()}
-        {#if access.invite && !grace}<Button onclick={() => w.openInvite()}><Icon name="user-add" size={16} />{m.team_invite_someone()}</Button>{/if}
-      {/snippet}
-    </EmptyState>
+      action={access.invite && !grace
+        ? { label: m.team_invite_someone(), icon: 'user-add', onclick: () => w.openInvite() }
+        : null}
+    />
     {#if members[0]}
-      <div role="table" aria-label={m.team_members_aria()} class="flex flex-col">
-        <div role="rowgroup" class="divide-y border-y">{@render row(members[0])}</div>
-      </div>
+      <DataTable model={memberTable} label={m.team_members_aria()} stickyFirstColumn />
     {/if}
   {:else if filtered.length === 0}
-    <EmptyState
-      icon="search"
+    <PageEmpty
+      kind="filtered"
       title={m.team_no_match_title()}
       description={needle ? m.team_no_match_name({ q: q.trim() }) : m.team_no_match_status()}
-      align="start"
-    >
-      {#snippet actions()}
-        <Button variant="outline" onclick={() => { q = ''; setParams({ q: null, status: null }); }}>{m.team_clear_filters()}</Button>
-      {/snippet}
-    </EmptyState>
+      onClear={() => {
+        q = '';
+        setParams({ q: null, status: null });
+      }}
+    />
   {:else}
-    <div role="table" aria-label={m.team_members_aria()} class="flex flex-col">
-      <div role="rowgroup" class="hidden border-b pb-2 text-[0.75rem] font-medium text-muted-foreground lg:block">
-        <div role="row" class="grid grid-cols-[minmax(0,1fr)_9rem_8rem_12rem_2.75rem] items-center gap-4 px-2">
-          <span role="columnheader">{m.common_name()}</span>
-          <span role="columnheader">{m.team_invite_role()}</span>
-          <span role="columnheader">{m.team_status()}</span>
-          <span role="columnheader">{#if access.onDuty}{m.common_today()}{:else}<span class="sr-only">{m.team_on_duty()}</span>{/if}</span>
-          <span role="columnheader"><span class="sr-only">{m.team_actions()}</span></span>
-        </div>
-      </div>
-      <div role="rowgroup" class="divide-y border-b max-lg:border-t">
-        {#each filtered as mb (mb.id)}
-          {@render row(mb)}
-        {/each}
-      </div>
-    </div>
+    <DataTable model={memberTable} label={m.team_members_aria()} stickyFirstColumn />
     {#if team.isError}
       <p class="text-[0.8125rem] text-muted-foreground">
         {m.team_refresh_error()}
-        <Button variant="link" class="h-auto p-0" onclick={() => team.refetch()}>{m.common_retry()}</Button>
+        <Button variant="link" class="h-auto p-0" onclick={() => team.refetch()}
+          >{m.common_retry()}</Button
+        >
       </p>
     {/if}
   {/if}
 </div>
 
-{#snippet row(mb: TeamMember)}
-  {@const s = statusMeta(mb.status)}
-  {@const a = memberActions(access, w.page.userId, mb, owners)}
-  {@const d = dutyOf(mb)}
-  {@const name = displayName(mb.user.name, mb.user.email)}
-  <div
-    role="row"
-    id={rowKeyFor(mb)}
-    class="group relative flex items-center gap-3 px-2 transition-colors hover:bg-muted/40 lg:grid lg:grid-cols-[minmax(0,1fr)_9rem_8rem_12rem_2.75rem] lg:gap-4"
-  >
-    <div role="cell" class="flex min-w-0 flex-1">
-    <a
-      href="?member={mb.id}"
-      onclick={(e) => {
-        e.preventDefault();
-        openMember(mb.id);
-      }}
-      class="flex min-h-16 min-w-0 flex-1 items-center gap-3.5 rounded-lg py-3 outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-ring"
-    >
-      <Avatar name={name} src={cloudImage(mb.user.image, 'avatar')} size="md" />
-      <span class="flex min-w-0 flex-col">
-        <span class="flex items-center gap-2 truncate text-[0.9375rem] font-medium text-foreground">
-          <span class="truncate">{name}</span>
-          {#if a.own}<span class="text-[0.75rem] font-normal text-muted-foreground">{m.team_you()}</span>{/if}
-        </span>
-        {#if mb.user.email}<span class="truncate text-[0.8125rem] text-muted-foreground">{mb.user.email}</span>{/if}
-        <span class="flex flex-wrap items-center gap-x-1.5 text-[0.8125rem] text-muted-foreground lg:hidden">
-          {roleLabel(mb.role)}
-          <span aria-hidden="true">·</span>
-          <span class="inline-flex items-center gap-1.5"><span class="size-1.5 rounded-full {s.dot}" aria-hidden="true"></span>{s.label}</span>
-        </span>
-        {#if d}
-          <span class="text-[0.8125rem] font-medium text-primary lg:hidden"
-            >{m.team_member_on_duty_since({ time: clockTime(d.clockInAt, tz) })}</span
-          >
-        {/if}
-      </span>
-    </a>
-    </div>
-    <span role="cell" class="hidden text-[0.875rem] text-foreground lg:block">{roleLabel(mb.role)}</span>
-    <span role="cell" class="hidden items-center gap-1.5 text-[0.875rem] text-foreground lg:flex">
-      <span class="size-1.5 rounded-full {s.dot}" aria-hidden="true"></span>{s.label}
-    </span>
-    <span role="cell" class="hidden text-[0.8125rem] lg:block">
-      {#if access.onDuty}
-        {#if d}
-          <span class="inline-flex items-center gap-1.5 font-medium text-primary tabular-nums">
-            <span class="size-2 rounded-full bg-primary-ink" aria-hidden="true"></span>{m.team_member_on_duty_since({ time: clockTime(d.clockInAt, tz) })}
-          </span>
-        {:else if mb.status === 'active'}
-          <span class="text-muted-foreground">{m.team_off()}</span>
-        {/if}
-      {/if}
-    </span>
-    <span role="cell" class="relative z-10 flex justify-end">
-      {#if a.changeRole || a.editAccess || (a.suspend && !a.lastOwner) || a.reactivate || (a.remove && !a.lastOwner) || (a.leave && !a.lastOwner)}
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger>
-            {#snippet child({ props })}
-              <IconButton {...props} label={m.team_actions_for({ name })} icon="more" variant="ghost" />
-            {/snippet}
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Content align="end" class="min-w-52">
-            {#if a.changeRole || a.editAccess}
-              <DropdownMenu.Item onSelect={() => openMember(mb.id)}>{a.editAccess ? m.team_change_role_access() : m.team_role_change()}</DropdownMenu.Item>
-            {/if}
-            {#if a.suspend && !a.lastOwner}
-              <DropdownMenu.Item disabled={grace} onSelect={() => (action = { kind: 'suspend', member: mb })}>{m.team_suspend()}</DropdownMenu.Item>
-            {/if}
-            {#if a.reactivate}
-              <DropdownMenu.Item disabled={grace} onSelect={() => (action = { kind: 'reactivate', member: mb })}>{m.team_reactivate()}</DropdownMenu.Item>
-            {/if}
-            {#if a.remove && !a.lastOwner}
-              <DropdownMenu.Separator />
-              <DropdownMenu.Item class="text-destructive" disabled={grace} onSelect={() => (action = { kind: 'remove', member: mb })}>{m.team_member_remove()}</DropdownMenu.Item>
-            {/if}
-            {#if a.leave && !a.lastOwner}
-              <DropdownMenu.Item class="text-destructive" onSelect={() => (action = { kind: 'leave', member: mb })}>{m.team_leave_business()}</DropdownMenu.Item>
-            {/if}
-          </DropdownMenu.Content>
-        </DropdownMenu.Root>
-      {/if}
-    </span>
-  </div>
-{/snippet}
-
 <MemberSheet
   {w}
-  memberId={memberId}
+  {memberId}
   activeOwnerCount={owners}
-  onDuty={memberId ? (members.find((mb) => mb.id === memberId) ? dutyOf(members.find((mb) => mb.id === memberId)!) : null) : null}
+  onDuty={memberId
+    ? members.find((mb) => mb.id === memberId)
+      ? dutyOf(members.find((mb) => mb.id === memberId)!)
+      : null
+    : null}
   onAction={(a) => (action = a)}
   onClose={() => setParams({ member: null })}
 />

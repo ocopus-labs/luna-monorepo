@@ -27893,8 +27893,15 @@ export interface components {
             bills: components["schemas"]["AnalyticsCountFigureDto"];
             discounts: number;
             grossSales: components["schemas"]["AnalyticsMoneyFigureDto"];
+            /**
+             * @description UI-4h: pieces (items) sold: Σ quantity of the non-cancelled lines of the
+             *     range's invoices (the top items' `totalQuantity`), compared like for like.
+             */
+            itemsSold: components["schemas"]["AnalyticsCountFigureDto"];
+            methods: components["schemas"]["OverviewMethodDto"][];
             moneyTaken: components["schemas"]["OverviewMoneyTakenDto"];
             netSales: components["schemas"]["AnalyticsMoneyFigureDto"];
+            paidBy: components["schemas"]["OverviewPaidByDto"];
             refunds: components["schemas"]["AnalyticsMoneyFigureDto"];
             serviceCharge: number;
             tax: number;
@@ -27922,10 +27929,23 @@ export interface components {
             totalQuantity: number;
             totalValue: number;
         };
+        OverviewMethodDto: {
+            amount: number;
+            method: string;
+        };
         OverviewMoneyTakenDto: {
             pending: components["schemas"]["OverviewPendingDto"];
             /** @description M13: the payments summary `netAmount` for the range (cash basis). */
             value: number;
+        };
+        OverviewPaidByDto: {
+            amount: number;
+            cutShare: number | null;
+            /** @description `upi` for an INR business, else `card`. */
+            method: string;
+            previousShare: number | null;
+            share: number | null;
+            total: number;
         };
         OverviewPendingDto: {
             refundAmount: number;
@@ -27945,8 +27965,16 @@ export interface components {
             total: number;
         };
         OverviewSparkPointDto: {
+            /** @description UI-4h: gross ÷ bills that day; null with no bills. */
+            averageBill: number | null;
+            /** @description UI-4h: invoices that day. */
+            bills: number;
             date: string;
+            /** @description UI-4h: pieces sold that day. */
+            itemsSold: number;
             netSales: number;
+            /** @description UI-4h: `paidBy.method`'s share of money received that day; null with none. */
+            paidByShare: number | null;
         };
         OwnReviewDto: {
             createdAt: string;

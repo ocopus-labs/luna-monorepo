@@ -10,7 +10,6 @@
     chartHours,
     comparisonLabel,
     dateKey,
-    deltaView,
     deriveSteps,
     fetchHome,
     fetchOnboarding,
@@ -18,9 +17,7 @@
     formatMoney,
     overlayHome,
     overlayOverview,
-    formatMoneyCompact,
     formatTime,
-    hourLabel,
     periodFromParams,
     periodLabel,
     presetPeriod,
@@ -29,67 +26,73 @@
     stepProgress,
     visibleSteps,
     weekdayOf,
+    minutesWords,
+    type OverviewData,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
   import { persisted } from '$lib/local/persisted';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { useLocalFigures } from '$lib/offline/local-figures.svelte';
   import { offlineState } from '$lib/offline/status.svelte';
   import { FEATURE_REGISTRY } from '@ocopus/domain/browser';
   import {
+    ActionList,
     Alert,
-    OFFLINE_NOT_SAVED,
     Button,
     ConnectionIndicator,
-    FigureStrip,
+    ErrorState,
     Icon,
-    LiveList,
+    Kpi,
+    KpiGrid,
+    MiniBar,
+    PageEmpty,
+    PageHeader,
     PeriodStepper,
     Progress,
-    SegmentedControl,
+    Section,
     Skeleton,
-    StatusBadge,
-    type Figure,
+    countText,
+    deltaText,
+    moneyText,
+    type ActionItem,
+    type KpiDelta,
+    type MiniSegment,
   } from '@ocopus/ui';
   import { cloudImage } from '$lib/media/image';
-  import {
-    BarList,
-    ComparisonBars,
-    DeltaText,
-    Sparkline,
-    type BarListItem,
-    type ComparisonDatum,
-  } from '@ocopus/ui/charts';
+  import { BarList, SparkBar, type BarListItem } from '@ocopus/ui/charts';
   import { useHomeLive } from '$lib/analytics/live.svelte';
   import OtherOutlets from '$lib/analytics/OtherOutlets.svelte';
-  import {
-    resourceCount,
-    resourceCountWord,
-    resourceNoun,
-    resourceNounOne,
-    resourceWord,
-  } from '$lib/analytics/labels';
+  import HourBars, { type HourBar } from '$lib/analytics/HourBars.svelte';
+  import { needsFrom } from '$lib/analytics/needs';
+  import { resourceCount, resourceNoun, resourceNounOne, resourceWord } from '$lib/analytics/labels';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import { nowRows } from '$lib/analytics/now';
-  import { orderStatus, placeLabel, shortNumber, sourceLabel } from '$lib/orders/format';
+  import RecentSales from '$lib/analytics/RecentSales.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { tenantBase } from '$lib/tenant/paths';
   import type { PageProps } from './$types';
   import { businessVertical } from '$lib/i18n/vertical';
 
   /**
-   * The business home (analytics-brief §6.1, an01–an07; PRD 14 ANL-FR-15,
-   * -38, -42). How today is going (the strip and the hour chart), what needs
-   * someone right now (the "Now" column) and the shape of the day (top
-   * items, recent orders). One page surface, two columns at ≥ 1024, no
-   * boxes except the setup panel.
+   * The store dashboard: the Overview archetype (archetypes.md §1, §9; the
+   * approved *Reference/Overview* story; analytics-brief §6.1, an01–an08).
    *
-   * Two queries, one per section: `home` (every member, no money) and
-   * `overview` (revenue roles only; STAFF never request it). Live: the
-   * orders room refetches on events; `home` also polls every 30 s while
-   * today is open (approvals, stock and bookings aren't evented), and
-   * `overview` falls back to a 60 s poll when the socket is down.
+   *  - The store's own net sales lead, with today's hours solid and the same
+   *    weekday last week hatched behind them. Four context tiles (bills,
+   *    average bill, pieces/items sold, paid by UPI or card), each with a
+   *    14-day spark (today hatched), a like-for-like delta ("vs last Tue by
+   *    11:00") and its action. At opening (nothing sold yet today) a tile
+   *    never shows "−100%": it says "No sales yet today" and what last
+   *    week had by now.
+   *  - "Needs you" (ActionList) in a 19 rem right column at ≥ 1280, with
+   *    recent sales under it; below xl it follows the summary.
+   *  - Top items and categories, then the caller's other outlets (#430).
+   *  - First run: a first-run empty state with the setup checklist.
+   *
+   * Two queries: `home` (every member, no money) and `overview` (revenue
+   * roles only; STAFF never request it, ANL-FR-38). Both persist on an
+   * owner's or manager's device (OFF-04b) and draw under "Saved 10:42"
+   * offline, with this device's unsent orders added on top.
    */
   let { data }: PageProps = $props();
   const vertical = $derived(businessVertical());
@@ -122,8 +125,7 @@
   });
 
   // OFF-04b: an owner's or manager's device keeps these (encrypted,
-  // `persistFor: 'manager'`; never for STAFF), so offline the dashboard
-  // draws from the device, with this device's unsent orders added on top.
+  // `persistFor: 'manager'`; never for STAFF).
   const queryClient = useQueryClient();
   const home = createQuery(() =>
     persisted(
@@ -205,8 +207,7 @@
   });
 
   // ── Figures (server values; offline, plus this device's unsent orders) ──
-  // Money is added only to `overview`, which STAFF never request (an02).
-  const o = $derived(
+  const o = $derived<OverviewData | undefined>(
     overview.data && money ? overlayOverview(overview.data, local.current, today) : overview.data,
   );
   const h = $derived(home.data ? overlayHome(home.data, local.current, today) : undefined);
@@ -220,110 +221,129 @@
   const asOf = $derived(
     o ? formatTime(o.asOf, { timeZone: tz }) : h ? formatTime(h.asOf, { timeZone: tz }) : null,
   );
+  const ordersLabel = $derived(access?.labels.orders ?? 'Orders');
 
-  const leadMoney = $derived<Figure>({
-    id: 'net',
-    label: m.dash_net_sales(),
-    title: isToday ? m.dash_owner_net_sales_title() : m.dash_net_sales_title_period(),
-    value: o ? fm(o.figures.netSales.value) : null,
-    tone: o && o.figures.netSales.value < 0 ? 'destructive' : 'default',
-    hint:
-      o && o.figures.refunds.value > 0
-        ? m.dash_billed_refunded({
-            billed: fm(o.figures.grossSales.value),
-            refunded: fm(o.figures.refunds.value),
+  // ── Like for like (D4): never a red −100% at opening ─────────────────
+  /** Today with a same-weekday basis: "last Tue … by 11:00". */
+  const basisDay = $derived(cmp?.mode === 'same_weekday' ? weekdayOf(cmp.from) : null);
+  const opening = (value: number) => isToday && value === 0;
+  function tileDelta(
+    value: number | null | undefined,
+    previous: number | null | undefined,
+    higherIsBetter = true,
+  ): KpiDelta | null {
+    if (value === null || value === undefined || previous === null || previous === undefined)
+      return null;
+    // Nothing yet today: there is no basis to say "−100%" against.
+    if (opening(value)) return null;
+    return deltaText(value, previous, { vs: cmpWords, higherIsBetter });
+  }
+  /** The zero that *is* news at opening, in words, with last week's figure by now. */
+  function openingSub(value: number, previous: number, shown: string): string | null {
+    if (!opening(value)) return null;
+    return previous > 0 && basisDay && cmp?.cutoff
+      ? m.dash_tile_none_yet_basis({ day: basisDay, value: shown, time: cmp.cutoff })
+      : m.dash_tile_none_yet();
+  }
+
+  const net = $derived(o?.figures.netSales);
+  const leadDelta = $derived(net ? tileDelta(net.value, net.compare.previous) : null);
+  const leadSub = $derived.by(() => {
+    if (!net || !o) return null;
+    if (opening(net.value)) {
+      return net.compare.previous > 0 && basisDay && cmp?.cutoff
+        ? m.dash_lead_none_yet_basis({
+            day: basisDay,
+            amount: fm(net.compare.previous),
+            time: cmp.cutoff,
           })
-        : null,
+        : m.dash_lead_none_yet();
+    }
+    return o.figures.refunds.value > 0
+      ? m.dash_billed_refunded({
+          billed: fm(o.figures.grossSales.value),
+          refunded: fm(o.figures.refunds.value),
+        })
+      : null;
   });
-  const moneyFigures = $derived<Figure[]>([
-    {
-      id: 'orders',
-      label: m.dash_orders_label({ count: h ? h.orders.orders : 2 }),
-      value: h ? String(h.orders.orders) : null,
-      hint: h && h.orders.open > 0 ? m.dash_open_count({ count: h.orders.open }) : null,
-    },
-    {
-      id: 'avg',
-      label: m.dash_avg_bill(),
-      title: m.dash_owner_avg_bill_title(),
-      value: o
-        ? o.figures.averageBill.value === null
-          ? '—'
-          : fm(o.figures.averageBill.value)
-        : null,
-      hint: o ? m.dash_bills_count({ count: o.figures.bills.value }) : null,
-    },
-    {
-      id: 'taken',
-      label: m.dash_money_taken(),
-      title: m.dash_money_taken_title(),
-      value: o ? fm(o.figures.moneyTaken.value) : null,
-      hint:
-        o && o.figures.moneyTaken.pending.selfReportCount > 0
-          ? m.dash_awaiting_confirmation({
-              amount: fm(o.figures.moneyTaken.pending.selfReportAmount),
-            })
-          : null,
-      pending: !!o && o.figures.moneyTaken.pending.selfReportCount > 0,
-    },
-  ]);
-  const netDelta = $derived(o ? deltaView(o.figures.netSales.compare) : null);
 
-  const staffLead = $derived<Figure>({
-    id: 'orders',
-    label: m.dash_orders_label({ count: h?.orders.orders ?? 2 }),
-    value: h ? String(h.orders.orders) : null,
-    hint:
-      h && h.orders.cancelled > 0 ? m.dash_cancelled_count({ count: h.orders.cancelled }) : null,
-  });
-  const staffFigures = $derived<Figure[]>([
-    { id: 'open', label: m.dash_open_now_label(), value: h ? String(h.live.openOrders) : null },
-    ...(h?.live.kitchen
-      ? [
-          {
-            id: 'kitchen',
-            label: m.dash_in_kitchen({ vertical }),
-            value: String(h.live.kitchen.tickets),
-          },
-        ]
-      : []),
-    { id: 'done', label: m.dash_completed(), value: h ? String(h.orders.completed) : null },
-  ]);
-
-  // ── Hour chart (M19, by time ordered) ─────────────────────────────────
-  let chartMode = $state<'orders' | 'sales'>('orders');
+  // ── The lead's hours (today solid, the comparison day hatched) ────────
   const ghostName = $derived(
     cmp?.mode === 'same_weekday'
       ? m.dash_last_weekday({ day: weekdayOf(cmp.from) })
       : m.dash_previous_period(),
   );
-  const showSales = $derived(chartMode === 'sales' && !!o);
-  const hourData = $derived.by<ComparisonDatum[]>(() => {
+  const hourBars = $derived.by<HourBar[]>(() => {
     if (!h) return [];
     const hours = chartHours(h.hours.buckets, h.hours.tradingHours, h.hours.currentHour);
-    const sales = showSales;
+    const sales = money && !!o;
+    const orders = (n: number) => resourceCount(n, ordersLabel);
     return hours.map((hour) => {
       const b = h.hours.buckets[hour];
       const ob = o?.hours[hour];
-      const future = h.hours.currentHour !== null && hour > h.hours.currentHour;
-      // QA I18N-1: the business's own word (a shop counts bills).
-      const orders = (n: number) => resourceCount(n, access?.labels.orders ?? 'Orders');
+      const value = sales ? (ob?.value ?? 0) : (b?.orders ?? 0);
+      const ghost = sales ? (ob?.previousValue ?? 0) : (b?.previousOrders ?? 0);
       return {
-        id: `h-${hour}`,
-        label: hourLabel(hour),
-        longLabel: m.dash_hour_range({ from: hourLabel(hour), to: hourLabel((hour + 1) % 24) }),
-        value: future ? 0 : sales ? (ob?.value ?? 0) : (b?.orders ?? 0),
-        ghost: sales ? (ob?.previousValue ?? 0) : (b?.previousOrders ?? 0),
-        pending: hour === h.hours.currentHour,
-        display: sales
-          ? { value: fm(ob?.value ?? 0), ghost: fm(ob?.previousValue ?? 0) }
-          : { value: orders(b?.orders ?? 0), ghost: orders(b?.previousOrders ?? 0) },
+        hour,
+        value,
+        ghost,
+        future: h.hours.currentHour !== null && hour > h.hours.currentHour,
+        display: sales ? fm(value) : orders(value),
+        ghostDisplay: sales ? fm(ghost) : orders(ghost),
       };
     });
   });
-  const quietDay = $derived(
-    !!h && h.hours.buckets.every((b) => b.orders === 0 && b.previousOrders === 0),
+
+  // ── Context tiles ────────────────────────────────────────────────────
+  const spark = $derived(o?.spark ?? []);
+  const sparkLabel = (label: string) =>
+    isToday
+      ? m.dash_tile_spark({ label })
+      : m.dash_tile_spark_past({ label, day: shortDay(period.to) });
+  const pending = $derived(isToday ? 1 : 0);
+  const itemsLabel = $derived(vertical === 'retail' ? m.dash_tile_pieces() : m.dash_tile_items());
+  const paidBy = $derived(o?.figures.paidBy ?? null);
+  const paidByLabel = $derived(
+    paidBy?.method === 'card' ? m.dash_tile_paid_by_card() : m.dash_tile_paid_by_upi(),
   );
+  const pct = (v: number) => `${v.toLocaleString('en-IN', { maximumFractionDigits: 0 })}%`;
+  const paidByDelta = $derived.by<KpiDelta | null>(() => {
+    if (!paidBy || paidBy.cutShare === null || paidBy.previousShare === null) return null;
+    const pts = Math.round(paidBy.cutShare - paidBy.previousShare);
+    if (pts === 0) return { text: `0 ${cmpWords}`, tone: 'neutral', direction: 'flat' };
+    return {
+      // A mix, not a result: neither colour is "good".
+      text: m.dash_tile_pts({ sign: pts > 0 ? '+' : '−', pts: Math.abs(pts), vs: cmpWords }),
+      tone: 'neutral',
+      direction: pts > 0 ? 'up' : 'down',
+    };
+  });
+  const METHOD_WORDS: Record<string, () => string> = {
+    upi: m.dash_method_upi,
+    card: m.dash_method_card,
+    cash: m.dash_method_cash,
+  };
+  const methodSegments = $derived.by<MiniSegment[]>(() => {
+    const list = o?.figures.methods ?? [];
+    const top = list.slice(0, 3);
+    const rest = list.slice(3).reduce((s, x) => s + x.amount, 0);
+    const segs: MiniSegment[] = top.map((x, i) => ({
+      id: x.method,
+      label: (METHOD_WORDS[x.method] ?? m.dash_method_other)(),
+      value: x.amount,
+      display: moneyText(x.amount, cur)?.short ?? '',
+      tone: x.method === paidBy?.method ? 1 : i === 0 ? 3 : 2,
+    }));
+    if (rest > 0)
+      segs.push({
+        id: 'other',
+        label: m.dash_method_other(),
+        value: rest,
+        display: moneyText(rest, cur)?.short ?? '',
+        tone: 8,
+      });
+    return segs;
+  });
 
   // ── Top items (M16) and categories (M17) ─────────────────────────────
   const itemRows = $derived.by<BarListItem[]>(() => {
@@ -362,12 +382,10 @@
   );
   const categoryTotal = $derived(o?.topItems.totalValue ?? 0);
 
-  // ── Recent orders ────────────────────────────────────────────────────
-  const amounts = $derived(
-    new Map((o?.recentOrders ?? []).map((r) => [r.id, formatMoney(r.total, r.currency)])),
-  );
+  // ── Recent sales ─────────────────────────────────────────────────────
+  const recentRows = $derived(h?.recentOrders.slice(0, 8) ?? []);
 
-  // ── Now ──────────────────────────────────────────────────────────────
+  // ── Needs you ────────────────────────────────────────────────────────
   const now = $derived(
     h && access && business
       ? nowRows(h, o, {
@@ -383,57 +401,48 @@
         })
       : null,
   );
-  let showAllNow = $state(false);
-  const mobileNow = $derived(now ? (showAllNow ? now.urgent : now.urgent.slice(0, 4)) : []);
+  const needs = $derived<ActionItem[]>(now ? needsFrom(now.all) : []);
+  const someFailed = $derived(!!now && now.all.some((r) => r.value === null));
   const headerDate = $derived(today ? `${weekdayOf(today)}, ${shortDay(today)}` : '');
+  /** A past day or range with nothing billed or placed. */
+  const quietPeriod = $derived(
+    !isToday &&
+      !!h &&
+      h.orders.orders === 0 &&
+      h.recentOrders.length === 0 &&
+      (!money || (!!o && o.figures.bills.value === 0)),
+  );
 </script>
 
 <svelte:head
   ><title>{m.dash_home_head_title({ business: business?.name ?? '' })}</title></svelte:head
 >
 
-{#snippet setupPanel()}
+{#snippet setupSection()}
   {#if steps && progress && business}
-    <section
-      aria-labelledby="setup-title"
-      class="grid gap-6 rounded-2xl bg-accent-panel p-6 text-accent-panel-foreground sm:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end lg:gap-12"
-      data-setup-panel
+    <Section
+      title={m.dash_setup_title()}
+      description={remaining.length > 0
+        ? m.dash_setup_still_to_do({ steps: remaining.join(', ') })
+        : m.dash_setup_all_done()}
+      id="setup"
     >
-      <div class="flex flex-col gap-3">
-        <h2 id="setup-title" class="text-xs font-medium text-accent-panel-foreground/75">
-          {m.dash_setup()}
-        </h2>
-        <p class="text-[2.5rem] leading-none font-semibold tracking-[-0.04em] tabular-nums">
-          {progress.done}<span class="text-accent-panel-foreground/55"
-            >&nbsp;{m.dash_setup_of({ total: progress.total })}</span
-          >
-        </p>
-        <p class="max-w-sm text-sm leading-6 text-accent-panel-foreground/80">
-          {remaining.length > 0
-            ? m.dash_setup_still_to_do({ steps: remaining.join(', ') })
-            : m.dash_setup_all_done()}
-        </p>
-      </div>
-      <div class="flex flex-col gap-5">
+      {#snippet actions()}
+        <Button variant="outline" href="/business/setup?resume={encodeURIComponent(business.id)}">
+          {m.dash_setup_continue()}
+          <Icon name="arrow-right" size={16} />
+        </Button>
+      {/snippet}
+      <div data-setup-panel>
         <Progress
           value={progress.done}
           max={progress.total}
           label={m.dash_setup_progress()}
           valueText={stepProgressLabel(progress)}
-          inverse
           hatched
         />
-        <div>
-          <Button
-            href="/business/setup?resume={encodeURIComponent(business.id)}"
-            class="bg-accent-panel-foreground text-accent-panel hover:bg-accent-panel-foreground/90"
-          >
-            {m.dash_setup_continue()}
-            <Icon name="arrow-right" />
-          </Button>
-        </div>
       </div>
-    </section>
+    </Section>
   {:else if onboarding.isError && !offline}
     <p class="text-sm text-muted-foreground">
       {m.dash_setup_failed()}
@@ -447,12 +456,9 @@
   {/if}
 {/snippet}
 
-{#snippet nowSection(variant: 'side' | 'stacked')}
-  <section aria-labelledby="now-title-{variant}" class="flex flex-col gap-2" data-now={variant}>
-    <div class="flex items-center justify-between gap-3">
-      <h2 id="now-title-{variant}" class="text-base font-semibold tracking-tight">
-        {m.dash_now()}
-      </h2>
+{#snippet needsSection(variant: 'side' | 'stacked')}
+  <Section title={m.dash_now_needs_you()} id="now-{variant}">
+    {#snippet actions()}
       <ConnectionIndicator
         state={offline ? 'offline' : live.indicator}
         pollSeconds={30}
@@ -460,74 +466,326 @@
         saved={savedAt ? m.dash_offline_saved({ time: savedAt }) : null}
         compact
       />
-    </div>
-    {#if home.isError && !h && offline}
-      <p class="py-3 text-sm text-muted-foreground">
-        {m.dash_offline_not_saved_line({
-          title: OFFLINE_NOT_SAVED.title,
-          message: OFFLINE_NOT_SAVED.message,
-        })}
-      </p>
-    {:else if home.isError && !h}
-      <p class="py-3 text-sm text-muted-foreground">
-        {m.dash_now_failed()}
-        <Button
-          variant="link"
-          size="sm"
-          class="h-auto px-0 after:-inset-x-1 after:-inset-y-3"
-          onclick={() => void home.refetch()}>{m.common_retry()}</Button
-        >
-      </p>
-    {:else if variant === 'side'}
-      <LiveList label={m.dash_now()} items={now?.all ?? []} loading={!now} placeholderRows={6} />
-    {:else}
-      <LiveList label={m.dash_now()} items={mobileNow} loading={!now} placeholderRows={4} />
-      {#if now && now.urgent.length > 4}
-        <Button
-          variant="ghost"
-          size="sm"
-          class="self-start"
-          aria-expanded={showAllNow}
-          onclick={() => (showAllNow = !showAllNow)}
-        >
-          {showAllNow ? m.dash_show_less() : m.dash_show_all_count({ count: now.urgent.length })}
-          <Icon name={showAllNow ? 'arrow-up' : 'arrow-down'} size={16} />
-        </Button>
+    {/snippet}
+    <div class="flex flex-col gap-2" data-now={variant}>
+      {#if home.isError && !h}
+        <ErrorState
+          title={m.dash_now_failed()}
+          message={m.dash_home_failed_body()}
+          onRetry={() => void home.refetch()}
+          level={3}
+        />
+      {:else}
+        <ActionList
+          label={m.dash_now_needs_you()}
+          items={needs}
+          loading={!now}
+          skeleton={4}
+          empty={m.dash_need_nothing()}
+        />
+        {#if someFailed}
+          <p class="text-[0.8125rem] leading-5 text-muted-foreground">
+            {m.dash_need_some_failed()}
+            <Button
+              variant="link"
+              size="sm"
+              class="h-auto px-0 after:-inset-x-1 after:-inset-y-3"
+              onclick={() => void home.refetch()}>{m.common_retry()}</Button
+            >
+          </p>
+        {/if}
       {/if}
+    </div>
+  </Section>
+{/snippet}
+
+{#snippet recentSection(variant: 'side' | 'stacked')}
+  <Section title={m.dash_recent_sales({ noun: resourceNoun(ordersLabel) })} id="recent-{variant}">
+    {#snippet actions()}
+      {#if access?.links.orders}
+        <Button variant="ghost" size="sm" href="{base}/orders"
+          >{m.dash_view_all()}<Icon name="chevron-right" size={16} /></Button
+        >
+      {/if}
+    {/snippet}
+    {#if recentRows.length === 0}
+      <p class="text-sm text-muted-foreground">
+        {m.dash_no_noun_period({ noun: resourceNoun(ordersLabel) })}
+      </p>
+    {:else}
+      {#key `${money}`}
+        <RecentSales
+          rows={recentRows}
+          amounts={o?.recentOrders}
+          {money}
+          currency={cur}
+          timeZone={tz}
+          {base}
+          label={m.dash_recent_sales({ noun: resourceNoun(ordersLabel) })}
+        />
+      {/key}
     {/if}
-  </section>
+  </Section>
 {/snippet}
 
 {#snippet otherOutlets()}
-  <!-- an08: the caller's other outlets today, each on its own clock. Always
-       below the store's own figures (archetypes §1 Overview). -->
+  <!-- an08 / #430: the caller's other outlets today, below the store's own. -->
   {#if isToday && business}
-    <OtherOutlets
-      {client}
-      currentBusinessId={business.id}
-      outletCount={data.businesses?.length ?? 0}
-    />
+    <OtherOutlets {client} currentBusinessId={business.id} outletCount={data.businesses?.length ?? 0} />
   {/if}
 {/snippet}
 
+{#snippet moneySummary()}
+  {@const f = o?.figures}
+  <KpiGrid
+    label={isToday ? m.dash_today_sales() : m.dash_sales_range({ range: rangeLabel })}
+    stack
+    error={overview.isError && !o && !offline
+      ? { message: m.dash_home_failed_body(), onRetry: () => void overview.refetch() }
+      : null}
+  >
+    {#snippet lead()}
+      <Kpi
+        emphasis="lead"
+        label={m.dash_net_sales()}
+        amount={net?.value ?? null}
+        currency={cur}
+        delta={leadDelta}
+        sub={leadSub}
+        tone={net && net.value < 0 ? 'destructive' : 'default'}
+        loading={!o}
+      >
+        {#if hourBars.length > 0}
+          <HourBars
+            bars={hourBars}
+            valueLabel={isToday ? m.common_today() : m.dash_this_period()}
+            ghostLabel={ghostName}
+            label={m.dash_hours_label({ noun: m.dash_net_sales(), comparison: cmpWords })}
+            class="mt-2"
+          />
+        {/if}
+      </Kpi>
+    {/snippet}
+    <Kpi
+      label={m.dash_tile_bills()}
+      value={f ? countText(f.bills.value) : null}
+      delta={f ? tileDelta(f.bills.value, f.bills.compare.previous) : null}
+      sub={f
+        ? openingSub(f.bills.value, f.bills.compare.previous, countText(f.bills.compare.previous))
+        : null}
+      action={access?.links.orders
+        ? {
+            href: `${base}/orders`,
+            label: m.dash_tile_all_orders({ noun: resourceNoun(ordersLabel) }),
+          }
+        : null}
+      loading={!o}
+    >
+      <SparkBar
+        values={spark.map((d) => d.bills)}
+        {pending}
+        label={sparkLabel(m.dash_tile_bills())}
+        class="h-7 w-full"
+      />
+    </Kpi>
+    <Kpi
+      label={m.dash_avg_bill()}
+      amount={f?.averageBill.value ?? undefined}
+      currency={cur}
+      value={f && f.averageBill.value === null ? '—' : null}
+      exact={f?.averageBill.value != null
+        ? moneyText(f.averageBill.value, cur, { compactFrom: Infinity, minor: true })?.exact
+        : null}
+      delta={f && f.averageBill.compare
+        ? tileDelta(f.averageBill.value, f.averageBill.compare.previous)
+        : null}
+      sub={f ? m.dash_bills_count({ count: f.bills.value }) : null}
+      loading={!o}
+    >
+      <SparkBar
+        values={spark.map((d) => d.averageBill ?? null)}
+        {pending}
+        label={sparkLabel(m.dash_avg_bill())}
+        class="h-7 w-full"
+      />
+    </Kpi>
+    <Kpi
+      label={itemsLabel}
+      value={f?.itemsSold ? countText(f.itemsSold.value) : f ? '—' : null}
+      delta={f?.itemsSold ? tileDelta(f.itemsSold.value, f.itemsSold.compare.previous) : null}
+      sub={f?.itemsSold
+        ? openingSub(
+            f.itemsSold.value,
+            f.itemsSold.compare.previous,
+            countText(f.itemsSold.compare.previous),
+          )
+        : null}
+      action={access?.analytics
+        ? { href: `${base}/dashboard/analytics`, label: m.dash_tile_top_items() }
+        : null}
+      loading={!o}
+    >
+      <SparkBar
+        values={spark.map((d) => d.itemsSold ?? null)}
+        {pending}
+        label={sparkLabel(itemsLabel)}
+        class="h-7 w-full"
+      />
+    </Kpi>
+    <Kpi
+      label={paidByLabel}
+      value={paidBy && paidBy.share !== null ? pct(paidBy.share) : null}
+      quietLine={o && (!paidBy || paidBy.share === null) ? m.dash_tile_no_payments() : null}
+      sub={paidBy && paidBy.share !== null
+        ? m.dash_tile_share_of({
+            amount: moneyText(paidBy.amount, cur)?.short ?? '',
+            total: moneyText(paidBy.total, cur)?.short ?? '',
+          })
+        : null}
+      delta={paidByDelta}
+      action={access?.links.drawer
+        ? { href: `${base}/cash-drawer`, label: m.dash_now_cash_drawer() }
+        : null}
+      loading={!o}
+    >
+      <MiniBar label={m.dash_tile_by_method()} segments={methodSegments} />
+    </Kpi>
+  </KpiGrid>
+  {#if notSent > 0}
+    <p class="-mt-7 text-xs text-muted-foreground" data-home-not-sent>
+      {m.dash_owner_not_sent({ count: notSent })}
+    </p>
+  {/if}
+  {#if o && o.excluded.count > 0}
+    <p class="-mt-7 text-xs text-muted-foreground">
+      {m.dash_excluded_sales({
+        count: o.excluded.count,
+        currencies: o.excluded.currencies.join(', '),
+        currency: cur,
+      })}
+    </p>
+  {/if}
+{/snippet}
+
+{#snippet countSummary()}
+  <!-- STAFF: counts only, never money (ANL-FR-38). -->
+  <KpiGrid label={m.dash_noun_range({ noun: resourceWord(ordersLabel), range: rangeLabel })} stack>
+    {#snippet lead()}
+      <Kpi
+        emphasis="lead"
+        label={m.dash_orders_label({ count: h?.orders.orders ?? 2 })}
+        value={h ? countText(h.orders.orders) : null}
+        sub={h && h.orders.cancelled > 0
+          ? m.dash_cancelled_count({ count: h.orders.cancelled })
+          : null}
+        loading={!h}
+      >
+        {#if hourBars.length > 0}
+          <HourBars
+            bars={hourBars}
+            valueLabel={isToday ? m.common_today() : m.dash_this_period()}
+            ghostLabel={ghostName}
+            label={m.dash_hours_label({ noun: resourceWord(ordersLabel), comparison: cmpWords })}
+            class="mt-2"
+          />
+        {/if}
+      </Kpi>
+    {/snippet}
+    <Kpi
+      label={m.dash_open_now_label()}
+      value={h ? countText(h.live.openOrders) : null}
+      quietLine={h && h.live.openOrders === 0 ? m.dash_now_nothing_waiting() : null}
+      action={access?.links.orders
+        ? { href: `${base}/orders`, label: m.dash_need_open() }
+        : null}
+    />
+    {#if h?.live.kitchen}
+      <Kpi
+        label={m.dash_in_kitchen({ vertical })}
+        value={countText(h.live.kitchen.tickets)}
+        quietLine={h.live.kitchen.tickets === 0 ? m.dash_now_nothing_waiting() : null}
+        sub={h.live.kitchen.oldestMinutes !== null && h.live.kitchen.tickets > 0
+          ? m.dash_now_oldest({ age: minutesWords(h.live.kitchen.oldestMinutes) })
+          : null}
+        subTone={h.live.kitchen.oldestMinutes !== null &&
+        h.live.kitchen.oldestMinutes >= h.live.kitchen.slaMinutes
+          ? 'warning'
+          : 'default'}
+        action={access?.links.kitchen
+          ? { href: `${base}/kitchen-display/orders`, label: m.dash_need_open() }
+          : null}
+      />
+    {/if}
+    <Kpi label={m.dash_completed()} value={h ? countText(h.orders.completed) : null} />
+  </KpiGrid>
+{/snippet}
+
+{#snippet topItems()}
+  <div class="grid gap-10 2xl:grid-cols-2">
+    <Section
+      title={m.dash_top_items()}
+      description={money ? m.dash_before_discounts() : m.dash_by_quantity()}
+      id="top"
+      loading={money && overview.isPending}
+    >
+      {#if money && overview.isPending}
+        <div class="flex flex-col gap-3">
+          {#each [0, 1, 2, 3, 4] as i (i)}<Skeleton class="h-9 w-full" />{/each}
+        </div>
+      {:else if itemRows.length === 0}
+        <p class="text-sm text-muted-foreground">{m.dash_nothing_sold()}</p>
+      {:else}
+        <BarList
+          label={m.dash_top_items_range({ range: rangeLabel })}
+          items={itemRows}
+          total={itemTotal}
+        />
+      {/if}
+    </Section>
+    {#if money && !(o && categoryRows.length === 0 && itemRows.length === 0)}
+      <Section
+        title={m.dash_categories()}
+        description={m.dash_item_sales()}
+        id="categories"
+        loading={overview.isPending}
+        error={overview.isError && !o && !offline
+          ? { message: m.dash_categories_failed(), onRetry: () => void overview.refetch() }
+          : null}
+      >
+        {#if overview.isPending}
+          <div class="flex flex-col gap-3">
+            {#each [0, 1, 2] as i (i)}<Skeleton class="h-9 w-full" />{/each}
+          </div>
+        {:else if categoryRows.length === 0}
+          <p class="text-sm text-muted-foreground">{m.dash_nothing_sold()}</p>
+        {:else}
+          <BarList
+            label={m.dash_categories_range({ range: rangeLabel })}
+            items={categoryRows}
+            total={categoryTotal}
+          />
+        {/if}
+      </Section>
+    {/if}
+  </div>
+{/snippet}
+
 {#if business && access}
-  <div class="flex flex-col gap-8 pb-24 sm:pb-8" data-home>
-    <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div class="flex min-w-0 items-center gap-4">
+  <div class="flex flex-col gap-10 pb-24 sm:pb-8" data-home>
+    <PageHeader title={business.name}>
+      {#snippet leading()}
         <!-- Phones already show the mark in the top bar. -->
         <BusinessMark name={business.name} logo={business.logo} size="xl" class="max-sm:hidden" />
-        <div class="flex min-w-0 flex-col gap-1">
-          <h1
-            class="truncate text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground"
-          >
-            {business.name}
-          </h1>
-          <p class="text-[0.875rem] leading-6 text-muted-foreground">
-            {isToday ? headerDate : rangeLabel}
-          </p>
-        </div>
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
+      {/snippet}
+      {#snippet meta()}
+        <span>{isToday ? headerDate : rangeLabel}</span>
+        {#if savedAt}
+          <span aria-hidden="true">·</span><span>{m.dash_saved_meta({ time: savedAt })}</span>
+        {:else if asOf && isToday}
+          <span aria-hidden="true">·</span><span>{m.dash_updated_meta({ time: asOf })}</span>
+        {/if}
+      {/snippet}
+      {#snippet actions()}
         {#if !firstDay}
           <PeriodStepper
             label={rangeLabel}
@@ -554,14 +812,14 @@
             onCustom={(from, to) => setPeriod(from, to)}
           />
         {/if}
-        {#if access.newOrder}
+        {#if access.newOrder && !firstDay}
           <Button href="{base}/pos" class="hidden sm:inline-flex">
-            <Icon name="plus" />
-            {m.dash_new_noun({ noun: resourceNounOne(access.labels.orders) })}
+            <Icon name="plus" size={16} />
+            {m.dash_new_noun({ noun: resourceNounOne(ordersLabel) })}
           </Button>
         {/if}
-      </div>
-    </header>
+      {/snippet}
+    </PageHeader>
 
     {#if disabledFeature}
       <Alert
@@ -579,337 +837,123 @@
     {/if}
 
     {#if home.isPending}
-      <div class="flex flex-col gap-6" aria-busy="true">
-        <FigureStrip
-          label={m.common_today()}
-          lead={money ? { ...leadMoney, value: null } : { ...staffLead, value: null }}
-          figures={(money ? moneyFigures : staffFigures).map((f) => ({ ...f, value: null }))}
-          loading
-        />
-        <Skeleton class="h-56 w-full rounded-xl" />
+      <div class="grid gap-10 xl:grid-cols-[minmax(0,1fr)_19rem]" aria-busy="true">
+        <KpiGrid label={m.common_today()} stack loading>
+          {#snippet lead()}
+            <Kpi emphasis="lead" label={m.dash_net_sales()} value="" loading>
+              <Skeleton class="h-16 w-full" />
+            </Kpi>
+          {/snippet}
+          <Kpi label={m.dash_tile_bills()} value="" loading />
+          <Kpi label={m.dash_avg_bill()} value="" loading />
+          <Kpi label={itemsLabel} value="" loading />
+          <Kpi label={m.dash_tile_paid_by_upi()} value="" loading />
+        </KpiGrid>
+        <ActionList label={m.dash_now_needs_you()} items={[]} loading skeleton={4} />
       </div>
-    {:else if home.isError && !h && offline}
-      <!-- OFF-04b: offline with nothing saved for this view: calm, not an error. -->
-      <StateNotice
-        icon="wifi-off"
-        title={OFFLINE_NOT_SAVED.title}
-        body={OFFLINE_NOT_SAVED.message}
-      />
     {:else if home.isError && !h}
-      <Alert tone="destructive" title={m.dash_home_failed_title()} role="alert">
-        {m.dash_home_failed_body()}
-        {#snippet actions()}
-          <Button variant="outline" size="sm" onclick={() => void home.refetch()}
-            >{m.common_retry()}</Button
-          >
-        {/snippet}
-      </Alert>
+      <!-- Offline with nothing saved, the tenant layout makes this calm. -->
+      <ErrorState
+        title={m.dash_home_failed_title()}
+        message={m.dash_home_failed_body()}
+        onRetry={() => void home.refetch()}
+        level={2}
+      />
     {:else if firstDay}
-      <!-- an04: the checklist and one honest empty frame; no money requests. -->
-      {@render setupPanel()}
-      <!-- QA-F3 DSH-6: an outlet with no sales of its own (a warehouse / DC)
-           still sees the stock work waiting on it. -->
-      {#if h && (h.live.transfers || (h.live.lowStock?.count ?? 0) > 0)}
-        {@render nowSection('stacked')}
-      {/if}
-      <section
-        aria-labelledby="first-title"
-        class="flex flex-col gap-6 border-t pt-8"
-        data-first-day
+      <!-- an04: one first-run state with the setup checklist; no money requests. -->
+      <div data-first-day>
+      <PageEmpty
+        kind="first-run"
+        icon="pos"
+        title={m.dash_first_run_title()}
+        description={m.dash_first_run_body()}
+        level={2}
       >
-        <div class="flex flex-col gap-2">
-          <h2 id="first-title" class="text-lg font-semibold tracking-tight">
-            {m.dash_first_title({ noun: resourceNounOne(access.labels.orders) })}
-          </h2>
-          <p class="max-w-prose text-sm leading-6 text-muted-foreground">
-            {m.dash_first_body()}
-          </p>
-        </div>
-        <div class="flex flex-wrap gap-2">
+        {#snippet actions()}
           {#if access.newOrder}
-            <Button href="{base}/pos"><Icon name="pos" /> {m.dash_take_order()}</Button>
+            <Button href="{base}/pos"><Icon name="pos" size={16} /> {m.dash_take_order()}</Button>
           {/if}
           {#if access.links.qr}
             <Button variant="outline" href="{base}/tables/qr"
-              ><Icon name="qr" /> {m.dash_share_qr()}</Button
+              ><Icon name="qr" size={16} /> {m.dash_share_qr()}</Button
             >
+          {:else if access.links.menu}
+            <Button variant="ghost" href="{base}/menu/items">{m.dash_open_menu({ vertical })}</Button>
           {/if}
-          {#if access.links.menu}
-            <Button variant="ghost" href="{base}/menu/items"
-              >{m.dash_open_menu({ vertical })}</Button
-            >
+        {/snippet}
+        {#snippet preview()}
+          {#if steps && business}
+            <ol class="flex flex-col divide-y rounded-2xl border text-foreground" data-setup-panel>
+              {#each steps.filter((s) => s.id !== 'launch') as step, i (step.id)}
+                <li class="flex items-center gap-3 px-4 py-3">
+                  <span
+                    class={[
+                      'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+                      step.state === 'done'
+                        ? 'bg-success-soft text-success-soft-foreground'
+                        : 'border text-muted-foreground',
+                    ]}
+                  >
+                    {#if step.state === 'done'}<Icon name="check" size={16} />{:else}{i + 1}{/if}
+                  </span>
+                  <span
+                    class={[
+                      'text-sm font-medium',
+                      step.state === 'done' && 'text-muted-foreground',
+                    ]}>{stepLabel(step.id, vertical)}</span
+                  >
+                </li>
+              {/each}
+            </ol>
           {/if}
+        {/snippet}
+      </PageEmpty>
+      </div>
+      {#if steps && business}
+        <div class="-mt-6">
+          <Button variant="outline" href="/business/setup?resume={encodeURIComponent(business.id)}">
+            {m.dash_setup_continue()}<Icon name="arrow-right" size={16} />
+          </Button>
         </div>
-        <div class="flex h-40 items-end gap-2 border-b pb-px" aria-hidden="true">
-          {#each Array.from({ length: 14 }, (_, i) => i) as i (i)}
-            <span class="h-1 flex-1 rounded-full bg-muted"></span>
-          {/each}
-        </div>
-      </section>
+      {/if}
+      <!-- QA-F3 DSH-6: an outlet with no sales of its own (a DC) still sees the stock work. -->
+      {#if h && (h.live.transfers || (h.live.lowStock?.count ?? 0) > 0)}
+        {@render needsSection('stacked')}
+      {/if}
       {@render otherOutlets()}
-    {:else if h}
-      {@render setupPanel()}
-      <div
-        class={isToday ? 'grid gap-10 xl:grid-cols-[minmax(0,1fr)_21rem] xl:gap-0' : 'grid gap-10'}
+    {:else if quietPeriod}
+      <PageEmpty
+        kind="filtered"
+        icon="date"
+        title={m.dash_day_empty_title({ noun: resourceNoun(ordersLabel), day: rangeLabel })}
+        description={m.dash_day_empty_body()}
+        level={2}
       >
-        <div
-          class={isToday ? 'flex min-w-0 flex-col gap-10 xl:pr-10' : 'flex min-w-0 flex-col gap-10'}
-        >
-          <!-- Figure strip: money for revenue roles, counts for everyone else. -->
-          <div class="flex flex-col gap-3">
-            {#if money}
-              <FigureStrip
-                label={m.dash_sales_range({ range: rangeLabel })}
-                caption={savedAt
-                  ? m.dash_saved_at({ time: savedAt })
-                  : asOf && o
-                    ? isToday
-                      ? m.dash_as_of({ time: asOf })
-                      : m.dash_range_as_of({ range: rangeLabel, time: asOf })
-                    : null}
-                lead={leadMoney}
-                figures={moneyFigures}
-                loading={overview.isPending && !offline}
-                onRetry={overview.isError && !offline ? () => void overview.refetch() : null}
-              >
-                {#snippet delta()}
-                  {#if netDelta}
-                    <DeltaText
-                      direction={netDelta.direction}
-                      amount={netDelta.amount}
-                      tone={netDelta.tone}
-                      context={cmpWords}
-                    />
-                  {/if}
-                {/snippet}
-                {#snippet spark()}
-                  {#if o && o.spark.length > 1}
-                    <Sparkline values={o.spark.map((p) => p.netSales)} class="mb-1.5" />
-                  {/if}
-                {/snippet}
-              </FigureStrip>
-              {#if notSent > 0}
-                <p class="text-xs text-muted-foreground" data-home-not-sent>
-                  {m.dash_owner_not_sent({ count: notSent })}
-                </p>
-              {/if}
-              {#if o && o.excluded.count > 0}
-                <p class="text-xs text-muted-foreground">
-                  {m.dash_excluded_sales({
-                    count: o.excluded.count,
-                    currencies: o.excluded.currencies.join(', '),
-                    currency: cur,
-                  })}
-                </p>
-              {/if}
-            {:else}
-              <FigureStrip
-                label={m.dash_noun_range({
-                  noun: resourceWord(access.labels.orders),
-                  range: rangeLabel,
-                })}
-                lead={staffLead}
-                figures={staffFigures}
-              />
-            {/if}
-          </div>
-
+        {#snippet actions()}
+          <Button variant="outline" onclick={() => setPeriod(today, today)}
+            >{m.dash_back_to_today()}</Button
+          >
+        {/snippet}
+      </PageEmpty>
+    {:else if h}
+      {@render setupSection()}
+      <div class={isToday ? 'grid gap-10 xl:grid-cols-[minmax(0,1fr)_19rem]' : 'grid gap-10'}>
+        <div class="flex min-w-0 flex-col gap-10">
+          {#if money}{@render moneySummary()}{:else}{@render countSummary()}{/if}
           {#if isToday}
-            <div class="xl:hidden">{@render nowSection('stacked')}</div>
+            <div class="flex flex-col gap-10 xl:hidden">
+              {@render needsSection('stacked')}
+            </div>
           {/if}
-
-          <!-- Hour chart (M19): by time ordered, today vs the same weekday. -->
-          <section aria-labelledby="hours-title" class="flex flex-col gap-4">
-            <div class="flex flex-wrap items-end justify-between gap-3">
-              <div class="flex flex-col gap-0.5">
-                <h2 id="hours-title" class="text-base font-semibold tracking-tight">
-                  {m.dash_by_hour({
-                    noun: showSales ? m.dash_sales() : resourceCountWord(access.labels.orders),
-                  })}
-                </h2>
-                <p class="text-[0.8125rem] leading-5 text-muted-foreground">
-                  {m.dash_by_time_ordered_cmp({ comparison: cmpWords })}
-                </p>
-              </div>
-              {#if money && o}
-                <SegmentedControl
-                  aria-label={m.dash_chart_show()}
-                  value={chartMode}
-                  options={[
-                    { value: 'orders', label: resourceCountWord(access.labels.orders) },
-                    { value: 'sales', label: m.dash_sales() },
-                  ]}
-                  onValueChange={(v) => (chartMode = v === 'sales' ? 'sales' : 'orders')}
-                />
-              {/if}
-            </div>
-            {#if quietDay}
-              <p class="border-y py-10 text-center text-sm text-muted-foreground">
-                {m.dash_no_noun_yet({ noun: resourceNoun(access.labels.orders) })}
-              </p>
-            {:else}
-              <ComparisonBars
-                label={m.dash_hours_chart_label({
-                  noun:
-                    chartMode === 'sales'
-                      ? m.dash_sales()
-                      : resourceCountWord(access.labels.orders),
-                  range: rangeLabel,
-                  comparison: cmpWords,
-                })}
-                categoryLabel={m.dash_hour()}
-                valueLabel={isToday ? m.common_today() : m.dash_this_period()}
-                ghostLabel={ghostName}
-                data={hourData}
-                scale={showSales ? undefined : { kind: 'count' }}
-                formatTick={showSales ? (v) => formatMoneyCompact(v, cur) : undefined}
-              />
-            {/if}
-          </section>
-
-          <!-- Top items and categories (M16, M17). -->
-          <div class="grid gap-10 2xl:grid-cols-2">
-            <section aria-labelledby="items-title" class="flex flex-col gap-3">
-              <div class="flex items-baseline justify-between gap-3">
-                <h2 id="items-title" class="text-base font-semibold tracking-tight">
-                  {m.dash_top_items()}
-                </h2>
-                <span class="text-xs text-muted-foreground">
-                  {money ? m.dash_before_discounts() : m.dash_by_quantity()}
-                </span>
-              </div>
-              {#if money && overview.isPending}
-                <div class="flex flex-col gap-3">
-                  {#each [0, 1, 2, 3, 4] as i (i)}<Skeleton class="h-9 w-full" />{/each}
-                </div>
-              {:else if itemRows.length === 0}
-                <p class="py-4 text-sm text-muted-foreground">{m.dash_nothing_sold()}</p>
-              {:else}
-                <BarList
-                  label={m.dash_top_items_range({ range: rangeLabel })}
-                  items={itemRows}
-                  total={itemTotal}
-                />
-              {/if}
-            </section>
-            {#if money}
-              <section aria-labelledby="cats-title" class="flex flex-col gap-3">
-                <div class="flex items-baseline justify-between gap-3">
-                  <h2 id="cats-title" class="text-base font-semibold tracking-tight">
-                    {m.dash_categories()}
-                  </h2>
-                  <span class="text-xs text-muted-foreground">{m.dash_item_sales()}</span>
-                </div>
-                {#if overview.isPending}
-                  <div class="flex flex-col gap-3">
-                    {#each [0, 1, 2] as i (i)}<Skeleton class="h-9 w-full" />{/each}
-                  </div>
-                {:else if overview.isError && !o && offline}
-                  <p class="py-4 text-sm text-muted-foreground">
-                    {m.dash_offline_title_dot({ title: OFFLINE_NOT_SAVED.title })}
-                  </p>
-                {:else if overview.isError && !o}
-                  <p class="py-4 text-sm text-muted-foreground">
-                    {m.dash_categories_failed()}
-                    <Button
-                      variant="link"
-                      size="sm"
-                      class="h-auto px-0 after:-inset-x-1 after:-inset-y-3"
-                      onclick={() => void overview.refetch()}>{m.common_retry()}</Button
-                    >
-                  </p>
-                {:else if categoryRows.length === 0}
-                  <p class="py-4 text-sm text-muted-foreground">{m.dash_nothing_sold()}</p>
-                {:else}
-                  <BarList
-                    label={m.dash_categories_range({ range: rangeLabel })}
-                    items={categoryRows}
-                    total={categoryTotal}
-                  />
-                {/if}
-              </section>
-            {/if}
-          </div>
-
-          <!-- Recent orders, newest first. -->
-          <section aria-labelledby="recent-title" class="flex flex-col gap-2">
-            <div class="flex items-baseline justify-between gap-3">
-              <h2 id="recent-title" class="text-base font-semibold tracking-tight">
-                {m.dash_recent_noun({ noun: resourceNoun(access.labels.orders) })}
-              </h2>
-              {#if access.links.orders}
-                <Button variant="link" size="sm" class="px-0" href="{base}/orders"
-                  >{m.dash_view_all()}</Button
-                >
-              {/if}
-            </div>
-            {#if h.recentOrders.length === 0}
-              <p class="py-4 text-sm text-muted-foreground">
-                {m.dash_no_noun_period({ noun: resourceNoun(access.labels.orders) })}
-              </p>
-            {:else}
-              <ul
-                class="flex flex-col divide-y border-y"
-                aria-label={m.dash_recent_noun({ noun: resourceNoun(access.labels.orders) })}
-              >
-                {#each h.recentOrders as r, i (r.id)}
-                  {@const st = orderStatus(r.status)}
-                  {@const src = sourceLabel(r)}
-                  <li class={i >= 5 ? 'hidden sm:block' : undefined}>
-                    {#if 'notSent' in r}
-                      <!-- OFF-04b: taken on this device, not sent yet (no server page). -->
-                      <div class="flex min-h-12 items-center gap-3 py-2.5" data-recent-not-sent>
-                        <span class="w-14 shrink-0 truncate text-sm font-medium tabular-nums">
-                          {r.orderNumber}
-                        </span>
-                        <span class="flex min-w-0 flex-1 flex-col">
-                          <span class="truncate text-sm">{placeLabel(r)}</span>
-                          <span class="truncate text-xs text-muted-foreground">
-                            {m.dash_on_this_device({
-                              time: formatTime(r.createdAt, { timeZone: tz }),
-                            })}
-                          </span>
-                        </span>
-                        <StatusBadge tone="warning" label={m.dash_waiting_to_send()} />
-                      </div>
-                    {:else}
-                      <a
-                        href="{base}/orders/{r.id}"
-                        class="flex min-h-12 items-center gap-3 py-2.5 outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <span class="w-14 shrink-0 truncate text-sm font-medium tabular-nums">
-                          {shortNumber(r)}
-                        </span>
-                        <span class="flex min-w-0 flex-1 flex-col">
-                          <span class="truncate text-sm">{placeLabel(r)}</span>
-                          <span class="truncate text-xs text-muted-foreground">
-                            {formatTime(r.createdAt, { timeZone: tz })}{src ? ` · ${src}` : ''}
-                          </span>
-                        </span>
-                        <StatusBadge tone={st.tone} label={st.label} />
-                        {#if money}
-                          <span class="w-24 shrink-0 text-right text-sm tabular-nums">
-                            {#if amounts.has(r.id)}{amounts.get(
-                                r.id,
-                              )}{:else if overview.isPending}<Skeleton
-                                class="ml-auto h-4 w-16"
-                              />{:else}—{/if}
-                          </span>
-                        {/if}
-                      </a>
-                    {/if}
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-          </section>
-
+          {@render topItems()}
+          {#if !isToday}{@render recentSection('stacked')}{/if}
+          {#if isToday}<div class="xl:hidden">{@render recentSection('stacked')}</div>{/if}
           {@render otherOutlets()}
         </div>
-
         {#if isToday}
-          <aside class="hidden xl:block xl:border-l xl:pl-8" aria-label={m.dash_now()}>
-            <div class="sticky top-20">{@render nowSection('side')}</div>
+          <aside class="hidden min-w-0 flex-col gap-10 xl:flex" aria-label={m.dash_now_needs_you()}>
+            {@render needsSection('side')}
+            {@render recentSection('side')}
           </aside>
         {/if}
       </div>

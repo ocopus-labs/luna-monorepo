@@ -12,7 +12,7 @@ jest.mock('src/modules/expense/expense.service', () => ({
 }));
 
 import type { Prisma } from '@prisma/client';
-import { AnalyticsService } from './analytics.service';
+import { AnalyticsService, paidByMethodFor } from './analytics.service';
 
 /**
  * The overview's comparison wiring (analytics-brief D4): the figures'
@@ -90,5 +90,31 @@ describe('AnalyticsService.getOverview comparison windows', () => {
     const o = await service.getOverview('r-1', {}, 'accountant', NOW);
     expect(o.profit).toBeNull();
     expect(expenses.getSummary).not.toHaveBeenCalled();
+  });
+
+  it('UI-4h tiles: pieces and paid-by read the same cut window as the deltas', async () => {
+    const { service, calls } = build();
+    const o = await service.getOverview('r-1', {}, 'accountant', NOW);
+    expect(o.figures.itemsSold).toEqual({
+      value: 0,
+      compare: { previous: 0, change: 0, changePct: null },
+    });
+    expect(o.figures.paidBy).toMatchObject({ method: 'upi', share: null, previousShare: null });
+    expect(o.figures.methods).toEqual([]);
+    const tiles = calls.filter((q) => q.text.includes("'previous'"));
+    expect(tiles).toHaveLength(2);
+    for (const q of tiles) {
+      expect(hasDate(q, CUT)).toBe(true);
+      expect(q.values).toContain('r-1');
+    }
+    expect(o.spark).toHaveLength(14);
+    expect(o.spark[0]).toMatchObject({ bills: 0, averageBill: null, itemsSold: 0, paidByShare: null });
+  });
+});
+
+describe('paidByMethodFor', () => {
+  it('UPI in India, card elsewhere', () => {
+    expect(paidByMethodFor('INR')).toBe('upi');
+    expect(paidByMethodFor('AED')).toBe('card');
   });
 });

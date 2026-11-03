@@ -167,7 +167,7 @@ test('drill-ins carry the range; compare=week reaches every comparing request', 
   await page.goto(`${analytics(host)}?from=${from}&to=${to}`);
   const strip = page.getByRole('region', { name: /^Sales, Last 7 days/ });
   await expect(strip).toBeVisible();
-  const bills = strip.getByRole('link', { name: /View details\s*: Bills/ });
+  const bills = strip.getByRole('link', { name: /See the bills/ });
   await expect(bills).toHaveAttribute(
     'href',
     new RegExp(`date=${from}\\.\\.${to}&status=completed`),

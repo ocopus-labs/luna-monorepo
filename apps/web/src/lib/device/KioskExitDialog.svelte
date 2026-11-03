@@ -137,7 +137,7 @@
           <RadioGroup bind:value={approverId} {options} />
         </Field.Root>
         <Field.Root invalid={!!error} required>
-          <Field.Label>PIN</Field.Label>
+          <Field.Label>{m.device_pin_word()}</Field.Label>
           <Input
             type="password"
             inputmode="numeric"

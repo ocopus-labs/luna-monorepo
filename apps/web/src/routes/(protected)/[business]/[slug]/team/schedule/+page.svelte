@@ -28,8 +28,9 @@
     ConfirmDialog,
     DateStepper,
     DropdownMenu,
-    EmptyState,
     ErrorState,
+    PageEmpty,
+    Section,
     Icon,
     IconButton,
     SegmentedControl,
@@ -37,13 +38,13 @@
     toast,
     cn,
   } from '@ocopus/ui';
+  import { GanttChart, type GanttLane, type GanttTask } from '@ocopus/ui/charts';
   import { cloudImage } from '$lib/media/image';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
   import { MediaQuery } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import ApplyTemplateDialog from '$lib/team/ApplyTemplateDialog.svelte';
   import BulkResultSheet from '$lib/team/BulkResultSheet.svelte';
   import { teamErrorMessage } from '$lib/team/errors';
@@ -176,6 +177,39 @@
       };
     });
   });
+
+  /**
+   * The selected day as a Gantt: who is on when, a lane per person with a
+   * shift that day (times are the business's own clock: the day's start in
+   * its zone plus the shift's wall-clock minutes; overnight runs past
+   * midnight). The week grid above stays the editor.
+   */
+  const toMinutes = (hhmm: string) => {
+    const [h, mm] = hhmm.split(':').map(Number);
+    return (h ?? 0) * 60 + (mm ?? 0);
+  };
+  const ganttLanes = $derived<GanttLane[]>(
+    rows.filter((r) => (r.shifts[day] ?? []).length > 0).map((r) => ({ id: r.id, label: r.name })),
+  );
+  const ganttTasks = $derived.by<GanttTask[]>(() => {
+    const start = Date.parse(zonedDayRange(day, day, tz).from);
+    return rows.flatMap((r) =>
+      (r.shifts[day] ?? []).map((sh) => {
+        const a = toMinutes(sh.startTime);
+        let b = toMinutes(sh.endTime);
+        if (b <= a) b += 24 * 60;
+        return {
+          id: sh.id,
+          lane: r.id,
+          label: `${sh.startTime}–${sh.endTime}`,
+          start: start + a * 60_000,
+          end: start + b * 60_000,
+          detail: sh.notes ?? undefined,
+        } satisfies GanttTask;
+      }),
+    );
+  });
+
 
   const nowWall = $derived(wallNow(tz, now.current));
   function attendanceOf(row: RosterRow, shift: RosterShift): ChipAttendance {
@@ -341,30 +375,29 @@
 
 {#if !allowed}
   {#if access.rotaReason === 'feature_disabled' || access.rotaReason === 'feature_unavailable_for_type'}
-    <StateNotice
+    <PageEmpty
+      kind="locked"
       icon="rota"
       title={m.team_rota_off_title()}
-      body={ownerLink ? m.team_rota_off_body_owner() : m.team_rota_off_body()}
-      href={ownerLink}
-      action={m.section_open_settings()}
+      description={ownerLink ? m.team_rota_off_body_owner() : m.team_rota_off_body()}
+      action={ownerLink ? { label: m.section_open_settings(), href: ownerLink } : null}
     />
   {:else if access.rotaReason === 'plan'}
-    <StateNotice
-      icon="lock"
+    <PageEmpty
+      kind="locked"
       title={m.team_plan_title()}
-      body={m.team_plan_scheduling_body()}
-      href="/dashboard/billing"
-      action={m.section_see_plans()}
+      description={m.team_plan_scheduling_body()}
+      action={{ label: m.section_see_plans(), href: '/dashboard/billing' }}
     />
   {:else}
-    <StateNotice
-      icon="forbidden"
+    <PageEmpty
+      kind="restricted"
       title={m.team_rota_forbidden_title()}
-      body={m.team_rota_forbidden_body()}
+      description={m.team_rota_forbidden_body()}
     />
   {/if}
 {:else}
-  <div class="flex flex-col gap-3">
+  <div class="flex flex-col gap-4">
     <!-- Toolbar -->
     <div class="@container">
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -433,7 +466,7 @@
     {/if}
 
     {#if view === 'week'}
-      {#if !loading && !roster.isError && !team.isError}
+      {#if !loading && !roster.isError && !team.isError && totalShifts > 0}
         <p class="flex flex-wrap items-center gap-x-1.5 text-[0.8125rem] text-muted-foreground tabular-nums">
           <span
             ><RichText text={m.team_rota_sum_shifts({ count: totalShifts, n: slot('n') })}
@@ -453,9 +486,6 @@
                 >{#snippet part()}<span class="font-medium text-foreground">{onLeave}</span>{/snippet}</RichText
               ></span
             >
-          {/if}
-          {#if manage && !phone.current}
-            <span class="ml-auto hidden text-[0.75rem] lg:inline">{m.team_rota_hint()}</span>
           {/if}
         </p>
       {/if}
@@ -503,23 +533,17 @@
                 >{manage ? m.team_rota_empty_week_manage() : m.team_rota_empty_week_staff()}</span
               >
             </p>
-            {#if manage}
-              <div class="ml-auto flex gap-2">
-                <Button variant="outline" size="sm" onclick={prepareCopy}>{m.team_rota_copy_prev()}</Button>
-                <Button size="sm" onclick={() => openAdd()}>{m.team_shift_add()}</Button>
-              </div>
-            {/if}
           </div>
         {/if}
 
         {#if phone.current}
           <!-- Day view (D9) -->
           {#if dayRows.length === 0}
-            <EmptyState
+            <PageEmpty
+              kind="first-run"
               icon="rota"
               title={m.team_rota_day_empty({ day: formatDayKey(day) })}
               description={manage ? m.team_rota_day_empty_manage() : m.team_rota_day_empty_staff()}
-              align="start"
             />
           {:else}
             <ul class="divide-y border-y" aria-label={m.team_rota_day_list({ day: formatDayKey(day) })}>
@@ -563,6 +587,25 @@
             onopen={(s, row) => openShift(s, row.name)}
             onmove={move}
           />
+          {#if ganttTasks.length > 0}
+            <Section
+              title={day === today
+                ? m.team_rota_gantt_today()
+                : m.team_rota_gantt_day({ day: formatDayKey(day) })}
+              description={m.team_rota_gantt_lead()}
+            >
+              <GanttChart
+                label={day === today
+                  ? m.team_rota_gantt_today()
+                  : m.team_rota_gantt_day({ day: formatDayKey(day) })}
+                lanes={ganttLanes}
+                tasks={ganttTasks}
+                timeZone={tz}
+                now={day === today ? now.current : undefined}
+                laneLabel={m.team_att_member()}
+              />
+            </Section>
+          {/if}
         {/if}
         {#if leave.isError}
           <p class="text-[0.8125rem] text-muted-foreground">
@@ -581,11 +624,11 @@
       {:else if mineRoster.isError}
         <ErrorState title={m.team_rota_mine_error()} message={teamErrorMessage(mineRoster.error)} onRetry={() => mineRoster.refetch()} class="items-start text-left" />
       {:else if myShifts.length === 0 && myLeave.length === 0}
-        <EmptyState
+        <PageEmpty
+          kind="first-run"
           icon="rota"
           title={m.team_rota_mine_empty()}
           description={m.team_rota_mine_empty_body()}
-          align="start"
         />
       {:else}
         {#if myLeave.length > 0}

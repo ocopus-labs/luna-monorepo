@@ -10,10 +10,8 @@
     fetchOwnerToday,
     fetchPendingApprovals,
     formatMoney,
-    formatMoneyCompact,
     formatRelative,
     formatTime,
-    hourLabel,
     ordersSocketManager,
     overlayOwnerToday,
     ownerKeys,
@@ -45,12 +43,11 @@
     PageHeader,
     Section,
     SegmentedControl,
-    Skeleton,
     countText,
     toast,
     type Delta,
   } from '@ocopus/ui';
-  import { ComparisonBars, type ComparisonDatum } from '@ocopus/ui/charts';
+  import HourBars, { type HourBar } from '$lib/analytics/HourBars.svelte';
   import { browser } from '$app/environment';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -153,6 +150,7 @@
   const netKpiDelta = $derived.by<Delta | null>(() => {
     const c = t?.netSales.compare;
     if (!netDelta || !c || c.changePct === null || netDelta.direction === 'new') return null;
+    if (t && t.netSales.value === 0) return null;
     return {
       text: cmpWords ? `${netDelta.amount} ${cmpWords}` : netDelta.amount,
       tone:
@@ -169,7 +167,8 @@
     savedAt ? m.dash_saved_at({ time: savedAt }) : asOf ? m.dash_as_of({ time: asOf }) : null,
   );
 
-  const hourData = $derived.by<ComparisonDatum[]>(() => {
+  /** UI-4h: the lead's hours, today solid and last week hatched (the dashboard's). */
+  const hourBars = $derived.by<HourBar[]>(() => {
     if (!t) return [];
     const buckets = t.hours.map((h) => ({
       hour: h.hour,
@@ -178,17 +177,27 @@
     }));
     return chartHours(buckets, t.tradingHours, t.currentHour).map((hr) => {
       const b = t.hours[hr];
-      const future = hr > t.currentHour;
       return {
-        id: `h-${hr}`,
-        label: hourLabel(hr),
-        longLabel: m.dash_hour_range({ from: hourLabel(hr), to: hourLabel((hr + 1) % 24) }),
-        value: future ? 0 : (b?.value ?? 0),
+        hour: hr,
+        value: b?.value ?? 0,
         ghost: b?.previousValue ?? 0,
-        pending: hr === t.currentHour,
-        display: { value: money(b?.value ?? 0), ghost: money(b?.previousValue ?? 0) },
+        future: hr > t.currentHour,
+        display: money(b?.value ?? 0),
+        ghostDisplay: money(b?.previousValue ?? 0),
       };
     });
+  });
+  /** At opening (nothing sold yet today) no "−100%": say it in words (UI-4h). */
+  const openingLine = $derived.by(() => {
+    if (!t || t.netSales.value !== 0) return null;
+    const prev = t.netSales.compare.previous;
+    return prev > 0 && t.comparison.mode === 'same_weekday' && t.comparison.cutoff
+      ? m.dash_lead_none_yet_basis({
+          day: weekdayOf(t.comparison.from),
+          amount: money(prev),
+          time: t.comparison.cutoff,
+        })
+      : m.dash_lead_none_yet();
   });
   const quiet = $derived(!!t && t.hours.every((h) => h.value === 0 && h.previousValue === 0));
   const ghostName = $derived(
@@ -416,9 +425,21 @@
                     currency={t?.currency ?? cur}
                     tone={t && t.netSales.value < 0 ? 'destructive' : 'default'}
                     delta={netKpiDelta}
-                    sub={stamp}
+                    sub={openingLine ?? stamp}
                     loading={today.isPending}
-                  />
+                  >
+                    {#if t && !quiet}
+                      <div data-owner-hours>
+                        <HourBars
+                          bars={hourBars}
+                          valueLabel={m.common_today()}
+                          ghostLabel={ghostName}
+                          label={m.dash_owner_hours_chart({ comparison: cmpWords })}
+                          class="mt-2"
+                        />
+                      </div>
+                    {/if}
+                  </Kpi>
                 {/snippet}
                 {#if t}
                   <Kpi
@@ -475,32 +496,6 @@
                 </p>
               {/if}
 
-              <Section
-                title={m.dash_owner_sales_by_hour()}
-                description={cmpWords
-                  ? m.dash_owner_by_time_ordered_cmp({ comparison: cmpWords })
-                  : m.dash_owner_by_time_ordered()}
-                id="owner-hours"
-              >
-                <div data-owner-hours>
-                  {#if today.isPending}
-                    <Skeleton class="h-44 w-full rounded-xl" />
-                  {:else if quiet}
-                    <p class="py-6 text-sm text-muted-foreground">
-                      {m.dash_owner_no_sales_today()}
-                    </p>
-                  {:else if t}
-                    <ComparisonBars
-                      label={m.dash_owner_hours_chart({ comparison: cmpWords })}
-                      categoryLabel={m.dash_hour()}
-                      valueLabel={m.common_today()}
-                      ghostLabel={ghostName}
-                      data={hourData}
-                      formatTick={(v) => formatMoneyCompact(v, t?.currency ?? cur)}
-                    />
-                  {/if}
-                </div>
-              </Section>
             {/if}
           </section>
         {/if}

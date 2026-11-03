@@ -83,20 +83,21 @@ test('owner: the summary equals analytics/report; the reconciliation closes', as
   const api = await host.call<Hub>('GET', `${fin(host)}/analytics/report?from=${from}&to=${to}`);
   expect(api.view).toBe('full');
   expect(api.summary.netSales).toBe(api.reconciliation.netSales);
-  const row = (label: string) =>
-    summary.locator('div', { has: page.getByText(label, { exact: true }) }).last();
-  await expect(row('Net sales')).toContainText(formatMoney(api.summary.netSales, 'INR'));
-  await expect(row('Gross sales')).toContainText(formatMoney(api.summary.grossSales, 'INR'));
-  // QA-F3 DSH-5: the bridge is labelled parts ending in "= Net sales".
+  // UI-4h: net sales is the summary's lead (compact from ₹1L, exact for screen readers).
+  await expect(summary).toContainText(formatMoney(api.summary.netSales, 'INR'));
+  // The GST-order facts and the bridge (a waterfall ending in net sales) sit together.
   const bridge = page.locator('[data-reconciliation]');
-  await expect(bridge.locator('[data-bridge-row="net"]')).toContainText(
-    formatMoney(api.summary.netSales, 'INR'),
-  );
+  const fact = (label: string) =>
+    bridge.locator('div', { has: page.getByText(label, { exact: true }) }).last();
+  await expect(fact('Gross sales')).toContainText(formatMoney(api.summary.grossSales, 'INR'));
+  // QA-F3 DSH-5: the bridge is labelled parts ending in Net sales (its text equivalent).
+  await expect(bridge).toContainText(formatMoney(api.summary.netSales, 'INR'));
   expect(api.reconciliation.other).toBe(0);
   // The daily table is the chart's text equivalent, one row per day.
   await page.getByRole('radio', { name: 'Table' }).first().click();
+  // UI-4h: header + one row per day (the totals are the summary's, not a table row).
   await expect(page.getByRole('table', { name: /^Daily sales/ }).getByRole('row')).toHaveCount(
-    30 + 2,
+    30 + 1,
   );
   await settle(page);
   await expectNoA11yViolations(page);
@@ -244,7 +245,8 @@ test('builder: paymentMethod=card is card only; an injected value is refused', a
   await page.getByRole('button', { name: 'Run' }).click();
   const table = page.getByRole('table', { name: 'Report result' });
   await expect(table).toBeVisible();
-  await expect(table.getByRole('row')).toHaveCount(3);
+  // Header + the card row (the server's totals are a footnote since UI-4h).
+  await expect(table.getByRole('row')).toHaveCount(2);
   await expect(table.getByRole('cell', { name: 'Card', exact: true })).toBeVisible();
   await settle(page);
   await expectNoA11yViolations(page);

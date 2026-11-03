@@ -17,6 +17,7 @@
     ConfirmDialog,
     Field,
     Icon,
+    PageEmpty,
     PageHeader,
     Select,
     SettingsGroup,
@@ -40,7 +41,6 @@
     withStationPrinter,
   } from '$lib/print/setup';
   import { failureMessage } from '$lib/print/till';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import type { PageProps } from './$types';
 
   /**
@@ -206,15 +206,10 @@
 <svelte:head><title>{m.device_printers_page_title({ app: appName })}</title></svelte:head>
 
 <AccountShell user={data.user} deletion={data.deletion}>
-  <a
-    href="/dashboard/device"
-    class="-mt-2 mb-4 inline-flex min-h-11 items-center gap-1.5 self-start rounded-md text-sm font-medium text-muted-foreground hover:text-foreground"
-  >
-    <Icon name="arrow-left" size={16} />{m.device_page_title()}
-  </a>
 
   <PageHeader
     class="pb-8 sm:pb-10"
+    back={{ href: '/dashboard/device', label: m.device_page_title() }}
     title={m.device_page_printers()}
     description={m.device_printers_lead()}
   >
@@ -228,10 +223,11 @@
   </PageHeader>
 
   {#if !data.app || !runtime}
-    <StateNotice
+    <PageEmpty
+      kind="first-run"
       icon="printer"
       title={m.device_printers_web_title({ app: appName })}
-      body={m.device_printers_web_body()}
+      description={m.device_printers_web_body()}
     />
   {:else if !ready}
     <ul class="divide-y" aria-hidden="true">
@@ -257,18 +253,14 @@
     >
       <div class="flex min-w-0 flex-col gap-5">
         {#if cfg.printers.length === 0}
-          <StateNotice
+          <PageEmpty
+            kind="first-run"
             level={3}
             icon="printer"
             title={m.device_printers_none_title()}
-            body={m.device_printers_none_body()}
-          >
-            {#snippet actions()}
-              <Button size="touch" onclick={add}
-                ><Icon name="plus" size={20} />{m.device_printers_add()}</Button
-              >
-            {/snippet}
-          </StateNotice>
+            description={m.device_printers_none_body()}
+            action={{ label: m.device_printers_add(), icon: 'plus', onclick: add }}
+          />
         {:else}
           <ul class="-my-3 divide-y">
             {#each cfg.printers as p (p.id)}

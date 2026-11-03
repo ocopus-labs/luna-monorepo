@@ -290,6 +290,29 @@ export class OverviewMoneyTakenDto {
   pending: OverviewPendingDto;
 }
 
+/**
+ * UI-4h: money received by one method against all money received (cash
+ * basis, gross like the payments summary's `byMethod.gross`), as whole
+ * percent with one decimal. `share` is the range's; `cutShare` and
+ * `previousShare` compare like for like ("by this time last Tue"). Null
+ * with no money received (no basis).
+ */
+export class OverviewPaidByDto {
+  /** `upi` for an INR business, else `card`. */
+  method: string;
+  amount: number;
+  total: number;
+  share: number | null;
+  cutShare: number | null;
+  previousShare: number | null;
+}
+
+/** UI-4h: money received in the range per method (gross), largest first, zeros left out. */
+export class OverviewMethodDto {
+  method: string;
+  amount: number;
+}
+
 export class OverviewFiguresDto {
   netSales: AnalyticsMoneyFigureDto;
   grossSales: AnalyticsMoneyFigureDto;
@@ -301,11 +324,26 @@ export class OverviewFiguresDto {
   bills: AnalyticsCountFigureDto;
   averageBill: AnalyticsAverageFigureDto;
   moneyTaken: OverviewMoneyTakenDto;
+  /**
+   * UI-4h: pieces (items) sold: Σ quantity of the non-cancelled lines of the
+   * range's invoices (the top items' `totalQuantity`), compared like for like.
+   */
+  itemsSold: AnalyticsCountFigureDto;
+  paidBy: OverviewPaidByDto;
+  methods: OverviewMethodDto[];
 }
 
 export class OverviewSparkPointDto {
   date: string;
   netSales: number;
+  /** UI-4h: invoices that day. */
+  bills: number;
+  /** UI-4h: gross ÷ bills that day; null with no bills. */
+  averageBill: number | null;
+  /** UI-4h: pieces sold that day. */
+  itemsSold: number;
+  /** UI-4h: `paidBy.method`'s share of money received that day; null with none. */
+  paidByShare: number | null;
 }
 
 export class OverviewHourDto {

@@ -37,6 +37,9 @@ export const load: PageLoad = async ({ parent }) => {
         trend: trend.allowed,
         breakdown: allowed('analytics.breakdown'),
         heatmap: allowed('analytics.heatmap'),
+        // UI-4h: channel → payment flow, read through the report builder's
+        // query (same roles and plan as the trend).
+        flow: allowed('analytics.query'),
       },
       links: {
         orders: allowed('analytics.orders'),

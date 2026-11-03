@@ -349,7 +349,7 @@ test('notifications: sub-alerts follow the master switch; marketing writes conse
   await master.click();
   await page.getByRole('switch', { name: 'Payment alerts' }).click();
   await page.getByRole('switch', { name: 'Product news and offers' }).click();
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Notification settings saved')).toBeVisible();
   await page.reload();
   await page.waitForLoadState('networkidle');
@@ -368,7 +368,7 @@ test('notifications: a failed load blocks Save (AUTH-FR-32)', async ({ page }) =
   );
   await open(page, '/dashboard/notifications');
   await expect(page.getByText('Couldn’t load your notification settings')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
 });
 
 // Billing is per business now: tests/e2e/billing.spec.ts.
