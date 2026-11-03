@@ -309,11 +309,6 @@
     "hi": "किचन के लिए नोट",
     "mr": "किचनसाठी नोंद"
   },
-  "orders_stat_kitchen": {
-    "en": "In the kitchen",
-    "hi": "किचन में",
-    "mr": "किचनमध्ये"
-  },
   "orders_queue_empty": {
     "en": "Nothing in the kitchen right now. New orders appear here as they're sent.",
     "hi": "अभी किचन में कुछ नहीं। नए ऑर्डर भेजते ही यहाँ दिखेंगे।",
