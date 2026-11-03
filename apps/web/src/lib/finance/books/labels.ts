@@ -72,6 +72,7 @@ const TEMPLATE: Record<string, () => string> = {
   creditors: m.finance_books_acct_creditors,
   inventory: m.finance_books_acct_inventory,
   stock_in_transit: m.finance_books_acct_stock_in_transit,
+  stock_revaluation_pending: m.finance_books_acct_stock_revaluation_pending,
   'tax.input': m.finance_books_acct_tax_input,
   return_credit_liability: m.finance_books_acct_return_credit,
   // RX-48: stored value.

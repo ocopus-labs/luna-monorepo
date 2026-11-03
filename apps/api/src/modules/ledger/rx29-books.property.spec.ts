@@ -381,7 +381,10 @@ function simulate(seed: number) {
               grni.set(k, v);
           }
         }
-        return projectPurchaseBill({ ...snap, grni }, { currency: 'INR' });
+        return projectPurchaseBill(
+          { ...snap, grni },
+          { currency: 'INR', timeZone: 'Asia/Kolkata' },
+        );
       });
     } else if (op === 'debit') {
       const item = g.pick(a.items.filter((i) => i.tracked && i.qty.gte(1)));

@@ -77,6 +77,14 @@ export const CHART_TEMPLATE: readonly AccountRef[] = [
   // Stock.
   head('inventory', 'Stock in hand', 'asset', 'stock_in_hand'),
   head('stock_in_transit', 'Stock in transit', 'asset', 'stock_in_hand'),
+  // A bill's price difference on stock it revalues on a later day than its
+  // invoice date: parked here from the invoice date to the posting day.
+  head(
+    'stock_revaluation_pending',
+    'Stock revaluation pending (bills)',
+    'asset',
+    'current_assets',
+  ),
   // Taxes.
   head('tax.input', 'Input GST', 'asset', 'duties_taxes'),
   // Liabilities.

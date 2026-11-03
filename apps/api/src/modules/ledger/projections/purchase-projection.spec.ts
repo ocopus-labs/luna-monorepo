@@ -220,6 +220,108 @@ describe('projectPurchaseBill (RX-29)', () => {
     });
   });
 
+  it('a revaluation posted on the invoice day (business time) stays in the bill’s one entry', () => {
+    // 2026-10-22 23:30 IST = 18:00 UTC: still the invoice day in Kolkata.
+    const e = projectPurchaseBill(
+      {
+        ...bill,
+        revalueRows: [
+          { value: '120.00', performedAt: new Date('2026-10-22T18:00:00Z') },
+        ],
+      },
+      CTX,
+    );
+    expect(e).toHaveLength(1);
+    expect(net(e).inventory).toBe('120.00');
+  });
+
+  it('a bill posted after its invoice date revalues stock on the posting day: Stock in hand follows the stock ledger', () => {
+    // Invoice 22 Oct, entered 2 Nov 10:00 IST.
+    const e = projectPurchaseBill(
+      {
+        ...bill,
+        revalueRows: [
+          { value: '100.00', performedAt: new Date('2026-11-02T04:30:00Z') },
+          { value: '20.00', performedAt: new Date('2026-11-02T04:30:00Z') },
+        ],
+      },
+      CTX,
+    );
+    balanced(e);
+    expect(e.map((x) => x.documentDate)).toEqual(['2026-10-22', '2026-11-02']);
+    // The bill on its invoice date: the stock's share parked on Stock
+    // revaluation pending (an asset, so the month's profit is unchanged);
+    // the supplier, the variance and ITC as in the one-entry bill.
+    expect(net([e[0]], true)).toEqual({
+      'grni@s1': '10780.00',
+      stock_revaluation_pending: '120.00',
+      purchase_price_variance: '20.00',
+      'tax.input.cgst.9': '622.80',
+      'tax.input.sgst.9': '622.80',
+      gst_not_claimable: '200.00',
+      round_off: '0.40',
+      'creditors@s1': '-12366.00',
+    });
+    // The revaluation on the day the stock ledger moved, same source.
+    expect(e[1]).toMatchObject({
+      sourceType: 'purchase_bill',
+      sourceId: 'b1',
+    });
+    expect(net([e[1]])).toEqual({
+      inventory: '120.00',
+      stock_revaluation_pending: '-120.00',
+    });
+    // Over both entries the books are what the one-entry bill posts.
+    const { stock_revaluation_pending: cleared, ...rest } = net(e, true);
+    expect(cleared).toBe('0.00');
+    expect(rest).toEqual(net(projectPurchaseBill(bill, CTX), true));
+  });
+
+  it('a negative revaluation on a later day credits stock that day', () => {
+    const e = projectPurchaseBill(
+      {
+        ...bill,
+        revalueRows: [
+          { value: '-30.00', performedAt: new Date('2026-11-05T06:00:00Z') },
+        ],
+      },
+      CTX,
+    );
+    balanced(e);
+    expect(e[1].documentDate).toBe('2026-11-05');
+    expect(net([e[1]])).toEqual({
+      inventory: '-30.00',
+      stock_revaluation_pending: '30.00',
+    });
+    expect(net([e[0]]).stock_revaluation_pending).toBe('-30.00');
+  });
+
+  it('rows on the invoice day and on a later day split by day; midnight in the business time zone starts the next day', () => {
+    const e = projectPurchaseBill(
+      {
+        ...bill,
+        revalueRows: [
+          // 22 Oct 23:59 IST: the invoice day.
+          { value: '70.00', performedAt: new Date('2026-10-22T18:29:00Z') },
+          // 23 Oct 00:00 IST: the next day.
+          { value: '50.00', performedAt: new Date('2026-10-22T18:30:00Z') },
+        ],
+      },
+      CTX,
+    );
+    balanced(e);
+    expect(e.map((x) => x.documentDate)).toEqual(['2026-10-22', '2026-10-23']);
+    expect(net([e[0]])).toMatchObject({
+      inventory: '70.00',
+      stock_revaluation_pending: '50.00',
+      purchase_price_variance: '20.00',
+    });
+    expect(net([e[1]])).toEqual({
+      inventory: '50.00',
+      stock_revaluation_pending: '-50.00',
+    });
+  });
+
   it('uses the GRNI share the projector worked out (the paisa a split line left)', () => {
     const e = projectPurchaseBill(
       { ...bill, grni: new Map([['g1', D('6000.01')]]) },
