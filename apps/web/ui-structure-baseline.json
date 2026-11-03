@@ -37,7 +37,6 @@
     "src/lib/admin/list/SortHead.svelte": 10,
     "src/lib/admin/list/UpdatedStamp.svelte": 4,
     "src/lib/alterations/OrderAlterationsSection.svelte": 1,
-    "src/lib/analytics/OutletsStrip.svelte": 1,
     "src/lib/billing/InvoiceList.svelte": 1,
     "src/lib/billing/PlanLockedNotice.svelte": 5,
     "src/lib/billing/PlanSummary.svelte": 1,
