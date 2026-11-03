@@ -130,6 +130,11 @@ export async function paymentShareWindows(
   };
 }
 
+const WINDOW_KEYS = new Set(['range', 'cut', 'previous'] as const);
+type WindowKey = 'range' | 'cut' | 'previous';
+const isWindowKey = (k: string): k is WindowKey =>
+  WINDOW_KEYS.has(k as WindowKey);
+
 function windowed(
   rows: ReadonlyArray<{ k: string; v: number }>,
 ): WindowedFigure {
@@ -140,7 +145,7 @@ function windowed(
     byDay: new Map(),
   };
   for (const { k, v } of rows) {
-    if (k === 'range' || k === 'cut' || k === 'previous') out[k] = v;
+    if (isWindowKey(k)) out[k] = v;
     else if (k.startsWith('d:')) out.byDay.set(k.slice(2), v);
   }
   return out;

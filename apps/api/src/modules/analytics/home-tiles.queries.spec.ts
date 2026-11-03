@@ -29,6 +29,15 @@ const client: ReportingClient = {
 const ist = (s: string) => new Date(`${s.replace(' ', 'T')}:00+05:30`);
 
 let n = 0;
+const shirtLine = (id: string, quantity: number, status: string) => ({
+  id,
+  menuItemId: 'mi-Shirt',
+  name: 'Shirt',
+  quantity,
+  totalPrice: quantity * 100,
+  status,
+  categoryId: 'cat-main',
+});
 async function sale(
   at: string,
   qty: number,
@@ -48,28 +57,8 @@ async function sale(
   const id = `o${++n}`;
   const rid = opts.rid ?? R;
   const items = [
-    {
-      id: `${id}-a`,
-      menuItemId: 'mi-Shirt',
-      name: 'Shirt',
-      quantity: qty,
-      totalPrice: qty * 100,
-      status: 'served',
-      categoryId: 'cat-main',
-    },
-    ...(opts.cancelledLine
-      ? [
-          {
-            id: `${id}-b`,
-            menuItemId: 'mi-Shirt',
-            name: 'Shirt',
-            quantity: 9,
-            totalPrice: 900,
-            status: 'cancelled',
-            categoryId: 'cat-main',
-          },
-        ]
-      : []),
+    shirtLine(`${id}-a`, qty, 'served'),
+    ...(opts.cancelledLine ? [shirtLine(`${id}-b`, 9, 'cancelled')] : []),
   ];
   await db.query(
     `INSERT INTO orders (id, business_id, order_number, invoice_number, invoiced_at, created_at, currency, status, payment_status, pricing, items, supplied_at)

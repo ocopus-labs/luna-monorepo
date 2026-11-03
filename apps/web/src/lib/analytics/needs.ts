@@ -10,29 +10,42 @@ import type { ActionItem, LiveListItem } from '@ocopus/ui';
  * the page offers one Retry under the list. Call in a `$derived` (words
  * follow the language).
  */
+const needsSomeone = (r: LiveListItem) =>
+  r.status?.tone === 'warning' || r.status?.tone === 'destructive';
+
+/** The verb under an attention line ("Review", "Reorder"); calm lines have none. */
+function verbOf(r: LiveListItem, attention: boolean): string | null {
+  if (!r.href || !attention || !r.status) return null;
+  return r.status.word === m.dash_now_needs_you() ? m.dash_need_review() : r.status.word;
+}
+
+function detailOf(r: LiveListItem, attention: boolean): string | null {
+  const late = r.id === 'kitchen' && attention;
+  if (late && r.hint) return m.dash_need_late({ detail: r.hint });
+  return r.hint ?? null;
+}
+
+function itemOf(r: LiveListItem): ActionItem {
+  if (r.value === null) {
+    return { id: r.id, icon: r.icon, title: m.dash_need_failed({ label: r.label }), tone: 'calm' };
+  }
+  const attention = needsSomeone(r);
+  return {
+    id: r.id,
+    icon: r.icon,
+    title: m.dash_need_label_value({ label: r.label, value: r.value }),
+    detail: detailOf(r, attention),
+    tone: attention ? 'attention' : 'calm',
+    href: r.href ?? null,
+    action: verbOf(r, attention),
+  };
+}
+
 export function needsFrom(rows: readonly LiveListItem[]): ActionItem[] {
-  const items = rows.map<ActionItem>((r) => {
-    const attention = r.status?.tone === 'warning' || r.status?.tone === 'destructive';
-    if (r.value === null) {
-      return { id: r.id, icon: r.icon, title: m.dash_need_failed({ label: r.label }), tone: 'calm' };
-    }
-    const late = r.id === 'kitchen' && attention;
-    return {
-      id: r.id,
-      icon: r.icon,
-      title: m.dash_need_label_value({ label: r.label, value: r.value }),
-      detail: late && r.hint ? m.dash_need_late({ detail: r.hint }) : (r.hint ?? null),
-      tone: attention ? 'attention' : 'calm',
-      href: r.href ?? null,
-      // The verb only where something needs doing; calm lines are a link with a chevron.
-      action:
-        r.href && attention && r.status
-          ? r.status.word === m.dash_now_needs_you()
-            ? m.dash_need_review()
-            : r.status.word
-          : null,
-    };
-  });
+  const items = rows.map(itemOf);
   // Attention first; otherwise the server's order.
-  return [...items.filter((i) => i.tone === 'attention'), ...items.filter((i) => i.tone !== 'attention')];
+  return [
+    ...items.filter((i) => i.tone === 'attention'),
+    ...items.filter((i) => i.tone !== 'attention'),
+  ];
 }
