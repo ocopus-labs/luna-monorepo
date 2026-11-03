@@ -11,11 +11,10 @@
     type NotificationPreferences,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Button, ErrorState, Field, PageHeader, Skeleton, Switch, toast } from '@ocopus/ui';
+  import { Button, ErrorState, Field, PageHeader, SettingsGroup, Skeleton, Switch, toast } from '@ocopus/ui';
   import { beforeNavigate } from '$app/navigation';
   import { m } from '@ocopus/i18n/messages';
   import FormAlert from '$lib/auth/FormAlert.svelte';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import DeviceAppSection from '$lib/pwa/DeviceAppSection.svelte';
   import DailySummarySubscriptions from '$lib/account/DailySummarySubscriptions.svelte';
   import { publicEnv } from '$lib/env';
@@ -198,9 +197,9 @@
   </li>
 {/snippet}
 
-<form class="flex flex-col" novalidate onsubmit={save}>
+<form class="flex flex-col gap-8" novalidate onsubmit={save}>
   <PageHeader
-    class="pb-8 sm:pb-10"
+   
     title={m.account_notif_title()}
     description={m.account_notif_lead({ email: data.user.email })}
   />
@@ -210,11 +209,12 @@
   <!-- This device (pwa-brief §5.1, §6.8): installing the app and order alerts. -->
   <DeviceAppSection userId={data.user.id} />
 
-  <SettingsSection
+  <SettingsGroup
     id="email-alerts"
     title={m.account_notif_email_title()}
     description={m.account_notif_email_description()}
   >
+    <div class="flex min-w-0 flex-col gap-5">
     {#if prefsSection.current.status === 'loading' || !draft}
       {#if prefsSection.current.status === 'error'}
         <ErrorState
@@ -251,13 +251,15 @@
         {/each}
       </ul>
     {/if}
-  </SettingsSection>
+    </div>
+  </SettingsGroup>
 
-  <SettingsSection
+  <SettingsGroup
     id="marketing"
     title={m.account_notif_marketing_title()}
     description={m.account_notif_marketing_description()}
   >
+    <div class="flex min-w-0 flex-col gap-5">
     {#if consentSection.current.status === 'error'}
       <ErrorState
         level={3}
@@ -278,7 +280,8 @@
         )}
       </ul>
     {/if}
-  </SettingsSection>
+    </div>
+  </SettingsGroup>
 
   <div
     class="sticky bottom-24 z-10 mt-8 flex flex-wrap items-center justify-end gap-3 border-t bg-background/95 py-4 backdrop-blur md:bottom-0"

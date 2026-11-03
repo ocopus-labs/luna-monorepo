@@ -83,6 +83,24 @@ export class SectionForm<T> {
     return this.loaded && !same(this.draft, this.baseline);
   }
 
+  /**
+   * How many settings differ from the saved ones, for the FormFooter's
+   * "N unsaved changes": the top-level fields of an object draft that
+   * changed (at least 1 while dirty), else 1.
+   */
+  get changes(): number {
+    if (!this.dirty) return 0;
+    const d = this.draft as unknown;
+    const b = this.baseline as unknown;
+    if (!d || !b || typeof d !== 'object' || typeof b !== 'object' || Array.isArray(d)) return 1;
+    const keys = new Set([...Object.keys(d), ...Object.keys(b)]);
+    let n = 0;
+    for (const k of keys) {
+      if (!same((d as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) n += 1;
+    }
+    return Math.max(1, n);
+  }
+
   /** Errors to show now: live after a failed attempt, else only on fields already wrong. */
   get visibleErrors(): FieldErrors {
     if (!this.draft || !this.#opts.validate) return this.errors;
@@ -166,6 +184,20 @@ export class PageForms {
   }
   get saving(): boolean {
     return this.forms.some((f) => f.saving);
+  }
+  /** Unsaved settings across the page's forms (FormFooter `changes`). */
+  get changes(): number {
+    return this.forms.reduce((n, f) => n + f.changes, 0);
+  }
+  /** A failed save or invalid fields after a Save attempt, in words. */
+  get failure(): string | null {
+    for (const f of this.forms) {
+      if (f.failure) return f.failure;
+    }
+    return null;
+  }
+  get invalid(): boolean {
+    return this.forms.some((f) => f.tried && Object.keys(f.visibleErrors).length > 0);
   }
   get conflicts(): AnyForm[] {
     return this.forms.filter((f) => f.conflict);

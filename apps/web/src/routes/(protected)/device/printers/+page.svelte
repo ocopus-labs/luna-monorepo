@@ -11,24 +11,11 @@
     type PrinterStatus,
     type TransportAvailability,
   } from '@ocopus/client-core';
-  import {
-    Alert,
-    Button,
-    ConfirmDialog,
-    Field,
-    Icon,
-    PageHeader,
-    Select,
-    Skeleton,
-    StatusBadge,
-    Switch,
-    toast,
-  } from '@ocopus/ui';
+  import { Alert, Button, ConfirmDialog, Field, Icon, PageHeader, Select, SettingsGroup, Skeleton, StatusBadge, Switch, toast } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import { onMount } from 'svelte';
   import { invalidate } from '$app/navigation';
   import AccountShell from '$lib/account/AccountShell.svelte';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { publicEnv } from '$lib/env';
   import { devicePrinting, printRuntime, tillPrinterFor } from '$lib/print/device-printing.svelte';
   import PrinterDialog from '$lib/print/PrinterDialog.svelte';
@@ -247,13 +234,14 @@
       {/each}
     </ul>
   {:else}
-    <SettingsSection
+    <SettingsGroup
       id="printers-list"
       title={m.device_page_printers()}
       description={runtime === 'tauri'
         ? m.device_printers_list_desktop()
         : m.device_printers_list_mobile()}
     >
+      <div class="flex min-w-0 flex-col gap-5">
       {#if cfg.printers.length === 0}
         <StateNotice
           level={3}
@@ -334,14 +322,16 @@
           <Icon name="refresh" size={20} />{m.device_printers_check()}
         </Button>
       {/if}
-    </SettingsSection>
+      </div>
+    </SettingsGroup>
 
     {#if cfg.printers.length > 0}
-      <SettingsSection
+      <SettingsGroup
         id="printers-routing"
         title={m.device_printers_routing_title()}
         description={m.device_printers_routing_description()}
       >
+        <div class="flex min-w-0 flex-col gap-5">
         <Field.Root>
           <Field.Label>{m.device_printers_receipts()}</Field.Label>
           <Select
@@ -427,13 +417,15 @@
             {/each}
           </ul>
         {/if}
-      </SettingsSection>
+        </div>
+      </SettingsGroup>
 
-      <SettingsSection
+      <SettingsGroup
         id="printers-drawer"
         title={m.device_printers_drawer_title()}
         description={m.device_printers_drawer_description()}
       >
+        <div class="flex min-w-0 flex-col gap-5">
         <Field.Root
           orientation="horizontal"
           disabled={!cfg.receiptPrinterId}
@@ -460,7 +452,8 @@
             <Icon name="cash" size={20} />{m.device_printers_drawer_test()}
           </Button>
         {/if}
-      </SettingsSection>
+        </div>
+      </SettingsGroup>
     {/if}
 
     {#if transport}

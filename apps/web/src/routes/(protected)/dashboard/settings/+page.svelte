@@ -6,22 +6,11 @@
     validateName,
     type PresentedError,
   } from '@ocopus/client-core';
-  import {
-    Avatar,
-    Badge,
-    Button,
-    Field,
-    Icon,
-    Input,
-    PageHeader,
-    RadioGroup,
-    toast,
-  } from '@ocopus/ui';
+  import { Avatar, Badge, Button, Field, Icon, Input, PageHeader, RadioGroup, SettingsGroup, toast } from '@ocopus/ui';
   import { cloudImage } from '$lib/media/image';
   import { onMount } from 'svelte';
   import { invalidate } from '$app/navigation';
   import FormAlert from '$lib/auth/FormAlert.svelte';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import ProfilePhoto from '$lib/account/ProfilePhoto.svelte';
   import DisplayPreferences from '$lib/account/DisplayPreferences.svelte';
   import AccountLanguage from '$lib/account/AccountLanguage.svelte';
@@ -88,18 +77,19 @@
 
 <svelte:head><title>{m.account_profile_head({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
 
-<div class="flex flex-col">
+<div class="flex flex-col gap-8">
   <PageHeader
-    class="pb-8 sm:pb-10"
+   
     title={m.account_profile_title()}
     description={m.account_profile_lead()}
   />
 
-  <SettingsSection
+  <SettingsGroup
     id="identity"
     title={m.account_profile_identity()}
     description={m.account_profile_identity_desc()}
   >
+    <div class="flex min-w-0 flex-col gap-5">
     <form class="flex flex-col gap-5" novalidate onsubmit={saveName}>
       <FormAlert message={failure?.message} />
       <div class="flex items-center gap-4">
@@ -139,13 +129,15 @@
         {/if}
       </div>
     </form>
-  </SettingsSection>
+    </div>
+  </SettingsGroup>
 
-  <SettingsSection
+  <SettingsGroup
     id="email"
     title={m.account_profile_email()}
     description={m.account_profile_email_desc()}
   >
+    <div class="flex min-w-0 flex-col gap-5">
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
       <span class="text-base font-medium break-all text-foreground">{data.user.email}</span>
       {#if data.user.emailVerified}
@@ -169,31 +161,37 @@
           >{/snippet}</RichText
       >
     </p>
-  </SettingsSection>
+    </div>
+  </SettingsGroup>
 
   {#if ACCOUNT_API.displayPreferences}
-    <SettingsSection
+    <SettingsGroup
       id="language"
       title={m.account_language_title()}
       description={m.account_language_description()}
     >
+      <div class="flex min-w-0 flex-col gap-5">
       <AccountLanguage />
-    </SettingsSection>
+      </div>
+    </SettingsGroup>
 
-    <SettingsSection
+    <SettingsGroup
       id="region"
       title={m.account_profile_region()}
       description={m.account_profile_region_desc()}
     >
+      <div class="flex min-w-0 flex-col gap-5">
       <DisplayPreferences />
-    </SettingsSection>
+      </div>
+    </SettingsGroup>
   {/if}
 
-  <SettingsSection
+  <SettingsGroup
     id="appearance"
     title={m.account_profile_appearance()}
     description={m.account_profile_appearance_desc()}
   >
+    <div class="flex min-w-0 flex-col gap-5">
     <RadioGroup
       aria-label={m.account_profile_theme()}
       options={THEME_OPTIONS}
@@ -205,5 +203,6 @@
         }
       }
     />
-  </SettingsSection>
+    </div>
+  </SettingsGroup>
 </div>

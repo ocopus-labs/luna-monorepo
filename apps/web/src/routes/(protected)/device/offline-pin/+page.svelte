@@ -9,21 +9,9 @@
   } from '@ocopus/client-core';
   import { OFFLINE_PIN_LENGTH, offlinePinProblem } from '@ocopus/domain/browser';
   import type { OfflineWriteGate } from '@ocopus/client-core';
-  import {
-    Alert,
-    Button,
-    Checkbox,
-    ConfirmDialog,
-    Field,
-    Icon,
-    Input,
-    PageHeader,
-    StatusBadge,
-    toast,
-  } from '@ocopus/ui';
+  import { Alert, Button, Checkbox, ConfirmDialog, Field, Icon, Input, PageHeader, SettingsGroup, StatusBadge, toast } from '@ocopus/ui';
   import { onMount } from 'svelte';
   import AccountShell from '$lib/account/AccountShell.svelte';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { appLock } from '$lib/device/app-lock.svelte';
   import { publicEnv } from '$lib/env';
   import { devicePinsAvailable } from '$lib/offline/pin-bridge';
@@ -215,7 +203,7 @@
       body={m.device_pin_app_only_body()}
     />
   {:else}
-    <SettingsSection
+    <SettingsGroup
       id="pin"
       title="PIN"
       description={m.device_pin_section_description({ length: OFFLINE_PIN_LENGTH })}
@@ -223,6 +211,7 @@
       {#snippet aside()}
         {#if mine}<StatusBadge tone="success" label={m.device_pin_set_badge()} />{/if}
       {/snippet}
+      <div class="flex min-w-0 flex-col gap-5">
 
       <p class="sr-only" role="status" aria-live="assertive">{error ?? ''}</p>
       {#if otherActive}
@@ -311,7 +300,8 @@
           </div>
         </form>
       {/if}
-    </SettingsSection>
+      </div>
+    </SettingsGroup>
 
     <ConfirmDialog
       bind:open={confirmRemove}
@@ -326,11 +316,12 @@
     />
 
     {#if data.shared}
-      <SettingsSection
+      <SettingsGroup
         id="offline"
         title={m.device_pin_offline_title()}
         description={m.device_pin_offline_shared_description()}
       >
+        <div class="flex min-w-0 flex-col gap-5">
         {#if !mine}
           <p class="text-sm text-pretty text-muted-foreground">
             {m.device_pin_offline_set_first()}
@@ -360,21 +351,24 @@
         >
           <Icon name="refresh" size={20} />{m.device_pin_refresh_now()}
         </Button>
-      </SettingsSection>
+        </div>
+      </SettingsGroup>
     {:else}
       <!-- OFF-04b: an owner's or manager's own device sells offline too. -->
-      <SettingsSection
+      <SettingsGroup
         id="offline"
         title={m.device_pin_offline_title()}
         description={m.device_pin_offline_personal_description()}
       >
+        <div class="flex min-w-0 flex-col gap-5">
         <div class="flex items-start gap-3">
           <Icon name="wifi-off" class="mt-0.5 shrink-0 text-muted-foreground" />
           <p class="text-sm text-pretty text-muted-foreground" data-offline-access="personal">
             {mine ? m.device_pin_personal_on() : m.device_pin_personal_set_first()}
           </p>
         </div>
-      </SettingsSection>
+        </div>
+      </SettingsGroup>
     {/if}
   {/if}
 </AccountShell>

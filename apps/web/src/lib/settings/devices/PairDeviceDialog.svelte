@@ -23,7 +23,8 @@
     Spinner,
   } from '@ocopus/ui';
   import type { SettingsWorkspace } from '$lib/settings/context.svelte';
-  import { MODE_OPTIONS, modeLabel } from './present';
+  import { businessVertical } from '$lib/i18n/vertical';
+  import { modeLabel, modeOptionsFor } from './present';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
 
@@ -42,6 +43,9 @@
   let { open = $bindable(false), ws, onPaired }: Props = $props();
 
   let mode = $state<DeviceMode>('counter');
+  const vertical = $derived(businessVertical());
+  // Outside restaurants a device is a counter, so there is nothing to choose.
+  const modeOptions = $derived(modeOptionsFor(vertical));
   let name = $state('');
   let busy = $state(false);
   let error = $state<string | null>(null);
@@ -209,19 +213,21 @@
       <Dialog.Header>
         <Dialog.Title>{m.settings_dev_pair()}</Dialog.Title>
         <Dialog.Description>
-          {m.settings_dev_pair_desc()}
+          {m.set_u4o_dev_pair_desc({ vertical })}
         </Dialog.Description>
       </Dialog.Header>
 
-      <Field.Root>
-        <Field.Label>{m.settings_dev_what_for()}</Field.Label>
-        <RadioGroup
-          options={MODE_OPTIONS}
-          value={mode}
-          onValueChange={(v) => (mode = v as DeviceMode)}
-          name="device-mode"
-        />
-      </Field.Root>
+      {#if modeOptions.length > 1}
+        <Field.Root>
+          <Field.Label>{m.settings_dev_what_for()}</Field.Label>
+          <RadioGroup
+            options={modeOptions}
+            value={mode}
+            onValueChange={(v) => (mode = v as DeviceMode)}
+            name="device-mode"
+          />
+        </Field.Root>
+      {/if}
 
       <Field.Root invalid={!!nameError}>
         <Field.Label

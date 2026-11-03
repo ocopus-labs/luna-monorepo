@@ -18,11 +18,13 @@
     id?: string;
     /** Under the rows: a consequence or a link, attached to the group. */
     footnote?: Snippet;
+    /** A status beside the title (an "On" badge, a count), never an action. */
+    aside?: Snippet;
     children: Snippet;
     class?: string;
   }
 
-  let { title, description, id, footnote, children, class: className }: Props = $props();
+  let { title, description, id, footnote, aside, children, class: className }: Props = $props();
   const uid = $props.id();
   const headingId = $derived(`${id ?? uid}-title`);
 </script>
@@ -35,9 +37,18 @@
 >
   <div class="grid gap-x-10 gap-y-4 @[46rem]:grid-cols-[13rem_minmax(0,1fr)]">
     <div class="flex flex-col gap-1.5">
-      <h2 id={headingId} class="text-[0.9375rem] leading-6 font-semibold text-foreground">
-        {title}
-      </h2>
+      {#if aside}
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h2 id={headingId} class="text-[0.9375rem] leading-6 font-semibold text-foreground">
+            {title}
+          </h2>
+          {@render aside()}
+        </div>
+      {:else}
+        <h2 id={headingId} class="text-[0.9375rem] leading-6 font-semibold text-foreground">
+          {title}
+        </h2>
+      {/if}
       {#if description}
         <p class="text-[0.8125rem] leading-5 text-pretty text-muted-foreground">{description}</p>
       {/if}

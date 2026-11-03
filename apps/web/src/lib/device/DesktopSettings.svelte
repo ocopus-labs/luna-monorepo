@@ -1,8 +1,7 @@
 <script lang="ts">
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Button, Field, Icon, Switch, toast } from '@ocopus/ui';
+  import { Alert, Button, Field, Icon, SettingsGroup, Switch, toast } from '@ocopus/ui';
   import { onMount } from 'svelte';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { publicEnv } from '$lib/env';
   import type { DesktopUpdate } from '$lib/native/tauri';
 
@@ -77,7 +76,8 @@
 </script>
 
 {#if showStartup}
-  <SettingsSection id="device-startup" title={m.device_startup_title()}>
+  <SettingsGroup id="device-startup" title={m.device_startup_title()}>
+    <div class="flex min-w-0 flex-col gap-5">
     <Field.Root
       orientation="horizontal"
       disabled={startup === null || busy === 'startup'}
@@ -91,14 +91,16 @@
       </div>
       <Switch bind:checked={() => startup ?? false, setStartup} class="mt-0.5" />
     </Field.Root>
-  </SettingsSection>
+    </div>
+  </SettingsGroup>
 {/if}
 
-<SettingsSection
+<SettingsGroup
   id="device-updates"
   title={m.device_updates_title()}
   description={m.device_updates_description()}
 >
+  <div class="flex min-w-0 flex-col gap-5">
   <div class="flex flex-col gap-0.5">
     <p class="text-sm font-medium text-foreground">
       {version
@@ -125,4 +127,5 @@
     {/if}
   </div>
   {#if updateError}<Alert tone="destructive">{updateError}</Alert>{/if}
-</SettingsSection>
+  </div>
+</SettingsGroup>

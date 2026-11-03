@@ -9,23 +9,30 @@
   import { createQuery } from '@ocopus/client-core/svelte';
   import { PAYMENT_TENDERS, type PaymentTender } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
-  import { Field, FormSkeleton, Icon, PageHeader, Switch } from '@ocopus/ui';
-  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
+  import {
+    ErrorState,
+    FormSkeleton,
+    PageHeader,
+    SettingRow,
+    SettingsGroup,
+    Switch,
+  } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { businessQuery, settingsWorkspace } from '$lib/settings/context.svelte';
   import { tenderLabel } from '$lib/settings/money-labels';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
+  import PaymentLinks from '$lib/settings/payments/PaymentLinks.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
-  import SaveBar from '$lib/settings/SaveBar.svelte';
-  import SectionError from '$lib/settings/SectionError.svelte';
+  import SettingsSave from '$lib/settings/SettingsSave.svelte';
 
   /**
-   * Settings › Payment methods (PRD 16 §5.4, SET-FR-11..13): the POS tender
-   * list from the one domain vocabulary (Q66), at least one on. Tenders that
-   * rely on UPI or a gateway say whether that is set up. Currency is INR at
-   * launch and read-only.
+   * Settings › Payment methods (PRD 16 §5.4, SET-FR-11..13; UI-4f Settings
+   * form): the POS tender list from the one domain vocabulary (Q66), at least
+   * one on. UPI says whether it is set up, with a link to its page. Currency
+   * is INR at launch and read-only. The other two payment pages are linked
+   * at the end (`PaymentLinks`).
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -71,21 +78,22 @@
     }),
   );
   const errors = $derived(tenders.visibleErrors);
+  const disabled = $derived(!tenders.editable);
 
-  /** The setup line under a tender that depends on UPI or a gateway; null when none applies. */
-  function setupLine(t: PaymentTender): { ok: boolean; text: string; href: string | null } | null {
-    if (t === 'upi') {
-      if (!upi.data) return null;
-      return upi.data.enabled && upi.data.vpa
-        ? { ok: true, text: m.settings_methods_upi_set({ vpa: upi.data.vpa }), href: null }
-        : {
-            ok: false,
-            text: m.settings_methods_upi_missing(),
-            href: `${ws.base}/payments`,
-          };
-    }
-    return null;
-  }
+  /** UPI on at the till but not set up: say so under the group, with the way to fix it. */
+  const upiMissing = $derived(
+    !!tenders.draft?.upi && !!upi.data && !(upi.data.enabled && upi.data.vpa),
+  );
+  const upiReady = $derived(!!upi.data?.enabled && !!upi.data.vpa);
+
+  /** "What happens": the saved tenders as one sentence. */
+  const summary = $derived.by(() => {
+    const b = tenders.baseline;
+    if (!b) return '';
+    const on = PAYMENT_TENDERS.filter((t) => b[t]).map((t) => tenderLabel(t).toLowerCase());
+    const list = on.reduce((first, second) => m.settings_list_and({ first, second }));
+    return m.set_u4m_methods_summary({ list });
+  });
 </script>
 
 <svelte:head
@@ -97,126 +105,76 @@
   ></svelte:head
 >
 
-<PageHeader
-  class="pb-8 sm:pb-10"
-  title={m.settings_rail_payment_methods()}
-  description={m.settings_methods_lead()}
-/>
-
-{#if business.isError}
-  <SectionError
-    what={m.settings_methods_noun()}
-    message={toPresentedError(business.error).message}
-    onRetry={() => business.refetch()}
-    retrying={business.isFetching}
-  />
-{:else}
-  <SettingsBlock
-    id="tenders"
-    title={m.settings_methods_tenders_title()}
-    description={m.settings_methods_tenders_desc()}
-  >
-    {#if !tenders.loaded || !tenders.draft}
-      <FormSkeleton rows={4} toggles />
-    {:else}
-      {@const draft = tenders.draft}
-      <ConflictAlert form={tenders} />
-      <fieldset aria-describedby={errors.tenders ? 'tenders-error' : undefined}>
-        <legend class="sr-only">{m.settings_rail_payment_methods()}</legend>
-        <ul class="flex flex-col divide-y border-y">
-          {#each PAYMENT_TENDERS as t (t)}
-            {@const line = setupLine(t)}
-            <li class="py-4">
-              <Field.Root
-                orientation="horizontal"
-                disabled={!tenders.editable}
-                class="flex-nowrap items-start justify-between gap-6"
-              >
-                <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <Field.Label class="text-sm font-medium text-foreground"
-                    >{tenderLabel(t)}</Field.Label
-                  >
-                  <Field.Description>{DESCRIPTIONS[t]()}</Field.Description>
-                  {#if line && draft[t]}
-                    <p
-                      class="mt-1 flex items-start gap-1.5 text-sm {line.ok
-                        ? 'text-success-soft-foreground'
-                        : 'text-warning-soft-foreground'}"
-                    >
-                      <Icon
-                        name={line.ok ? 'check-circle' : 'warning'}
-                        size={16}
-                        class="mt-0.5 shrink-0"
-                      />
-                      <span>
-                        {line.text}
-                        {#if line.href}
-                          <a href={line.href} class="text-primary underline underline-offset-4"
-                            >{m.settings_methods_set_it_up()}</a
-                          >
-                        {/if}
-                      </span>
-                    </p>
-                  {/if}
-                </div>
-                <Switch
-                  bind:checked={() => draft[t], (v) => (tenders.draft = { ...draft, [t]: v })}
-                  class="mt-0.5"
-                />
-              </Field.Root>
-            </li>
-          {/each}
-        </ul>
-      </fieldset>
-      {#if errors.tenders}
-        <p id="tenders-error" class="text-sm font-medium text-destructive" role="alert">
-          {errors.tenders}
-        </p>
-      {/if}
-      {#if !tenders.editable}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
-    {/if}
-  </SettingsBlock>
-
-  <SettingsBlock
-    id="currency"
-    title={m.settings_methods_currency()}
-    description={m.settings_methods_currency_desc()}
-  >
-    <p class="text-sm text-foreground">{m.settings_methods_inr()}</p>
-  </SettingsBlock>
-
-  {#if ws.access.sections.payments.read || ws.access.sections.credentials.read}
-    <SettingsBlock
-      id="related"
-      title={m.settings_methods_related()}
-      description={m.settings_methods_related_desc()}
-    >
-      <ul class="flex flex-col divide-y border-y">
-        {#if ws.access.sections.payments.read}
-          <li>
+{#snippet tenderNote()}
+          {#if errors.tenders}
+            <span class="font-medium text-destructive" role="alert">{errors.tenders}</span>
+          {:else if upiMissing}
+            <span class="text-warning-ink">{m.settings_methods_upi_missing()}</span>
             <a
               href="{ws.base}/payments"
-              class="flex min-h-12 items-center justify-between gap-4 py-3 text-sm text-foreground hover:text-primary"
+              class="inline-flex min-h-10 items-center font-medium text-primary underline underline-offset-4"
+              >{m.settings_methods_set_it_up()}</a
             >
-              {m.settings_rail_payments()}
-              <Icon name="chevron-right" size={16} />
-            </a>
-          </li>
-        {/if}
-        {#if ws.access.sections.credentials.read}
-          <li>
-            <a
-              href="{ws.base}/payments/credentials"
-              class="flex min-h-12 items-center justify-between gap-4 py-3 text-sm text-foreground hover:text-primary"
-            >
-              {m.settings_rail_credentials()}
-              <Icon name="chevron-right" size={16} />
-            </a>
-          </li>
-        {/if}
-      </ul>
-    </SettingsBlock>
-  {/if}
+          {/if}
+{/snippet}
 
-  <SaveBar {forms} />
-{/if}
+<div class="flex flex-col gap-10">
+  <PageHeader title={m.settings_rail_payment_methods()} description={m.settings_methods_lead()} />
+
+  {#if !tenders.loaded && business.isError}
+    <ErrorState
+      title={m.settings_section_error_title({ what: m.settings_methods_noun() })}
+      message={toPresentedError(business.error).message}
+      onRetry={() => business.refetch()}
+      retrying={business.isFetching}
+    />
+  {:else if !tenders.loaded || !tenders.draft}
+    <FormSkeleton rows={4} toggles />
+  {:else}
+    {@const draft = tenders.draft}
+    {#if disabled}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
+    <ConflictAlert form={tenders} />
+    <p class="text-sm text-pretty text-foreground" data-testid="methods-summary">{summary}</p>
+
+    <div class="flex flex-col gap-8">
+      <SettingsGroup
+        id="tenders"
+        title={m.settings_methods_tenders_title()}
+        description={m.settings_methods_tenders_desc()}
+        footnote={errors.tenders || upiMissing ? tenderNote : undefined}
+      >
+        {#each PAYMENT_TENDERS as t (t)}
+          <SettingRow
+            label={tenderLabel(t)}
+            description={t === 'upi' && draft.upi && upiReady && upi.data
+              ? `${DESCRIPTIONS[t]()} ${m.settings_methods_upi_set({ vpa: upi.data.vpa })}`
+              : DESCRIPTIONS[t]()}
+          >
+            {#snippet control()}
+              <Switch
+                {disabled}
+                bind:checked={() => draft[t], (v) => (tenders.draft = { ...draft, [t]: v })}
+              />
+            {/snippet}
+          </SettingRow>
+        {/each}
+      </SettingsGroup>
+
+      <SettingsGroup
+        id="currency"
+        title={m.settings_methods_currency()}
+        description={m.settings_methods_currency_desc()}
+      >
+        <SettingRow label={m.settings_methods_currency()} description={m.set_u4m_currency_fixed()}>
+          {#snippet control()}
+            <span class="text-sm font-medium text-foreground">{m.settings_methods_inr()}</span>
+          {/snippet}
+        </SettingRow>
+      </SettingsGroup>
+
+      <PaymentLinks {ws} current="payment-methods" />
+    </div>
+
+    <SettingsSave {forms} />
+  {/if}
+</div>

@@ -10,7 +10,7 @@
   let { launchUrl }: { launchUrl: string } = $props();
 </script>
 
-<details class="group mt-8 max-w-2xl border-y text-sm" data-testid="kitchen-tablet-help">
+<details class="group max-w-2xl border-y text-sm" data-testid="kitchen-tablet-help">
   <summary
     class="flex cursor-pointer list-none items-center justify-between gap-4 rounded-sm py-3.5 font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
   >

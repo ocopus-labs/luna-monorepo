@@ -6,9 +6,8 @@
     type AppMode,
     type DeviceMode,
   } from '@ocopus/domain/browser';
-  import { Alert, Button, Field, Icon, PageHeader, StatusBadge, Switch, toast } from '@ocopus/ui';
+  import { Alert, Button, Field, Icon, PageHeader, SettingsGroup, StatusBadge, Switch, toast } from '@ocopus/ui';
   import { onMount } from 'svelte';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { isKioskMode, lockSummary } from '$lib/device/kiosk';
   import { kioskState } from '$lib/device/kiosk.svelte';
   import KioskExitDialog from '$lib/device/KioskExitDialog.svelte';
@@ -143,7 +142,8 @@
     body={m.device_page_modes_app_only_body()}
   />
 {:else}
-  <SettingsSection id="device-kind" title={m.device_page_what_it_is()}>
+  <SettingsGroup id="device-kind" title={m.device_page_what_it_is()}>
+    <div class="flex min-w-0 flex-col gap-5">
     {#if shared}
       <div class="flex items-start gap-3">
         <Icon name="device-tablet" class="mt-0.5 shrink-0 text-muted-foreground" />
@@ -181,13 +181,15 @@
         >{m.device_page_pair_shared()}</Button
       >
     {/if}
-  </SettingsSection>
+    </div>
+  </SettingsGroup>
 
-  <SettingsSection
+  <SettingsGroup
     id="device-mode"
     title={m.device_page_opens_as()}
     description={shared ? m.device_page_opens_as_shared() : m.device_page_opens_as_personal()}
   >
+    <div class="flex min-w-0 flex-col gap-5">
     <ModePicker
       {modes}
       value={current}
@@ -201,10 +203,11 @@
       </p>
     {/if}
     {#if error}<Alert tone="destructive">{error}</Alert>{/if}
-  </SettingsSection>
+    </div>
+  </SettingsGroup>
 
   {#if pins}
-    <SettingsSection
+    <SettingsGroup
       id="device-pin"
       title={m.device_pin_title()}
       description={shared ? m.device_page_pin_shared() : m.device_page_pin_personal()}
@@ -212,6 +215,7 @@
       {#snippet aside()}
         {#if myPin}<StatusBadge tone="success" label={m.device_pin_set_badge()} />{/if}
       {/snippet}
+      <div class="flex min-w-0 flex-col gap-5">
       <div class="flex items-start gap-3">
         <Icon name="lock" class="mt-0.5 shrink-0 text-muted-foreground" />
         <p class="text-sm text-pretty text-muted-foreground">
@@ -226,14 +230,16 @@
           size={16}
         />
       </Button>
-    </SettingsSection>
+      </div>
+    </SettingsGroup>
   {/if}
 
-  <SettingsSection
+  <SettingsGroup
     id="device-printers"
     title={m.device_page_printers()}
     description={m.device_page_printers_description()}
   >
+    <div class="flex min-w-0 flex-col gap-5">
     <div class="flex items-start gap-3">
       <Icon name="printer" class="mt-0.5 shrink-0 text-muted-foreground" />
       <p class="text-sm text-pretty text-muted-foreground">
@@ -248,14 +254,16 @@
         size={16}
       />
     </Button>
-  </SettingsSection>
+    </div>
+  </SettingsGroup>
 
   {#if shared && kioskMode && kiosk}
-    <SettingsSection
+    <SettingsGroup
       id="device-kiosk"
       title={m.device_page_kiosk()}
       description={m.device_page_kiosk_description({ app: appName })}
     >
+      <div class="flex min-w-0 flex-col gap-5">
       <div class="flex items-start gap-3">
         <Icon
           name={kiosk.lockTaskMode === 'none' ? 'device-tablet' : 'lock'}
@@ -308,7 +316,8 @@
 
         </Button>
       {/if}
-    </SettingsSection>
+      </div>
+    </SettingsGroup>
 
     <KioskExitDialog
       open={exitOpen}
@@ -324,13 +333,15 @@
 {/if}
 
 <!-- The UI language for everyone on this device (i18n-plan §3.2): in a browser and in the apps. -->
-<SettingsSection
+<SettingsGroup
   id="device-language"
   title={m.device_language_title()}
   description={m.device_language_description()}
 >
+  <div class="flex min-w-0 flex-col gap-5">
   <LanguagePicker variant="device" />
-</SettingsSection>
+  </div>
+</SettingsGroup>
 
 <!-- The device read cache (read-layer-brief §4.9): in a browser and in the apps. -->
 <SavedDataSection />

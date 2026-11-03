@@ -2,9 +2,8 @@
   import { m } from '@ocopus/i18n/messages';
   import { fetchBusinesses, queryKeys, resetReadFreshness } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Alert, Button, Field, Icon, Skeleton, Switch, toast } from '@ocopus/ui';
+  import { Alert, Button, Field, Icon, SettingsGroup, Skeleton, Switch, toast } from '@ocopus/ui';
   import { onMount } from 'svelte';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { localAdapter, localDegraded, readCache } from '$lib/local/store';
   import { browserStaffClient } from '$lib/session/staff';
   import { publicEnv } from '$lib/env';
@@ -122,11 +121,12 @@
   }
 </script>
 
-<SettingsSection
+<SettingsGroup
   id="device-saved-data"
   title={m.device_saved_title()}
   description={m.device_saved_description()}
 >
+  <div class="flex min-w-0 flex-col gap-5">
   {#if rows === null}
     <div class="flex items-start gap-3" aria-hidden="true">
       <Skeleton class="mt-0.5 size-5 shrink-0 rounded-full" />
@@ -241,4 +241,5 @@
       <Alert tone="info">{m.device_saved_support_session()}</Alert>
     {/if}
   {/if}
-</SettingsSection>
+  </div>
+</SettingsGroup>

@@ -8,9 +8,8 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { DATA_EXPORT_LINK_HOURS } from '@ocopus/domain/browser';
-  import { Button, Icon, PageHeader, toast } from '@ocopus/ui';
+  import { Button, Icon, PageHeader, SettingsGroup, toast } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { effectiveDeletion } from '$lib/account/deletion.svelte';
   import ConsentSection from '$lib/account/privacy/ConsentSection.svelte';
   import DeletionSection from '$lib/account/privacy/DeletionSection.svelte';
@@ -91,22 +90,25 @@
 
 <svelte:head><title>{m.account_privacy_page_title({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
 
-<div class="flex flex-col">
-  <PageHeader class="pb-8 sm:pb-10" title={m.account_privacy_title()} description={m.account_privacy_lead()} />
+<div class="flex flex-col gap-8">
+  <PageHeader title={m.account_privacy_title()} description={m.account_privacy_lead()} />
 
-  <SettingsSection
+  <SettingsGroup
     id="consent"
     title={m.account_privacy_consent_title()}
     description={m.account_privacy_consent_description()}
   >
+    <div class="flex min-w-0 flex-col gap-5">
     <ConsentSection />
-  </SettingsSection>
+    </div>
+  </SettingsGroup>
 
-  <SettingsSection
+  <SettingsGroup
     id="export"
     title={m.account_privacy_data_title()}
     description={m.account_privacy_data_description()}
   >
+    <div class="flex min-w-0 flex-col gap-5">
     <div class="flex flex-col gap-2">
       <div class="flex flex-wrap items-center gap-3">
         <Button variant="outline" loading={exporting} disabled={building} onclick={exportData}>
@@ -122,13 +124,16 @@
         {m.account_privacy_link_hours({ hours: String(DATA_EXPORT_LINK_HOURS) })}
       </p>
     </div>
-  </SettingsSection>
+    </div>
+  </SettingsGroup>
 
-  <SettingsSection
+  <SettingsGroup
     id="delete"
     title={m.account_privacy_delete_title()}
     description={m.account_privacy_delete_description()}
   >
+    <div class="flex min-w-0 flex-col gap-5">
     <DeletionSection userId={data.user.id} {pending} onExport={exportData} {exporting} />
-  </SettingsSection>
+    </div>
+  </SettingsGroup>
 </div>

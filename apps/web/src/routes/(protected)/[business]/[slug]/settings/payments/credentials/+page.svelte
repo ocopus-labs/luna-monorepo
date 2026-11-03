@@ -3,21 +3,23 @@
   import { BUSINESS_GATEWAYS } from '@ocopus/domain/browser';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, PageHeader } from '@ocopus/ui';
+  import { Alert, ErrorState, PageHeader } from '@ocopus/ui';
   import { browser } from '$app/environment';
   import { publicEnv } from '$lib/env';
   import { readinessQuery, settingsWorkspace } from '$lib/settings/context.svelte';
   import { PageForms } from '$lib/settings/form.svelte';
   import { readinessText } from '$lib/settings/money-labels';
   import GatewaySection from '$lib/settings/payments/GatewaySection.svelte';
-  import SaveBar from '$lib/settings/SaveBar.svelte';
-  import SectionError from '$lib/settings/SectionError.svelte';
+  import PaymentLinks from '$lib/settings/payments/PaymentLinks.svelte';
+  import SettingsSave from '$lib/settings/SettingsSave.svelte';
 
   /**
-   * Settings › Payment gateways (PRD 16 §5.6, settings-brief §4.5): Razorpay
-   * first (INR launch), then Stripe; Dodo is platform billing and never shown.
-   * Secrets are write-only; a missing webhook secret is a blocking warning
-   * because payments would never be confirmed (SET-FR-20).
+   * Settings › Payment gateways (PRD 16 §5.6, settings-brief §4.5; UI-4f
+   * Settings form): Razorpay first (INR launch), then Stripe, one group each;
+   * Dodo is platform billing and never shown. Secrets are write-only and
+   * never displayed. A missing webhook secret is the one step left to set up
+   * (payments would never be confirmed, SET-FR-20), said as a step, not as a
+   * failure.
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -47,45 +49,46 @@
   ></svelte:head
 >
 
-<PageHeader
-  class="pb-8 sm:pb-10"
-  title={m.settings_rail_credentials()}
-  description={m.settings_pay_gw_lead()}
-/>
+<div class="flex flex-col gap-10">
+  <PageHeader title={m.settings_rail_credentials()} description={m.set_u4m_gw_lead()} />
 
-{#if missingWebhook}
-  <div class="mb-6" data-testid="readiness-strip">
-    <Alert tone="warning" title={readinessText('webhook_secret_missing')} role="alert">
-      {m.settings_pay_gw_webhook_body()}
-    </Alert>
-  </div>
-{:else if readiness.data && !readiness.data.ready}
-  <div class="mb-6" data-testid="readiness-strip">
-    <Alert tone="info" title={readinessText(readiness.data.status)} role="status">
-      {m.settings_pay_gw_not_ready_body()}
-    </Alert>
-  </div>
-{/if}
+  {#if missingWebhook}
+    <div data-testid="readiness-strip">
+      <Alert tone="warning" title={m.set_u4m_gw_webhook_step_title()} role="status">
+        {m.settings_pay_gw_webhook_body()}
+      </Alert>
+    </div>
+  {:else if readiness.data && !readiness.data.ready}
+    <div data-testid="readiness-strip">
+      <Alert tone="info" title={readinessText(readiness.data.status)} role="status">
+        {m.settings_pay_gw_not_ready_body()}
+      </Alert>
+    </div>
+  {/if}
 
-{#if credentials.isError}
-  <SectionError
-    what={m.settings_pay_gw_noun_keys()}
-    message={toPresentedError(credentials.error).message}
-    onRetry={() => credentials.refetch()}
-    retrying={credentials.isFetching}
-  />
-{:else}
-  {#each BUSINESS_GATEWAYS as provider (provider)}
-    <GatewaySection
-      {ws}
-      {forms}
-      {provider}
-      credential={credentials.data?.find((c) => c.provider === provider) ?? null}
-      gateway={readiness.data?.gateways.find((g) => g.provider === provider) ?? null}
-      {origin}
-      originIsDevFallback={devFallback}
-      refetch={() => credentials.refetch()}
+  {#if !credentials.data && credentials.isError}
+    <ErrorState
+      title={m.settings_section_error_title({ what: m.settings_pay_gw_noun_keys() })}
+      message={toPresentedError(credentials.error).message}
+      onRetry={() => credentials.refetch()}
+      retrying={credentials.isFetching}
     />
-  {/each}
-  <SaveBar {forms} />
-{/if}
+  {:else}
+    <div class="flex flex-col gap-8">
+      {#each BUSINESS_GATEWAYS as provider (provider)}
+        <GatewaySection
+          {ws}
+          {forms}
+          {provider}
+          credential={credentials.data?.find((c) => c.provider === provider) ?? null}
+          gateway={readiness.data?.gateways.find((g) => g.provider === provider) ?? null}
+          {origin}
+          originIsDevFallback={devFallback}
+          refetch={() => credentials.refetch()}
+        />
+      {/each}
+      <PaymentLinks {ws} current="credentials" />
+    </div>
+    <SettingsSave {forms} />
+  {/if}
+</div>

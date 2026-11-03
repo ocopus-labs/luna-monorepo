@@ -25,6 +25,8 @@
     /** Map height class. */
     class?: string;
     label?: string;
+    /** The line over an empty map (default: the guest's "where we should deliver"). */
+    hint?: string;
   }
 
   let {
@@ -33,6 +35,7 @@
     readonly = false,
     class: className = 'h-56',
     label: labelProp,
+    hint,
   }: Props = $props();
   const label = $derived(labelProp ?? m.store_location_label());
 
@@ -175,7 +178,7 @@
       <p
         class="pointer-events-none absolute inset-x-3 top-3 z-[500] rounded-full bg-background/95 px-4 py-2 text-center text-sm font-medium shadow-sm"
       >
-        {m.store_location_tap()}
+        {hint ?? m.store_location_tap()}
       </p>
     {/if}
   </div>

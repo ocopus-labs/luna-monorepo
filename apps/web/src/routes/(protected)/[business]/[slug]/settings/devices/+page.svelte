@@ -18,20 +18,26 @@
     Checkbox,
     ConfirmDialog,
     DropdownMenu,
-    EmptyState,
+    ErrorState,
     Field,
     Icon,
     IconButton,
     Input,
+    ListSkeleton,
+    PageEmpty,
     PageHeader,
-    Skeleton,
+    Section,
+    SettingRow,
+    SettingsGroup,
     StatusBadge,
     Switch,
     Table,
     toast,
   } from '@ocopus/ui';
-  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
-  import SectionError from '$lib/settings/SectionError.svelte';
+  import { ProgressRing } from '@ocopus/ui/charts';
+  import { businessVertical } from '$lib/i18n/vertical';
+  import { MANAGERS_PLUS } from '$lib/settings/access';
+  import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
   import { publicEnv } from '$lib/env';
   import { IS_SPA } from '$lib/platform';
@@ -59,6 +65,13 @@
    * MANAGER+ only (the section is hidden otherwise and the API refuses).
    * Pair with a 10-minute code, rename or change what it opens as, and
    * remove: everyone on it is signed out and its live connection drops.
+   *
+   * UI-4f: the paired devices and the removed ones are `Section` lists, the
+   * hub is a `SettingsGroup`. "Pair a device" is in the header once there is
+   * a device, and in the first-run state before that (never both). A ring
+   * says how many of the plan's devices are in use: the question behind the
+   * device limit. Outside restaurants the words name tills, not kitchen
+   * screens or waiter phones, and the kitchen-ticket switch is hidden.
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -82,6 +95,10 @@
   const active = $derived((list?.devices ?? []).filter((d) => !d.revokedAt));
   const removed = $derived((list?.devices ?? []).filter((d) => !!d.revokedAt));
   const atCap = $derived(!!list && list.activeCount >= list.limit);
+  const vertical = $derived(businessVertical());
+  const kitchen = $derived(vertical === 'restaurant');
+  // A ring only means something against a real cap (not an unlimited plan).
+  const showRing = $derived(!!list && list.limit > 0 && list.limit <= 100);
   const date = (iso: string) => formatDate(iso, { timeZone: ws.timezone });
   const refresh = () =>
     ws.queryClient.invalidateQueries({ queryKey: devicesKeys.list(ws.businessId) });
@@ -257,22 +274,25 @@
   ></svelte:head
 >
 
-<PageHeader
-  class="pb-8 sm:pb-10"
-  title={m.settings_rail_devices()}
-  description={m.settings_dev_lead({ name: ws.name })}
->
-  {#snippet actions()}
-    {#if canManage && list}
-      <Button onclick={() => (pairOpen = true)} disabled={atCap} data-testid="pair-device">
-        <Icon name="plus" size={16} />{m.settings_dev_pair()}
-      </Button>
-    {/if}
-  {/snippet}
-</PageHeader>
+<div class="flex flex-col gap-10">
+  <PageHeader
+    title={m.settings_rail_devices()}
+    description={m.set_u4o_dev_lead({ vertical, name: ws.name })}
+  >
+    {#snippet actions()}
+      {#if canManage && list && active.length > 0}
+        <Button onclick={() => (pairOpen = true)} disabled={atCap} data-testid="pair-device">
+          <Icon name="plus" size={16} />{m.settings_dev_pair()}
+        </Button>
+      {/if}
+    {/snippet}
+  </PageHeader>
 
-{#if atCap}
-  <div class="pb-6">
+  {#if !canManage}
+    <ReadOnlyNote text={MANAGERS_PLUS} />
+  {/if}
+
+  {#if atCap}
     <Alert tone="info" title={m.settings_dev_limit_title()}>
       {m.settings_dev_limit_body({
         name: ws.name,
@@ -280,270 +300,265 @@
         limit: list?.limit ?? 0,
       })}
     </Alert>
-  </div>
-{/if}
+  {/if}
 
-{#if devices.isError}
-  <SectionError
-    what={m.settings_dev_noun()}
-    message={toPresentedError(devices.error).message}
-    onRetry={() => devices.refetch()}
-    retrying={devices.isFetching}
-  />
-{:else if !list}
-  <SettingsBlock id="paired-devices" title={m.settings_dev_paired_devices()} stacked>
-    <div class="flex flex-col divide-y border-y" aria-busy="true">
-      <span class="sr-only">{m.settings_dev_loading()}</span>
-      {#each [0, 1, 2] as i (i)}
-        <div class="flex items-center gap-4 py-4" aria-hidden="true">
-          <Skeleton class="size-10 rounded-lg" />
-          <div class="flex flex-1 flex-col gap-2">
-            <Skeleton class="h-4 w-36" /><Skeleton class="h-3.5 w-52 max-w-full" />
-          </div>
-          <Skeleton class="hidden h-6 w-20 rounded-full md:block" />
-          <Skeleton class="hidden h-4 w-28 md:block" />
-          <Skeleton class="size-9 rounded-lg" />
-        </div>
-      {/each}
-    </div>
-  </SettingsBlock>
-{:else}
-  <SettingsBlock
-    id="paired-devices"
-    title={m.settings_dev_paired_devices()}
-    stacked
-    description={active.length
-      ? m.settings_dev_count_desc({ active: list.activeCount, limit: list.limit })
-      : undefined}
-  >
-    {#if active.length === 0}
-      <EmptyState
-        level={3}
-        align="start"
-        icon="device-tablet"
-        title={m.settings_dev_empty_title()}
-        description={m.settings_dev_empty_desc()}
-        class="py-6"
-      >
-        {#snippet actions()}
-          {#if canManage}
-            <Button onclick={() => (pairOpen = true)}>{m.settings_dev_pair()}</Button>
-          {/if}
-        {/snippet}
-      </EmptyState>
-    {:else}
-      <div class="hidden md:block" data-testid="device-table">
-        <Table.Root label={m.settings_dev_paired_devices()}>
-          <Table.Header>
-            <Table.Row>
-              <Table.Head>{m.settings_dev_device()}</Table.Head>
-              <Table.Head>{m.settings_dev_status()}</Table.Head>
-              <Table.Head>{m.settings_dev_signed_in()}</Table.Head>
-              <Table.Head>{m.settings_dev_paired()}</Table.Head>
-              <Table.Head class="w-12"
-                ><span class="sr-only">{m.settings_keys_actions()}</span></Table.Head
-              >
-            </Table.Row>
-          </Table.Header>
-          <Table.Body>
-            {#each active as d (d.id)}
-              {@const seen = seenText(d, now)}
-              <Table.Row>
-                <Table.Cell class="py-3">
-                  <div class="flex min-w-0 items-center gap-3">
-                    <span
-                      class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-                    >
-                      <Icon name={deviceIcon(d)} size={20} />
-                    </span>
-                    <div class="flex min-w-0 flex-col gap-0.5">
-                      <span class="flex min-w-0 items-center gap-2">
-                        <span class="truncate font-medium text-foreground">{d.name}</span>
-                        {#if d.isHub}<Badge tone="info">{m.settings_dev_hub()}</Badge>{/if}
-                      </span>
-                      <span class="truncate text-xs text-muted-foreground">{deviceSummary(d)}</span>
-                    </div>
-                  </div>
-                </Table.Cell>
-                <Table.Cell class="py-3">
-                  <StatusBadge tone={seen.tone} label={seen.text} />
-                </Table.Cell>
-                <Table.Cell class="py-3 text-sm text-foreground">
-                  <span class={d.signedIn ? '' : 'text-muted-foreground'}>{signedInText(d)}</span>
-                </Table.Cell>
-                <Table.Cell class="py-3 text-sm text-muted-foreground">
-                  <span class="flex flex-col gap-0.5">
-                    <span>{date(d.createdAt)}</span>
-                    {#if d.registeredBy?.name}<span class="text-xs"
-                        >{m.settings_dev_by({ name: d.registeredBy.name })}</span
-                      >{/if}
-                  </span>
-                </Table.Cell>
-                <Table.Cell class="py-2">
-                  {#if canManage}{@render rowMenu(d)}{/if}
-                </Table.Cell>
-              </Table.Row>
-            {/each}
-          </Table.Body>
-        </Table.Root>
-      </div>
-
-      <ul class="flex flex-col divide-y border-y md:hidden" data-testid="device-list">
-        {#each active as d (d.id)}
-          {@const seen = seenText(d, now)}
-          <li class="flex items-start gap-3 py-4">
-            <span
-              class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-            >
-              <Icon name={deviceIcon(d)} size={20} />
-            </span>
-            <div class="flex min-w-0 flex-1 flex-col gap-1">
-              <span class="flex min-w-0 items-center gap-2">
-                <span class="truncate text-sm font-medium text-foreground">{d.name}</span>
-                {#if d.isHub}<Badge tone="info">{m.settings_dev_hub()}</Badge>{/if}
-              </span>
-              <span class="truncate text-xs text-muted-foreground">{deviceSummary(d)}</span>
-              <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
-                <StatusBadge tone={seen.tone} label={seen.text} />
-                <span class="text-xs text-muted-foreground">{signedInText(d)}</span>
-              </div>
-            </div>
-            {#if canManage}{@render rowMenu(d)}{/if}
-          </li>
-        {/each}
-      </ul>
-    {/if}
-
-    <details class="group text-sm">
-      <summary
-        class="flex min-h-11 cursor-pointer list-none items-center gap-2 font-medium text-foreground [&::-webkit-details-marker]:hidden"
-      >
-        <Icon
-          name="chevron-right"
-          size={16}
-          class="transition-transform group-open:rotate-90 motion-reduce:transition-none"
+  {#if devices.isError}
+    <ErrorState
+      level={3}
+      title={m.settings_section_error_title({ what: m.settings_dev_noun() })}
+      message={m.settings_section_error_body({ message: toPresentedError(devices.error).message })}
+      onRetry={() => devices.refetch()}
+      retrying={devices.isFetching}
+      class="items-start text-left"
+    />
+  {:else if !list}
+    <Section id="paired-devices" title={m.settings_dev_paired_devices()} loading>
+      <ListSkeleton rows={3} />
+    </Section>
+  {:else}
+    <Section
+      id="paired-devices"
+      title={m.settings_dev_paired_devices()}
+      description={active.length ? m.set_u4o_dev_online_note() : undefined}
+    >
+      {#snippet actions()}
+        {#if active.length > 0 && showRing}
+          <ProgressRing
+            size="kpi"
+            label={m.set_u4o_dev_in_use()}
+            value={list.activeCount}
+            max={list.limit}
+            display={String(list.activeCount)}
+            maxDisplay={String(list.limit)}
+            caption={m.set_u4o_dev_in_use_of({ active: list.activeCount, limit: list.limit })}
+            tone={atCap ? 'warning' : 'primary'}
+          />
+        {/if}
+      {/snippet}
+      {#if active.length === 0}
+        <PageEmpty
+          kind="first-run"
+          icon="device-tablet"
+          title={m.settings_dev_empty_title()}
+          description={m.set_u4o_dev_empty_desc({ vertical })}
+          action={canManage ? { label: m.settings_dev_pair(), onclick: () => (pairOpen = true) } : null}
         />
-        {m.settings_dev_how()}
-      </summary>
-      <ol
-        class="ml-6 flex list-decimal flex-col gap-1.5 pb-2 text-muted-foreground marker:text-muted-foreground"
-      >
-        <li>{m.settings_dev_how_1()}</li>
-        <li>
-          <RichText text={m.settings_dev_how_2({ pair: slot('pair') })}
-            >{#snippet part()}<span class="text-foreground">{m.settings_dev_pair()}</span
-              >{/snippet}</RichText
-          >
-        </li>
-        <li>{m.settings_dev_how_3()}</li>
-        <li>{m.settings_dev_how_4({ name: ws.name })}</li>
-      </ol>
-      <p class="ml-6 pb-2 text-muted-foreground">
-        {m.settings_dev_how_remove()}
-      </p>
-    </details>
-  </SettingsBlock>
+      {:else}
+        <div class="hidden md:block" data-testid="device-table">
+          <Table.Root label={m.settings_dev_paired_devices()}>
+            <Table.Header>
+              <Table.Row>
+                <Table.Head>{m.settings_dev_device()}</Table.Head>
+                <Table.Head>{m.settings_dev_status()}</Table.Head>
+                <Table.Head>{m.settings_dev_signed_in()}</Table.Head>
+                <Table.Head>{m.settings_dev_paired()}</Table.Head>
+                <Table.Head class="w-12"
+                  ><span class="sr-only">{m.settings_keys_actions()}</span></Table.Head
+                >
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {#each active as d (d.id)}
+                {@const seen = seenText(d, now)}
+                <Table.Row>
+                  <Table.Cell class="py-3">
+                    <div class="flex min-w-0 items-center gap-3">
+                      <span
+                        class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+                      >
+                        <Icon name={deviceIcon(d)} size={20} />
+                      </span>
+                      <div class="flex min-w-0 flex-col gap-0.5">
+                        <span class="flex min-w-0 flex-wrap items-center gap-2">
+                          <span class="font-medium break-words text-foreground">{d.name}</span>
+                          {#if d.isHub}<Badge tone="info">{m.settings_dev_hub()}</Badge>{/if}
+                        </span>
+                        <span class="text-xs text-muted-foreground">{deviceSummary(d)}</span>
+                      </div>
+                    </div>
+                  </Table.Cell>
+                  <Table.Cell class="py-3">
+                    <StatusBadge tone={seen.tone} label={seen.text} />
+                  </Table.Cell>
+                  <Table.Cell class="py-3 text-sm text-foreground">
+                    <span class={d.signedIn ? '' : 'text-muted-foreground'}>{signedInText(d)}</span>
+                  </Table.Cell>
+                  <Table.Cell class="py-3 text-sm text-muted-foreground">
+                    <span class="flex flex-col gap-0.5">
+                      <span>{date(d.createdAt)}</span>
+                      {#if d.registeredBy?.name}<span class="text-xs"
+                          >{m.settings_dev_by({ name: d.registeredBy.name })}</span
+                        >{/if}
+                    </span>
+                  </Table.Cell>
+                  <Table.Cell class="py-2">
+                    {#if canManage}{@render rowMenu(d)}{/if}
+                  </Table.Cell>
+                </Table.Row>
+              {/each}
+            </Table.Body>
+          </Table.Root>
+        </div>
 
-  <SettingsBlock
-    id="lan-hub"
-    title={m.settings_dev_kitchen_hub()}
-    description={m.settings_dev_kitchen_hub_desc()}
-  >
-    <div class="flex flex-col divide-y border-y" data-testid="hub-section">
-      <div class="flex flex-col gap-1 py-4">
+        <ul class="flex flex-col divide-y border-y md:hidden" data-testid="device-list">
+          {#each active as d (d.id)}
+            {@const seen = seenText(d, now)}
+            <li class="flex items-start gap-3 py-4">
+              <span
+                class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+              >
+                <Icon name={deviceIcon(d)} size={20} />
+              </span>
+              <div class="flex min-w-0 flex-1 flex-col gap-1">
+                <span class="flex min-w-0 flex-wrap items-center gap-2">
+                  <span class="text-sm font-medium break-words text-foreground">{d.name}</span>
+                  {#if d.isHub}<Badge tone="info">{m.settings_dev_hub()}</Badge>{/if}
+                </span>
+                <span class="text-xs text-muted-foreground">{deviceSummary(d)}</span>
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
+                  <StatusBadge tone={seen.tone} label={seen.text} />
+                  <span class="text-xs text-muted-foreground">{signedInText(d)}</span>
+                </div>
+              </div>
+              {#if canManage}{@render rowMenu(d)}{/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+
+      <details class="group mt-3 text-sm">
+        <summary
+          class="flex min-h-11 cursor-pointer list-none items-center gap-2 font-medium text-foreground [&::-webkit-details-marker]:hidden"
+        >
+          <Icon
+            name="chevron-right"
+            size={16}
+            class="transition-transform group-open:rotate-90 motion-reduce:transition-none"
+          />
+          {m.settings_dev_how()}
+        </summary>
+        <ol
+          class="ml-6 flex list-decimal flex-col gap-1.5 pb-2 text-muted-foreground marker:text-muted-foreground"
+        >
+          <li>{m.settings_dev_how_1()}</li>
+          <li>
+            <RichText text={m.settings_dev_how_2({ pair: slot('pair') })}
+              >{#snippet part()}<span class="text-foreground">{m.settings_dev_pair()}</span
+                >{/snippet}</RichText
+            >
+          </li>
+          <li>{m.settings_dev_how_3()}</li>
+          <li>{m.settings_dev_how_4({ name: ws.name })}</li>
+        </ol>
+        <p class="ml-6 pb-2 text-muted-foreground">
+          {m.settings_dev_how_remove()}
+        </p>
+      </details>
+    </Section>
+
+    <div data-testid="hub-section">
+      <SettingsGroup
+        id="lan-hub"
+        title={m.set_u4o_dev_hub_title({ vertical })}
+        description={m.set_u4o_dev_hub_desc({ vertical })}
+      >
         {#if hub}
           {@const status = hubStatusText(hub, now)}
-          <span class="flex flex-wrap items-center gap-2">
-            <span class="text-sm font-medium text-foreground">{hub.name}</span>
-            <StatusBadge tone={status.tone} label={status.text} />
-          </span>
-          <span class="text-xs text-muted-foreground">
-            {canManage ? m.settings_dev_hub_change_manage() : m.settings_dev_hub_change_other()}
-          </span>
+          <SettingRow
+            label={hub.name}
+            description={canManage
+              ? m.settings_dev_hub_change_manage()
+              : m.settings_dev_hub_change_other()}
+          >
+            {#snippet control()}<StatusBadge tone={status.tone} label={status.text} />{/snippet}
+          </SettingRow>
         {:else}
-          <span class="text-sm text-foreground">{m.settings_dev_no_hub()}</span>
-          <span class="text-xs text-muted-foreground">
-            {canManage ? m.settings_dev_no_hub_manage() : m.settings_dev_no_hub_other()}
-          </span>
+          <SettingRow
+            label={m.settings_dev_no_hub()}
+            description={canManage
+              ? m.set_u4o_dev_no_hub_manage({ vertical })
+              : m.settings_dev_no_hub_other()}
+          >
+            {#snippet control()}{/snippet}
+          </SettingRow>
         {/if}
-      </div>
-      {#if linkText}
-        <div class="flex flex-col gap-3 py-4" data-testid="hub-link">
-          <p class="text-sm text-foreground">{linkText}</p>
-          {#if link && link.state !== 'none'}
-            <Field.Root
-              orientation="horizontal"
-              class="flex-nowrap items-start justify-between gap-6"
-              data-testid="hub-kot-at-till"
-            >
-              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <Field.Label>{m.settings_dev_kot_here()}</Field.Label>
-                <Field.Description>{m.settings_dev_kot_here_desc()}</Field.Description>
-              </div>
-              <Switch
-                bind:checked={() => kotsWithHub, (v) => changeKotsWithHub(v)}
-                class="mt-0.5"
-              />
-            </Field.Root>
-          {/if}
-          {#if link && link.state !== 'self' && link.source !== 'local'}
-            <Field.Root>
-              <Field.Label>{m.settings_dev_hub_address()}</Field.Label>
-              <Field.Description>
-                {m.settings_dev_hub_address_hint()}
-              </Field.Description>
-              <form
-                class="flex max-w-md gap-2"
-                onsubmit={(e) => {
-                  e.preventDefault();
-                  void saveAddress();
-                }}
+        {#if linkText}
+          <SettingRow label={m.set_u4o_dev_this_device()} description={linkText}>
+              {#snippet control()}{/snippet}
+            </SettingRow>
+            {#if kitchen && link && link.state !== 'none'}
+              <SettingRow
+                indent
+                label={m.settings_dev_kot_here()}
+                description={m.settings_dev_kot_here_desc()}
               >
-                <Input
-                  bind:value={typedAddress}
-                  placeholder="192.168.1.20"
-                  inputmode="url"
-                  autocomplete="off"
-                  autocapitalize="off"
-                  spellcheck={false}
-                />
-                <Button type="submit" variant="outline" loading={addressSaving}
-                  >{m.common_save()}</Button
-                >
-              </form>
-              <Field.Error message={addressError} />
-            </Field.Root>
-          {/if}
-        </div>
-      {/if}
+                {#snippet control()}
+                  <Switch bind:checked={() => kotsWithHub, (v) => changeKotsWithHub(v)} />
+                {/snippet}
+              </SettingRow>
+            {/if}
+            {#if link && link.state !== 'self' && link.source !== 'local'}
+              <SettingRow
+                indent
+                layout="stacked"
+                label={m.settings_dev_hub_address()}
+                description={m.settings_dev_hub_address_hint()}
+                error={addressError}
+              >
+                {#snippet control()}
+                  <form
+                    class="flex max-w-md gap-2"
+                    onsubmit={(e) => {
+                      e.preventDefault();
+                      void saveAddress();
+                    }}
+                  >
+                    <Input
+                      bind:value={typedAddress}
+                      placeholder="192.168.1.20"
+                      inputmode="url"
+                      autocomplete="off"
+                      autocapitalize="off"
+                      spellcheck={false}
+                      class="w-48"
+                    />
+                    <Button type="submit" variant="outline" loading={addressSaving}
+                      >{m.common_save()}</Button
+                    >
+                  </form>
+                {/snippet}
+              </SettingRow>
+            {/if}
+        {/if}
+      </SettingsGroup>
     </div>
-  </SettingsBlock>
 
-  {#if removed.length}
-    <SettingsBlock
-      id="removed-devices"
-      title={m.settings_dev_removed_title()}
-      stacked
-      description={m.settings_dev_removed_desc()}
-    >
-      <ul class="flex flex-col divide-y border-y" data-testid="removed-device-list">
-        {#each removed as d (d.id)}
-          <li class="flex items-center gap-3 py-3.5">
-            <span
-              class="flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground"
-            >
-              <Icon name={deviceIcon(d)} size={20} />
-            </span>
-            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span class="truncate text-sm font-medium text-muted-foreground">{d.name}</span>
-              <span class="text-xs text-muted-foreground">{revokedText(d, now)}</span>
-            </div>
-          </li>
-        {/each}
-      </ul>
-    </SettingsBlock>
+    {#if removed.length}
+      <Section
+        id="removed-devices"
+        title={m.settings_dev_removed_title()}
+        count={removed.length}
+        description={m.settings_dev_removed_desc()}
+      >
+        <ul class="flex flex-col divide-y border-y" data-testid="removed-device-list">
+          {#each removed as d (d.id)}
+            <li class="flex items-center gap-3 py-3.5">
+              <span
+                class="flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground"
+              >
+                <Icon name={deviceIcon(d)} size={20} />
+              </span>
+              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span class="text-sm font-medium break-words text-muted-foreground">{d.name}</span>
+                <span class="text-xs text-muted-foreground">{revokedText(d, now)}</span>
+              </div>
+            </li>
+          {/each}
+        </ul>
+      </Section>
+    {/if}
   {/if}
-{/if}
+</div>
 
 {#snippet rowMenu(d: DeviceRow)}
   <DropdownMenu.Root>
@@ -552,7 +567,6 @@
         <IconButton
           {...props}
           icon="more"
-          size="sm"
           variant="ghost"
           label={m.settings_keys_actions_for({ name: d.name })}
         />
@@ -596,8 +610,10 @@
     ? hubClearing
       ? m.settings_dev_stop_hub_q({ name: hubTarget.name })
       : m.settings_dev_make_hub_q({ name: hubTarget.name })
-    : m.settings_dev_kitchen_hub()}
-  description={hubClearing ? m.settings_dev_stop_hub_desc() : m.settings_dev_make_hub_desc()}
+    : m.set_u4o_dev_hub_title({ vertical })}
+  description={hubClearing
+    ? m.set_u4o_dev_stop_hub_desc({ vertical })
+    : m.set_u4o_dev_make_hub_desc({ vertical })}
   confirmLabel={hubClearing ? m.settings_dev_stop_hub() : m.settings_dev_make_hub()}
   busy={hubBusy}
   onConfirm={saveHub}

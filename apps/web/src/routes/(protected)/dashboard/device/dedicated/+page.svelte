@@ -1,8 +1,7 @@
 <script lang="ts">
   import type { KioskSettingsScreen } from '@ocopus/capacitor-device';
-  import { Button, CopyButton, Icon, PageHeader, StatusBadge } from '@ocopus/ui';
+  import { Button, CopyButton, Icon, PageHeader, SettingsGroup, StatusBadge } from '@ocopus/ui';
   import { onMount } from 'svelte';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { kioskState } from '$lib/device/kiosk.svelte';
   import { publicEnv } from '$lib/env';
   import { m } from '@ocopus/i18n/messages';
@@ -79,11 +78,12 @@
   </p>
 {/if}
 
-<SettingsSection
+<SettingsGroup
   id="guide-pin"
   title={m.device_dedicated_pin_title()}
   description={m.device_dedicated_pin_description()}
 >
+  <div class="flex min-w-0 flex-col gap-5">
   <ol class="ml-5 flex list-decimal flex-col gap-2 text-sm leading-6 text-muted-foreground">
     <li>
       <RichText
@@ -116,13 +116,15 @@
       {m.device_dedicated_open_security()}
     </Button>
   {/if}
-</SettingsSection>
+  </div>
+</SettingsGroup>
 
-<SettingsSection
+<SettingsGroup
   id="guide-owner"
   title={m.device_dedicated_owner_title()}
   description={m.device_dedicated_owner_description({ app: appName })}
 >
+  <div class="flex min-w-0 flex-col gap-5">
   {#if kiosk}
     <div class="flex items-center gap-2">
       <span class="text-sm text-muted-foreground">{m.device_dedicated_this_device()}</span>
@@ -171,13 +173,15 @@
     <li>{m.device_dedicated_owner_step4({ app: appName })}</li>
     <li>{m.device_dedicated_owner_step5()}</li>
   </ol>
-</SettingsSection>
+  </div>
+</SettingsGroup>
 
-<SettingsSection
+<SettingsGroup
   id="guide-awake"
   title={m.device_dedicated_awake_title()}
   description={m.device_dedicated_awake_description()}
 >
+  <div class="flex min-w-0 flex-col gap-5">
   <ul class="flex flex-col divide-y text-sm">
     <li class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-4 first:pt-0">
       <div class="flex max-w-prose min-w-0 flex-1 flex-col gap-0.5">
@@ -263,4 +267,5 @@
       {/if}
     </li>
   </ul>
-</SettingsSection>
+  </div>
+</SettingsGroup>

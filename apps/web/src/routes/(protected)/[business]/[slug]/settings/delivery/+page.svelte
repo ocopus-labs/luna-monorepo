@@ -15,24 +15,25 @@
   import {
     Alert,
     Button,
+    ErrorState,
     Field,
     FormSkeleton,
     Icon,
     MoneyInput,
     PageHeader,
     RadioGroup,
+    SettingRow,
+    SettingsGroup,
     Switch,
     TimeInput,
   } from '@ocopus/ui';
-  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { onlineStoreQuery, settingsWorkspace } from '$lib/settings/context.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
-  import SaveBar from '$lib/settings/SaveBar.svelte';
-  import SectionError from '$lib/settings/SectionError.svelte';
+  import SettingsSave from '$lib/settings/SettingsSave.svelte';
 
   /**
    * Settings › Online store › Delivery (plan §6.3, CX6; MANAGER+): delivery
@@ -42,6 +43,13 @@
    * window is prep time plus their extra minutes. One form over the online
    * store section (`settings.ordering.onlineOrdering.delivery`, merged key
    * by key on save).
+   *
+   * UI-4f (Settings form): every delivery fee, window, hours, COD and rider
+   * setting shows only while "Take delivery orders" is on (UI-0: they stayed
+   * editable while it was off). Paying at pickup is not about delivery, so
+   * it stays; the verified-phone rule shows while either way of paying at
+   * the door is on, and the first-order and cap rules only with pay on
+   * delivery.
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -153,198 +161,274 @@
 </script>
 
 <svelte:head
-  ><title>{m.settings_head({ section: m.settings_rail_delivery(), app: env.PUBLIC_APP_NAME })}</title></svelte:head
+  ><title>{m.settings_head({ section: m.settings_rail_delivery(), app: env.PUBLIC_APP_NAME })}</title
+  ></svelte:head
 >
 
-<PageHeader class="pb-8 sm:pb-10" title={m.settings_rail_delivery()} description={m.settings_delivery_lead()} />
+{#snippet feeNote()}{m.settings_delivery_fee_gst()}{/snippet}
 
-{#if store.isError}
-  <SectionError
-    what={m.settings_delivery_noun()}
-    message={toPresentedError(store.error).message}
-    onRetry={() => store.refetch()}
-    retrying={store.isFetching}
-  />
-{:else if !form.loaded || !form.draft}
-  <FormSkeleton rows={6} toggles />
-{:else}
-  {@const d = form.draft}
-  {@const ro = !form.editable}
-  <SettingsBlock id="orders" title={m.settings_delivery_orders()} description={m.settings_delivery_orders_desc()}>
+<div class="flex flex-col gap-10">
+  <PageHeader title={m.settings_rail_delivery()} description={m.settings_delivery_lead()} />
+
+  {#if !form.loaded && store.isError}
+    <ErrorState
+      title={m.settings_section_error_title({ what: m.settings_delivery_noun() })}
+      message={toPresentedError(store.error).message}
+      onRetry={() => store.refetch()}
+      retrying={store.isFetching}
+    />
+  {:else if !form.loaded || !form.draft}
+    <FormSkeleton rows={6} toggles />
+  {:else}
+    {@const d = form.draft}
+    {@const ro = !form.editable}
+    {#if ro}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
     <ConflictAlert {form} />
     {#if d.acceptsDelivery && !store.data?.enabled}
       <Alert tone="info">{m.settings_delivery_store_off()}</Alert>
     {/if}
-    <ul class="flex flex-col divide-y border-y">
-      <li class="py-4">
-        <Field.Root orientation="horizontal" disabled={ro} class="flex-nowrap items-start justify-between gap-6">
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label>{m.settings_delivery_take()}</Field.Label>
-            <Field.Description>{d.acceptsDelivery ? m.settings_delivery_take_on() : m.settings_delivery_take_off()}</Field.Description>
-          </div>
-          <Switch bind:checked={d.acceptsDelivery} disabled={ro} class="mt-0.5" />
-        </Field.Root>
-      </li>
-    </ul>
-  </SettingsBlock>
 
-  <SettingsBlock id="fees" title={m.settings_delivery_fees()} description={m.settings_delivery_fees_desc()}>
-    <div class="flex flex-wrap gap-2">
-      <Button variant="outline" size="sm" href="{zonesHref}?view=bands">
-        <Icon name="map-point" size={16} />
-        {m.settings_delivery_open_bands()}
-      </Button>
-      <Button variant="outline" size="sm" href={zonesHref}>
-        <Icon name="floor-plan" size={16} />
-        {m.settings_delivery_open_zones()}
-      </Button>
-    </div>
-    <Field.Root invalid={!!fe.freeAbove} disabled={ro} class="max-w-xs">
-      <Field.Label>{m.settings_delivery_free_above()}</Field.Label>
-      <MoneyInput bind:value={d.freeAbove} currency={ws.currency} disabled={ro} />
-      <Field.Description>{m.settings_delivery_free_above_hint()}</Field.Description>
-      <Field.Error message={fe.freeAbove} />
-    </Field.Root>
-    <p class="text-sm text-muted-foreground">{m.settings_delivery_fee_gst()}</p>
-  </SettingsBlock>
-
-  <SettingsBlock id="eta" title={m.settings_delivery_eta()} description={m.settings_delivery_eta_desc()}>
-    <p class="text-sm text-foreground">
-      {m.settings_delivery_eta_body({ minutes: String(store.data?.estimatedPrepTime ?? 30) })}
-    </p>
-    <div>
-      <Button variant="outline" size="sm" href="{ws.base}/online-ordering">{m.settings_delivery_eta_prep()}</Button>
-    </div>
-  </SettingsBlock>
-
-  <SettingsBlock id="cod" title={m.settings_delivery_cod()} description={m.settings_delivery_cod_desc()}>
-    <ul class="flex flex-col divide-y border-y">
-      <li class="py-4">
-        <Field.Root orientation="horizontal" disabled={ro} class="flex-nowrap items-start justify-between gap-6">
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label>{m.settings_delivery_cod_delivery()}</Field.Label>
-            <Field.Description>{m.settings_delivery_cod_delivery_desc()}</Field.Description>
-          </div>
-          <Switch bind:checked={d.codDelivery} disabled={ro} class="mt-0.5" />
-        </Field.Root>
-      </li>
-      <li class="py-4">
-        <Field.Root orientation="horizontal" disabled={ro} class="flex-nowrap items-start justify-between gap-6">
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label>{m.settings_delivery_cod_takeaway()}</Field.Label>
-            <Field.Description>{m.settings_delivery_cod_takeaway_desc()}</Field.Description>
-          </div>
-          <Switch bind:checked={d.codTakeaway} disabled={ro} class="mt-0.5" />
-        </Field.Root>
-      </li>
-      <li class="py-4" data-testid="cod-verified-phone">
-        <Field.Root
-          orientation="horizontal"
-          disabled={ro || (!d.codDelivery && !d.codTakeaway)}
-          class="flex-nowrap items-start justify-between gap-6"
+    <div class="flex flex-col gap-8">
+      <SettingsGroup
+        id="orders"
+        title={m.settings_delivery_orders()}
+        description={m.settings_delivery_orders_desc()}
+      >
+        <SettingRow
+          label={m.settings_delivery_take()}
+          description={d.acceptsDelivery
+            ? m.settings_delivery_take_on()
+            : m.settings_delivery_take_off()}
         >
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label>{m.settings_delivery_cod_phone()}</Field.Label>
-            <Field.Description>{m.settings_delivery_cod_phone_desc()}</Field.Description>
-          </div>
-          <Switch
-            bind:checked={d.codNeedsVerifiedPhone}
-            disabled={ro || (!d.codDelivery && !d.codTakeaway)}
-            class="mt-0.5"
-          />
-        </Field.Root>
-      </li>
-      <li class="py-4">
-        <Field.Root
-          orientation="horizontal"
-          disabled={ro || !d.codDelivery}
-          class="flex-nowrap items-start justify-between gap-6"
-        >
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label>{m.settings_delivery_cod_first()}</Field.Label>
-            <Field.Description>{m.settings_delivery_cod_first_desc()}</Field.Description>
-          </div>
-          <Switch bind:checked={d.firstOrderPrepaid} disabled={ro || !d.codDelivery} class="mt-0.5" />
-        </Field.Root>
-      </li>
-    </ul>
-    <Field.Root invalid={!!fe.codCap} disabled={ro || !d.codDelivery} class="max-w-xs">
-      <Field.Label>{m.settings_delivery_cod_cap()}</Field.Label>
-      <MoneyInput bind:value={d.codCap} currency={ws.currency} disabled={ro || !d.codDelivery} />
-      <Field.Description>{m.settings_delivery_cod_cap_hint()}</Field.Description>
-      <Field.Error message={fe.codCap} />
-    </Field.Root>
-  </SettingsBlock>
+          {#snippet control()}
+            <Switch bind:checked={d.acceptsDelivery} disabled={ro} />
+          {/snippet}
+        </SettingRow>
+      </SettingsGroup>
 
-  <SettingsBlock id="hours" title={m.settings_delivery_hours()} description={m.settings_delivery_hours_desc()}>
-    <Field.Root disabled={ro}>
-      <RadioGroup
-        aria-label={m.settings_delivery_hours()}
-        options={hoursOptions}
-        bind:value={() => (d.customHours ? 'custom' : 'business'), (v) => (d.customHours = v === 'custom')}
-        disabled={ro}
-      />
-    </Field.Root>
-    {#if d.customHours}
-      {#if fe.hours}<p class="text-sm font-medium text-destructive" role="alert">{fe.hours}</p>{/if}
-      <ul class="flex flex-col divide-y border-y" aria-label={m.settings_delivery_hours()}>
-        {#each WEEKDAYS as day (day)}
-          {@const h = d.week[day]}
-          <li class="flex flex-col gap-3 py-3.5 lg:flex-row lg:items-center lg:gap-6">
-            <Field.Root orientation="horizontal" disabled={ro} class="w-36 shrink-0 flex-nowrap items-center gap-3">
-              <Switch
-                bind:checked={() => !h.closed, (open) => setDay(day, { closed: !open })}
+      {#if d.acceptsDelivery}
+        <SettingsGroup
+          id="fees"
+          title={m.settings_delivery_fees()}
+          description={m.settings_delivery_fees_desc()}
+          footnote={feeNote}
+        >
+          <SettingRow
+            layout="stacked"
+            label={m.set_u4m_delivery_fee_places()}
+            description={m.set_u4m_delivery_fee_places_desc()}
+          >
+            {#snippet control()}
+              <span class="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" href="{zonesHref}?view=bands">
+                  <Icon name="map-point" size={16} />
+                  {m.settings_delivery_open_bands()}
+                </Button>
+                <Button variant="outline" size="sm" href={zonesHref}>
+                  <Icon name="floor-plan" size={16} />
+                  {m.settings_delivery_open_zones()}
+                </Button>
+              </span>
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            label={m.settings_delivery_free_above()}
+            description={m.settings_delivery_free_above_hint()}
+            error={fe.freeAbove}
+          >
+            {#snippet control()}
+              <MoneyInput
+                bind:value={d.freeAbove}
+                currency={ws.currency}
+                disabled={ro}
+                class="w-36"
+              />
+            {/snippet}
+          </SettingRow>
+        </SettingsGroup>
+
+        <SettingsGroup
+          id="eta"
+          title={m.settings_delivery_eta()}
+          description={m.settings_delivery_eta_desc()}
+        >
+          <SettingRow
+            layout="stacked"
+            label={m.set_u4m_delivery_eta_row()}
+            description={m.settings_delivery_eta_body({
+              minutes: String(store.data?.estimatedPrepTime ?? 30),
+            })}
+          >
+            {#snippet control()}
+              <Button variant="outline" size="sm" href="{ws.base}/online-ordering"
+                >{m.settings_delivery_eta_prep()}</Button
+              >
+            {/snippet}
+          </SettingRow>
+        </SettingsGroup>
+      {/if}
+
+      <SettingsGroup
+        id="cod"
+        title={d.acceptsDelivery ? m.settings_delivery_cod() : m.set_u4m_delivery_pay_pickup()}
+        description={m.settings_delivery_cod_desc()}
+      >
+        {#if d.acceptsDelivery}
+          <SettingRow
+            label={m.settings_delivery_cod_delivery()}
+            description={m.settings_delivery_cod_delivery_desc()}
+          >
+            {#snippet control()}<Switch bind:checked={d.codDelivery} disabled={ro} />{/snippet}
+          </SettingRow>
+          {#if d.codDelivery}
+            <SettingRow
+              indent
+              label={m.settings_delivery_cod_first()}
+              description={m.settings_delivery_cod_first_desc()}
+            >
+              {#snippet control()}<Switch
+                  bind:checked={d.firstOrderPrepaid}
+                  disabled={ro}
+                />{/snippet}
+            </SettingRow>
+            <SettingRow
+              indent
+              label={m.settings_delivery_cod_cap()}
+              description={m.settings_delivery_cod_cap_hint()}
+              error={fe.codCap}
+            >
+              {#snippet control()}
+                <MoneyInput
+                  bind:value={d.codCap}
+                  currency={ws.currency}
+                  disabled={ro}
+                  class="w-36"
+                />
+              {/snippet}
+            </SettingRow>
+          {/if}
+        {/if}
+        <SettingRow
+          label={m.settings_delivery_cod_takeaway()}
+          description={m.settings_delivery_cod_takeaway_desc()}
+        >
+          {#snippet control()}<Switch bind:checked={d.codTakeaway} disabled={ro} />{/snippet}
+        </SettingRow>
+        {#if (d.acceptsDelivery && d.codDelivery) || d.codTakeaway}
+          <div data-testid="cod-verified-phone" class="py-4 last:pb-0">
+          <SettingRow
+            indent
+            label={m.set_u4m_delivery_cod_phone()}
+            description={m.settings_delivery_cod_phone_desc()}
+          >
+            {#snippet control()}<Switch
+                bind:checked={d.codNeedsVerifiedPhone}
+                disabled={ro}
+              />{/snippet}
+          </SettingRow>
+          </div>
+        {/if}
+      </SettingsGroup>
+
+      {#if d.acceptsDelivery}
+        <SettingsGroup
+          id="hours"
+          title={m.settings_delivery_hours()}
+          description={m.settings_delivery_hours_desc()}
+        >
+          <div class="py-4 first:pt-0 last:pb-0">
+            <Field.Root disabled={ro}>
+              <RadioGroup
+                aria-label={m.settings_delivery_hours()}
+                options={hoursOptions}
+                bind:value={
+                  () => (d.customHours ? 'custom' : 'business'),
+                  (v) => (d.customHours = v === 'custom')
+                }
                 disabled={ro}
               />
-              <Field.Label class="text-sm font-medium text-foreground">{dayName(day)}</Field.Label>
             </Field.Root>
-            {#if h.closed}
-              <p class="text-sm text-muted-foreground">{m.settings_delivery_day_off()}</p>
-            {:else}
-              <div class="flex flex-1 flex-col gap-1.5">
-                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <Field.Root invalid={!!fe[day]} disabled={ro} class="w-32 shrink-0">
-                    <Field.Label class="sr-only">{m.settings_hours_day_opens({ day: dayName(day) })}</Field.Label>
-                    <TimeInput bind:value={() => h.open, (v) => setDay(day, { open: v })} disabled={ro} />
-                  </Field.Root>
-                  <span class="text-sm text-muted-foreground" aria-hidden="true">{m.settings_hours_to()}</span>
-                  <Field.Root invalid={!!fe[day]} disabled={ro} class="w-32 shrink-0">
-                    <Field.Label class="sr-only">{m.settings_hours_day_closes({ day: dayName(day) })}</Field.Label>
-                    <TimeInput bind:value={() => h.close, (v) => setDay(day, { close: v })} disabled={ro} />
-                  </Field.Root>
-                </div>
-                {#if fe[day]}<p class="text-sm font-medium text-destructive" role="alert">{fe[day]}</p>{/if}
-              </div>
+          </div>
+          {#if d.customHours}
+            {#if fe.hours}
+              <p class="py-3 text-sm font-medium text-destructive" role="alert">{fe.hours}</p>
             {/if}
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  </SettingsBlock>
+            {#each WEEKDAYS as day (day)}
+              {@const h = d.week[day]}
+              <div
+                class="flex min-h-12 flex-col gap-3 py-3 last:pb-0 @lg:flex-row @lg:items-center @lg:gap-6"
+              >
+                <Field.Root
+                  orientation="horizontal"
+                  disabled={ro}
+                  class="w-36 shrink-0 flex-nowrap items-center gap-3"
+                >
+                  <Switch
+                    bind:checked={() => !h.closed, (open) => setDay(day, { closed: !open })}
+                    disabled={ro}
+                  />
+                  <Field.Label class="text-sm font-medium text-foreground"
+                    >{dayName(day)}</Field.Label
+                  >
+                </Field.Root>
+                {#if h.closed}
+                  <p class="text-sm text-muted-foreground">{m.settings_delivery_day_off()}</p>
+                {:else}
+                  <div class="flex flex-1 flex-col gap-1.5">
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <Field.Root invalid={!!fe[day]} disabled={ro} class="w-32 shrink-0">
+                        <Field.Label class="sr-only"
+                          >{m.settings_hours_day_opens({ day: dayName(day) })}</Field.Label
+                        >
+                        <TimeInput
+                          bind:value={() => h.open, (v) => setDay(day, { open: v })}
+                          disabled={ro}
+                        />
+                      </Field.Root>
+                      <span class="text-sm text-muted-foreground" aria-hidden="true"
+                        >{m.settings_hours_to()}</span
+                      >
+                      <Field.Root invalid={!!fe[day]} disabled={ro} class="w-32 shrink-0">
+                        <Field.Label class="sr-only"
+                          >{m.settings_hours_day_closes({ day: dayName(day) })}</Field.Label
+                        >
+                        <TimeInput
+                          bind:value={() => h.close, (v) => setDay(day, { close: v })}
+                          disabled={ro}
+                        />
+                      </Field.Root>
+                    </div>
+                    {#if fe[day]}<p class="text-sm font-medium text-destructive" role="alert">
+                        {fe[day]}
+                      </p>{/if}
+                  </div>
+                {/if}
+              </div>
+            {/each}
+          {/if}
+        </SettingsGroup>
 
-  <SettingsBlock id="rider" title={m.settings_delivery_rider()} description={m.settings_delivery_rider_desc()}>
-    <ul class="flex flex-col divide-y border-y">
-      <li class="py-4">
-        <Field.Root orientation="horizontal" disabled={ro} class="flex-nowrap items-start justify-between gap-6">
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label>{m.settings_delivery_live()}</Field.Label>
-            <Field.Description>{m.settings_delivery_live_desc()}</Field.Description>
-          </div>
-          <Switch bind:checked={d.liveLocation} disabled={ro} class="mt-0.5" />
-        </Field.Root>
-      </li>
-      <li class="py-4">
-        <Field.Root orientation="horizontal" disabled={ro} class="flex-nowrap items-start justify-between gap-6">
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label>{m.settings_delivery_sms()}</Field.Label>
-            <Field.Description>{m.settings_delivery_sms_desc()}</Field.Description>
-          </div>
-          <Switch bind:checked={d.riderSms} disabled={ro} class="mt-0.5" />
-        </Field.Root>
-      </li>
-    </ul>
-    {#if ro}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
-  </SettingsBlock>
+        <SettingsGroup
+          id="rider"
+          title={m.settings_delivery_rider()}
+          description={m.settings_delivery_rider_desc()}
+        >
+          <SettingRow
+            label={m.settings_delivery_live()}
+            description={m.settings_delivery_live_desc()}
+          >
+            {#snippet control()}<Switch bind:checked={d.liveLocation} disabled={ro} />{/snippet}
+          </SettingRow>
+          <SettingRow
+            label={m.settings_delivery_sms()}
+            description={m.set_u4m_delivery_sms_desc()}
+          >
+            {#snippet control()}<Switch bind:checked={d.riderSms} disabled={ro} />{/snippet}
+          </SettingRow>
+        </SettingsGroup>
+      {/if}
+    </div>
 
-  <SaveBar {forms} />
-{/if}
+    <SettingsSave {forms} />
+  {/if}
+</div>

@@ -8,19 +8,10 @@
     type AccountSummarySubscription,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import {
-    Button,
-    ConfirmDialog,
-    ErrorState,
-    Icon,
-    Skeleton,
-    StatusBadge,
-    toast,
-  } from '@ocopus/ui';
+  import { Button, ConfirmDialog, ErrorState, Icon, SettingsGroup, Skeleton, StatusBadge, toast } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import { clockLabel } from '$lib/settings/notifications/present';
   import { browserStaffClient } from '$lib/session/staff';
-  import SettingsSection from './SettingsSection.svelte';
   import SummaryNumberDialog from './SummaryNumberDialog.svelte';
 
   /**
@@ -82,11 +73,12 @@
   }
 </script>
 
-<SettingsSection
+<SettingsGroup
   id="daily-summaries"
   title={m.account_summaries_title()}
   description={m.account_summaries_description()}
 >
+  <div class="flex min-w-0 flex-col gap-5">
   {#if mine.isError}
     <ErrorState
       level={3}
@@ -155,7 +147,8 @@
       {/each}
     </ul>
   {/if}
-</SettingsSection>
+  </div>
+</SettingsGroup>
 
 <ConfirmDialog
   open={!!stopping}

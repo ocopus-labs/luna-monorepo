@@ -15,17 +15,26 @@
     type AggregatorChannel,
   } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
-  import { Field, FormSkeleton, Icon, Input, PageHeader, Switch } from '@ocopus/ui';
+  import {
+    Alert,
+    Button,
+    ErrorState,
+    FormSkeleton,
+    Icon,
+    Input,
+    PageHeader,
+    SettingRow,
+    SettingsGroup,
+    Switch,
+  } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
-  import { appDotClass } from '$lib/orders/AppOrderChip.svelte';
+  import { businessVertical } from '$lib/i18n/vertical';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import { MANAGERS_PLUS } from '$lib/settings/access';
-  import SaveBar from '$lib/settings/SaveBar.svelte';
-  import SectionError from '$lib/settings/SectionError.svelte';
-  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
+  import SettingsSave from '$lib/settings/SettingsSave.svelte';
 
   /**
    * Settings › Online apps (restroiq-gaps-brief §3.6, AG-04/05; every plan,
@@ -33,6 +42,12 @@
    * each operator's GSTIN (GSTR-1 Table 14(b) is reported against it) and a
    * commission % used only for estimated net in reports. MANAGER+ edits;
    * saved with the section version (409 SETTINGS_CONFLICT) and audited.
+   *
+   * UI-4f (Settings form): Swiggy and Zomato are food apps, so only a food
+   * business is offered them (hidden, not relabelled); a shop keeps "Other
+   * app" (ONDC, magicpin). One left on from before is named, with a way to
+   * turn it off. The GST rules are in plain words, the legal terms (section
+   * 9(5), GSTR-1 Table 14(b)) in the group's footnote.
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -101,12 +116,26 @@
     c === 'other' ? m.pos_app_other() : AGGREGATOR_CHANNEL_INFO[c].label;
   const operator = (c: AggregatorChannel) =>
     c === 'other' ? m.settings_apps_the_app() : aggregatorPayee(c);
-  const RULES = [
-    ['tax', m.settings_apps_rule_tax],
-    ['receipts', m.settings_apps_rule_receipts],
-    ['reports', m.settings_apps_rule_reports],
-    ['payments', m.settings_apps_rule_payments],
-  ] as const;
+  const vertical = $derived(businessVertical());
+  const food = $derived(vertical === 'restaurant');
+  /** Channels this vertical is offered: a shop only sees "Other app". */
+  const offered = (c: AggregatorChannel) => food || c === 'other';
+  /** Food apps still on at a business that isn't offered them. */
+  const strays = $derived(
+    (form.draft?.channels ?? []).filter((c) => !offered(c.channel) && c.enabled),
+  );
+  function turnOffStrays() {
+    if (!form.draft) return;
+    form.draft = {
+      channels: form.draft.channels.map((c) => (offered(c.channel) ? c : { ...c, enabled: false })),
+    };
+  }
+  const RULE_TEXT = $derived([
+    ['tax', m.set_u4m_apps_rule_tax()],
+    ['receipts', m.settings_apps_rule_receipts()],
+    ['reports', m.set_u4m_apps_rule_reports()],
+    ['payments', m.settings_apps_rule_payments()],
+  ] as const);
 </script>
 
 <svelte:head
@@ -115,113 +144,113 @@
   ></svelte:head
 >
 
-<PageHeader
-  class="pb-8 sm:pb-10"
-  title={m.settings_rail_online_apps()}
-  description={m.settings_apps_lead()}
-/>
+{#snippet legal()}{m.set_u4m_apps_legal()}{/snippet}
 
-{#if settings.isError}
-  <SectionError
-    what={m.settings_apps_noun()}
-    message={toPresentedError(settings.error).message}
-    onRetry={() => settings.refetch()}
-    retrying={settings.isFetching}
+<div class="flex flex-col gap-10">
+  <PageHeader
+    title={m.settings_rail_online_apps()}
+    description={food ? m.settings_apps_lead() : m.set_u4m_apps_lead_shop()}
   />
-{:else}
-  <SettingsBlock id="apps" title={m.settings_apps_title()} description={m.settings_apps_desc()}>
-    {#if !form.loaded || !form.draft}
-      <FormSkeleton rows={3} toggles />
-    {:else}
-      {@const d = form.draft}
-      {@const ro = !form.editable}
-      <ConflictAlert {form} />
-      <ul class="flex flex-col divide-y border-y" data-online-apps>
-        {#each d.channels as row, i (row.channel)}
-          <li class="flex flex-col gap-4 py-4">
-            <Field.Root
-              orientation="horizontal"
-              disabled={ro}
-              class="flex-nowrap items-start justify-between gap-6"
+
+  {#if !form.loaded && settings.isError}
+    <ErrorState
+      title={m.settings_section_error_title({ what: m.settings_apps_noun() })}
+      message={toPresentedError(settings.error).message}
+      onRetry={() => settings.refetch()}
+      retrying={settings.isFetching}
+    />
+  {:else if !form.loaded || !form.draft}
+    <FormSkeleton rows={3} toggles />
+  {:else}
+    {@const d = form.draft}
+    {@const ro = !form.editable}
+    {#if ro}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
+    <ConflictAlert {form} />
+    {#if strays.length > 0}
+      <Alert tone="warning" title={m.set_u4m_apps_strays_title()}>
+        {m.set_u4m_apps_strays_body({ apps: strays.map((c) => appName(c.channel)).join(', ') })}
+        {#snippet actions()}
+          {#if !ro}
+            <Button variant="outline" size="sm" onclick={turnOffStrays}
+              >{m.set_u4m_apps_strays_off()}</Button
             >
-              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <Field.Label class="flex items-center gap-2 text-sm font-medium text-foreground">
-                  <span
-                    aria-hidden="true"
-                    class="size-2.5 shrink-0 rounded-full {appDotClass(row.channel)}"
-                  ></span>
-                  {appName(row.channel)}
-                </Field.Label>
-                <Field.Description>
-                  {row.channel === 'other'
-                    ? m.settings_apps_other_desc()
-                    : m.settings_apps_app_desc({ app: appName(row.channel) })}
-                </Field.Description>
-              </div>
-              <Switch bind:checked={d.channels[i]!.enabled} disabled={ro} class="mt-0.5" />
-            </Field.Root>
+          {/if}
+        {/snippet}
+      </Alert>
+    {/if}
+
+    <div class="flex flex-col gap-8">
+      <SettingsGroup id="apps" title={m.settings_apps_title()} description={m.settings_apps_desc()}>
+        {#each d.channels as row, i (row.channel)}
+          {#if offered(row.channel)}
+            <SettingRow
+              label={appName(row.channel)}
+              description={row.channel === 'other'
+                ? m.settings_apps_other_desc()
+                : m.settings_apps_app_desc({ app: appName(row.channel) })}
+            >
+              {#snippet control()}
+                <Switch bind:checked={d.channels[i]!.enabled} disabled={ro} />
+              {/snippet}
+            </SettingRow>
             {#if row.enabled}
-              <div class="grid gap-4 pl-4.5 sm:grid-cols-[minmax(0,1fr)_11rem]">
-                <Field.Root invalid={!!errors[`${row.channel}.gstin`]} disabled={ro}>
-                  <Field.Label>{m.settings_apps_operator_gstin()}</Field.Label>
+              <SettingRow
+                indent
+                label={m.set_u4m_apps_gstin()}
+                description={m.set_u4m_apps_gstin_hint({ payee: operator(row.channel) })}
+                error={errors[`${row.channel}.gstin`]}
+              >
+                {#snippet control()}
                   <Input
                     bind:value={d.channels[i]!.operatorGstin}
                     autocomplete="off"
                     autocapitalize="characters"
                     spellcheck={false}
                     maxlength={15}
-                    class="font-mono uppercase"
+                    class="w-48 font-mono uppercase"
                     disabled={ro}
                   />
-                  {#if errors[`${row.channel}.gstin`]}
-                    <Field.Error message={errors[`${row.channel}.gstin`]} />
-                  {:else}
-                    <Field.Description>
-                      {m.settings_apps_gstin_hint({ payee: operator(row.channel) })}
-                    </Field.Description>
-                  {/if}
-                </Field.Root>
-                <Field.Root invalid={!!errors[`${row.channel}.pct`]} disabled={ro}>
-                  <Field.Label>{m.settings_apps_commission()}</Field.Label>
+                {/snippet}
+              </SettingRow>
+              <SettingRow
+                indent
+                label={m.settings_apps_commission()}
+                description={m.settings_apps_commission_hint()}
+                error={errors[`${row.channel}.pct`]}
+              >
+                {#snippet control()}
                   <Input
                     bind:value={d.channels[i]!.commissionPct}
                     inputmode="decimal"
                     autocomplete="off"
-                    class="tabular-nums"
+                    class="w-20 text-right tabular-nums"
                     disabled={ro}
                   />
-                  {#if errors[`${row.channel}.pct`]}
-                    <Field.Error message={errors[`${row.channel}.pct`]} />
-                  {:else}
-                    <Field.Description>{m.settings_apps_commission_hint()}</Field.Description>
-                  {/if}
-                </Field.Root>
-              </div>
+                {/snippet}
+              </SettingRow>
             {/if}
-          </li>
+          {/if}
         {/each}
-      </ul>
-      {#if ro}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
-    {/if}
-  </SettingsBlock>
+      </SettingsGroup>
 
-  <SettingsBlock
-    id="tax"
-    title={m.settings_apps_rules_title()}
-    description={m.settings_apps_rules_desc()}
-  >
-    <ul class="flex flex-col divide-y border-y text-sm" data-online-apps-rules>
-      {#each RULES as [icon, text] (icon)}
-        <li class="flex items-start gap-3 py-3">
-          <Icon name={icon} size={20} class="mt-0.5 shrink-0 text-muted-foreground" />
-          <span class="text-foreground">{text()}</span>
-        </li>
-      {/each}
-    </ul>
-    <p class="text-sm text-muted-foreground">
-      {m.settings_apps_ca_note()}
-    </p>
-  </SettingsBlock>
+      <SettingsGroup
+        id="tax"
+        title={m.settings_apps_rules_title()}
+        description={m.settings_apps_rules_desc()}
+        footnote={legal}
+      >
+        {#each RULE_TEXT as [icon, text] (icon)}
+          <p
+            class="flex min-h-12 items-start gap-3 py-4 text-sm text-pretty text-foreground first:pt-0 last:pb-0"
+            data-online-apps-rule
+          >
+            <Icon name={icon} size={20} class="mt-0.5 shrink-0 text-muted-foreground" />
+            <span>{text}</span>
+          </p>
+        {/each}
+      </SettingsGroup>
+    </div>
 
-  <SaveBar {forms} />
-{/if}
+    <SettingsSave {forms} />
+  {/if}
+</div>

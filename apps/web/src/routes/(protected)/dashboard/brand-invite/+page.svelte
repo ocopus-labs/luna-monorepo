@@ -8,9 +8,8 @@
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Button, Field, Input, PageHeader, toast } from '@ocopus/ui';
+  import { Alert, Button, Field, Input, PageHeader, SettingsGroup, toast } from '@ocopus/ui';
   import { goto } from '$app/navigation';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { publicEnv } from '$lib/env';
   import { roleLabel } from '$lib/hq/format';
   import { browserStaffClient } from '$lib/session/staff';
@@ -68,12 +67,13 @@
   description={m.account_brand_invite_lead()}
 />
 
-<SettingsSection
+<SettingsGroup
   id="brand-invite"
   title={consent
     ? m.account_brand_invite_review({ brand: consent.brand.name })
     : m.account_brand_invite_code_title()}
 >
+  <div class="flex min-w-0 flex-col gap-5">
   {#if !consent}
     <form
       class="flex flex-col gap-4 sm:flex-row sm:items-end"
@@ -129,4 +129,5 @@
     </div>
   {/if}
   {#if error}<Alert tone="destructive" class="mt-4">{error}</Alert>{/if}
-</SettingsSection>
+  </div>
+</SettingsGroup>

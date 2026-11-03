@@ -17,25 +17,25 @@
   } from '@ocopus/domain/browser';
   import {
     Checkbox,
-    Field,
+    ErrorState,
     FormSkeleton,
+    Icon,
     Input,
     MoneyInput,
     PageHeader,
     Select,
-    StatusBadge,
+    SettingRow,
+    SettingsGroup,
     Switch,
   } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
+  import { businessVertical } from '$lib/i18n/vertical';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import { OWNERS_ONLY } from '$lib/settings/access';
-  import ReadOnlyRow from '$lib/settings/ReadOnlyRow.svelte';
-  import SaveBar from '$lib/settings/SaveBar.svelte';
-  import SectionError from '$lib/settings/SectionError.svelte';
-  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
+  import SettingsSave from '$lib/settings/SettingsSave.svelte';
 
   /**
    * Settings › Offline (OFF-02b API, OFF-02c page; offline-write-brief §6.4,
@@ -46,6 +46,12 @@
    * shared device picks the change up with its next grant (on its next
    * online start, or within the hour). Saved with the section version
    * (409 SETTINGS_CONFLICT) and audited.
+   *
+   * UI-4f: Settings-form archetype. A "What happens" box repeats the saved
+   * limits; the window, payments and approvals show only while offline
+   * selling is on. Managers see the same rows with the values as text. The
+   * approvals help is one sentence, with what else it covers in a footnote
+   * (no kitchen words outside restaurants). Behaviour is unchanged.
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -164,6 +170,38 @@
     };
   }
 
+  const vertical = $derived(businessVertical());
+
+  // ── "What happens": the saved rules as plain sentences ────────────────
+  const summary = $derived.by(() => {
+    const s = form.baseline;
+    if (!s) return [];
+    if (!s.enabled) return [m.settings_off_allow_off()];
+    const lines = [
+      m.set_u4o_off_sum_window({ vertical, window: dayLabel(Number(s.windowHours)) }),
+    ];
+    if (s.tenders.length > 0) {
+      const tenders = s.tenders
+        .map((t) => tenderLabel(t))
+        .reduce((first, second) => m.settings_list_and({ first, second }));
+      lines.push(m.set_u4o_off_sum_pay({ tenders, amount: money(s.cashPerPeriod) }));
+    }
+    const off =
+      Number(s.approveMaxPct) === 0 ||
+      Number(s.approveMaxPerOrder) === 0 ||
+      Number(s.approvePerPeriod) === 0;
+    lines.push(
+      off
+        ? m.settings_off_zero_off({ pct: STAFF_PCT })
+        : m.set_u4o_off_sum_approve({
+            pct: s.approveMaxPct,
+            order: money(s.approveMaxPerOrder),
+            outage: money(s.approvePerPeriod),
+          }),
+    );
+    return lines;
+  });
+
   const approvalsOff = $derived(
     !!form.draft &&
       (Number(form.draft.approveMaxPct) === 0 ||
@@ -177,207 +215,221 @@
   ></svelte:head
 >
 
-<PageHeader
-  class="pb-8 sm:pb-10"
-  title={m.settings_rail_offline()}
-  description={m.settings_off_lead()}
-/>
+<div class="flex flex-col gap-10">
+  <PageHeader title={m.settings_rail_offline()} description={m.set_u4o_off_lead({ vertical })} />
 
-{#if settings.isError}
-  <SectionError
-    what={m.settings_off_noun()}
-    message={toPresentedError(settings.error).message}
-    onRetry={() => settings.refetch()}
-    retrying={settings.isFetching}
-  />
-{:else}
-  <SettingsBlock
-    id="offline-selling"
-    title={m.settings_off_selling()}
-    description={m.settings_off_selling_desc()}
-  >
-    {#snippet aside()}
-      {#if form.draft}
-        <StatusBadge
-          tone={form.draft.enabled ? 'success' : 'neutral'}
-          label={form.draft.enabled ? m.settings_on() : m.settings_off()}
-        />
-      {/if}
-    {/snippet}
-    {#if !form.loaded || !form.draft}
-      <FormSkeleton rows={2} />
-    {:else if !form.editable}
-      <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-        <ReadOnlyRow
-          label={m.settings_off_selling()}
-          value={form.draft.enabled ? m.settings_on() : m.settings_off()}
-        />
-        <ReadOnlyRow
-          label={m.settings_off_window()}
-          value={dayLabel(Number(form.draft.windowHours))}
-        />
-      </div>
-      <ReadOnlyNote text={OWNERS_ONLY} />
-    {:else}
-      {@const d = form.draft}
-      <ConflictAlert {form} />
-      <div class="flex flex-col divide-y">
-        <Field.Root
-          orientation="horizontal"
-          class="flex-nowrap items-start justify-between gap-6 pb-4"
-        >
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label class="text-sm font-medium text-foreground"
-              >{m.settings_off_allow()}</Field.Label
-            >
-            <Field.Description>
-              {d.enabled ? m.settings_off_allow_on() : m.settings_off_allow_off()}
-            </Field.Description>
-          </div>
-          <Switch
-            bind:checked={() => d.enabled, (v) => (form.draft = { ...d, enabled: v })}
-            class="mt-0.5"
-          />
-        </Field.Root>
-        <Field.Root
-          invalid={!!errors.windowHours}
-          disabled={!d.enabled}
-          class="grid gap-3 pt-4 sm:grid-cols-[1fr_15rem] sm:items-center"
-        >
-          <div class="flex min-w-0 flex-col gap-0.5">
-            <Field.Label class="text-sm font-medium text-foreground"
-              >{m.settings_off_window()}</Field.Label
-            >
-            <Field.Description>
-              {m.settings_off_window_hint()}
-            </Field.Description>
-            <Field.Error message={errors.windowHours} />
-          </div>
-          <Select
-            value={d.windowHours}
-            options={windowOptions}
-            onValueChange={(v) => (form.draft = { ...d, windowHours: v })}
-          />
-        </Field.Root>
-      </div>
-    {/if}
-  </SettingsBlock>
+  {#if settings.isError}
+    <ErrorState
+      level={3}
+      title={m.settings_section_error_title({ what: m.settings_off_noun() })}
+      message={m.settings_section_error_body({
+        message: toPresentedError(settings.error).message,
+      })}
+      onRetry={() => settings.refetch()}
+      retrying={settings.isFetching}
+      class="items-start text-left"
+    />
+  {:else if !form.loaded || !form.draft}
+    <FormSkeleton rows={6} toggles />
+  {:else}
+    {@const d = form.draft}
+    {@const ro = !form.editable}
+    {#if ro}<ReadOnlyNote text={OWNERS_ONLY} />{/if}
+    <ConflictAlert {form} />
 
-  <SettingsBlock
-    id="offline-payments"
-    title={m.settings_off_payments()}
-    description={m.settings_off_payments_desc()}
-  >
-    {#if !form.loaded || !form.draft}
-      <FormSkeleton rows={3} />
-    {:else if !form.editable}
-      <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-        <ReadOnlyRow
-          label={m.settings_off_ways()}
-          value={form.draft.tenders.map(tenderLabel).join(', ') || m.common_none()}
-        />
-        <ReadOnlyRow label={m.settings_off_per_outage()} value={money(form.draft.cashPerPeriod)} />
-        <ReadOnlyRow label={m.settings_off_upi_max()} value={money(form.draft.upiPerTxn)} />
-      </div>
-      <ReadOnlyNote text={OWNERS_ONLY} />
-    {:else}
-      {@const d = form.draft}
-      <div class="flex flex-col divide-y">
-        <fieldset
-          class="flex min-w-0 flex-col gap-1 pb-4"
-          disabled={!d.enabled}
-          aria-describedby={errors.tenders ? 'offline-tenders-error' : undefined}
+    <section
+      aria-labelledby="offline-summary"
+      class="rounded-2xl border bg-card px-5 py-4"
+      data-testid="offline-summary"
+    >
+      <h2 id="offline-summary" class="text-sm font-semibold text-foreground">
+        {m.settings_inv_summary_title({ business: ws.name })}
+      </h2>
+      <ul class="mt-3 flex flex-col gap-2 text-[0.8125rem] leading-5 text-foreground">
+        {#each summary as line, i (i)}
+          <li class="flex items-start gap-2">
+            <Icon name="check-circle" size={16} class="mt-0.5 shrink-0 text-success" />
+            <span class="text-pretty">{line}</span>
+          </li>
+        {/each}
+      </ul>
+    </section>
+
+    <div class="flex flex-col gap-8">
+      <SettingsGroup
+        id="offline-selling"
+        title={m.settings_off_selling()}
+        description={m.settings_off_selling_desc()}
+      >
+        <SettingRow
+          label={m.settings_off_allow()}
+          description={d.enabled ? m.settings_off_allow_on() : m.settings_off_allow_off()}
         >
-          <legend class="mb-2 text-sm font-medium text-foreground">{m.settings_off_ways()}</legend>
-          {#each OFFLINE_TENDERS as t (t)}
-            <Field.Root
-              orientation="horizontal"
-              class="min-h-11 flex-nowrap items-center gap-3"
-              disabled={!d.enabled}
-            >
-              <Checkbox
-                checked={d.tenders.includes(t)}
-                disabled={!d.enabled}
-                onCheckedChange={(v) => toggleTender(t, v === true)}
-              />
-              <Field.Label class="text-sm font-normal text-foreground">{tenderLabel(t)}</Field.Label
+          {#snippet control()}
+            {#if ro}
+              <span class="text-sm font-medium text-foreground"
+                >{d.enabled ? m.settings_on() : m.settings_off()}</span
               >
-            </Field.Root>
-          {/each}
-          <div id="offline-tenders-error">
-            {#if errors.tenders}<Field.Error message={errors.tenders} />{/if}
-          </div>
-        </fieldset>
-        <div class="grid gap-5 pt-4 sm:grid-cols-2">
-          <Field.Root invalid={!!errors.cashPerPeriod} disabled={!d.enabled}>
-            <Field.Label>{m.settings_off_per_outage()}</Field.Label>
-            <MoneyInput bind:value={form.draft.cashPerPeriod} {currency} />
-            <Field.Description>{m.settings_off_per_outage_hint()}</Field.Description>
-            <Field.Error message={errors.cashPerPeriod} />
-          </Field.Root>
-          <Field.Root invalid={!!errors.upiPerTxn} disabled={!d.enabled}>
-            <Field.Label>{m.settings_off_upi_max()}</Field.Label>
-            <MoneyInput bind:value={form.draft.upiPerTxn} {currency} />
-            <Field.Description>{m.settings_off_upi_hint()}</Field.Description>
-            <Field.Error message={errors.upiPerTxn} />
-          </Field.Root>
-        </div>
-      </div>
-    {/if}
-  </SettingsBlock>
+            {:else}
+              <Switch bind:checked={() => d.enabled, (v) => (form.draft = { ...d, enabled: v })} />
+            {/if}
+          {/snippet}
+        </SettingRow>
+        {#if d.enabled}
+          <SettingRow
+            indent
+            label={m.settings_off_window()}
+            description={m.settings_off_window_hint()}
+            error={errors.windowHours}
+          >
+            {#snippet control()}
+              {#if ro}
+                <span class="text-sm font-medium text-foreground"
+                  >{dayLabel(Number(d.windowHours))}</span
+                >
+              {:else}
+                <Select
+                  value={d.windowHours}
+                  options={windowOptions}
+                  onValueChange={(v) => (form.draft = { ...d, windowHours: v })}
+                  class="w-56"
+                />
+              {/if}
+            {/snippet}
+          </SettingRow>
+        {/if}
+      </SettingsGroup>
 
-  <SettingsBlock
-    id="offline-approvals"
-    title={m.settings_off_approvals()}
-    description={m.settings_off_approvals_desc({ pct: STAFF_PCT })}
-  >
-    {#if !form.loaded || !form.draft}
-      <FormSkeleton rows={3} />
-    {:else if !form.editable}
-      <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-        <ReadOnlyRow
-          label={m.settings_off_max_discount()}
-          value={m.settings_off_pct_of_order({ pct: form.draft.approveMaxPct })}
-        />
-        <ReadOnlyRow
-          label={m.settings_off_per_order()}
-          value={money(form.draft.approveMaxPerOrder)}
-        />
-        <ReadOnlyRow
-          label={m.settings_off_per_outage()}
-          value={money(form.draft.approvePerPeriod)}
-        />
-      </div>
-      <ReadOnlyNote text={OWNERS_ONLY} />
-    {:else}
-      {@const d = form.draft}
-      <div class="grid gap-5 sm:grid-cols-3">
-        <Field.Root invalid={!!errors.approveMaxPct} disabled={!d.enabled}>
-          <Field.Label>{m.settings_off_max_discount_pct()}</Field.Label>
-          <Input bind:value={form.draft.approveMaxPct} inputmode="decimal" class="tabular-nums" />
-          <Field.Description>{m.settings_off_before_tax()}</Field.Description>
-          <Field.Error message={errors.approveMaxPct} />
-        </Field.Root>
-        <Field.Root invalid={!!errors.approveMaxPerOrder} disabled={!d.enabled}>
-          <Field.Label>{m.settings_off_per_order()}</Field.Label>
-          <MoneyInput bind:value={form.draft.approveMaxPerOrder} {currency} />
-          <Field.Description>{m.settings_off_per_order_hint({ pct: STAFF_PCT })}</Field.Description>
-          <Field.Error message={errors.approveMaxPerOrder} />
-        </Field.Root>
-        <Field.Root invalid={!!errors.approvePerPeriod} disabled={!d.enabled}>
-          <Field.Label>{m.settings_off_per_outage()}</Field.Label>
-          <MoneyInput bind:value={form.draft.approvePerPeriod} {currency} />
-          <Field.Description>{m.settings_off_per_outage_disc_hint()}</Field.Description>
-          <Field.Error message={errors.approvePerPeriod} />
-        </Field.Root>
-      </div>
-      {#if approvalsOff}
-        <p class="text-sm text-muted-foreground">
-          {m.settings_off_zero_off({ pct: STAFF_PCT })}
-        </p>
+      {#if d.enabled}
+        <SettingsGroup
+          id="offline-payments"
+          title={m.settings_off_payments()}
+          description={m.settings_off_payments_desc()}
+        >
+          {#if ro}
+            <SettingRow label={m.settings_off_ways()}>
+              {#snippet control()}
+                <span class="text-sm font-medium text-foreground"
+                  >{d.tenders.map(tenderLabel).join(', ') || m.common_none()}</span
+                >
+              {/snippet}
+            </SettingRow>
+          {:else}
+            {#each OFFLINE_TENDERS as t (t)}
+              <SettingRow label={tenderLabel(t)}>
+                {#snippet control()}
+                  <span class="flex size-10 items-center justify-center">
+                    <Checkbox
+                      checked={d.tenders.includes(t)}
+                      onCheckedChange={(v) => toggleTender(t, v === true)}
+                    />
+                  </span>
+                {/snippet}
+              </SettingRow>
+            {/each}
+          {/if}
+          <SettingRow
+            label={m.settings_off_per_outage()}
+            description={m.settings_off_per_outage_hint()}
+            error={errors.cashPerPeriod}
+          >
+            {#snippet control()}
+              {#if ro}
+                <span class="text-sm font-medium text-foreground tabular-nums"
+                  >{money(d.cashPerPeriod)}</span
+                >
+              {:else}
+                <MoneyInput bind:value={form.draft!.cashPerPeriod} {currency} class="w-36" />
+              {/if}
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            label={m.settings_off_upi_max()}
+            description={m.settings_off_upi_hint()}
+            error={errors.upiPerTxn}
+          >
+            {#snippet control()}
+              {#if ro}
+                <span class="text-sm font-medium text-foreground tabular-nums"
+                  >{money(d.upiPerTxn)}</span
+                >
+              {:else}
+                <MoneyInput bind:value={form.draft!.upiPerTxn} {currency} class="w-36" />
+              {/if}
+            {/snippet}
+          </SettingRow>
+          {#snippet footnote()}
+            {#if errors.tenders}
+              <p class="text-sm font-medium text-destructive" role="alert">{errors.tenders}</p>
+            {/if}
+          {/snippet}
+        </SettingsGroup>
+
+        <SettingsGroup
+          id="offline-approvals"
+          title={m.settings_off_approvals()}
+          description={m.set_u4o_off_approvals_desc({ pct: STAFF_PCT })}
+        >
+          <SettingRow
+            label={m.settings_off_max_discount_pct()}
+            description={m.settings_off_before_tax()}
+            error={errors.approveMaxPct}
+          >
+            {#snippet control()}
+              {#if ro}
+                <span class="text-sm font-medium text-foreground tabular-nums"
+                  >{m.settings_off_pct_of_order({ pct: d.approveMaxPct })}</span
+                >
+              {:else}
+                <span class="flex items-center gap-2">
+                  <Input
+                    bind:value={form.draft!.approveMaxPct}
+                    inputmode="decimal"
+                    class="w-20 text-right tabular-nums"
+                  />
+                  <span class="text-sm text-muted-foreground" aria-hidden="true">%</span>
+                </span>
+              {/if}
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            label={m.settings_off_per_order()}
+            description={m.settings_off_per_order_hint({ pct: STAFF_PCT })}
+            error={errors.approveMaxPerOrder}
+          >
+            {#snippet control()}
+              {#if ro}
+                <span class="text-sm font-medium text-foreground tabular-nums"
+                  >{money(d.approveMaxPerOrder)}</span
+                >
+              {:else}
+                <MoneyInput bind:value={form.draft!.approveMaxPerOrder} {currency} class="w-36" />
+              {/if}
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            label={m.settings_off_per_outage()}
+            description={m.settings_off_per_outage_disc_hint()}
+            error={errors.approvePerPeriod}
+          >
+            {#snippet control()}
+              {#if ro}
+                <span class="text-sm font-medium text-foreground tabular-nums"
+                  >{money(d.approvePerPeriod)}</span
+                >
+              {:else}
+                <MoneyInput bind:value={form.draft!.approvePerPeriod} {currency} class="w-36" />
+              {/if}
+            {/snippet}
+          </SettingRow>
+          {#snippet footnote()}
+            {#if approvalsOff}{m.settings_off_zero_off({ pct: STAFF_PCT })}
+            {/if}{m.set_u4o_off_approvals_note({ vertical })}
+          {/snippet}
+        </SettingsGroup>
       {/if}
-    {/if}
-  </SettingsBlock>
+    </div>
 
-  <SaveBar {forms} />
-{/if}
+    <SettingsSave {forms} />
+  {/if}
+</div>

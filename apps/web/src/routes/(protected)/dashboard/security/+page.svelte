@@ -9,14 +9,13 @@
     type StaffDeviceSession,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Badge, Button, ErrorState, Icon, PageHeader, Skeleton } from '@ocopus/ui';
+  import { Badge, Button, ErrorState, Icon, PageHeader, SettingsGroup, Skeleton } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
   import { m } from '@ocopus/i18n/messages';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
   import { accountZoneLabel } from '$lib/account/time.svelte';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import PasswordSection from '$lib/account/security/PasswordSection.svelte';
   import PersonalDevices from '$lib/account/security/PersonalDevices.svelte';
   import SessionsList from '$lib/account/security/SessionsList.svelte';
@@ -118,14 +117,15 @@
 
 <svelte:head><title>{m.account_security_page_title({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
 
-<div class="flex flex-col">
-  <PageHeader class="pb-8 sm:pb-10" title={m.account_security_title()} description={m.account_security_lead()} />
+<div class="flex flex-col gap-8">
+  <PageHeader title={m.account_security_title()} description={m.account_security_lead()} />
 
-  <SettingsSection
+  <SettingsGroup
     id="password"
     title={m.account_security_password_title()}
     description={m.account_security_password_description()}
   >
+    <div class="flex min-w-0 flex-col gap-5">
     {#if accountsSection.current.status === 'loading'}
       <div class="flex items-center gap-3" aria-busy="true">
         <Skeleton class="size-9 rounded-lg" />
@@ -152,9 +152,10 @@
         }}
       />
     {/if}
-  </SettingsSection>
+    </div>
+  </SettingsGroup>
 
-  <SettingsSection
+  <SettingsGroup
     id="two-factor"
     title={m.account_security_2fa_title()}
     description={m.account_security_2fa_description()}
@@ -166,6 +167,7 @@
           >{/if}
       {/if}
     {/snippet}
+    <div class="flex min-w-0 flex-col gap-5">
     {#if sessionSection.current.status === 'loading'}
       <div class="flex items-center gap-3" aria-busy="true">
         <Skeleton class="size-9 rounded-lg" />
@@ -232,9 +234,10 @@
         >
       </p>
     {/if}
-  </SettingsSection>
+    </div>
+  </SettingsGroup>
 
-  <SettingsSection
+  <SettingsGroup
     id="devices"
     title={m.account_security_devices_title()}
     description={m.account_security_devices_description({ zone })}
@@ -248,6 +251,7 @@
         >
       {/if}
     {/snippet}
+    <div class="flex min-w-0 flex-col gap-5">
     {#if sessionsSection.current.status === 'loading'}
       <ul
         class="flex flex-col divide-y border-y"
@@ -296,21 +300,25 @@
         <p class="text-sm text-muted-foreground">{m.account_security_only_this()}</p>
       {/if}
     {/if}
-  </SettingsSection>
+    </div>
+  </SettingsGroup>
 
-  <SettingsSection
+  <SettingsGroup
     id="phones"
     title={m.account_phones_list()}
     description={m.account_security_phones_description()}
   >
+    <div class="flex min-w-0 flex-col gap-5">
     <PersonalDevices />
-  </SettingsSection>
+    </div>
+  </SettingsGroup>
 
-  <SettingsSection
+  <SettingsGroup
     id="support-access"
     title={m.account_security_support_title()}
     description={m.account_security_support_description({ zone })}
   >
+    <div class="flex min-w-0 flex-col gap-5">
     {#if supportSection.current.status === 'loading'}
       <ul
         class="flex flex-col divide-y border-y"
@@ -359,7 +367,8 @@
         {/each}
       </ul>
     {/if}
-  </SettingsSection>
+    </div>
+  </SettingsGroup>
 </div>
 
 <TwoFactorDialog

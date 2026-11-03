@@ -7,9 +7,8 @@
     type TransferConsent,
   } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Button, Checkbox, Field, Input, PageHeader, RadioGroup, toast } from '@ocopus/ui';
+  import { Alert, Button, Checkbox, Field, Input, PageHeader, RadioGroup, SettingsGroup, toast } from '@ocopus/ui';
   import { goto } from '$app/navigation';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
   import ConsentSummary from '$lib/settings/brand/ConsentSummary.svelte';
@@ -77,12 +76,13 @@
   description={m.account_outlet_transfer_lead()}
 />
 
-<SettingsSection
+<SettingsGroup
   id="outlet-transfer"
   title={consent
     ? m.account_outlet_transfer_review({ business: consent.business.name })
     : m.account_outlet_transfer_code_title()}
 >
+  <div class="flex min-w-0 flex-col gap-5">
   {#if !consent}
     <form
       class="flex flex-col gap-4 sm:flex-row sm:items-end"
@@ -174,4 +174,5 @@
     </div>
   {/if}
   {#if error}<Alert tone="destructive" class="mt-4">{error}</Alert>{/if}
-</SettingsSection>
+  </div>
+</SettingsGroup>

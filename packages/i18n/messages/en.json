@@ -22794,5 +22794,274 @@
   "mkt_u4_loyalty_waits_programme": "Waits until the programme is on.",
   "mkt_u4_loyalty_worth": "Worth {amount} at today’s point value",
   "mkt_u4_loyalty_lead_short": "Points, tiers and bonus points.",
-  "mkt_u4_loyalty_plan_body": "Reward repeat customers with points, tiers and bonus points."
+  "mkt_u4_loyalty_plan_body": "Reward repeat customers with points, tiers and bonus points.",
+  "set_u4_rail_upi": "UPI payments",
+  "set_u4_general_country": "Country: India",
+  "set_u4_general_pin_tap": "Tap the map where your outlet is",
+  "set_u4_hours_lead": "When {name} is open. Your online store follows these hours.",
+  "set_u4_hours_not_set_body": "Until you save hours, your online store doesn't know when you're open.",
+  "set_u4_brand_not_covered": "Not covered",
+  "set_u4_brand_access_level": "What HQ can open",
+  "set_u4_features_picks": "Free picks",
+  "set_u4_features_picks_none": "None picked yet.",
+  "set_u4_features_always_on": "Always on: {list}.",
+  "set_u4_features_always_on_more": "Always on: {list} and {count} more.",
+  "set_u4_features_show_all": "Show all",
+  "set_u4_features_show_less": "Show fewer",
+  "set_u4_features_extras_desc": "Turn on what this business uses. Each one adds its pages to the menu.",
+  "set_u4_features_other_plans": "On other plans",
+  "set_u4_features_other_plans_owner": "These come with a bigger plan. Compare the plans to add them.",
+  "set_u4_features_other_plans_other": "These come with a bigger plan. The owner can upgrade.",
+  "set_u4_tags_blank_uses": "Left blank, the tag prints: {value}",
+  "set_u4o_unit_min": "min",
+  "set_u4o_online_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Your own takeaway storefront: customers order ahead and pick up from the counter.",
+        "vertical=*": "Your own online store: customers order ahead and collect from you."
+      }
+    }
+  ],
+  "set_u4o_online_takeaway": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Takeaway",
+        "vertical=*": "Pickup"
+      }
+    }
+  ],
+  "set_u4o_online_takeaway_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Customers pick their order up from the counter.",
+        "vertical=*": "Customers collect their order from you."
+      }
+    }
+  ],
+  "set_u4o_online_err_takeaway": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Turn on takeaway to open the store.",
+        "vertical=*": "Turn on pickup to open the store."
+      }
+    }
+  ],
+  "set_u4o_online_prep": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Preparation time",
+        "vertical=*": "Ready for pickup in"
+      }
+    }
+  ],
+  "set_u4o_online_pricing_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Online prices are your menu prices.",
+        "vertical=services": "Online prices are your service prices.",
+        "vertical=retail": "Online prices are your product prices.",
+        "vertical=*": "Online prices are the prices in your catalogue."
+      }
+    }
+  ],
+  "set_u4o_online_sum_closed": "The store is closed: your store link says you aren't taking orders.",
+  "set_u4o_online_sum_open": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Customers order from your store link and pick up from the counter.",
+        "vertical=*": "Customers order from your store link and collect from you."
+      }
+    }
+  ],
+  "set_u4o_online_sum_guest": "They check out with a name and phone number, no account.",
+  "set_u4o_online_sum_google": "They sign in with Google, so they can see past orders and reorder.",
+  "set_u4o_online_sum_pay": "They can pay by {methods}.",
+  "set_u4o_online_sum_ready": "They're told it will be ready in {minutes} minutes.",
+  "set_u4o_online_sum_min": "Orders start at {amount}.",
+  "set_u4o_online_no_gateway": "Pay online needs a payment gateway first.",
+  "set_u4o_online_link": "Store link",
+  "set_u4o_online_qr": "QR code",
+  "set_u4o_board_board_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Preparing and Ready numbers, updated as the kitchen works.",
+        "vertical=*": "Preparing and Ready numbers, updated as your team works."
+      }
+    }
+  ],
+  "set_u4o_book_link": "Booking link",
+  "set_u4o_book_sum_request": "Guests book from your guest pages, and each request waits in Reservations until someone confirms it.",
+  "set_u4o_book_sum_instant": "Guests book from your guest pages, and a free time is confirmed on the spot.",
+  "set_u4o_book_sum_times": "Times are offered every {step}, at least {notice} ahead and up to {days} days ahead.",
+  "set_u4o_book_sum_times_now": "Times are offered every {step}, up to {days} days ahead.",
+  "set_u4o_book_sum_party": "Parties of {min} to {max} can book, up to {slots} bookings at a time.",
+  "set_u4o_book_sum_cancel": "Guests can cancel online until {duration} before.",
+  "set_u4o_book_sum_cancel_any": "Guests can cancel online up to the booked time.",
+  "set_u4o_kds_stations": "Stations",
+  "set_u4o_kds_tips": "Good to know",
+  "set_u4o_dev_lead": [
+    {
+      "declarations": [
+        "input vertical",
+        "input name"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Tills, kitchen screens and waiter phones running the app for {name}. Pair a device once; after that, your team signs in on it with their own accounts.",
+        "vertical=*": "Tills running the app for {name}. Pair a device once; after that, your team signs in on it with their own accounts."
+      }
+    }
+  ],
+  "set_u4o_dev_empty_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Pair the billing counter, a kitchen screen or a waiter’s phone. You’ll get a code to enter in the app on that device.",
+        "vertical=*": "Pair your billing counter or another till. You’ll get a code to enter in the app on that device."
+      }
+    }
+  ],
+  "set_u4o_dev_pair_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "A till, kitchen screen or waiter phone with the app installed. You’ll get a code to enter on it.",
+        "vertical=*": "A till with the app installed. You’ll get a code to enter on it."
+      }
+    }
+  ],
+  "set_u4o_dev_online_note": "Online means it checked in within the last 5 minutes.",
+  "set_u4o_dev_in_use": "Devices in use",
+  "set_u4o_dev_in_use_of": "{active} of {limit} devices on your plan",
+  "set_u4o_dev_this_device": "This device",
+  "set_u4o_dev_hub_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Kitchen hub",
+        "vertical=*": "Store hub"
+      }
+    }
+  ],
+  "set_u4o_dev_hub_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "A Windows PC in the shop that stays on, wired to the router. Tills and kitchen screens in the app send and receive orders through it over the shop’s network, even when the internet is down.",
+        "vertical=*": "A Windows PC in the shop that stays on, wired to the router. Tills in the app send and receive sales through it over the shop’s network, even when the internet is down."
+      }
+    }
+  ],
+  "set_u4o_dev_no_hub_manage": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Make a wired Windows till or kitchen PC the hub from its actions menu. Without one, every device talks to the cloud directly.",
+        "vertical=*": "Make a wired Windows till the hub from its actions menu. Without one, every device talks to the cloud directly."
+      }
+    }
+  ],
+  "set_u4o_dev_make_hub_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Use a PC that stays on and is plugged into the router with a cable. Tills and kitchen screens on the shop’s network connect to it.",
+        "vertical=*": "Use a PC that stays on and is plugged into the router with a cable. Tills on the shop’s network connect to it."
+      }
+    }
+  ],
+  "set_u4o_dev_stop_hub_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Tills and kitchen screens go back to talking to the cloud directly.",
+        "vertical=*": "Tills go back to talking to the cloud directly."
+      }
+    }
+  ]
 }

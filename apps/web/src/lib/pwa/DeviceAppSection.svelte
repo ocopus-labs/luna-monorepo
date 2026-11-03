@@ -12,19 +12,8 @@
     type PushDevice,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import {
-    Alert,
-    Button,
-    ConfirmDialog,
-    ErrorState,
-    Icon,
-    IconButton,
-    Popover,
-    Skeleton,
-    toast,
-  } from '@ocopus/ui';
+  import { Alert, Button, ConfirmDialog, ErrorState, Icon, IconButton, Popover, SettingsGroup, Skeleton, toast } from '@ocopus/ui';
   import { onMount, untrack } from 'svelte';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { publicEnv } from '$lib/env';
   import { IS_SPA } from '$lib/platform';
   import { browserStaffClient } from '$lib/session/staff';
@@ -194,11 +183,12 @@
   </div>
 {/snippet}
 
-<SettingsSection
+<SettingsGroup
   id="device"
   title={m.pwa_section_title()}
   description={m.pwa_section_description({ app: appName })}
 >
+  <div class="flex min-w-0 flex-col gap-5">
   <ul class="flex flex-col divide-y border-y">
     {#if !IS_SPA}
       <li
@@ -410,7 +400,8 @@
       retrying={devices.isFetching}
     />
   {/if}
-</SettingsSection>
+  </div>
+</SettingsGroup>
 
 <ConfirmDialog
   open={!!removing}

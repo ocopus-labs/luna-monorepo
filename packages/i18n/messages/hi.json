@@ -22710,5 +22710,274 @@
   "mkt_u4_loyalty_waits_programme": "प्रोग्राम चालू होने तक रुका है।",
   "mkt_u4_loyalty_worth": "आज के पॉइंट मूल्य पर {amount} के बराबर",
   "mkt_u4_loyalty_lead_short": "पॉइंट, टियर और बोनस पॉइंट।",
-  "mkt_u4_loyalty_plan_body": "बार-बार आने वाले ग्राहकों को पॉइंट, टियर और बोनस पॉइंट से इनाम दें।"
+  "mkt_u4_loyalty_plan_body": "बार-बार आने वाले ग्राहकों को पॉइंट, टियर और बोनस पॉइंट से इनाम दें।",
+  "set_u4_rail_upi": "UPI भुगतान",
+  "set_u4_general_country": "देश: भारत",
+  "set_u4_general_pin_tap": "मैप पर वहाँ टैप करें जहाँ आपका आउटलेट है",
+  "set_u4_hours_lead": "{name} कब खुला रहता है। आपका ऑनलाइन स्टोर इन्हीं घंटों पर चलता है।",
+  "set_u4_hours_not_set_body": "जब तक आप घंटे सेव नहीं करते, आपका ऑनलाइन स्टोर नहीं जानता कि आप कब खुले हैं।",
+  "set_u4_brand_not_covered": "कवर नहीं",
+  "set_u4_brand_access_level": "HQ क्या खोल सकता है",
+  "set_u4_features_picks": "मुफ़्त चुनाव",
+  "set_u4_features_picks_none": "अभी कुछ नहीं चुना।",
+  "set_u4_features_always_on": "हमेशा चालू: {list}।",
+  "set_u4_features_always_on_more": "हमेशा चालू: {list} और {count} और।",
+  "set_u4_features_show_all": "सभी दिखाएँ",
+  "set_u4_features_show_less": "कम दिखाएँ",
+  "set_u4_features_extras_desc": "यह व्यवसाय जो इस्तेमाल करता है उसे चालू करें। हर एक अपने पेज मेन्यू में जोड़ता है।",
+  "set_u4_features_other_plans": "दूसरे प्लान में",
+  "set_u4_features_other_plans_owner": "ये बड़े प्लान के साथ आते हैं। इन्हें जोड़ने के लिए प्लान की तुलना करें।",
+  "set_u4_features_other_plans_other": "ये बड़े प्लान के साथ आते हैं। मालिक अपग्रेड कर सकते हैं।",
+  "set_u4_tags_blank_uses": "खाली छोड़ने पर टैग पर छपेगा: {value}",
+  "set_u4o_unit_min": "मिनट",
+  "set_u4o_online_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आपका अपना टेकअवे स्टोरफ्रंट: ग्राहक पहले ऑर्डर करते हैं और काउंटर से ले जाते हैं।",
+        "vertical=*": "आपका अपना ऑनलाइन स्टोर: ग्राहक पहले ऑर्डर करते हैं और आपसे ले जाते हैं।"
+      }
+    }
+  ],
+  "set_u4o_online_takeaway": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "टेकअवे",
+        "vertical=*": "पिकअप"
+      }
+    }
+  ],
+  "set_u4o_online_takeaway_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ग्राहक अपना ऑर्डर काउंटर से लेते हैं।",
+        "vertical=*": "ग्राहक अपना ऑर्डर आपसे लेते हैं।"
+      }
+    }
+  ],
+  "set_u4o_online_err_takeaway": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "स्टोर खोलने के लिए टेकअवे चालू करें।",
+        "vertical=*": "स्टोर खोलने के लिए पिकअप चालू करें।"
+      }
+    }
+  ],
+  "set_u4o_online_prep": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तैयारी का समय",
+        "vertical=*": "पिकअप के लिए तैयार होने में"
+      }
+    }
+  ],
+  "set_u4o_online_pricing_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ऑनलाइन कीमतें आपके मेन्यू की कीमतें हैं।",
+        "vertical=services": "ऑनलाइन कीमतें आपकी सेवाओं की कीमतें हैं।",
+        "vertical=retail": "ऑनलाइन कीमतें आपके प्रोडक्ट की कीमतें हैं।",
+        "vertical=*": "ऑनलाइन कीमतें आपके कैटलॉग की कीमतें हैं।"
+      }
+    }
+  ],
+  "set_u4o_online_sum_closed": "स्टोर बंद है: आपका स्टोर लिंक बताता है कि आप ऑर्डर नहीं ले रहे।",
+  "set_u4o_online_sum_open": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ग्राहक आपके स्टोर लिंक से ऑर्डर करते हैं और काउंटर से ले जाते हैं।",
+        "vertical=*": "ग्राहक आपके स्टोर लिंक से ऑर्डर करते हैं और आपसे ले जाते हैं।"
+      }
+    }
+  ],
+  "set_u4o_online_sum_guest": "वे नाम और फ़ोन नंबर देकर चेकआउट करते हैं, अकाउंट नहीं चाहिए।",
+  "set_u4o_online_sum_google": "वे Google से साइन इन करते हैं, ताकि पिछले ऑर्डर देख सकें और दोबारा ऑर्डर कर सकें।",
+  "set_u4o_online_sum_pay": "वे {methods} से पेमेंट कर सकते हैं।",
+  "set_u4o_online_sum_ready": "उन्हें बताया जाता है कि ऑर्डर {minutes} मिनट में तैयार होगा।",
+  "set_u4o_online_sum_min": "ऑर्डर कम से कम {amount} का होना चाहिए।",
+  "set_u4o_online_no_gateway": "ऑनलाइन पेमेंट के लिए पहले पेमेंट गेटवे चाहिए।",
+  "set_u4o_online_link": "स्टोर लिंक",
+  "set_u4o_online_qr": "QR कोड",
+  "set_u4o_board_board_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तैयार हो रहे और तैयार ऑर्डर नंबर, किचन के काम के साथ अपडेट होते हैं।",
+        "vertical=*": "तैयार हो रहे और तैयार ऑर्डर नंबर, आपकी टीम के काम के साथ अपडेट होते हैं।"
+      }
+    }
+  ],
+  "set_u4o_book_link": "बुकिंग लिंक",
+  "set_u4o_book_sum_request": "मेहमान आपके गेस्ट पेज से बुक करते हैं, और हर अनुरोध Reservations में तब तक रुकता है जब तक कोई उसे कन्फ़र्म न करे।",
+  "set_u4o_book_sum_instant": "मेहमान आपके गेस्ट पेज से बुक करते हैं, और खाली समय तुरंत कन्फ़र्म हो जाता है।",
+  "set_u4o_book_sum_times": "हर {step} पर समय मिलते हैं, कम से कम {notice} पहले और {days} दिन आगे तक।",
+  "set_u4o_book_sum_times_now": "हर {step} पर समय मिलते हैं, {days} दिन आगे तक।",
+  "set_u4o_book_sum_party": "{min} से {max} लोगों की पार्टी बुक कर सकती है, एक समय पर {slots} बुकिंग तक।",
+  "set_u4o_book_sum_cancel": "मेहमान {duration} पहले तक ऑनलाइन रद्द कर सकते हैं।",
+  "set_u4o_book_sum_cancel_any": "मेहमान बुक किए समय तक ऑनलाइन रद्द कर सकते हैं।",
+  "set_u4o_kds_stations": "स्टेशन",
+  "set_u4o_kds_tips": "जानने लायक",
+  "set_u4o_dev_lead": [
+    {
+      "declarations": [
+        "input vertical",
+        "input name"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "{name} के लिए ऐप चलाने वाले टिल, किचन स्क्रीन और वेटर फ़ोन। डिवाइस एक बार पेयर करें; उसके बाद आपकी टीम अपने अकाउंट से उस पर साइन इन करती है।",
+        "vertical=*": "{name} के लिए ऐप चलाने वाले टिल। डिवाइस एक बार पेयर करें; उसके बाद आपकी टीम अपने अकाउंट से उस पर साइन इन करती है।"
+      }
+    }
+  ],
+  "set_u4o_dev_empty_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "बिलिंग काउंटर, किचन स्क्रीन या वेटर का फ़ोन पेयर करें। आपको उस डिवाइस के ऐप में डालने के लिए एक कोड मिलेगा।",
+        "vertical=*": "अपना बिलिंग काउंटर या कोई दूसरा टिल पेयर करें। आपको उस डिवाइस के ऐप में डालने के लिए एक कोड मिलेगा।"
+      }
+    }
+  ],
+  "set_u4o_dev_pair_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ऐप इंस्टॉल किया हुआ टिल, किचन स्क्रीन या वेटर फ़ोन। आपको उस पर डालने के लिए एक कोड मिलेगा।",
+        "vertical=*": "ऐप इंस्टॉल किया हुआ टिल। आपको उस पर डालने के लिए एक कोड मिलेगा।"
+      }
+    }
+  ],
+  "set_u4o_dev_online_note": "ऑनलाइन का मतलब है कि उसने पिछले 5 मिनट में संपर्क किया।",
+  "set_u4o_dev_in_use": "उपयोग में डिवाइस",
+  "set_u4o_dev_in_use_of": "आपके प्लान के {limit} में से {active} डिवाइस",
+  "set_u4o_dev_this_device": "यह डिवाइस",
+  "set_u4o_dev_hub_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "किचन हब",
+        "vertical=*": "स्टोर हब"
+      }
+    }
+  ],
+  "set_u4o_dev_hub_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "दुकान में हमेशा चालू रहने वाला Windows PC, राउटर से तार से जुड़ा। ऐप वाले टिल और किचन स्क्रीन दुकान के नेटवर्क पर इसके ज़रिए ऑर्डर भेजते और पाते हैं, इंटरनेट बंद होने पर भी।",
+        "vertical=*": "दुकान में हमेशा चालू रहने वाला Windows PC, राउटर से तार से जुड़ा। ऐप वाले टिल दुकान के नेटवर्क पर इसके ज़रिए बिक्री भेजते और पाते हैं, इंटरनेट बंद होने पर भी।"
+      }
+    }
+  ],
+  "set_u4o_dev_no_hub_manage": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तार से जुड़े Windows टिल या किचन PC को उसके ऐक्शन मेन्यू से हब बनाएं। हब के बिना हर डिवाइस सीधे क्लाउड से बात करता है।",
+        "vertical=*": "तार से जुड़े Windows टिल को उसके ऐक्शन मेन्यू से हब बनाएं। हब के बिना हर डिवाइस सीधे क्लाउड से बात करता है।"
+      }
+    }
+  ],
+  "set_u4o_dev_make_hub_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ऐसा PC चुनें जो चालू रहे और केबल से राउटर से जुड़ा हो। दुकान के नेटवर्क के टिल और किचन स्क्रीन उससे जुड़ते हैं।",
+        "vertical=*": "ऐसा PC चुनें जो चालू रहे और केबल से राउटर से जुड़ा हो। दुकान के नेटवर्क के टिल उससे जुड़ते हैं।"
+      }
+    }
+  ],
+  "set_u4o_dev_stop_hub_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "टिल और किचन स्क्रीन फिर से सीधे क्लाउड से बात करने लगते हैं।",
+        "vertical=*": "टिल फिर से सीधे क्लाउड से बात करने लगते हैं।"
+      }
+    }
+  ]
 }
