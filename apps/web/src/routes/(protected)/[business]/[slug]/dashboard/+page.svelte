@@ -62,7 +62,7 @@
     type ComparisonDatum,
   } from '@ocopus/ui/charts';
   import { useHomeLive } from '$lib/analytics/live.svelte';
-  import OutletsStrip from '$lib/analytics/OutletsStrip.svelte';
+  import OtherOutlets from '$lib/analytics/OtherOutlets.svelte';
   import {
     resourceCount,
     resourceCountWord,
@@ -498,6 +498,18 @@
   </section>
 {/snippet}
 
+{#snippet otherOutlets()}
+  <!-- an08: the caller's other outlets today, each on its own clock. Always
+       below the store's own figures (archetypes §1 Overview). -->
+  {#if isToday && business}
+    <OtherOutlets
+      {client}
+      currentBusinessId={business.id}
+      outletCount={data.businesses?.length ?? 0}
+    />
+  {/if}
+{/snippet}
+
 {#if business && access}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8" data-home>
     <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
@@ -564,15 +576,6 @@
     {#if access.assistant && !firstDay}
       <!-- ANL-FR-43: the question goes to the assistant panel, never the URL. -->
       <AskPrompt placeholder={m.dash_ask_placeholder()} />
-    {/if}
-
-    {#if isToday}
-      <!-- an08: the caller's other outlets today, each on its own clock. -->
-      <OutletsStrip
-        {client}
-        currentBusinessId={business.id}
-        outletCount={data.businesses?.length ?? 0}
-      />
     {/if}
 
     {#if home.isPending}
@@ -643,6 +646,7 @@
           {/each}
         </div>
       </section>
+      {@render otherOutlets()}
     {:else if h}
       {@render setupPanel()}
       <div
@@ -899,6 +903,8 @@
               </ul>
             {/if}
           </section>
+
+          {@render otherOutlets()}
         </div>
 
         {#if isToday}
