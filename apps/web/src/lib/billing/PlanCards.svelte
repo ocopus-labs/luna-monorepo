@@ -16,7 +16,7 @@
   } from '@ocopus/client-core';
   import { Badge, Button, Icon, SegmentedControl } from '@ocopus/ui';
   import { METRIC_COPY, assistantAllowanceLine, count, priceView } from './copy';
-  import { tierFeatures } from './plan-features';
+  import { planBlurb, tierFeatures } from './plan-features';
   import { planChoice, plansNotice, type GstFlags } from './summary';
   import { m } from '@ocopus/i18n/messages';
 
@@ -131,7 +131,11 @@
     {:else}
       <Button
         block
-        variant={a.kind === 'cancel' || a.kind === 'downgrade' ? 'outline' : 'primary'}
+        variant={a.kind === 'cancel' ||
+        a.kind === 'downgrade' ||
+        (suggestedSlug !== null && suggestedSlug !== plan.slug)
+          ? 'outline'
+          : 'primary'}
         loading={busySlug === plan.slug}
         disabled={busySlug !== null && busySlug !== plan.slug}
         onclick={() => onChoose(plan, a)}
@@ -200,8 +204,10 @@
             {#if choice.badge}<Badge tone="primary">{choice.badge}</Badge>
             {:else if suggestedSlug === plan.slug}<Badge>{m.billing_your_pick()}</Badge>{/if}
           </div>
-          {#if plan.description}
-            <p class="text-sm leading-6 text-pretty text-muted-foreground">{plan.description}</p>
+          {#if planBlurb(plan, businessType)}
+            <p class="text-sm leading-6 text-pretty text-muted-foreground">
+              {planBlurb(plan, businessType)}
+            </p>
           {/if}
         </div>
 
@@ -308,8 +314,10 @@
             </h3>
             {#if choice.badge}<Badge tone="primary">{choice.badge}</Badge>{/if}
           </div>
-          {#if plan.description}
-            <p class="text-sm leading-6 text-pretty text-muted-foreground">{plan.description}</p>
+          {#if planBlurb(plan, businessType)}
+            <p class="text-sm leading-6 text-pretty text-muted-foreground">
+              {planBlurb(plan, businessType)}
+            </p>
           {/if}
           {#if plan.fromPrice}
             {@const price = priceView(plan, interval, catalog)}

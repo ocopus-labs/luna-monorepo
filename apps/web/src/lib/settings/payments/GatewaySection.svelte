@@ -23,28 +23,30 @@
     Button,
     ConfirmDialog,
     CopyButton,
-    Field,
     FormSkeleton,
     Icon,
     Input,
     PasswordInput,
     SegmentedControl,
+    SettingRow,
+    SettingsGroup,
     Switch,
     toast,
     type BadgeTone,
   } from '@ocopus/ui';
-  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import type { SettingsWorkspace } from '$lib/settings/context.svelte';
   import { gatewayIssueText } from '$lib/settings/money-labels';
   import { SectionForm, type PageForms } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
-  import ReadOnlyRow from '$lib/settings/ReadOnlyRow.svelte';
 
   /**
-   * One payment gateway (PRD 16 SET-FR-18..22, settings-brief §4.5): status,
-   * the key form (secrets write-only, mode follows the keys, D14), Verify,
-   * Delete and the webhook setup panel. Last write wins (BE-SET-14).
+   * One payment gateway (PRD 16 SET-FR-18..22, settings-brief §4.5) as a
+   * settings group (UI-4f): status, the key form (secrets write-only: a saved
+   * secret is only ever "Saved ••••1234", never shown; the mode follows the
+   * keys, D14), the webhook address, Verify and Delete. Raw event names stay
+   * in the footnote, where the owner copies them from. Last write wins
+   * (BE-SET-14).
    */
   interface Props {
     ws: SettingsWorkspace;
@@ -214,144 +216,168 @@
   const hook = $derived(origin ? webhookUrl(origin, provider, ws.businessId) : '');
   const errs = $derived(form.visibleErrors);
   const isBusiness = $derived(credential?.source === 'business');
+  /** The key's prefix follows the chosen mode (`rzp_test_…` in Test). */
+  const keyPlaceholder = $derived(
+    `${provider === 'razorpay' ? 'rzp' : 'pk'}_${form.draft?.mode ?? credential?.mode ?? 'live'}_…`,
+  );
+  const statusLine = $derived(
+    [
+      credential?.lastVerifiedAt
+        ? m.settings_pay_gw_verified_on({
+            date: formatDate(credential.lastVerifiedAt, { timeZone: ws.timezone }),
+          })
+        : '',
+      ...issues,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  );
+  const eventNames = $derived(GATEWAY_WEBHOOK_EVENTS[provider].map((e) => e.event));
+  const savedSecret = $derived(
+    credential?.secretKeyLastFour
+      ? m.settings_pay_gw_saved_last4({ last4: credential.secretKeyLastFour })
+      : credential?.hasSecretKey
+        ? m.settings_pay_gw_saved()
+        : m.settings_not_set(),
+  );
 </script>
 
-<SettingsBlock
+{#snippet eventsNote()}
+  {m.settings_u4m_gw_events_names({ name, events: eventNames.join(', ') })}
+{/snippet}
+
+{#snippet text(value: string)}
+  <span class="block text-right text-sm text-foreground">{value}</span>
+{/snippet}
+
+<SettingsGroup
   id="gateway-{provider}"
   title={name}
   description={provider === 'razorpay'
-    ? m.settings_pay_gw_desc_razorpay()
+    ? m.settings_u4m_gw_desc_razorpay()
     : m.settings_pay_gw_desc_stripe()}
+  footnote={credential ? eventsNote : undefined}
 >
   {#snippet aside()}
-    <Badge tone={status.tone} data-testid="gateway-status-{provider}">{status.label}</Badge>
+    {#if credential}
+      <Badge tone={status.tone} data-testid="gateway-status-{provider}">{status.label}</Badge>
+    {/if}
   {/snippet}
-
   {#if !credential}
     <FormSkeleton rows={3} />
   {:else}
-    {#if issues.length > 0 || credential.lastVerifiedAt}
-      <ul class="flex flex-col gap-1 text-sm text-muted-foreground">
-        {#if credential.lastVerifiedAt}
-          <li>
-            {m.settings_pay_gw_verified_on({
-              date: formatDate(credential.lastVerifiedAt, { timeZone: ws.timezone }),
-            })}
-          </li>
-        {/if}
-        {#each issues as issue (issue)}<li>{issue}</li>{/each}
-      </ul>
+    {#if statusLine}
+      <p class="py-4 text-[0.8125rem] leading-5 text-pretty text-muted-foreground first:pt-0">
+        {statusLine}
+      </p>
     {/if}
 
     {#if !editable || !form.draft}
-      <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-        <ReadOnlyRow
-          label={m.settings_pay_gw_status()}
-          value={credential.enabled ? m.settings_on() : m.settings_off()}
-        />
-        <ReadOnlyRow
-          label={m.settings_pay_gw_mode()}
-          value={credential.mode === 'live' ? m.settings_pay_gw_live() : m.settings_pay_gw_test()}
-        />
-        <ReadOnlyRow
-          label={publicLabel}
-          value={provider === 'razorpay' ? credential.keyId : credential.publishableKey}
-        />
-        <ReadOnlyRow
-          label={m.settings_pay_gw_secret_key()}
-          value={credential.secretKeyLastFour
-            ? m.settings_pay_gw_saved_last4({ last4: credential.secretKeyLastFour })
-            : credential.hasSecretKey
-              ? m.settings_pay_gw_saved()
-              : ''}
-        />
-        <ReadOnlyRow
-          label={m.settings_pay_gw_webhook_secret()}
-          value={credential.hasWebhookSecret ? m.settings_pay_gw_saved() : ''}
-        />
+      <SettingRow label={m.settings_pay_gw_take_with({ name })}>
+        {#snippet control()}{@render text(
+            credential.enabled ? m.settings_on() : m.settings_off(),
+          )}{/snippet}
+      </SettingRow>
+      <SettingRow label={m.settings_pay_gw_mode()}>
+        {#snippet control()}{@render text(
+            credential.mode === 'live' ? m.settings_pay_gw_live() : m.settings_pay_gw_test(),
+          )}{/snippet}
+      </SettingRow>
+      <SettingRow label={publicLabel}>
+        {#snippet control()}
+          <span class="font-mono text-sm break-all text-foreground"
+            >{(provider === 'razorpay' ? credential.keyId : credential.publishableKey) ||
+              m.settings_not_set()}</span
+          >
+        {/snippet}
+      </SettingRow>
+      <SettingRow label={m.settings_pay_gw_secret_key()}>
+        {#snippet control()}{@render text(savedSecret)}{/snippet}
+      </SettingRow>
+      <SettingRow label={m.settings_pay_gw_webhook_secret()}>
+        {#snippet control()}{@render text(
+            credential.hasWebhookSecret ? m.settings_pay_gw_saved() : m.settings_not_set(),
+          )}{/snippet}
+      </SettingRow>
+      <div class="py-4 last:pb-0">
+        <ReadOnlyNote text={m.settings_pay_gw_owners_keys()} />
       </div>
-      <ReadOnlyNote text={m.settings_pay_gw_owners_keys()} />
     {:else}
-      <ConflictAlert {form} />
-      <Field.Root orientation="horizontal" class="flex-nowrap items-start justify-between gap-6">
-        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <Field.Label>{m.settings_pay_gw_take_with({ name })}</Field.Label>
-          <Field.Description>{m.settings_pay_gw_off_keeps()}</Field.Description>
-        </div>
-        <Switch bind:checked={form.draft.enabled} class="mt-0.5" />
-      </Field.Root>
-
-      <Field.Root invalid={!!errs.mode}>
-        <Field.Label>{m.settings_pay_gw_mode()}</Field.Label>
-        <SegmentedControl
-          options={[
-            { value: 'test', label: m.settings_pay_gw_test() },
-            { value: 'live', label: m.settings_pay_gw_live() },
-          ]}
-          bind:value={form.draft.mode}
-          class="self-start"
-        />
-        <Field.Description>{modeNote ?? m.settings_pay_gw_mode_hint()}</Field.Description>
-        <Field.Error message={errs.mode} />
-      </Field.Root>
-
-      <Field.Root invalid={!!errs.publicKey}>
-        <Field.Label>{publicLabel}</Field.Label>
-        <Input
-          bind:value={form.draft.publicKey}
-          placeholder={provider === 'razorpay' ? 'rzp_live_…' : 'pk_live_…'}
-          autocomplete="off"
-          spellcheck="false"
-          class="font-mono"
-          oninput={(e) => onKey(publicField, (e.currentTarget as HTMLInputElement).value)}
-        />
-        <Field.Error message={errs.publicKey} />
-      </Field.Root>
-
-      <Field.Root invalid={!!errs.secretKey}>
-        <Field.Label
-          >{provider === 'razorpay'
-            ? m.settings_pay_gw_key_secret()
-            : m.settings_pay_gw_secret_key()}</Field.Label
-        >
-        <PasswordInput
-          bind:value={form.draft.secretKey}
-          autocomplete="off"
-          placeholder={credential.hasSecretKey ? '••••••••' : ''}
-          oninput={(e) => onKey('secretKey', (e.currentTarget as HTMLInputElement).value)}
-        />
-        <Field.Description>
-          {#if credential.source === 'business' && credential.hasSecretKey}
-            {credential.secretKeyLastFour
-              ? m.settings_pay_gw_saved_replace_last4({ last4: credential.secretKeyLastFour })
-              : m.settings_pay_gw_saved_replace()}
-          {:else}
-            {m.settings_pay_gw_shown_once({ name })}
-          {/if}
-        </Field.Description>
-        <Field.Error message={errs.secretKey} />
-      </Field.Root>
-
-      <Field.Root invalid={!!errs.webhookSecret}>
-        <Field.Label>{m.settings_pay_gw_webhook_signing()}</Field.Label>
-        <PasswordInput bind:value={form.draft.webhookSecret} autocomplete="off" />
-        <Field.Description>
-          {#if credential.source === 'business' && credential.hasWebhookSecret}
-            {m.settings_pay_gw_saved_replace()}
-          {:else}
-            {provider === 'stripe'
-              ? m.settings_pay_gw_never_confirmed_stripe()
-              : m.settings_pay_gw_never_confirmed()}
-          {/if}
-        </Field.Description>
-        <Field.Error message={errs.webhookSecret} />
-      </Field.Root>
+      {#if form.conflict}<div class="py-4"><ConflictAlert {form} /></div>{/if}
+      <SettingRow
+        label={m.settings_pay_gw_take_with({ name })}
+        description={m.settings_pay_gw_off_keeps()}
+      >
+        {#snippet control()}<Switch bind:checked={form.draft!.enabled} />{/snippet}
+      </SettingRow>
+      <SettingRow
+        label={m.settings_pay_gw_mode()}
+        description={modeNote ?? m.settings_pay_gw_mode_hint()}
+        error={errs.mode}
+      >
+        {#snippet control()}
+          <SegmentedControl
+            options={[
+              { value: 'test', label: m.settings_pay_gw_test() },
+              { value: 'live', label: m.settings_pay_gw_live() },
+            ]}
+            bind:value={form.draft!.mode}
+          />
+        {/snippet}
+      </SettingRow>
+      <SettingRow layout="stacked" label={publicLabel} error={errs.publicKey}>
+        {#snippet control()}
+          <Input
+            bind:value={form.draft!.publicKey}
+            placeholder={keyPlaceholder}
+            autocomplete="off"
+            spellcheck="false"
+            class="w-full font-mono"
+            oninput={(e) => onKey(publicField, (e.currentTarget as HTMLInputElement).value)}
+          />
+        {/snippet}
+      </SettingRow>
+      <SettingRow
+        layout="stacked"
+        label={provider === 'razorpay'
+          ? m.settings_pay_gw_key_secret()
+          : m.settings_pay_gw_secret_key()}
+        description={credential.source === 'business' && credential.hasSecretKey
+          ? credential.secretKeyLastFour
+            ? m.settings_pay_gw_saved_replace_last4({ last4: credential.secretKeyLastFour })
+            : m.settings_pay_gw_saved_replace()
+          : m.settings_pay_gw_shown_once({ name })}
+        error={errs.secretKey}
+      >
+        {#snippet control()}
+          <PasswordInput
+            bind:value={form.draft!.secretKey}
+            autocomplete="off"
+            placeholder={credential.hasSecretKey ? '••••••••' : ''}
+            oninput={(e) => onKey('secretKey', (e.currentTarget as HTMLInputElement).value)}
+          />
+        {/snippet}
+      </SettingRow>
+      <SettingRow
+        layout="stacked"
+        label={m.settings_pay_gw_webhook_signing()}
+        description={credential.source === 'business' && credential.hasWebhookSecret
+          ? m.settings_pay_gw_saved_replace()
+          : provider === 'stripe'
+            ? m.settings_pay_gw_never_confirmed_stripe()
+            : m.settings_pay_gw_never_confirmed()}
+        error={errs.webhookSecret}
+      >
+        {#snippet control()}
+          <PasswordInput bind:value={form.draft!.webhookSecret} autocomplete="off" />
+        {/snippet}
+      </SettingRow>
     {/if}
 
-    <div class="flex flex-col gap-3 border-t pt-5" data-testid="webhook-panel-{provider}">
-      <p class="text-sm font-medium text-foreground">{m.settings_pay_gw_webhook()}</p>
-      <p class="text-sm leading-6 text-muted-foreground">
-        {m.settings_pay_gw_webhook_how({ name })}
+    <div class="flex min-h-12 flex-col gap-2 py-4 last:pb-0" data-testid="webhook-panel-{provider}">
+      <span class="text-sm font-medium text-foreground">{m.settings_u4m_gw_webhook_address()}</span>
+      <p class="text-[0.8125rem] leading-5 text-pretty text-muted-foreground">
+        {hook ? m.settings_u4m_gw_webhook_how({ name }) : m.settings_u4m_gw_no_address({ name })}
       </p>
       {#if hook}
         <div class="flex flex-col items-start gap-2">
@@ -368,65 +394,47 @@
           />
         </div>
         {#if originIsDevFallback && import.meta.env.DEV}
-          <p class="text-xs text-muted-foreground">
-            {m.settings_pay_gw_dev_address()}
-          </p>
+          <p class="text-xs text-muted-foreground">{m.settings_u4m_gw_dev_address()}</p>
         {/if}
-      {:else}
-        <p class="text-sm text-warning-soft-foreground" role="status">
-          {m.settings_pay_gw_no_address()}
-        </p>
       {/if}
-      <ul class="flex flex-wrap gap-2" aria-label={m.settings_pay_gw_events_aria()}>
-        {#each GATEWAY_WEBHOOK_EVENTS[provider] as e (e.event)}
-          <li>
-            <Badge tone={e.settles ? 'primary' : 'outline'}
-              ><span class="font-mono">{e.event}</span>{e.settles
-                ? ''
-                : ` ${m.settings_pay_gw_optional()}`}</Badge
-            >
-          </li>
-        {/each}
-      </ul>
     </div>
 
-    {#if ws.access.credentialsVerify || (ws.access.credentialsDelete && isBusiness)}
-      <div class="flex flex-wrap items-center gap-2">
-        {#if ws.access.credentialsVerify && isBusiness}
-          <Button
-            variant="outline"
-            size="sm"
-            loading={verifying}
-            onclick={verify}
-            disabled={form.dirty}>{m.settings_pay_gw_verify()}</Button
-          >
-        {/if}
-        {#if ws.access.credentialsDelete && isBusiness}
-          <Button variant="destructive-ghost" size="sm" onclick={() => (confirmDelete = true)}
-            >{m.settings_pay_gw_delete()}</Button
-          >
-        {/if}
-        {#if verifyResult}
-          <p
-            class="text-sm {verifyResult.ok ? 'text-success-soft-foreground' : 'text-destructive'}"
-            role="status"
-          >
-            <Icon
-              name={verifyResult.ok ? 'check-circle' : 'x-circle'}
-              size={16}
-              class="mr-1 inline align-[-3px]"
-            />{verifyResult.text}
-          </p>
-        {/if}
-      </div>
+    {#if isBusiness && (ws.access.credentialsVerify || ws.access.credentialsDelete)}
+      <SettingRow
+        label={m.settings_u4m_gw_check()}
+        description={verifyResult?.ok ? verifyResult.text : m.settings_u4m_gw_check_desc({ name })}
+        error={verifyResult && !verifyResult.ok ? verifyResult.text : null}
+      >
+        {#snippet control()}
+          <span class="flex flex-wrap items-center justify-end gap-2">
+            {#if ws.access.credentialsVerify}
+              <Button
+                variant="outline"
+                size="sm"
+                loading={verifying}
+                onclick={verify}
+                disabled={form.dirty}
+              >
+                {#if verifyResult?.ok}<Icon name="check-circle" size={16} />{/if}
+                {m.settings_pay_gw_verify()}</Button
+              >
+            {/if}
+            {#if ws.access.credentialsDelete}
+              <Button variant="destructive-ghost" size="sm" onclick={() => (confirmDelete = true)}
+                >{m.settings_pay_gw_delete()}</Button
+              >
+            {/if}
+          </span>
+        {/snippet}
+      </SettingRow>
     {/if}
   {/if}
-</SettingsBlock>
+</SettingsGroup>
 
 <ConfirmDialog
   bind:open={confirmDelete}
   title={m.settings_pay_gw_delete_q({ name })}
-  description={m.settings_pay_gw_delete_desc()}
+  description={m.settings_u4m_gw_delete_desc({ name })}
   confirmLabel={m.settings_pay_gw_delete()}
   tone="destructive"
   busy={deleting}

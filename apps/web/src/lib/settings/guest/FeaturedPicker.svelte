@@ -3,6 +3,7 @@
   import { formatMoney, type CatalogItem } from '@ocopus/client-core';
   import { Combobox, Field, IconButton, Img, ReorderList } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
+  import { businessVertical } from '$lib/i18n/vertical';
   import { cloudImage } from '$lib/media/image';
 
   /**
@@ -33,6 +34,8 @@
     onSearch,
   }: Props = $props();
 
+  // UI-4f: a shop features products, a restaurant dishes.
+  const vertical = $derived(businessVertical());
   const byId = $derived(new Map(items.map((i) => [i.id, i])));
   // With server search the list holds more than the matches: filter here too,
   // on what the server's `q` matches (name, description, barcode).
@@ -66,9 +69,9 @@
     <ReorderList
       items={ids}
       key={(id) => id}
-      label={(id) => byId.get(id)?.name ?? m.settings_guest_featured_missing()}
+      label={(id) => byId.get(id)?.name ?? m.settings_u4o_guest_featured_missing({ vertical })}
       onReorder={(next) => (ids = next)}
-      listLabel={m.settings_guest_featured_list()}
+      listLabel={m.settings_u4o_guest_featured_list({ vertical })}
       {disabled}
     >
       {#snippet row({ item: id, index, handle })}
@@ -76,13 +79,18 @@
         <div class="flex min-h-14 items-center gap-3 py-1.5">
           {@render handle()}
           <span class="w-5 text-sm text-muted-foreground tabular-nums">{index + 1}</span>
-          <Img image={cloudImage(item?.image, 'thumb')} class="size-10 shrink-0 rounded-lg bg-muted object-cover">
+          <Img
+            image={cloudImage(item?.image, 'thumb')}
+            class="size-10 shrink-0 rounded-lg bg-muted object-cover"
+          >
             {#snippet fallback()}
               <span class="size-10 shrink-0 rounded-lg bg-muted" aria-hidden="true"></span>
             {/snippet}
           </Img>
           <div class="flex min-w-0 flex-1 flex-col">
-            <span class="truncate text-sm font-medium">{item?.name ?? m.settings_guest_featured_missing()}</span>
+            <span class="truncate text-sm font-medium"
+              >{item?.name ?? m.settings_u4o_guest_featured_missing({ vertical })}</span
+            >
             <span class="text-xs text-muted-foreground">
               {item
                 ? item.isAvailable
@@ -108,28 +116,32 @@
 
   {#if !disabled}
     <Field.Root invalid={!!error} disabled={ids.length >= max}>
-      <Field.Label>{m.settings_guest_featured_add()}</Field.Label>
+      <Field.Label>{m.settings_u4o_guest_featured_add({ vertical })}</Field.Label>
       <!-- Re-created after each pick so the field is empty for the next one. -->
       <div bind:this={wrap} class="contents">
-      {#key ids.length}
-        <Combobox
-          {options}
-          bind:value={pick}
-          placeholder={m.settings_guest_featured_search()}
-          emptyText={loading ? m.settings_guest_featured_loading() : m.settings_guest_featured_none()}
-          disabled={ids.length >= max}
-          onSearch={onSearch
-            ? (q) => {
-                query = q;
-                onSearch(q);
-              }
-            : undefined}
-          onValueChange={(v) => add(v)}
-        />
-      {/key}
+        {#key ids.length}
+          <Combobox
+            {options}
+            bind:value={pick}
+            placeholder={m.settings_u4o_guest_featured_search({ vertical })}
+            emptyText={loading
+              ? m.settings_u4o_guest_featured_loading({ vertical })
+              : m.settings_u4o_guest_featured_none({ vertical })}
+            disabled={ids.length >= max}
+            onSearch={onSearch
+              ? (q) => {
+                  query = q;
+                  onSearch(q);
+                }
+              : undefined}
+            onValueChange={(v) => add(v)}
+          />
+        {/key}
       </div>
       <Field.Description>
-        {ids.length >= max ? m.settings_guest_featured_full({ max: String(max) }) : m.settings_guest_featured_hint({ max: String(max) })}
+        {ids.length >= max
+          ? m.settings_guest_featured_full({ max: String(max) })
+          : m.settings_guest_featured_hint({ max: String(max) })}
       </Field.Description>
       <Field.Error message={error} />
     </Field.Root>

@@ -9,6 +9,7 @@
   import { m } from '@ocopus/i18n/messages';
   import {
     Button,
+    ErrorState,
     Field,
     FormSkeleton,
     Icon,
@@ -16,17 +17,19 @@
     Input,
     PageHeader,
     Select,
+    SettingRow,
+    SettingsGroup,
     Switch,
     Textarea,
   } from '@ocopus/ui';
+  import { MANAGERS_PLUS } from '$lib/settings/access';
+  import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import { publicEnv } from '$lib/env';
   import { tagBusiness } from '$lib/labels/tags';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { businessQuery, settingsWorkspace } from '$lib/settings/context.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
-  import SaveBar from '$lib/settings/SaveBar.svelte';
-  import SectionError from '$lib/settings/SectionError.svelte';
-  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
+  import SettingsSave from '$lib/settings/SettingsSave.svelte';
 
   /**
    * Settings › Price tags (RX-14; MANAGER+, shops only): the lines a price
@@ -153,6 +156,10 @@
 
   const fallback = $derived(business.data ? tagBusiness(business.data) : null);
 
+  /** What a blank field prints (the business's own detail), said, not shown as a placeholder. */
+  const blankUses = (v: string | null | undefined) =>
+    v ? m.settings_u4_tags_blank_uses({ value: v }) : m.settings_tags_blank_uses_business();
+
   function addSize() {
     if (!form.draft || form.draft.sizes.length >= L.sizeChartEntries) return;
     form.draft.sizes.push({ id: nextId++, size: '', measure: '' });
@@ -165,186 +172,200 @@
   ></svelte:head
 >
 
-<PageHeader
-  class="pb-8 sm:pb-10"
-  title={m.settings_rail_price_tags()}
-  description={m.settings_tags_lead()}
-/>
+<div class="flex flex-col gap-10">
+  <PageHeader title={m.settings_rail_price_tags()} description={m.settings_tags_lead()} />
 
-{#if business.isError}
-  <SectionError
-    what={m.settings_tags_noun()}
-    message={toPresentedError(business.error).message}
-    onRetry={() => business.refetch()}
-    retrying={business.isFetching}
-  />
-{:else if !form.loaded || !form.draft}
-  <FormSkeleton rows={6} toggles />
-{:else}
-  {@const d = form.draft}
-  {@const ro = !form.editable}
-  {@const errors = form.visibleErrors}
-  <ConflictAlert {form} />
+  {#if business.isError && !business.data}
+    <ErrorState
+      title={m.settings_section_error_title({ what: m.settings_tags_noun() })}
+      message={m.settings_section_error_body({ message: toPresentedError(business.error).message })}
+      onRetry={() => business.refetch()}
+      retrying={business.isFetching}
+    />
+  {:else if !form.loaded || !form.draft}
+    <FormSkeleton rows={6} toggles />
+  {:else}
+    {@const d = form.draft}
+    {@const ro = !form.editable}
+    {@const errors = form.visibleErrors}
+    <ConflictAlert {form} />
 
-  <SettingsBlock
-    id="maker"
-    title={m.settings_tags_maker()}
-    description={m.settings_tags_maker_desc()}
-  >
-    <Field.Root
-      orientation="horizontal"
-      disabled={ro}
-      class="flex-nowrap items-start justify-between gap-6"
-    >
-      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Field.Label>{m.settings_tags_print_maker()}</Field.Label>
-        <Field.Description>{m.settings_tags_print_maker_hint()}</Field.Description>
-      </div>
-      <Switch bind:checked={d.printMaker} disabled={ro} class="mt-0.5" />
-    </Field.Root>
-    <Field.Root disabled={ro} class="max-w-xs">
-      <Field.Label>{m.settings_tags_role()}</Field.Label>
-      <Select
-        options={roleOptions}
-        value={d.makerRole}
-        onValueChange={(v) => (d.makerRole = v as LabelMakerRole)}
-        disabled={ro}
-      />
-    </Field.Root>
-    <Field.Root disabled={ro} class="max-w-xl">
-      <Field.Label>{m.settings_tags_maker_name()}</Field.Label>
-      <Input
-        bind:value={d.makerName}
-        maxlength={L.name}
-        placeholder={fallback?.name ?? ''}
-        disabled={ro}
-      />
-      <Field.Description>{m.settings_tags_blank_uses_business()}</Field.Description>
-    </Field.Root>
-    <Field.Root disabled={ro} class="max-w-xl">
-      <Field.Label>{m.settings_tags_maker_address()}</Field.Label>
-      <Textarea
-        bind:value={d.makerAddress}
-        maxlength={L.address}
-        rows={2}
-        placeholder={fallback?.address ?? ''}
-        disabled={ro}
-      />
-    </Field.Root>
-    <div class="grid max-w-xl gap-4 sm:grid-cols-2">
-      <Field.Root disabled={ro} invalid={!!errors.careEmail}>
-        <Field.Label>{m.settings_tags_care_email()}</Field.Label>
-        <Input
-          type="email"
-          bind:value={d.careEmail}
-          maxlength={L.email}
-          placeholder={fallback?.email ?? ''}
-          disabled={ro}
-        />
-        {#if errors.careEmail}<Field.Error>{errors.careEmail}</Field.Error>{/if}
-      </Field.Root>
-      <Field.Root disabled={ro} invalid={!!errors.carePhone}>
-        <Field.Label>{m.settings_tags_care_phone()}</Field.Label>
-        <Input
-          type="tel"
-          bind:value={d.carePhone}
-          maxlength={L.phone}
-          placeholder={fallback?.phone ?? ''}
-          disabled={ro}
-        />
-        {#if errors.carePhone}<Field.Error>{errors.carePhone}</Field.Error>{/if}
-      </Field.Root>
-    </div>
-    <Field.Root disabled={ro} class="max-w-xs">
-      <Field.Label>{m.settings_tags_origin()}</Field.Label>
-      <Input bind:value={d.countryOfOrigin} maxlength={L.country} disabled={ro} />
-      <Field.Description>{m.settings_tags_origin_hint()}</Field.Description>
-    </Field.Root>
-  </SettingsBlock>
-
-  <SettingsBlock
-    id="sizes"
-    title={m.settings_tags_sizes()}
-    description={m.settings_tags_sizes_desc()}
-  >
-    {#if d.sizes.length > 0}
-      <ul class="flex max-w-xl flex-col gap-3" aria-label={m.settings_tags_sizes()}>
-        {#each d.sizes as row, i (row.id)}
-          {@const error = errors[`size-${row.id}`]}
-          {@const sizeWrong = !!error && !row.size.trim()}
-          <li class="flex items-start gap-3">
-            <Field.Root disabled={ro} invalid={sizeWrong} class="w-24 shrink-0">
-              <Field.Label class={i > 0 ? 'sr-only' : ''}>{m.settings_tags_size()}</Field.Label>
-              <Input bind:value={row.size} maxlength={L.sizeKey} disabled={ro} />
-              {#if sizeWrong}<Field.Error>{error}</Field.Error>{/if}
-            </Field.Root>
-            <Field.Root disabled={ro} invalid={!!error && !sizeWrong} class="min-w-0 flex-1">
-              <Field.Label class={i > 0 ? 'sr-only' : ''}>{m.settings_tags_measure()}</Field.Label>
-              <Input
-                bind:value={row.measure}
-                maxlength={L.sizeValue}
-                placeholder={m.settings_tags_measure_example()}
-                disabled={ro}
-              />
-              {#if error && !sizeWrong}<Field.Error>{error}</Field.Error>{/if}
-            </Field.Root>
-            {#if !ro}
-              <IconButton
-                icon="trash"
-                variant="ghost"
-                class={i === 0 ? 'mt-7' : ''}
-                label={m.settings_tags_size_remove({ size: row.size || String(i + 1) })}
-                onclick={() => d.sizes.splice(i, 1)}
-              />
-            {/if}
-          </li>
-        {/each}
-      </ul>
-    {/if}
-    {#if !ro && d.sizes.length < L.sizeChartEntries}
-      <Button variant="outline" size="sm" class="self-start" onclick={addSize}
-        ><Icon name="plus" size={16} />{m.settings_tags_size_add()}</Button
+    <div class="flex flex-col gap-8">
+      <SettingsGroup
+        id="maker"
+        title={m.settings_tags_maker()}
+        description={m.settings_tags_maker_desc()}
       >
-    {/if}
-  </SettingsBlock>
-
-  <SettingsBlock id="tag" title={m.settings_tags_tag()} description={m.settings_tags_tag_desc()}>
-    <ul class="flex flex-col divide-y border-y">
-      <li class="py-4">
-        <Field.Root
-          orientation="horizontal"
-          disabled={ro}
-          class="flex-nowrap items-start justify-between gap-6"
+        <SettingRow
+          label={m.settings_tags_print_maker()}
+          description={m.settings_tags_print_maker_hint()}
         >
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label>{m.settings_tags_show_price()}</Field.Label>
-            <Field.Description>{m.settings_tags_show_price_hint()}</Field.Description>
-          </div>
-          <Switch bind:checked={d.showPrice} disabled={ro} class="mt-0.5" />
-        </Field.Root>
-      </li>
-      <li class="flex flex-col gap-4 py-4">
-        <Field.Root
-          orientation="horizontal"
-          disabled={ro}
-          class="flex-nowrap items-start justify-between gap-6"
-        >
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label>{m.settings_tags_packaged()}</Field.Label>
-            <Field.Description>{m.settings_tags_packaged_hint()}</Field.Description>
-          </div>
-          <Switch bind:checked={d.packaged} disabled={ro} class="mt-0.5" />
-        </Field.Root>
-        {#if d.packaged}
-          <Field.Root disabled={ro} class="max-w-xs">
-            <Field.Label>{m.settings_tags_net_qty()}</Field.Label>
-            <Input bind:value={d.netQuantity} maxlength={L.netQuantity} disabled={ro} />
-            <Field.Description>{m.settings_tags_net_qty_hint()}</Field.Description>
-          </Field.Root>
+          {#snippet control()}<Switch bind:checked={d.printMaker} disabled={ro} />{/snippet}
+        </SettingRow>
+        {#if d.printMaker}
+          <SettingRow indent label={m.settings_tags_role()}>
+            {#snippet control()}
+              <Select
+                options={roleOptions}
+                value={d.makerRole}
+                onValueChange={(v) => (d.makerRole = v as LabelMakerRole)}
+                disabled={ro}
+                class="w-56"
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            indent
+            layout="stacked"
+            label={m.settings_tags_maker_name()}
+            description={blankUses(fallback?.name)}
+          >
+            {#snippet control()}
+              <Input bind:value={d.makerName} maxlength={L.name} disabled={ro} />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            indent
+            layout="stacked"
+            label={m.settings_tags_maker_address()}
+            description={blankUses(fallback?.address)}
+          >
+            {#snippet control()}
+              <Textarea bind:value={d.makerAddress} maxlength={L.address} rows={2} disabled={ro} />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            indent
+            label={m.settings_tags_care_email()}
+            description={blankUses(fallback?.email)}
+            error={errors.careEmail}
+          >
+            {#snippet control()}
+              <Input
+                type="email"
+                bind:value={d.careEmail}
+                maxlength={L.email}
+                disabled={ro}
+                class="w-64"
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            indent
+            label={m.settings_tags_care_phone()}
+            description={blankUses(fallback?.phone)}
+            error={errors.carePhone}
+          >
+            {#snippet control()}
+              <Input
+                type="tel"
+                bind:value={d.carePhone}
+                maxlength={L.phone}
+                disabled={ro}
+                class="w-48"
+              />
+            {/snippet}
+          </SettingRow>
         {/if}
-      </li>
-    </ul>
-  </SettingsBlock>
+        <SettingRow label={m.settings_tags_origin()} description={m.settings_tags_origin_hint()}>
+          {#snippet control()}
+            <Input
+              bind:value={d.countryOfOrigin}
+              maxlength={L.country}
+              disabled={ro}
+              class="w-48"
+            />
+          {/snippet}
+        </SettingRow>
+      </SettingsGroup>
 
-  <SaveBar {forms} />
-{/if}
+      <SettingsGroup
+        id="sizes"
+        title={m.settings_tags_sizes()}
+        description={m.settings_tags_sizes_desc()}
+      >
+        {#if d.sizes.length > 0}
+          <ul class="flex flex-col gap-3 py-1" aria-label={m.settings_tags_sizes()}>
+            {#each d.sizes as row, i (row.id)}
+              {@const error = errors[`size-${row.id}`]}
+              {@const sizeWrong = !!error && !row.size.trim()}
+              <li class="flex items-start gap-3">
+                <Field.Root disabled={ro} invalid={sizeWrong} class="w-24 shrink-0">
+                  <Field.Label class={i > 0 ? 'sr-only' : ''}>{m.settings_tags_size()}</Field.Label>
+                  <Input bind:value={row.size} maxlength={L.sizeKey} disabled={ro} />
+                  {#if sizeWrong}<Field.Error>{error}</Field.Error>{/if}
+                </Field.Root>
+                <Field.Root disabled={ro} invalid={!!error && !sizeWrong} class="min-w-0 flex-1">
+                  <Field.Label class={i > 0 ? 'sr-only' : ''}
+                    >{m.settings_tags_measure()}</Field.Label
+                  >
+                  <Input
+                    bind:value={row.measure}
+                    maxlength={L.sizeValue}
+                    placeholder={m.settings_tags_measure_example()}
+                    disabled={ro}
+                  />
+                  {#if error && !sizeWrong}<Field.Error>{error}</Field.Error>{/if}
+                </Field.Root>
+                {#if !ro}
+                  <IconButton
+                    icon="trash"
+                    variant="ghost"
+                    class={i === 0 ? 'mt-7' : ''}
+                    label={m.settings_tags_size_remove({ size: row.size || String(i + 1) })}
+                    onclick={() => d.sizes.splice(i, 1)}
+                  />
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        {#snippet footnote()}
+          {#if !ro && d.sizes.length < L.sizeChartEntries}
+            <Button variant="outline" onclick={addSize}
+              ><Icon name="plus" size={16} />{m.settings_tags_size_add()}</Button
+            >
+          {/if}
+        {/snippet}
+      </SettingsGroup>
+
+      <SettingsGroup
+        id="tag"
+        title={m.settings_tags_tag()}
+        description={m.settings_tags_tag_desc()}
+      >
+        <SettingRow
+          label={m.settings_tags_show_price()}
+          description={m.settings_tags_show_price_hint()}
+        >
+          {#snippet control()}<Switch bind:checked={d.showPrice} disabled={ro} />{/snippet}
+        </SettingRow>
+        <SettingRow
+          label={m.settings_tags_packaged()}
+          description={m.settings_tags_packaged_hint()}
+        >
+          {#snippet control()}<Switch bind:checked={d.packaged} disabled={ro} />{/snippet}
+        </SettingRow>
+        {#if d.packaged}
+          <SettingRow
+            indent
+            label={m.settings_tags_net_qty()}
+            description={m.settings_tags_net_qty_hint()}
+          >
+            {#snippet control()}
+              <Input
+                bind:value={d.netQuantity}
+                maxlength={L.netQuantity}
+                disabled={ro}
+                class="w-40"
+              />
+            {/snippet}
+          </SettingRow>
+        {/if}
+        {#snippet footnote()}{#if ro}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}{/snippet}
+      </SettingsGroup>
+    </div>
+
+    <SettingsSave {forms} />
+  {/if}
+</div>

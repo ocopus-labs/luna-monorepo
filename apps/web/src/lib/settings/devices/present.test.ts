@@ -5,6 +5,7 @@ import {
   deviceIcon,
   deviceSummary,
   hubStatusText,
+  modeOptionsFor,
   revokedText,
   seenText,
   signedInText,
@@ -111,5 +112,14 @@ describe('devices presentation', () => {
       hubStatusText(report({ reportedAt: new Date(NOW - 3 * 3_600_000).toISOString() }), NOW),
     ).toEqual({ text: 'Last report 3 h ago', tone: 'warning' });
     expect(hubStatusText(row({ isHub: true }), NOW).tone).toBe('warning');
+  });
+
+  it('offers restaurant device modes only to restaurants (UI-4f)', () => {
+    const modes = (o: { value: string }[]) => o.map((x) => x.value);
+    expect(modes(modeOptionsFor('restaurant'))).toEqual(['counter', 'captain', 'kitchen']);
+    expect(modes(modeOptionsFor('retail'))).toEqual(['counter']);
+    expect(modes(modeOptionsFor('services'))).toEqual(['counter']);
+    // Editing an older device keeps the mode it already has.
+    expect(modes(modeOptionsFor('retail', 'kitchen'))).toEqual(['counter', 'kitchen']);
   });
 });

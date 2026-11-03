@@ -38,6 +38,16 @@ export interface SectionFormOptions<T> {
 const clone = <T>(v: T): T =>
   v === null || v === undefined ? v : structuredClone($state.snapshot(v) as T);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** Top-level fields that differ between two drafts (at least 1); 1 for non-object drafts. */
+function changedFields(draft: unknown, baseline: unknown): number {
+  if (!isRecord(draft) || !isRecord(baseline)) return 1;
+  const keys = new Set([...Object.keys(draft), ...Object.keys(baseline)]);
+  const n = [...keys].filter((k) => !same(draft[k], baseline[k])).length;
+  return Math.max(1, n);
+}
 
 export class SectionForm<T> {
   draft = $state<T | null>(null);
@@ -81,6 +91,15 @@ export class SectionForm<T> {
 
   get dirty(): boolean {
     return this.loaded && !same(this.draft, this.baseline);
+  }
+
+  /**
+   * How many settings differ from the saved ones, for the FormFooter's
+   * "N unsaved changes": the top-level fields of an object draft that
+   * changed (at least 1 while dirty), else 1.
+   */
+  get changes(): number {
+    return this.dirty ? changedFields(this.draft, this.baseline) : 0;
   }
 
   /** Errors to show now: live after a failed attempt, else only on fields already wrong. */
@@ -166,6 +185,20 @@ export class PageForms {
   }
   get saving(): boolean {
     return this.forms.some((f) => f.saving);
+  }
+  /** Unsaved settings across the page's forms (FormFooter `changes`). */
+  get changes(): number {
+    return this.forms.reduce((n, f) => n + f.changes, 0);
+  }
+  /** A failed save or invalid fields after a Save attempt, in words. */
+  get failure(): string | null {
+    for (const f of this.forms) {
+      if (f.failure) return f.failure;
+    }
+    return null;
+  }
+  get invalid(): boolean {
+    return this.forms.some((f) => f.tried && Object.keys(f.visibleErrors).length > 0);
   }
   get conflicts(): AnyForm[] {
     return this.forms.filter((f) => f.conflict);

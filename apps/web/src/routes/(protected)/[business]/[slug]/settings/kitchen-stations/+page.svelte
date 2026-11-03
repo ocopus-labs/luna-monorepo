@@ -16,10 +16,12 @@
     Alert,
     Button,
     ConfirmDialog,
-    EmptyState,
+    ErrorState,
     IconButton,
+    ListSkeleton,
+    PageEmpty,
     PageHeader,
-    Skeleton,
+    Section,
     toast,
   } from '@ocopus/ui';
   import RichText from '$lib/i18n/RichText.svelte';
@@ -31,13 +33,16 @@
   import KitchenTabletHelp from '$lib/settings/kitchen/KitchenTabletHelp.svelte';
   import { page } from '$app/state';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
-  import SectionError from '$lib/settings/SectionError.svelte';
 
   /**
    * Settings › Kitchen routing (PRD 16 §5.11, settings-brief §4.9): KOT
    * routing is kitchen stations. Each station prints the categories it
    * takes; categories nobody takes are called out. These are list actions,
    * each applied at once, so the page has no save bar.
+   *
+   * UI-4f: the stations are a `Section` list; with none yet the page is the
+   * first-run `PageEmpty` alone (the "category doesn't reach a station"
+   * warning only shows once there is a station to route to).
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -155,8 +160,13 @@
   }
 
   const canEdit = $derived(writable && !grace);
+  // Only when there is nothing to show: saved data stays on screen offline.
   const loadError = $derived(
-    stations.isError ? stations.error : categories.isError ? categories.error : null,
+    stations.isError && !stations.data
+      ? stations.error
+      : categories.isError && !categories.data
+        ? categories.error
+        : null,
   );
 </script>
 
@@ -169,20 +179,16 @@
   ></svelte:head
 >
 
-<PageHeader
-  class="pb-8 sm:pb-10"
-  title={m.settings_rail_kitchen_stations()}
-  description={m.settings_kds_lead()}
->
-  {#snippet actions()}
-    {#if canEdit && stations.data && active.length > 0}
-      <Button onclick={() => openSheet(null)}>{m.settings_kds_add_station()}</Button>
-    {/if}
-  {/snippet}
-</PageHeader>
+<div class="flex flex-col gap-10">
+  <PageHeader title={m.settings_rail_kitchen_stations()} description={m.settings_kds_lead()}>
+    {#snippet actions()}
+      {#if canEdit && stations.data && active.length > 0}
+        <Button onclick={() => openSheet(null)}>{m.settings_kds_add_station()}</Button>
+      {/if}
+    {/snippet}
+  </PageHeader>
 
-{#if grace}
-  <div class="pb-6">
+  {#if grace}
     <Alert tone="warning" title={m.settings_kds_grace_title()}>
       {m.settings_kds_grace_body()}
       {#snippet actions()}
@@ -191,169 +197,156 @@
           >{/if}
       {/snippet}
     </Alert>
-  </div>
-{/if}
-
-{#if loadError}
-  <SectionError
-    what={m.settings_kds_noun()}
-    message={toPresentedError(loadError).message}
-    onRetry={refresh}
-    retrying={stations.isFetching || categories.isFetching}
-  />
-{:else if !stations.data || !categories.data}
-  <div class="flex flex-col divide-y border-y" aria-busy="true">
-    <span class="sr-only">{m.settings_kds_loading()}</span>
-    {#each [0, 1, 2] as i (i)}
-      <div class="flex items-center gap-4 py-4">
-        <Skeleton class="size-3 rounded-full" />
-        <div class="flex flex-1 flex-col gap-2">
-          <Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-56 max-w-full" />
-        </div>
-        <Skeleton class="h-9 w-20 rounded-lg" />
-      </div>
-    {/each}
-  </div>
-{:else}
-  {#if (unassigned.data?.length ?? 0) > 0}
-    {@const list = unassigned.data ?? []}
-    <div class="pb-6">
-      <Alert tone="warning" title={m.settings_kds_unassigned_title({ count: list.length })}>
-        {m.settings_kds_unassigned_body({ list: list.map((c) => c.name).join(', ') })}
-      </Alert>
-    </div>
+  {:else if !writable}
+    <ReadOnlyNote text={MANAGERS_PLUS} />
   {/if}
 
-  {#if active.length === 0}
-    <EmptyState
-      icon="kitchen"
-      align="start"
-      title={m.settings_kds_empty_title()}
-      description={m.settings_kds_empty_desc()}
-    >
-      {#snippet actions()}
-        {#if canEdit}<Button onclick={() => openSheet(null)}>{m.settings_kds_add_station()}</Button
-          >{/if}
-      {/snippet}
-    </EmptyState>
+  {#if loadError}
+    <ErrorState
+      level={3}
+      title={m.settings_section_error_title({ what: m.settings_kds_noun() })}
+      message={m.settings_section_error_body({ message: toPresentedError(loadError).message })}
+      onRetry={refresh}
+      retrying={stations.isFetching || categories.isFetching}
+      class="items-start text-left"
+    />
+  {:else if !stations.data || !categories.data}
+    <Section title={m.settings_u4o_kds_stations()} loading>
+      <ListSkeleton rows={3} mark="round" />
+    </Section>
   {:else}
-    <ul class="flex flex-col divide-y border-y" aria-label={m.settings_kds_list_aria()}>
-      {#each active as station, index (station.id)}
-        {@const cats = categoryNames(station)}
-        <li class="flex flex-col gap-2 py-4">
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <span
-              class="size-3 shrink-0 rounded-full ring-1 ring-border"
-              style="background-color: {station.displayColor}"
-              aria-hidden="true"
-            ></span>
-            <div class="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
-              <span class="text-sm font-medium text-foreground">{station.name}</span>
-              <span
-                class="text-sm text-pretty {cats.length
-                  ? 'text-muted-foreground'
-                  : 'text-muted-foreground italic'}"
-              >
-                {cats.length ? cats.join(', ') : m.settings_kds_no_categories()}
-              </span>
-            </div>
-            {#if canEdit}
-              <div class="flex items-center gap-2">
-                <IconButton
-                  icon="arrow-up"
-                  label={m.settings_kds_move_up({ name: station.name })}
-                  size="sm"
-                  disabled={index === 0 || moving !== null}
-                  onclick={() => move(index, -1)}
-                />
-                <IconButton
-                  icon="arrow-down"
-                  label={m.settings_kds_move_down({ name: station.name })}
-                  size="sm"
-                  disabled={index === active.length - 1 || moving !== null}
-                  onclick={() => move(index, 1)}
-                />
-                <Button variant="ghost" size="sm" onclick={() => openSheet(station)}
-                  >{m.common_edit()}</Button
-                >
-                <Button variant="ghost" size="sm" onclick={() => askDeactivate(station)}
-                  >{m.settings_kds_deactivate()}</Button
-                >
+    {#if active.length === 0}
+      <PageEmpty
+        kind="first-run"
+        icon="kitchen"
+        title={m.settings_kds_empty_title()}
+        description={m.settings_kds_empty_desc()}
+        action={canEdit
+          ? { label: m.settings_kds_add_station(), onclick: () => openSheet(null) }
+          : null}
+      />
+    {:else}
+      {#if (unassigned.data?.length ?? 0) > 0}
+        {@const list = unassigned.data ?? []}
+        <Alert tone="warning" title={m.settings_kds_unassigned_title({ count: list.length })}>
+          {m.settings_kds_unassigned_body({ list: list.map((c) => `“${c.name}”`).join(', ') })}
+        </Alert>
+      {/if}
+
+      <Section title={m.settings_u4o_kds_stations()} count={active.length}>
+        <ul class="flex flex-col divide-y border-y" aria-label={m.settings_kds_list_aria()}>
+          {#each active as station, index (station.id)}
+            {@const cats = categoryNames(station)}
+            <li class="flex min-h-14 flex-col justify-center gap-2 py-3">
+              <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <span
+                  class="size-3 shrink-0 rounded-full ring-1 ring-border"
+                  style="background-color: {station.displayColor}"
+                  aria-hidden="true"
+                ></span>
+                <div class="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
+                  <span class="text-sm font-medium text-foreground">{station.name}</span>
+                  <span
+                    class="text-sm text-pretty {cats.length
+                      ? 'text-muted-foreground'
+                      : 'text-muted-foreground italic'}"
+                  >
+                    {cats.length ? cats.join(', ') : m.settings_kds_no_categories()}
+                  </span>
+                </div>
+                {#if canEdit}
+                  <div class="flex items-center gap-1">
+                    <IconButton
+                      icon="arrow-up"
+                      label={m.settings_kds_move_up({ name: station.name })}
+                      disabled={index === 0 || moving !== null}
+                      onclick={() => move(index, -1)}
+                    />
+                    <IconButton
+                      icon="arrow-down"
+                      label={m.settings_kds_move_down({ name: station.name })}
+                      disabled={index === active.length - 1 || moving !== null}
+                      onclick={() => move(index, 1)}
+                    />
+                    <Button variant="ghost" size="sm" onclick={() => openSheet(station)}
+                      >{m.common_edit()}</Button
+                    >
+                    <Button variant="ghost" size="sm" onclick={() => askDeactivate(station)}
+                      >{m.settings_kds_deactivate()}</Button
+                    >
+                  </div>
+                {/if}
               </div>
-            {/if}
-          </div>
-          {#if rowError?.id === station.id}
-            <p class="text-sm font-medium text-destructive sm:pl-7" role="alert">{rowError.text}</p>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-  {/if}
-
-  {#if inactive.length > 0}
-    <section class="mt-10 flex flex-col gap-3" aria-labelledby="inactive-title">
-      <h2 id="inactive-title" class="text-base font-semibold text-foreground">
-        {m.settings_kds_inactive()}
-      </h2>
-      <ul class="flex flex-col divide-y border-y">
-        {#each inactive as station (station.id)}
-          <li class="flex flex-col gap-2 py-3">
-            <div class="flex items-center gap-4">
-              <span
-                class="size-3 shrink-0 rounded-full opacity-50 ring-1 ring-border"
-                style="background-color: {station.displayColor}"
-                aria-hidden="true"
-              ></span>
-              <span class="flex-1 text-sm text-muted-foreground">{station.name}</span>
-              {#if canEdit}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={busy}
-                  onclick={() => reactivate(station)}>{m.settings_kds_reactivate()}</Button
-                >
+              {#if rowError?.id === station.id}
+                <p class="text-sm font-medium text-destructive sm:pl-7" role="alert">
+                  {rowError.text}
+                </p>
               {/if}
-            </div>
-            {#if rowError?.id === station.id}
-              <p class="text-sm font-medium text-destructive sm:pl-7" role="alert">
-                {rowError.text}
-              </p>
-            {/if}
-          </li>
-        {/each}
-      </ul>
-    </section>
+            </li>
+          {/each}
+        </ul>
+      </Section>
+    {/if}
+
+    {#if inactive.length > 0}
+      <Section title={m.settings_kds_inactive()} count={inactive.length}>
+        <ul class="flex flex-col divide-y border-y">
+          {#each inactive as station (station.id)}
+            <li class="flex min-h-14 flex-col justify-center gap-2 py-2">
+              <div class="flex items-center gap-4">
+                <span
+                  class="size-3 shrink-0 rounded-full opacity-50 ring-1 ring-border"
+                  style="background-color: {station.displayColor}"
+                  aria-hidden="true"
+                ></span>
+                <span class="flex-1 text-sm text-muted-foreground">{station.name}</span>
+                {#if canEdit}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onclick={() => reactivate(station)}>{m.settings_kds_reactivate()}</Button
+                  >
+                {/if}
+              </div>
+              {#if rowError?.id === station.id}
+                <p class="text-sm font-medium text-destructive sm:pl-7" role="alert">
+                  {rowError.text}
+                </p>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      </Section>
+    {/if}
+
+    <!-- Where the two kitchen settings live, so nobody builds a station for bottled water. -->
+    <Section title={m.settings_u4o_kds_tips()}>
+      <div class="flex max-w-2xl flex-col gap-3 text-sm leading-6 text-muted-foreground">
+        <p>
+          <RichText text={m.settings_kds_other_counter({ lead: slot('lead'), link: slot('link') })}>
+            {#snippet part(name)}{#if name === 'lead'}<span class="font-medium text-foreground"
+                  >{m.settings_kds_other_counter_lead()}</span
+                >{:else}<a
+                  href="{ws.tenant}/menu/categories"
+                  class="inline-flex min-h-10 items-center font-medium text-foreground underline underline-offset-2"
+                  >{m.settings_kds_menu_categories()}</a
+                >{/if}{/snippet}
+          </RichText>
+        </p>
+        <p>
+          <RichText text={m.settings_kds_ready_body({ lead: slot('lead'), ready: slot('ready') })}>
+            {#snippet part(name)}{#if name === 'lead'}<span class="font-medium text-foreground"
+                  >{m.settings_kds_ready_lead()}</span
+                >{:else}<span class="text-foreground">{m.settings_kds_ready_to_serve()}</span
+                >{/if}{/snippet}
+          </RichText>
+        </p>
+        <KitchenTabletHelp launchUrl="{page.url.origin}/launch/kds" />
+      </div>
+    </Section>
   {/if}
-
-  <!-- Where the two kitchen settings live, so nobody builds a station for bottled water. -->
-  <div class="mt-8 flex max-w-2xl flex-col gap-2 text-sm text-muted-foreground">
-    <p>
-      <RichText text={m.settings_kds_other_counter({ lead: slot('lead'), link: slot('link') })}>
-        {#snippet part(name)}{#if name === 'lead'}<span class="font-medium text-foreground"
-              >{m.settings_kds_other_counter_lead()}</span
-            >{:else}<a
-              href="{ws.tenant}/menu/categories"
-              class="font-medium text-foreground underline underline-offset-2"
-              >{m.settings_kds_menu_categories()}</a
-            >{/if}{/snippet}
-      </RichText>
-    </p>
-    <p>
-      <RichText text={m.settings_kds_ready_body({ lead: slot('lead'), ready: slot('ready') })}>
-        {#snippet part(name)}{#if name === 'lead'}<span class="font-medium text-foreground"
-              >{m.settings_kds_ready_lead()}</span
-            >{:else}<span class="text-foreground">{m.settings_kds_ready_to_serve()}</span
-            >{/if}{/snippet}
-      </RichText>
-    </p>
-  </div>
-
-  <KitchenTabletHelp launchUrl="{page.url.origin}/launch/kds" />
-
-  {#if !writable}
-    <div class="pt-6"><ReadOnlyNote text={MANAGERS_PLUS} /></div>
-  {/if}
-{/if}
+</div>
 
 <StationSheet
   bind:open={sheetOpen}

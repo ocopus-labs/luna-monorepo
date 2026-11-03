@@ -12,27 +12,42 @@
   import { UPI_VPA_PATTERN } from '@ocopus/domain/browser';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Button, Field, FormSkeleton, Icon, Input, PageHeader, Switch } from '@ocopus/ui';
-  import type { Snippet } from 'svelte';
-  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
+  import {
+    Button,
+    ErrorState,
+    FormSkeleton,
+    Icon,
+    Input,
+    PageHeader,
+    SettingRow,
+    SettingsGroup,
+    Switch,
+  } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
-  import { MANAGERS_PLUS } from '$lib/settings/access';
+  import { businessVertical } from '$lib/i18n/vertical';
+  import { MANAGERS_PLUS, paymentsLabel } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
+  import PaymentLinks from '$lib/settings/payments/PaymentLinks.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
-  import SaveBar from '$lib/settings/SaveBar.svelte';
-  import SectionError from '$lib/settings/SectionError.svelte';
+  import SettingsSave from '$lib/settings/SettingsSave.svelte';
 
   /**
-   * Settings › UPI and QR ordering (PRD 16 §5.5, settings-brief §4.6): two
-   * independent sections with their own loads and saves, so a UPI failure
-   * never blocks QR ordering (SET-FR-15). QR anti-abuse rules from the
-   * online-ordering brief §7.1. No service charge on QR orders (D4).
+   * Settings › UPI and QR ordering (PRD 16 §5.5, settings-brief §4.6; UI-4f
+   * Settings form): two independent groups with their own loads and saves,
+   * so a UPI failure never blocks QR ordering (SET-FR-15). QR anti-abuse
+   * rules from the online-ordering brief §7.1; no service charge on QR
+   * orders (D4). Table QR exists only where the business can have it
+   * (`ws.access.qrOrdering`): a shop sees "UPI payments" and no table block
+   * (hidden, not relabelled); a restaurant without the feature is told
+   * where to turn it on. The table rules show only while QR ordering is on.
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
   const access = $derived(ws.access);
+  const vertical = $derived(businessVertical());
+  const title = $derived(paymentsLabel(ws.access));
   const forms = new PageForms();
 
   const upiQuery = createQuery(() => ({
@@ -154,12 +169,16 @@
   }
 
   const ue = $derived(upi.visibleErrors);
+  const one = $derived(formatMoney('1.00', ws.currency));
+  /** Table QR: shown where the business has it, or a restaurant that can turn it on. */
+  const showQr = $derived(access.qrOrdering.read || vertical === 'restaurant');
+  const readOnly = $derived(
+    (upi.loaded && !upi.editable) || (access.qrOrdering.read && qr.loaded && !qr.editable),
+  );
 </script>
 
 <svelte:head
-  ><title
-    >{m.settings_head({ section: m.settings_rail_payments(), app: env.PUBLIC_APP_NAME })}</title
-  ></svelte:head
+  ><title>{m.settings_head({ section: title, app: env.PUBLIC_APP_NAME })}</title></svelte:head
 >
 
 {#snippet toggle(
@@ -167,173 +186,194 @@
   description: string,
   checked: boolean,
   set: (v: boolean) => void,
-  disabled = false,
-  extra?: Snippet,
+  disabled: boolean,
+  indent = false,
 )}
-  <li class="py-4">
-    <Field.Root
-      orientation="horizontal"
-      {disabled}
-      class="flex-nowrap items-start justify-between gap-6"
-    >
-      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Field.Label class="text-sm font-medium text-foreground">{label}</Field.Label>
-        <Field.Description>{description}</Field.Description>
-        {#if extra}{@render extra()}{/if}
-      </div>
-      <Switch bind:checked={() => checked, set} {disabled} class="mt-0.5" />
-    </Field.Root>
-  </li>
+  <SettingRow {label} {description} {indent}>
+    {#snippet control()}
+      <Switch bind:checked={() => checked, set} {disabled} />
+    {/snippet}
+  </SettingRow>
 {/snippet}
 
-<PageHeader
-  class="pb-8 sm:pb-10"
-  title={m.settings_rail_payments()}
-  description={m.settings_pay_lead()}
-/>
+{#snippet qrNote()}{m.settings_pay_qr_footnote()}{/snippet}
 
-<SettingsBlock id="upi" title={m.settings_pay_upi()} description={m.settings_pay_upi_desc()}>
-  {#if upiQuery.isError}
-    <SectionError
-      what={m.settings_pay_noun_upi()}
-      message={toPresentedError(upiQuery.error).message}
-      onRetry={() => upiQuery.refetch()}
-      retrying={upiQuery.isFetching}
-    />
-  {:else if !upi.loaded || !upi.draft}
-    <FormSkeleton rows={3} />
-  {:else}
-    <ConflictAlert form={upi} />
-    <ul class="flex flex-col divide-y border-y">
-      {@render toggle(
-        m.settings_pay_accept(),
-        upi.draft.enabled ? m.settings_pay_upi_on() : m.settings_pay_upi_off(),
-        upi.draft.enabled,
-        (v) => (upi.draft!.enabled = v),
-        !upi.editable,
-      )}
-    </ul>
-    <Field.Root invalid={!!ue.vpa} disabled={!upi.editable}>
-      <Field.Label>{m.settings_pay_upi_id()}</Field.Label>
-      <Input
-        bind:value={upi.draft.vpa}
-        placeholder="yourshop@okhdfcbank"
-        autocomplete="off"
-        spellcheck="false"
-        class="max-w-md"
-        disabled={!upi.editable}
-      />
-      <Field.Description
-        >{m.settings_pay_upi_id_hint({
-          amount: formatMoney('1.00', ws.currency),
-        })}</Field.Description
-      >
-      <Field.Error message={ue.vpa} />
-    </Field.Root>
-    <Field.Root invalid={!!ue.merchantName} disabled={!upi.editable}>
-      <Field.Label>{m.settings_pay_merchant()}</Field.Label>
-      <Input
-        bind:value={upi.draft.merchantName}
-        maxlength={50}
-        class="max-w-md"
-        disabled={!upi.editable}
-      />
-      <Field.Error message={ue.merchantName} />
-    </Field.Root>
-    {#if upiQuery.data?.enabled && upiQuery.data.vpa && !upi.dirty}
-      <div class="flex flex-col items-start gap-3">
-        {#if testQr}
-          <figure class="flex flex-col items-start gap-2">
-            <img
-              src={testQr}
-              alt={m.settings_pay_test_qr_alt({
-                amount: formatMoney('1.00', ws.currency),
-                vpa: upiQuery.data.vpa,
-              })}
-              class="size-44 rounded-lg border"
-            />
-            <figcaption class="text-sm text-muted-foreground">
-              {m.settings_pay_test_caption({ amount: formatMoney('1.00', ws.currency) })}
-            </figcaption>
-          </figure>
-        {:else}
-          <Button variant="outline" size="sm" loading={testBusy} onclick={showTestQr}>
-            <Icon name="qr" size={16} />
-            {m.settings_pay_show_test()}
-          </Button>
+<div class="flex flex-col gap-10">
+  <PageHeader
+    {title}
+    description={access.qrOrdering.read ? m.settings_pay_lead() : m.settings_u4m_pay_lead_upi()}
+  />
+
+  {#if readOnly}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
+
+  <div class="flex flex-col gap-8">
+    <SettingsGroup id="upi" title={m.settings_pay_upi()} description={m.settings_pay_upi_desc()}>
+      {#if !upi.loaded && upiQuery.isError}
+        <ErrorState
+          title={m.settings_section_error_title({ what: m.settings_pay_noun_upi() })}
+          message={m.settings_section_error_body({
+            message: toPresentedError(upiQuery.error).message,
+          })}
+          onRetry={() => upiQuery.refetch()}
+          retrying={upiQuery.isFetching}
+          class="items-start text-left"
+        />
+      {:else if !upi.loaded || !upi.draft}
+        <FormSkeleton rows={3} toggles />
+      {:else}
+        {@const d = upi.draft}
+        <ConflictAlert form={upi} />
+        {@render toggle(
+          m.settings_pay_accept(),
+          d.enabled ? m.settings_u4m_upi_on() : m.settings_pay_upi_off(),
+          d.enabled,
+          (v) => (upi.draft!.enabled = v),
+          !upi.editable,
+        )}
+        {#if d.enabled}
+          <SettingRow
+            indent
+            layout="stacked"
+            label={m.settings_pay_upi_id()}
+            description={m.settings_u4m_upi_id_hint()}
+            error={ue.vpa}
+          >
+            {#snippet control()}
+              <Input
+                bind:value={upi.draft!.vpa}
+                placeholder="yourshop@okhdfcbank"
+                autocomplete="off"
+                spellcheck="false"
+                class="w-full max-w-md"
+                disabled={!upi.editable}
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            indent
+            layout="stacked"
+            label={m.settings_pay_merchant()}
+            description={m.settings_u4m_upi_name_hint()}
+            error={ue.merchantName}
+          >
+            {#snippet control()}
+              <Input
+                bind:value={upi.draft!.merchantName}
+                maxlength={50}
+                class="w-full max-w-md"
+                disabled={!upi.editable}
+              />
+            {/snippet}
+          </SettingRow>
+          {#if upiQuery.data?.enabled && upiQuery.data.vpa && !upi.dirty}
+            <SettingRow
+              indent
+              label={m.settings_u4m_upi_test()}
+              description={m.settings_pay_test_caption({ amount: one })}
+              error={testError}
+            >
+              {#snippet control()}
+                {#if !testQr}
+                  <Button variant="outline" size="sm" loading={testBusy} onclick={showTestQr}>
+                    <Icon name="qr" size={16} />
+                    {m.settings_pay_show_test()}
+                  </Button>
+                {/if}
+              {/snippet}
+            </SettingRow>
+            {#if testQr}
+              <div class="py-4 last:pb-0">
+                <img
+                  src={testQr}
+                  alt={m.settings_pay_test_qr_alt({ amount: one, vpa: upiQuery.data.vpa })}
+                  class="size-44 rounded-lg border"
+                />
+              </div>
+            {/if}
+          {/if}
         {/if}
-        {#if testError}<p class="text-sm text-destructive" role="alert">{testError}</p>{/if}
-      </div>
-    {/if}
-    {#if !upi.editable}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
-  {/if}
-</SettingsBlock>
-
-<SettingsBlock id="qr-ordering" title={m.settings_pay_qr()} description={m.settings_pay_qr_desc()}>
-  {#if !access.qrOrdering.read}
-    <div class="flex flex-col items-start gap-3">
-      <p class="text-sm leading-6 text-muted-foreground">
-        {m.settings_pay_qr_off()}
-      </p>
-      {#if access.sections.features.read}
-        <Button variant="outline" size="sm" href="{ws.base}/features"
-          >{m.settings_pay_open_features()}</Button
-        >
       {/if}
-    </div>
-  {:else if qrQuery.isError}
-    <SectionError
-      what={m.settings_pay_noun_qr()}
-      message={toPresentedError(qrQuery.error).message}
-      onRetry={() => qrQuery.refetch()}
-      retrying={qrQuery.isFetching}
-    />
-  {:else if !qr.loaded || !qr.draft}
-    <FormSkeleton rows={4} toggles />
-  {:else}
-    <ConflictAlert form={qr} />
-    <ul class="flex flex-col divide-y border-y">
-      {@render toggle(
-        m.settings_pay_qr_take(),
-        qr.draft.selfOrderEnabled ? m.settings_pay_qr_take_on() : m.settings_pay_qr_take_off(),
-        qr.draft.selfOrderEnabled,
-        (v) => (qr.draft!.selfOrderEnabled = v),
-        !qr.editable,
-      )}
-      {@render toggle(
-        m.settings_pay_qr_seated(),
-        m.settings_pay_qr_seated_desc(),
-        qr.draft.qrRequireSeated,
-        (v) => (qr.draft!.qrRequireSeated = v),
-        !qr.editable,
-      )}
-      {@render toggle(
-        m.settings_pay_qr_pin(),
-        m.settings_pay_qr_pin_desc(),
-        qr.draft.qrTablePin,
-        (v) => (qr.draft!.qrTablePin = v),
-        !qr.editable,
-      )}
-      {@render toggle(
-        m.settings_pay_qr_skip_approval(),
-        m.settings_pay_qr_skip_approval_desc(),
-        qr.draft.qrSkipApprovalAfterAccept,
-        (v) => (qr.draft!.qrSkipApprovalAfterAccept = v),
-        !qr.editable,
-      )}
-      {@render toggle(
-        m.settings_pay_qr_call(),
-        m.settings_pay_qr_call_desc(),
-        qr.draft.serviceRequestsEnabled,
-        (v) => (qr.draft!.serviceRequestsEnabled = v),
-        !qr.editable,
-      )}
-    </ul>
-    <p class="text-sm text-muted-foreground">
-      {m.settings_pay_qr_footnote()}
-    </p>
-    {#if !qr.editable}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
-  {/if}
-</SettingsBlock>
+    </SettingsGroup>
 
-<SaveBar {forms} />
+    {#if showQr}
+      <SettingsGroup
+        id="qr-ordering"
+        title={m.settings_pay_qr()}
+        description={m.settings_pay_qr_desc()}
+        footnote={access.qrOrdering.read && qr.draft?.selfOrderEnabled ? qrNote : undefined}
+      >
+        {#if !access.qrOrdering.read}
+          <SettingRow label={m.settings_pay_qr_take()} description={m.settings_pay_qr_off()}>
+            {#snippet control()}
+              {#if access.sections.features.read}
+                <Button variant="outline" size="sm" href="{ws.base}/features"
+                  >{m.settings_pay_open_features()}</Button
+                >
+              {/if}
+            {/snippet}
+          </SettingRow>
+        {:else if !qr.loaded && qrQuery.isError}
+          <ErrorState
+            title={m.settings_section_error_title({ what: m.settings_pay_noun_qr() })}
+            message={m.settings_section_error_body({
+              message: toPresentedError(qrQuery.error).message,
+            })}
+            onRetry={() => qrQuery.refetch()}
+            retrying={qrQuery.isFetching}
+            class="items-start text-left"
+          />
+        {:else if !qr.loaded || !qr.draft}
+          <FormSkeleton rows={4} toggles />
+        {:else}
+          {@const q = qr.draft}
+          {@const off = !qr.editable}
+          <ConflictAlert form={qr} />
+          {@render toggle(
+            m.settings_pay_qr_take(),
+            q.selfOrderEnabled ? m.settings_pay_qr_take_on() : m.settings_pay_qr_take_off(),
+            q.selfOrderEnabled,
+            (v) => (qr.draft!.selfOrderEnabled = v),
+            off,
+          )}
+          {#if q.selfOrderEnabled}
+            {@render toggle(
+              m.settings_pay_qr_seated(),
+              m.settings_pay_qr_seated_desc(),
+              q.qrRequireSeated,
+              (v) => (qr.draft!.qrRequireSeated = v),
+              off,
+              true,
+            )}
+            {@render toggle(
+              m.settings_pay_qr_pin(),
+              m.settings_pay_qr_pin_desc(),
+              q.qrTablePin,
+              (v) => (qr.draft!.qrTablePin = v),
+              off,
+              true,
+            )}
+            {@render toggle(
+              m.settings_pay_qr_skip_approval(),
+              m.settings_pay_qr_skip_approval_desc(),
+              q.qrSkipApprovalAfterAccept,
+              (v) => (qr.draft!.qrSkipApprovalAfterAccept = v),
+              off,
+              true,
+            )}
+          {/if}
+          {@render toggle(
+            m.settings_pay_qr_call(),
+            m.settings_pay_qr_call_desc(),
+            q.serviceRequestsEnabled,
+            (v) => (qr.draft!.serviceRequestsEnabled = v),
+            off,
+          )}
+        {/if}
+      </SettingsGroup>
+    {/if}
+
+    <PaymentLinks {ws} current="payments" />
+  </div>
+
+  <SettingsSave {forms} />
+</div>

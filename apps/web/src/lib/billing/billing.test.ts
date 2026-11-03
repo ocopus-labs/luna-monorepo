@@ -11,7 +11,7 @@ import {
 } from '@ocopus/client-core';
 import { accountRowView, trialLine } from './account-rows';
 import { gstSuffix, planPrice, priceView } from './copy';
-import { pickList, tierFeatures } from './plan-features';
+import { pickList, planBlurb, tierFeatures } from './plan-features';
 import { planChoice, plansNotice, summaryFacts, summaryPrice } from './summary';
 
 const NOW = new Date('2026-10-20T10:00:00Z');
@@ -516,6 +516,21 @@ describe('plans v2: tier feature lists from the registry', () => {
     expect(pickList('cafe')).toBe('coupons, bookings, expenses');
   });
 
+  it('Free names no kitchen tickets or tables for a shop (UI-4f)', () => {
+    const lines = tierFeatures('FREE', 'retail').lines;
+    expect(lines.join(' | ')).not.toMatch(/KOT|Tables/);
+    expect(lines[0]).toBe('POS with GST bills');
+    expect(lines).toHaveLength(4);
+  });
+
+  it('the seeded plan line (food copy) reaches food businesses only', () => {
+    const plan = { description: 'Run the counter: billing, KOT, tables and GST on one device' };
+    expect(planBlurb(plan, 'restaurant')).toBe(plan.description);
+    expect(planBlurb(plan, 'cafe')).toBe(plan.description);
+    expect(planBlurb(plan, 'retail')).toBeNull();
+    expect(planBlurb({ description: null }, 'restaurant')).toBeNull();
+  });
+
   it('each paid tier says what it adds over the one below', () => {
     expect(tierFeatures('STARTER', 'restaurant')).toEqual({
       lead: 'Everything in Free, plus',
@@ -527,7 +542,7 @@ describe('plans v2: tier feature lists from the registry', () => {
         'Online ordering on your page, no commission',
         'Online table bookings',
         'Guest reviews and a public reviews page',
-        'Guest page themes, banner and featured dishes',
+        'Guest page themes, banner and featured items',
         'Daily summary on WhatsApp',
         'Staff scheduling',
       ],

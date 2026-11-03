@@ -6,9 +6,18 @@
     type AppMode,
     type DeviceMode,
   } from '@ocopus/domain/browser';
-  import { Alert, Button, Field, Icon, PageHeader, StatusBadge, Switch, toast } from '@ocopus/ui';
+  import {
+    Alert,
+    Button,
+    Field,
+    Icon,
+    PageHeader,
+    SettingsGroup,
+    StatusBadge,
+    Switch,
+    toast,
+  } from '@ocopus/ui';
   import { onMount } from 'svelte';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { isKioskMode, lockSummary } from '$lib/device/kiosk';
   import { kioskState } from '$lib/device/kiosk.svelte';
   import KioskExitDialog from '$lib/device/KioskExitDialog.svelte';
@@ -97,10 +106,13 @@
     );
 
   async function released(approverName: string) {
-    await kioskAction(async () => {
-      await kioskState.release();
-      toast.success(m.device_page_unlocked_by({ name: approverName }));
-    }, m.device_page_kiosk_release_failed({ platform: platformName }));
+    await kioskAction(
+      async () => {
+        await kioskState.release();
+        toast.success(m.device_page_unlocked_by({ name: approverName }));
+      },
+      m.device_page_kiosk_release_failed({ platform: platformName }),
+    );
   }
 
   function bootStart(on: boolean) {
@@ -129,7 +141,8 @@
 
 <svelte:head><title>{m.device_page_page_title({ app: appName })}</title></svelte:head>
 
-<PageHeader class="pb-8 sm:pb-10"
+<PageHeader
+  class="pb-8 sm:pb-10"
   title={m.device_page_title()}
   description={desktop
     ? m.device_page_lead_desktop({ app: appName })
@@ -143,68 +156,74 @@
     body={m.device_page_modes_app_only_body()}
   />
 {:else}
-  <SettingsSection id="device-kind" title={m.device_page_what_it_is()}>
-    {#if shared}
-      <div class="flex items-start gap-3">
-        <Icon name="device-tablet" class="mt-0.5 shrink-0 text-muted-foreground" />
-        <div class="flex min-w-0 flex-col gap-0.5">
-          <p class="text-sm font-medium text-foreground">
-            {m.device_page_shared_name({ name: shared.name, business: shared.business.name })}
-          </p>
-          <p class="text-sm text-pretty text-muted-foreground">
-            <RichText text={m.device_page_shared_body({ link: slot('link') })}
-              >{#snippet part()}<a
-                  href="{tenantBase(shared.business.type, shared.business.slug)}/settings/devices"
-                  class="font-medium text-primary underline-offset-4 hover:underline"
-                  >{m.device_page_settings_devices()}</a
-                >{/snippet}</RichText
-            >
-          </p>
+  <SettingsGroup class="pb-8" id="device-kind" title={m.device_page_what_it_is()}>
+    <div class="flex min-w-0 flex-col gap-5">
+      {#if shared}
+        <div class="flex items-start gap-3">
+          <Icon name="device-tablet" class="mt-0.5 shrink-0 text-muted-foreground" />
+          <div class="flex min-w-0 flex-col gap-0.5">
+            <p class="text-sm font-medium text-foreground">
+              {m.device_page_shared_name({ name: shared.name, business: shared.business.name })}
+            </p>
+            <p class="text-sm text-pretty text-muted-foreground">
+              <RichText text={m.device_page_shared_body({ link: slot('link') })}
+                >{#snippet part()}<a
+                    href="{tenantBase(shared.business.type, shared.business.slug)}/settings/devices"
+                    class="font-medium text-primary underline-offset-4 hover:underline"
+                    >{m.device_page_settings_devices()}</a
+                  >{/snippet}</RichText
+              >
+            </p>
+          </div>
         </div>
-      </div>
-    {:else}
-      <div class="flex items-start gap-3">
-        <Icon
-          name={desktop ? 'monitor' : 'device-phone'}
-          class="mt-0.5 shrink-0 text-muted-foreground"
-        />
-        <div class="flex min-w-0 flex-col gap-0.5">
-          <p class="text-sm font-medium text-foreground">
-            {desktop ? m.device_page_own_computer() : m.device_page_own_phone()}
-          </p>
-          <p class="text-sm text-pretty text-muted-foreground">
-            {m.device_page_own_body()}
-          </p>
+      {:else}
+        <div class="flex items-start gap-3">
+          <Icon
+            name={desktop ? 'monitor' : 'device-phone'}
+            class="mt-0.5 shrink-0 text-muted-foreground"
+          />
+          <div class="flex min-w-0 flex-col gap-0.5">
+            <p class="text-sm font-medium text-foreground">
+              {desktop ? m.device_page_own_computer() : m.device_page_own_phone()}
+            </p>
+            <p class="text-sm text-pretty text-muted-foreground">
+              {m.device_page_own_body()}
+            </p>
+          </div>
         </div>
-      </div>
-      <Button href="/pair" variant="outline" class="self-start"
-        >{m.device_page_pair_shared()}</Button
-      >
-    {/if}
-  </SettingsSection>
+        <Button href="/pair" variant="outline" class="self-start"
+          >{m.device_page_pair_shared()}</Button
+        >
+      {/if}
+    </div>
+  </SettingsGroup>
 
-  <SettingsSection
+  <SettingsGroup
+    class="pb-8"
     id="device-mode"
     title={m.device_page_opens_as()}
     description={shared ? m.device_page_opens_as_shared() : m.device_page_opens_as_personal()}
   >
-    <ModePicker
-      {modes}
-      value={current}
-      onValueChange={choose}
-      disabled={saving || modeLocked}
-      aria-labelledby="device-mode-title"
-    />
-    {#if modeLocked}
-      <p class="text-sm text-muted-foreground">
-        {m.device_page_mode_locked()}
-      </p>
-    {/if}
-    {#if error}<Alert tone="destructive">{error}</Alert>{/if}
-  </SettingsSection>
+    <div class="flex min-w-0 flex-col gap-5">
+      <ModePicker
+        {modes}
+        value={current}
+        onValueChange={choose}
+        disabled={saving || modeLocked}
+        aria-labelledby="device-mode-title"
+      />
+      {#if modeLocked}
+        <p class="text-sm text-muted-foreground">
+          {m.device_page_mode_locked()}
+        </p>
+      {/if}
+      {#if error}<Alert tone="destructive">{error}</Alert>{/if}
+    </div>
+  </SettingsGroup>
 
   {#if pins}
-    <SettingsSection
+    <SettingsGroup
+      class="pb-8"
       id="device-pin"
       title={m.device_pin_title()}
       description={shared ? m.device_page_pin_shared() : m.device_page_pin_personal()}
@@ -212,103 +231,108 @@
       {#snippet aside()}
         {#if myPin}<StatusBadge tone="success" label={m.device_pin_set_badge()} />{/if}
       {/snippet}
-      <div class="flex items-start gap-3">
-        <Icon name="lock" class="mt-0.5 shrink-0 text-muted-foreground" />
-        <p class="text-sm text-pretty text-muted-foreground">
-          {myPin
-            ? m.device_page_pin_set_body({ app: appName })
-            : m.device_page_pin_none_body()}
-        </p>
+      <div class="flex min-w-0 flex-col gap-5">
+        <div class="flex items-start gap-3">
+          <Icon name="lock" class="mt-0.5 shrink-0 text-muted-foreground" />
+          <p class="text-sm text-pretty text-muted-foreground">
+            {myPin ? m.device_page_pin_set_body({ app: appName }) : m.device_page_pin_none_body()}
+          </p>
+        </div>
+        <Button href="/device/offline-pin" variant="outline" class="self-start">
+          {myPin ? m.device_page_pin_manage() : m.device_page_pin_set_one()}<Icon
+            name="chevron-right"
+            size={16}
+          />
+        </Button>
       </div>
-      <Button href="/device/offline-pin" variant="outline" class="self-start">
-        {myPin ? m.device_page_pin_manage() : m.device_page_pin_set_one()}<Icon
-          name="chevron-right"
-          size={16}
-        />
-      </Button>
-    </SettingsSection>
+    </SettingsGroup>
   {/if}
 
-  <SettingsSection
+  <SettingsGroup
+    class="pb-8"
     id="device-printers"
     title={m.device_page_printers()}
     description={m.device_page_printers_description()}
   >
-    <div class="flex items-start gap-3">
-      <Icon name="printer" class="mt-0.5 shrink-0 text-muted-foreground" />
-      <p class="text-sm text-pretty text-muted-foreground">
-        {printerCount === 0
-          ? m.device_page_printers_none()
-          : m.device_page_printers_count({ count: printerCount })}
-      </p>
+    <div class="flex min-w-0 flex-col gap-5">
+      <div class="flex items-start gap-3">
+        <Icon name="printer" class="mt-0.5 shrink-0 text-muted-foreground" />
+        <p class="text-sm text-pretty text-muted-foreground">
+          {printerCount === 0
+            ? m.device_page_printers_none()
+            : m.device_page_printers_count({ count: printerCount })}
+        </p>
+      </div>
+      <Button href="/device/printers" variant="outline" class="self-start">
+        {printerCount === 0 ? m.device_page_printers_setup() : m.device_page_printers_manage()}<Icon
+          name="chevron-right"
+          size={16}
+        />
+      </Button>
     </div>
-    <Button href="/device/printers" variant="outline" class="self-start">
-      {printerCount === 0 ? m.device_page_printers_setup() : m.device_page_printers_manage()}<Icon
-        name="chevron-right"
-        size={16}
-      />
-    </Button>
-  </SettingsSection>
+  </SettingsGroup>
 
   {#if shared && kioskMode && kiosk}
-    <SettingsSection
+    <SettingsGroup
+      class="pb-8"
       id="device-kiosk"
       title={m.device_page_kiosk()}
       description={m.device_page_kiosk_description({ app: appName })}
     >
-      <div class="flex items-start gap-3">
-        <Icon
-          name={kiosk.lockTaskMode === 'none' ? 'device-tablet' : 'lock'}
-          class="mt-0.5 shrink-0 {kiosk.lockTaskMode === 'none'
-            ? 'text-muted-foreground'
-            : 'text-success'}"
-        />
-        <div class="flex min-w-0 flex-col gap-0.5">
-          <p class="text-sm font-medium text-foreground">{summary.title}</p>
-          <p class="text-sm text-pretty text-muted-foreground">{summary.body}</p>
-          <p class="text-sm text-pretty text-muted-foreground">
-            {m.device_page_kiosk_screen_on({ app: appName })}
-          </p>
+      <div class="flex min-w-0 flex-col gap-5">
+        <div class="flex items-start gap-3">
+          <Icon
+            name={kiosk.lockTaskMode === 'none' ? 'device-tablet' : 'lock'}
+            class="mt-0.5 shrink-0 {kiosk.lockTaskMode === 'none'
+              ? 'text-muted-foreground'
+              : 'text-success'}"
+          />
+          <div class="flex min-w-0 flex-col gap-0.5">
+            <p class="text-sm font-medium text-foreground">{summary.title}</p>
+            <p class="text-sm text-pretty text-muted-foreground">{summary.body}</p>
+            <p class="text-sm text-pretty text-muted-foreground">
+              {m.device_page_kiosk_screen_on({ app: appName })}
+            </p>
+          </div>
         </div>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        {#if kiosk.lockTaskMode === 'none'}
-          <Button onclick={lockNow} loading={kioskBusy}>
-            {kiosk.deviceOwner ? m.device_page_lock_to_app() : m.device_page_pin_to_app()}
+        <div class="flex flex-wrap gap-2">
+          {#if kiosk.lockTaskMode === 'none'}
+            <Button onclick={lockNow} loading={kioskBusy}>
+              {kiosk.deviceOwner ? m.device_page_lock_to_app() : m.device_page_pin_to_app()}
+            </Button>
+          {/if}
+          {#if kioskState.plan.lock || kiosk.lockTaskMode !== 'none'}
+            <Button variant="outline" onclick={() => (exitOpen = true)} disabled={kioskBusy}>
+              {m.device_kiosk_leave_title()}
+            </Button>
+          {/if}
+        </div>
+
+        <Field.Root
+          orientation="horizontal"
+          disabled={kioskBusy}
+          class="flex-nowrap items-start justify-between gap-6 border-t pt-5"
+        >
+          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <Field.Label>{m.device_page_boot_label()}</Field.Label>
+            <Field.Description>
+              {kiosk.deviceOwner || kiosk.canDrawOverlays
+                ? m.device_page_boot_auto({ app: appName })
+                : m.device_page_boot_notification({ app: appName })}
+            </Field.Description>
+          </div>
+          <Switch bind:checked={() => kiosk.bootStart, bootStart} class="mt-0.5" />
+        </Field.Root>
+
+        {#if kioskError}<Alert tone="destructive">{kioskError}</Alert>{/if}
+
+        {#if !desktop}
+          <Button href="/dashboard/device/dedicated" variant="link" class="-my-2 self-start px-0">
+            {m.device_page_dedicated_link()}<Icon name="chevron-right" size={16} />
           </Button>
         {/if}
-        {#if kioskState.plan.lock || kiosk.lockTaskMode !== 'none'}
-          <Button variant="outline" onclick={() => (exitOpen = true)} disabled={kioskBusy}>
-            {m.device_kiosk_leave_title()}
-          </Button>
-        {/if}
       </div>
-
-      <Field.Root
-        orientation="horizontal"
-        disabled={kioskBusy}
-        class="flex-nowrap items-start justify-between gap-6 border-t pt-5"
-      >
-        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <Field.Label>{m.device_page_boot_label()}</Field.Label>
-          <Field.Description>
-            {kiosk.deviceOwner || kiosk.canDrawOverlays
-              ? m.device_page_boot_auto({ app: appName })
-              : m.device_page_boot_notification({ app: appName })}
-          </Field.Description>
-        </div>
-        <Switch bind:checked={() => kiosk.bootStart, bootStart} class="mt-0.5" />
-      </Field.Root>
-
-      {#if kioskError}<Alert tone="destructive">{kioskError}</Alert>{/if}
-
-      {#if !desktop}
-        <Button href="/dashboard/device/dedicated" variant="link" class="-my-2 self-start px-0">
-          {m.device_page_dedicated_link()}<Icon name="chevron-right" size={16} />
-
-        </Button>
-      {/if}
-    </SettingsSection>
+    </SettingsGroup>
 
     <KioskExitDialog
       open={exitOpen}
@@ -324,13 +348,16 @@
 {/if}
 
 <!-- The UI language for everyone on this device (i18n-plan §3.2): in a browser and in the apps. -->
-<SettingsSection
+<SettingsGroup
+  class="pb-8"
   id="device-language"
   title={m.device_language_title()}
   description={m.device_language_description()}
 >
-  <LanguagePicker variant="device" />
-</SettingsSection>
+  <div class="flex min-w-0 flex-col gap-5">
+    <LanguagePicker variant="device" />
+  </div>
+</SettingsGroup>
 
 <!-- The device read cache (read-layer-brief §4.9): in a browser and in the apps. -->
 <SavedDataSection />

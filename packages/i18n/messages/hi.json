@@ -799,7 +799,7 @@
   "billing_feature_email_receipts": "ईमेल रसीद",
   "billing_feature_expenses": "खर्च, GST रिटर्न के साथ",
   "billing_feature_franchise": "फ़्रैंचाइज़ और कई आउटलेट के टूल",
-  "billing_feature_guest_themes": "गेस्ट पेज थीम, बैनर और खास डिश",
+  "billing_feature_guest_themes": "गेस्ट पेज थीम, बैनर और खास आइटम",
   "billing_feature_inventory_automation": "ऑटो-रीऑर्डर और रीऑर्डर सुझाव",
   "billing_feature_kds": "किचन डिस्प्ले",
   "billing_feature_kot": "किचन टिकट (KOT)",
@@ -1044,8 +1044,6 @@
   "billing_page_upgrading": "अपग्रेड हो रहा है…",
   "billing_page_usage": "इस्तेमाल",
   "billing_page_usage_desc": "{name} अभी क्या इस्तेमाल कर रहा है, उसके प्लान की सीमाओं के मुक़ाबले।",
-  "billing_page_usage_error": "इस्तेमाल लोड नहीं हो सका",
-  "billing_page_usage_loading": "इस्तेमाल लोड हो रहा है",
   "billing_per_business": "प्रति बिज़नेस।",
   "billing_per_business_gst": "प्रति बिज़नेस, {rate}% GST से पहले।",
   "billing_per_mo": "/माह",
@@ -12240,21 +12238,16 @@
   "settings_appearance_palette": "पैलेट",
   "settings_appearance_palette_desc": "यहाँ देखने के लिए एक चुनें। सेव करने पर यह पूरी टीम के लिए बदल जाता है।",
   "settings_apps_app_desc": "{app} पर लिए गए ऑर्डर, उनकी ऑर्डर ID के साथ डाले जाते हैं।",
-  "settings_apps_ca_note": "यह तरीका, और ऐप ऑर्डर पर पैकेजिंग चार्ज कैसे बिल होता है, अपने CA से पक्का कर लें।",
   "settings_apps_commission": "कमीशन (%)",
   "settings_apps_commission_hint": "सिर्फ़ रिपोर्ट में अनुमानित नेट के लिए।",
   "settings_apps_desc": "जो ऐप चालू है, वह काउंटर के ऑर्डर टाइप मेन्यू में Online app के नीचे दिखता है।",
   "settings_apps_err_gstin": "15 अक्षरों का GSTIN डालें।",
   "settings_apps_err_pct": "0 से {max} तक डालें।",
-  "settings_apps_gstin_hint": "आपके राज्य का, {payee} के भेजे GST इनवॉइस से। GSTR-1 Table 14(b) इसी पर रिपोर्ट होता है।",
   "settings_apps_lead": "Swiggy और Zomato के ऑर्डर जो आप काउंटर पर डालते हैं, ताकि किचन को टिकट मिले और आपके हिसाब में बिक्री सही दर्ज हो।",
   "settings_apps_noun": "ऑनलाइन ऐप सेटिंग्स",
-  "settings_apps_operator_gstin": "ऑपरेटर GSTIN",
   "settings_apps_other_desc": "magicpin, ONDC बायर ऐप और दूसरे ई-कॉमर्स ऑपरेटर।",
   "settings_apps_rule_payments": "इन्हें ऐप को भुगतान के रूप में दर्ज किया जाता है, कभी कैश नहीं। रिफंड ऐप को वापस जाता है।",
   "settings_apps_rule_receipts": "इन्हें आपकी टैक्स इनवॉइस सीरीज़ से नंबर नहीं मिलता। ऐप अपने ग्राहक को इनवॉइस देता है।",
-  "settings_apps_rule_reports": "GST एक्सपोर्ट में ये GSTR-1 Table 14(b) में आते हैं, हर ऑपरेटर GSTIN की एक लाइन, B2C या HSN में नहीं।",
-  "settings_apps_rule_tax": "कोई GST नहीं जुड़ता। Swiggy, Zomato और दूसरे ई-कॉमर्स ऑपरेटर सेक्शन 9(5) के तहत 5% भरते हैं।",
   "settings_apps_rules_desc": "ऑनलाइन ऐप ऑर्डर के रूप में डाले गए हर ऑर्डर पर सर्वर ये नियम लगाता है।",
   "settings_apps_rules_title": "ऐप ऑर्डर कैसे दर्ज होते हैं",
   "settings_apps_the_app": "ऐप",
@@ -12281,7 +12274,6 @@
   "settings_assistant_who_hint": "मालिक हमेशा कर सकते हैं। अकाउंटेंट कभी नहीं।",
   "settings_board_address": "बोर्ड का पता",
   "settings_board_board": "बोर्ड",
-  "settings_board_board_desc": "बन रहे और तैयार ऑर्डर के नंबर, किचन के काम के साथ अपडेट होते हैं।",
   "settings_board_copy_aria": "बोर्ड का पता कॉपी करें",
   "settings_board_lead": "काउंटर के पास स्क्रीन पर ऑर्डर नंबर दिखाएँ, ताकि ग्राहकों को पता चले कब लेना है।",
   "settings_board_minutes": "{minutes} मिनट",
@@ -12387,9 +12379,7 @@
   "settings_brand_joined_on": "जुड़ने की तारीख",
   "settings_brand_lead": "HQ से मिले कोड से ब्रांड में जुड़ें, तय करें कि HQ यहाँ क्या कर सकता है, आउटलेट नए मालिक को सौंपें या ब्रांड छोड़ें।",
   "settings_brand_leave_button": "{brand} छोड़ें",
-  "settings_brand_leave_confirm_body": "HQ का इस आउटलेट से एक्सेस अभी हट जाएगा और हर डिवाइस पर ब्रांड के आइटम मेनू से हट जाएँगे। वापस जुड़ने के लिए HQ से नया कोड चाहिए होगा।",
   "settings_brand_leave_confirm_title": "{brand} छोड़ें?",
-  "settings_brand_leave_desc": "HQ का एक्सेस तुरंत हट जाएगा और ब्रांड के आइटम आपके मेनू से हट जाएँगे। आपके अपने आइटम, ऑर्डर और आँकड़े बने रहेंगे।",
   "settings_brand_leave_title": "ब्रांड छोड़ें",
   "settings_brand_left": "आपने {brand} छोड़ दिया",
   "settings_brand_membership": "ब्रांड",
@@ -12436,7 +12426,6 @@
   "settings_delivery_cod_desc": "दरवाज़े पर भुगतान (नकद या कार्ड)। आपके अपने गेटवे से ऑनलाइन भुगतान पर कभी रोक नहीं।",
   "settings_delivery_cod_first": "पहला ऑर्डर ऑनलाइन भुगतान से",
   "settings_delivery_cod_first_desc": "यहाँ ग्राहक का पहला डिलीवरी ऑर्डर पहले से भुगतान वाला होगा; एक भुगतान वाले ऑर्डर के बाद कैश ऑन डिलीवरी खुलता है।",
-  "settings_delivery_cod_phone": "कैश ऑन डिलीवरी के लिए सत्यापित फ़ोन ज़रूरी",
   "settings_delivery_cod_phone_desc": "सिर्फ़ इसी फ़ोन नंबर से सत्यापित साइन-इन वाले ग्राहक दरवाज़े पर भुगतान कर सकते हैं। नकली ऑर्डर कम होते हैं; बाकी ऑनलाइन भुगतान करते हैं।",
   "settings_delivery_cod_takeaway": "पिकअप पर भुगतान",
   "settings_delivery_cod_takeaway_desc": "ग्राहक पिकअप ऑर्डर लेते समय भुगतान कर सकते हैं।",
@@ -12469,7 +12458,6 @@
   "settings_delivery_rider": "राइडर",
   "settings_delivery_rider_desc": "राइडर लिंक क्या कर सकता है।",
   "settings_delivery_sms": "राइडर लिंक SMS से भेजें",
-  "settings_delivery_sms_desc": "आपके व्यवसाय के लिए SMS (DLT पंजीकरण) सेट होने पर लिंक SMS से भेजा जाता है। तब तक बोर्ड से शेयर करें।",
   "settings_delivery_store_off": "आपका ऑनलाइन स्टोर बंद है, इसलिए जब तक आप इसे ऑनलाइन स्टोर में चालू नहीं करते, ग्राहकों को डिलीवरी नहीं दिखेगी।",
   "settings_delivery_take": "डिलीवरी ऑर्डर लें",
   "settings_delivery_take_off": "ऑनलाइन सिर्फ़ पिकअप मिलता है।",
@@ -12482,16 +12470,13 @@
   "settings_dev_code_expired": "यह कोड एक्सपायर हो गया।",
   "settings_dev_connected_to": "डिवाइस {name} से जुड़ गया है।",
   "settings_dev_copy_code": "कोड कॉपी करें",
-  "settings_dev_count_desc": "{limit} में से {active}। ऑनलाइन का मतलब पिछले 5 मिनट में जुड़ा था।",
   "settings_dev_device": "डिवाइस",
   "settings_dev_edit_desc": "अगली बार जुड़ने पर डिवाइस बदल जाएगा।",
   "settings_dev_edit_title": "डिवाइस बदलें",
-  "settings_dev_empty_desc": "बिलिंग काउंटर, किचन स्क्रीन या वेटर का फ़ोन जोड़ें। उस डिवाइस के ऐप में डालने के लिए आपको एक कोड मिलेगा।",
   "settings_dev_empty_title": "अभी कोई डिवाइस नहीं",
   "settings_dev_enter_code": "यह कोड डिवाइस पर डालें",
   "settings_dev_enter_code_desc": "ऐप खोलने के लिए डिवाइस के कैमरे से QR स्कैन करें, या ऐप खोलें, {pair} चुनें और कोड लिखें। यह एक ही बार चलता है।",
   "settings_dev_erase": "इसका सेव डेटा भी मिटाएँ",
-  "settings_dev_erase_desc": "खोए या बेचे गए डिवाइस के लिए। जो अभी सिंक नहीं हुआ उसे भेजने के बाद, यह डिवाइस पर रखे मेन्यू और ऑर्डर मिटा देता है।",
   "settings_dev_erase_requested": "डेटा मिटाने का अनुरोध",
   "settings_dev_err_name": "इसका नाम दें।",
   "settings_dev_err_name_long": "{max} अक्षरों से कम रखें।",
@@ -12529,11 +12514,8 @@
   "settings_dev_hub_set_toast": "{name} अब हब है",
   "settings_dev_hub_stopped": "रुका हुआ",
   "settings_dev_hub_waiting": "हब PC के चालू होने का इंतज़ार",
-  "settings_dev_kitchen_hub": "किचन हब",
-  "settings_dev_kitchen_hub_desc": "दुकान में हमेशा चालू रहने वाला Windows PC, जो राउटर से तार से जुड़ा हो। ऐप वाले काउंटर और किचन स्क्रीन दुकान के नेटवर्क पर इसी से ऑर्डर भेजते और पाते हैं। ब्राउज़र इसका उपयोग नहीं करते।",
   "settings_dev_kot_here": "ऑफ़लाइन होने पर यहाँ भी किचन टिकट प्रिंट करें",
   "settings_dev_kot_here_desc": "इंटरनेट बंद होने पर भी किचन स्क्रीन को हब से हर ऑर्डर मिलता है। इस डिवाइस के प्रिंटर पर कागज़ का टिकट भी छापने के लिए इसे चालू करें। हब तक न पहुँच पाएँ तो टिकट हमेशा काउंटर पर छपते हैं।",
-  "settings_dev_lead": "{name} के लिए ऐप चलाने वाले काउंटर, किचन स्क्रीन और वेटर फ़ोन। डिवाइस एक बार जोड़ें; फिर आपकी टीम अपने-अपने अकाउंट से उस पर साइन इन करती है।",
   "settings_dev_limit_body": "{name} में {limit} में से {active} डिवाइस हैं। दूसरा जोड़ने के लिए एक हटाएँ।",
   "settings_dev_limit_title": "डिवाइस की सीमा पूरी",
   "settings_dev_link_clients": [
@@ -12582,10 +12564,8 @@
   "settings_dev_link_starting": "यह PC हब है। शुरू हो रहा है…",
   "settings_dev_link_unsupported": "यह डिवाइस हब नहीं बन सकता। इसकी जगह तार से जुड़े Windows PC को हब बनाएँ।",
   "settings_dev_link_via_hub": "इंटरनेट बंद है, इसलिए ऑर्डर हब से जाते हैं।",
-  "settings_dev_loading": "डिवाइस लोड हो रहे हैं…",
   "settings_dev_lose_them": "फिर भी हटाएँ और उन्हें खो दें",
   "settings_dev_make_hub": "इसे हब बनाएँ",
-  "settings_dev_make_hub_desc": "ऐसा PC चुनें जो हमेशा चालू रहे और राउटर से तार से जुड़ा हो। दुकान के नेटवर्क वाले काउंटर और किचन स्क्रीन उससे जुड़ेंगे।",
   "settings_dev_make_hub_q": "{name} को हब बनाएँ?",
   "settings_dev_mode_captain": "वेटर फ़ोन",
   "settings_dev_mode_captain_desc": "पहले टेबल खोलता है। टेबल पर ऑर्डर लेने वाले वेटर के लिए।",
@@ -12597,7 +12577,6 @@
   "settings_dev_never_connected": "अभी जुड़ा नहीं",
   "settings_dev_new_code": "नया कोड",
   "settings_dev_no_hub": "कोई हब नहीं",
-  "settings_dev_no_hub_manage": "तार से जुड़े किसी Windows काउंटर या किचन PC को उसके ऐक्शन मेन्यू से हब बनाएँ। हब के बिना हर डिवाइस अभी की तरह सीधे क्लाउड से बात करता है।",
   "settings_dev_no_hub_other": "हर डिवाइस सीधे क्लाउड से बात करता है।",
   "settings_dev_no_one": "कोई साइन इन नहीं",
   "settings_dev_noun": "डिवाइस",
@@ -12607,7 +12586,6 @@
   "settings_dev_opens_as": "यह {mode} की तरह खुलेगा। आप इसे बाद में बदल सकते हैं।",
   "settings_dev_opens_as_named": "यह {mode} की तरह खुलेगा, नाम “{name}”। आप दोनों बाद में बदल सकते हैं।",
   "settings_dev_pair": "डिवाइस जोड़ें",
-  "settings_dev_pair_desc": "ऐप वाला काउंटर, किचन स्क्रीन या वेटर फ़ोन। आपको उस पर डालने के लिए एक कोड मिलेगा।",
   "settings_dev_paired": "जोड़ा गया",
   "settings_dev_paired_desc": "यह {mode} की तरह खुलेगा। आपकी टीम का कोई भी अब अपने अकाउंट से इस पर साइन इन कर सकता है।",
   "settings_dev_paired_devices": "जुड़े डिवाइस",
@@ -12632,7 +12610,6 @@
   "settings_dev_signed_in": "साइन इन",
   "settings_dev_status": "स्थिति",
   "settings_dev_stop_hub": "हब के रूप में बंद करें",
-  "settings_dev_stop_hub_desc": "काउंटर और किचन स्क्रीन फिर से सीधे क्लाउड से बात करेंगे।",
   "settings_dev_stop_hub_q": "{name} को हब के रूप में बंद करें?",
   "settings_dev_team_member": "टीम का एक सदस्य",
   "settings_dev_unsent_body": [
@@ -12653,7 +12630,6 @@
   "settings_dev_unsent_title": "इस काउंटर पर ऐसी बिक्री है जो अभी भेजी नहीं गई",
   "settings_dev_waiting": "डिवाइस का इंतज़ार…",
   "settings_dev_what_for": "किस काम के लिए",
-  "settings_discard_changes": "बदलाव छोड़ें",
   "settings_err_max_chars": "{max} अक्षरों तक ही रखें।",
   "settings_feature_accounting_integrations": "अकाउंटिंग इंटीग्रेशन",
   "settings_feature_ai_assistant": "असिस्टेंट",
@@ -12682,7 +12658,7 @@
   "settings_feature_desc_expenses": "खर्च का हिसाब और रिपोर्ट",
   "settings_feature_desc_franchise": "पूरी चेन में एक जगह से मेन्यू, सेटिंग्स सिंक और आउटलेट तुलना",
   "settings_feature_desc_full_analytics": "ट्रेंड, ब्रेकडाउन, हीटमैप, रिपोर्ट बिल्डर और एक्सपोर्ट",
-  "settings_feature_desc_guest_page_themes": "आपके गेस्ट पेज पर थीम, बैनर, घोषणा और खास डिश",
+  "settings_feature_desc_guest_page_themes": "आपके गेस्ट पेज पर थीम, बैनर, घोषणा और खास आइटम",
   "settings_feature_desc_inventory": "स्टॉक का हिसाब और देखरेख",
   "settings_feature_desc_inventory_automation": "ऑटो-रीऑर्डर नियम और रीऑर्डर सुझाव",
   "settings_feature_desc_kds": "ऑर्डर किचन तक पहुँचाने के लिए किचन डिस्प्ले",
@@ -12730,7 +12706,6 @@
   "settings_features_also_off": "इससे {list} भी बंद होगा, जिन्हें इसकी ज़रूरत है।",
   "settings_features_also_on": "इससे {list} भी चालू होगा।",
   "settings_features_also_turns_off_short": "{list} भी बंद हो जाएगा",
-  "settings_features_always_on": "हमेशा चालू",
   "settings_features_appears": "यह उन सबके मेन्यू में दिखेगा जो इसे इस्तेमाल कर सकते हैं।",
   "settings_features_change": "बदलें",
   "settings_features_change_to": "इसमें बदलें",
@@ -12753,8 +12728,6 @@
   "settings_features_nothing_swap": "इसके बदले कुछ भी हटाया नहीं जा सकता।",
   "settings_features_noun": "फ़ीचर्स",
   "settings_features_owners": "फ़ीचर सिर्फ़ मालिक चालू या बंद कर सकते हैं।",
-  "settings_features_part_of": "{tier} और उससे ऊपर के प्लान में।",
-  "settings_features_part_of_ask": "{tier} और उससे ऊपर के प्लान में। मालिक से अपग्रेड करने को कहें।",
   "settings_features_picks_full_choose": "दोनों फ़्री पिक इस्तेमाल में हैं। बदलने के लिए एक चुनें।",
   "settings_features_picks_full_hint": "दोनों फ़्री पिक इस्तेमाल में हैं। तीसरा चालू करने पर आप उसे किसी मौजूदा पिक से बदल सकते हैं।",
   "settings_features_picks_used": "{limit} में से {used} पिक इस्तेमाल हुए",
@@ -12803,7 +12776,6 @@
   "settings_general_address": "पता",
   "settings_general_business_name": "बिज़नेस का नाम",
   "settings_general_city": "शहर",
-  "settings_general_country": "देश",
   "settings_general_defaults": "डिफ़ॉल्ट",
   "settings_general_defaults_desc": "बिज़नेस की घड़ी और डिफ़ॉल्ट टैक्स दर। हर स्क्रीन पर तारीखें इसी टाइम ज़ोन में दिखती हैं।",
   "settings_general_description": "विवरण",
@@ -12821,7 +12793,6 @@
   "settings_general_err_staff_return_limit": "दो दशमलव तक की राशि डालें।",
   "settings_general_err_timezone": "टाइम ज़ोन चुनें।",
   "settings_general_err_url": "https:// से शुरू होने वाला पूरा पता लिखें",
-  "settings_general_flat_rate": "फ़्लैट टैक्स दर",
   "settings_general_flat_rate_pct": "फ़्लैट टैक्स दर (%)",
   "settings_general_identity": "पहचान",
   "settings_general_identity_desc": "नाम, पता और संपर्क, जो रसीद पर छपते हैं और आपके ऑनलाइन स्टोर पर दिखते हैं।",
@@ -12841,7 +12812,6 @@
     }
   ],
   "settings_general_inactive_never": "कभी नहीं (जब तक आप न मिटाएँ, गेस्ट रहेंगे)",
-  "settings_general_india": "भारत",
   "settings_general_language_hint": "जिन टीम सदस्यों ने अपनी भाषा नहीं चुनी है, उनके लिए ऐप, ईमेल, अलर्ट और रोज़ के सारांश की भाषा। हर कोई अकाउंट › भाषा में अपनी भाषा चुन सकता है।",
   "settings_general_language_label": "स्टाफ़ की भाषा",
   "settings_general_lead": "रसीद, स्टोरफ़्रंट और आपकी टीम को {name} कैसा दिखता है।",
@@ -12856,7 +12826,6 @@
   "settings_general_order_type_auto": "बिज़नेस के प्रकार से ({type})",
   "settings_general_order_type_hint": "हर टिल पिछली बार चुना गया प्रकार याद रखता है, इसलिए टेकअवे पर सेट काउंटर अगली बिक्री में भी टेकअवे पर रहता है।",
   "settings_general_order_type_label": "टिल पर नई बिक्री इस तरह शुरू हो",
-  "settings_general_own_notice": "आपकी अपनी सूचना",
   "settings_general_own_notice_hint": "अगर आपकी अपनी है, तो हम गेस्ट पेज से उसका लिंक देंगे।",
   "settings_general_own_notice_label": "आपकी अपनी प्राइवेसी सूचना",
   "settings_general_pin": "मैप पिन",
@@ -12868,7 +12837,6 @@
   "settings_general_privacy_email_hint": "आपके गेस्ट प्राइवेसी पेज पर सबको दिखता है।",
   "settings_general_privacy_phone": "प्राइवेसी फ़ोन",
   "settings_general_rate_gst_off": "GST बंद होने पर हर ऑर्डर पर लगता है। जिन आइटम की अपनी दर है, उन पर वही लगती है।",
-  "settings_general_rate_gst_on": "GST चालू रहने तक इसका उपयोग नहीं होता: GST की डिफ़ॉल्ट दर लगती है।",
   "settings_general_returns": "वापसी",
   "settings_general_returns_desc": "काउंटर पर वापसी में स्टाफ़ कितना पैसा लौटा सकता है।",
   "settings_general_staff_return_hint": "स्टाफ़ एक बिल पर इतनी राशि तक, मूल भुगतान में या एक्सचेंज क्रेडिट के रूप में, लौटा सकता है। खाली छोड़ें तो सिर्फ़ मैनेजर वापसी करेंगे।",
@@ -12949,19 +12917,10 @@
   "settings_guest_cover_wide": "बड़ी स्क्रीन",
   "settings_guest_edit_details": "बिज़नेस विवरण बदलें",
   "settings_guest_edit_hours": "खुलने का समय बदलें",
-  "settings_guest_featured": "ख़ास डिश",
-  "settings_guest_featured_add": "डिश जोड़ें",
   "settings_guest_featured_full": "यह {max} है, जितनी ज़्यादा से ज़्यादा चुन सकते हैं। दूसरी जोड़ने के लिए एक हटाएँ।",
   "settings_guest_featured_hint": "ज़्यादा से ज़्यादा {max}। क्रम बदलने के लिए खींचें।",
-  "settings_guest_featured_lead": "आपकी पसंद, मेनू के ऊपर एक लाइन में। कुछ न चुनने पर लाइन में लोकप्रिय डिश दिखती हैं।",
-  "settings_guest_featured_list": "ख़ास डिश, क्रम में",
-  "settings_guest_featured_loading": "आपका मेनू लोड हो रहा है…",
-  "settings_guest_featured_menu_error": "हम आपका मेनू लोड नहीं कर सके, इसलिए अभी डिश नहीं चुनी जा सकतीं।",
-  "settings_guest_featured_missing": "मेनू से हटाई गई",
   "settings_guest_featured_missing_hint": "सेव करने के लिए इसे हटाएँ",
-  "settings_guest_featured_none": "कोई डिश मेल नहीं खाती",
   "settings_guest_featured_remove": "{name} हटाएँ",
-  "settings_guest_featured_search": "अपना मेनू खोजें",
   "settings_guest_featured_show": "लाइन कहाँ दिखाएँ",
   "settings_guest_featured_show_hint": "बंद करने पर पेज पर कोई सुझाई गई लाइन नहीं दिखती।",
   "settings_guest_featured_sold_out": "ख़त्म",
@@ -13008,9 +12967,7 @@
   "settings_guest_languages_default_hint": "उन मेहमानों के लिए जिनके फ़ोन की भाषा आप नहीं देते।",
   "settings_guest_languages_lead": "जिन भाषाओं में मेहमान आपका मेन्यू और पेज पढ़ सकते हैं। जिस मेहमान का फ़ोन आपकी दी हुई किसी भाषा में है, उसे वही भाषा तुरंत दिखेगी; बाक़ी सबको डिफ़ॉल्ट भाषा दिखेगी। मेहमान पेज के ऊपर से भाषा बदल सकते हैं।",
   "settings_guest_languages_min": "कम से कम एक भाषा दें।",
-  "settings_guest_languages_names_hint": "डिश के नाम हिन्दी और मराठी में मेन्यू में, हर आइटम पर जोड़े जाते हैं।",
   "settings_guest_languages_offered": "ये भाषाएँ दें",
-  "settings_guest_lead": "आपका QR टेबल मेनू और ऑनलाइन स्टोर कैसा दिखे और क्या बताए। सेव करने के बाद गेस्ट को बदलाव दिखते हैं।",
   "settings_guest_link_add": "लिंक जोड़ें",
   "settings_guest_link_count": "{max} में से {n}",
   "settings_guest_link_goes": "गेस्ट यहाँ जाएँगे: {url}",
@@ -13025,7 +12982,6 @@
   "settings_guest_link_url": "लिंक",
   "settings_guest_link_url_placeholder": "https://",
   "settings_guest_links": "अतिरिक्त लिंक",
-  "settings_guest_links_lead": "ज़्यादा से ज़्यादा तीन, जैसे पूरा मेनू PDF, टेबल बुकिंग या वाइन लिस्ट। About शीट और फ़ुटर में दिखते हैं।",
   "settings_guest_logo": "लोगो",
   "settings_guest_logo_alt": "{name} का लोगो",
   "settings_guest_logo_now": "चुनते ही सेव हो जाता है, हर जगह जहाँ यह दिखता है।",
@@ -13092,7 +13048,6 @@
   "settings_guest_surface_online": "ऑनलाइन स्टोर",
   "settings_guest_surface_table": "QR टेबल मेनू",
   "settings_guest_surprise": "“Surprise me” बटन",
-  "settings_guest_surprise_hint": "ऑनलाइन मेनू के ऊपर: किसी भी डिश पर ले जाता है।",
   "settings_guest_theme": "थीम",
   "settings_guest_theme_lead": "रंग, लाइट या डार्क, और हेडिंग का फ़ॉन्ट।",
   "settings_guest_title": "गेस्ट पेज",
@@ -13108,7 +13063,6 @@
   "settings_hours_day_open": "{day} खुला",
   "settings_hours_day_opens": "{day} खुलने का समय",
   "settings_hours_lead": "{name} कब खुला रहता है। आपका ऑनलाइन स्टोर और टेबल ऑर्डरिंग इसी समय के हिसाब से चलते हैं।",
-  "settings_hours_next_day": "अगले दिन",
   "settings_hours_not_set": "समय सेट नहीं है",
   "settings_hours_not_set_body": "समय सेव करने तक स्टोर और टेबल ऑर्डरिंग को पता नहीं कि आप कब खुले हैं।",
   "settings_hours_noun": "आपके खुलने का समय",
@@ -13150,7 +13104,6 @@
   "settings_kds_inactive": "बंद",
   "settings_kds_lead": "हर ऑर्डर टिकट किस किचन स्टेशन पर छपेगा। किचन में बनने वाली हर कैटेगरी किसी स्टेशन तक पहुँचनी चाहिए।",
   "settings_kds_list_aria": "किचन स्टेशन",
-  "settings_kds_loading": "किचन स्टेशन लोड हो रहे हैं…",
   "settings_kds_menu_categories": "मेन्यू › कैटेगरी",
   "settings_kds_move_down": "{name} को नीचे करें",
   "settings_kds_move_up": "{name} को ऊपर करें",
@@ -13215,7 +13168,6 @@
   "settings_keys_activity": "कीज़ की हाल की गतिविधि",
   "settings_keys_activity_desc": "किसने कीज़ बनाईं, रोटेट कीं और रद्द कीं।",
   "settings_keys_activity_error": "गतिविधि लोड नहीं हो सकी।",
-  "settings_keys_activity_loading": "गतिविधि लोड हो रही है…",
   "settings_keys_area_permissions": "{area} की अनुमतियाँ",
   "settings_keys_areas": "क्षेत्र",
   "settings_keys_areas_hint": "की कहाँ तक पहुँच सकती है। जिन क्षेत्रों का फ़ीचर बंद है, वे छोड़ दिए जाते हैं।",
@@ -13280,9 +13232,7 @@
   "settings_keys_key": "की",
   "settings_keys_last_day": "आखिरी दिन",
   "settings_keys_last_used": "आखिरी इस्तेमाल",
-  "settings_keys_lead": "कीज़ से दूसरे सॉफ़्टवेयर और AI टूल API और MCP के ज़रिए {name} पर काम कर सकते हैं। काम की बनाने वाले के नाम से दर्ज होते हैं। हर की को सिर्फ़ उतना ही दें जितना उसे चाहिए।",
   "settings_keys_limit_title": "कीज़ की सीमा पूरी",
-  "settings_keys_loading": "API कीज़ लोड हो रही हैं…",
   "settings_keys_mcp_address": "MCP पता",
   "settings_keys_mcp_client": "MCP क्लाइंट",
   "settings_keys_mcp_config": "{label} कॉन्फ़िग",
@@ -13370,7 +13320,6 @@
   "settings_keys_table_label": "चालू API कीज़",
   "settings_keys_type_to_confirm": "पुष्टि के लिए {name} लिखें",
   "settings_keys_used": "इस्तेमाल: {when}",
-  "settings_layout_back": "बिज़नेस पर वापस जाएँ",
   "settings_layout_forbidden_devices": "डिवाइस मालिक और मैनेजर ही जोड़ते और हटाते हैं।",
   "settings_layout_forbidden_role": "इस बिज़नेस में आपकी भूमिका में यह सेक्शन शामिल नहीं है। ऐक्सेस चाहिए तो मालिक से पूछें।",
   "settings_layout_forbidden_title": "आप {section} नहीं खोल सकते",
@@ -13378,7 +13327,6 @@
   "settings_layout_off_body_owner": "फ़ीचर्स में यह फ़ीचर चालू करें, फिर इसे यहाँ सेट करें।",
   "settings_layout_off_title": "{section} बंद है",
   "settings_layout_open_features": "फ़ीचर्स खोलें",
-  "settings_layout_open_settings": "सेटिंग्स खोलें",
   "settings_layout_plan_body_other": "मालिक के प्लान में यह शामिल नहीं है। उनसे अपग्रेड करने को कहें।",
   "settings_layout_plan_body_owner": "प्लान की तुलना करके देखें कि यह किसमें मिलता है।",
   "settings_layout_plan_title": "{section} आपके प्लान में नहीं है",
@@ -13402,8 +13350,6 @@
   "settings_methods_inr": "भारतीय रुपया (INR)",
   "settings_methods_lead": "भुगतान लेते समय काउंटर पर कौन से तरीके दिखें।",
   "settings_methods_noun": "आपके भुगतान के तरीके",
-  "settings_methods_related": "ऑनलाइन और UPI",
-  "settings_methods_related_desc": "जहाँ UPI कलेक्शन और ऑनलाइन पेमेंट गेटवे सेट होते हैं।",
   "settings_methods_set_it_up": "सेट करें",
   "settings_methods_tenders_desc": "POS भुगतान स्क्रीन पर सिर्फ़ वही तरीके दिखते हैं जो आप चालू करते हैं।",
   "settings_methods_tenders_title": "काउंटर पर",
@@ -13445,7 +13391,6 @@
   "settings_notif_include": "शामिल करें",
   "settings_notif_invite_notice": "हम {name} से ईमेल और ऐप में कहेंगे कि वे अपने अकाउंट में अपना WhatsApp नंबर जोड़ें। कोड सिर्फ़ वही डाल सकते हैं, इसलिए सारांश सिर्फ़ उसी नंबर पर जाएगा जिसकी पुष्टि उन्होंने खुद की।",
   "settings_notif_lead": "ऐप खोले बिना बिज़नेस आपको क्या बताता है, और किसे।",
-  "settings_notif_loading_recipients": "प्राप्तकर्ता लोड हो रहे हैं",
   "settings_notif_member": "सदस्य",
   "settings_notif_needs_feature": "{feature} चाहिए ({tier})",
   "settings_notif_no_match": "कोई मालिक, मैनेजर या अकाउंटेंट नहीं मिला",
@@ -13458,7 +13403,6 @@
   "settings_notif_note_not_member": "वे अब सदस्य नहीं हैं, इसलिए कुछ नहीं भेजा जाता।",
   "settings_notif_note_role": "अब {role} हैं, इसलिए कुछ नहीं भेजा जाता: बिक्री के आँकड़े सिर्फ़ मालिक, मैनेजर और अकाउंटेंट को जाते हैं।",
   "settings_notif_note_stopped": "उन्होंने सारांश बंद कर दिए। फिर शुरू करने के लिए नंबर दोबारा जोड़ें।",
-  "settings_notif_noun_recipients": "प्राप्तकर्ता",
   "settings_notif_noun_settings": "रोज़ के सारांश की सेटिंग्स",
   "settings_notif_plan_line": "WhatsApp सारांश स्टार्टर और उससे ऊपर के प्लान में हैं। आपको यह सारांश ईमेल से मिलता है।",
   "settings_notif_preview": "प्रीव्यू",
@@ -13492,7 +13436,6 @@
   "settings_notif_send_code": "कोड भेजें",
   "settings_notif_send_test": "मुझे टेस्ट भेजें",
   "settings_notif_sender": "रोज़ का सारांश · {name}",
-  "settings_notif_server_no_whatsapp": "इस सर्वर पर WhatsApp अभी जुड़ा नहीं है। तब तक हर सारांश ईमेल से जाएगा।",
   "settings_notif_status_active": "चालू",
   "settings_notif_status_email_fallback": "पिछली बार ईमेल से भेजा",
   "settings_notif_status_failed": "पिछली बार नहीं गया",
@@ -13539,7 +13482,6 @@
   "settings_off_allow_off": "बंद। बिना इंटरनेट डिवाइस सिर्फ़ सेव किया हुआ दिखाते हैं।",
   "settings_off_allow_on": "चालू। इंटरनेट बंद होने पर भी डिवाइस काम करते हैं; इंटरनेट लौटने पर सब सिंक हो जाता है।",
   "settings_off_approvals": "ऑफ़लाइन मैनेजर मंज़ूरी",
-  "settings_off_approvals_desc": "स्टाफ खुद {pct}% तक का डिस्काउंट दे सकता है। उससे ज़्यादा पर मैनेजर इन सीमाओं में अपने डिवाइस PIN से काउंटर पर मंज़ूरी देता है। यही मंज़ूरी किचन में पहुँच चुकी लाइन रद्द करने, ऐसा ऑर्डर रद्द करने, और काउंटर की ऑफ़लाइन सीमा से ज़्यादा भुगतान पर भी लागू है। इन सीमाओं से ऊपर का सब कुछ इंटरनेट लौटने का इंतज़ार करता है।",
   "settings_off_before_tax": "ऑर्डर का, टैक्स से पहले।",
   "settings_off_days": [
     {
@@ -13561,8 +13503,6 @@
   "settings_off_err_pct": "0 से 100 तक लिखें।",
   "settings_off_err_tenders": "भुगतान का कम से कम एक तरीका चालू रखें।",
   "settings_off_hours": "{count} घंटे",
-  "settings_off_lead": "इंटरनेट जाने पर भी ऐप वाले काउंटर, किचन स्क्रीन और वेटर फ़ोन चालू रखें।",
-  "settings_off_max_discount": "सबसे बड़ा डिस्काउंट",
   "settings_off_max_discount_pct": "सबसे बड़ा डिस्काउंट (%)",
   "settings_off_noun": "ऑफ़लाइन सेटिंग्स",
   "settings_off_payments": "ऑफ़लाइन भुगतान",
@@ -13593,7 +13533,6 @@
   "settings_online_err_methods": "भुगतान का कम से कम एक तरीका चुनें।",
   "settings_online_err_min": "1,00,000 तक की रकम डालें।",
   "settings_online_err_prep": "1 से 300 तक पूरे मिनट डालें।",
-  "settings_online_err_takeaway": "स्टोर खोलने के लिए पार्सल चालू करें।",
   "settings_online_google": "Google साइन-इन",
   "settings_online_google_desc": "ग्राहक Google से साइन इन करते हैं, ताकि पुराने ऑर्डर देख सकें और दोबारा ऑर्डर कर सकें।",
   "settings_online_guest": "गेस्ट चेकआउट",
@@ -13601,22 +13540,18 @@
   "settings_online_hint_card": "लेते समय काउंटर पर कार्ड से।",
   "settings_online_hint_cash": "ऑर्डर लेते समय काउंटर पर भुगतान।",
   "settings_online_hint_online": "आपके पेमेंट गेटवे से स्टोर पर ही भुगतान।",
-  "settings_online_lead": "आपका अपना पार्सल स्टोर: ग्राहक पहले से ऑर्डर करते हैं और काउंटर से ले जाते हैं।",
   "settings_online_method_card": "लेते समय कार्ड",
   "settings_online_method_cash": "लेते समय कैश",
   "settings_online_method_online": "ऑनलाइन भुगतान",
   "settings_online_methods_desc": "ग्राहक ऑनलाइन ऑर्डर का भुगतान कैसे कर सकते हैं।",
   "settings_online_min_hint": "कोई न्यूनतम न हो तो खाली छोड़ें।",
   "settings_online_min_order": "न्यूनतम ऑर्डर",
-  "settings_online_no_gateway": "कोई पेमेंट गेटवे तैयार नहीं।",
   "settings_online_no_service": "ऑनलाइन ऑर्डर पर सर्विस चार्ज नहीं लगता।",
   "settings_online_noun": "ऑनलाइन स्टोर सेटिंग्स",
   "settings_online_open_desc": "खुला। ग्राहक आपके स्टोर लिंक से ऑर्डर कर सकते हैं।",
   "settings_online_open_store": "स्टोर खोलें",
-  "settings_online_prep": "तैयारी का समय",
   "settings_online_prep_hint": "मिनट, जो ग्राहकों को ले जाने के अनुमानित समय के रूप में दिखते हैं।",
   "settings_online_pricing": "कीमत",
-  "settings_online_pricing_desc": "ऑनलाइन कीमतें आपके मेन्यू की कीमतें हैं।",
   "settings_online_qr_label": "{name} के ऑनलाइन स्टोर का QR कोड",
   "settings_online_share": "अपना स्टोर शेयर करें",
   "settings_online_share_desc": "लिंक सोशल प्रोफ़ाइल पर लगाएँ और QR पर्चों व काउंटर पर।",
@@ -13624,8 +13559,6 @@
   "settings_online_store": "स्टोर",
   "settings_online_store_desc": "स्टोर खोलें और चुनें कि ग्राहक चेकआउट कैसे करें।",
   "settings_online_take_orders": "ऑनलाइन ऑर्डर लें",
-  "settings_online_takeaway": "पार्सल",
-  "settings_online_takeaway_desc": "ग्राहक अपना ऑर्डर काउंटर से ले जाते हैं।",
   "settings_online_webhook_missing": "वेबहुक सीक्रेट नहीं है।",
   "settings_owners_only": "इसे सिर्फ़ मालिक बदल सकते हैं।",
   "settings_palette_default": "{description} · डिफ़ॉल्ट",
@@ -13634,22 +13567,17 @@
   "settings_palette_luna": "स्याही और खड़िया रंग पर लाइम हरा",
   "settings_palette_stone": "गर्म पत्थर रंग पर लगभग काला",
   "settings_paren_optional": "(वैकल्पिक)",
-  "settings_paren_recommended": "(सुझाया गया)",
   "settings_pay_accept": "UPI लें",
   "settings_pay_err_vpa": "yourshop@okhdfcbank जैसी UPI ID डालें।",
   "settings_pay_err_vpa_required": "UPI चालू करने के लिए अपनी UPI ID डालें।",
   "settings_pay_gw_connected": "जुड़ा है",
   "settings_pay_gw_copy_aria": "{name} वेबहुक का पता कॉपी करें",
   "settings_pay_gw_delete": "कीज़ हटाएँ",
-  "settings_pay_gw_delete_desc": "इस बिज़नेस के लिए ऑनलाइन भुगतान और प्रीपेड QR ऑर्डर काम करना बंद कर देंगे।",
   "settings_pay_gw_delete_q": "{name} कीज़ हटाएँ?",
   "settings_pay_gw_deleted": "{name} कीज़ हटा दी गईं",
-  "settings_pay_gw_desc_razorpay": "ऑनलाइन और QR ऑर्डर के लिए कार्ड, UPI और नेटबैंकिंग, जो आपके Razorpay अकाउंट में सेटल होते हैं।",
   "settings_pay_gw_desc_stripe": "कार्ड भुगतान जो आपके Stripe अकाउंट में सेटल होते हैं।",
-  "settings_pay_gw_dev_address": "डेवलपमेंट पता (प्रोडक्शन में PUBLIC_BACKEND_URL सेट करें)।",
   "settings_pay_gw_err_key_id": "Razorpay चालू करने के लिए Key ID पेस्ट करें।",
   "settings_pay_gw_err_secret": "{name} चालू करने के लिए सीक्रेट की पेस्ट करें।",
-  "settings_pay_gw_events_aria": "सब्सक्राइब करने वाले इवेंट",
   "settings_pay_gw_issue_disabled": "बंद है",
   "settings_pay_gw_issue_not_verified": "अभी वेरिफ़ाई नहीं हुआ",
   "settings_pay_gw_issue_secret_missing": "सीक्रेट की नहीं है",
@@ -13657,18 +13585,15 @@
   "settings_pay_gw_issue_webhook_missing": "वेबहुक सीक्रेट नहीं है, इसलिए भुगतान कन्फ़र्म नहीं होंगे",
   "settings_pay_gw_key_id": "Key ID",
   "settings_pay_gw_key_secret": "Key secret",
-  "settings_pay_gw_lead": "ऑनलाइन और प्रीपेड QR भुगतान लेने के लिए अपना Razorpay या Stripe अकाउंट जोड़ें।",
   "settings_pay_gw_live": "Live",
   "settings_pay_gw_mode": "मोड",
   "settings_pay_gw_mode_hint": "Test कीज़ से असली पैसा नहीं आता। भुगतान लेने के लिए Live कीज़ इस्तेमाल करें।",
   "settings_pay_gw_never_confirmed": "इसके बिना भुगतान कभी कन्फ़र्म नहीं होते।",
   "settings_pay_gw_never_confirmed_stripe": "इसके बिना भुगतान कभी कन्फ़र्म नहीं होते: Stripe भुगतान सिर्फ़ वेबहुक से सेटल होते हैं।",
-  "settings_pay_gw_no_address": "वेबहुक का पता अभी उपलब्ध नहीं है। सेट करने के लिए सपोर्ट से संपर्क करें।",
   "settings_pay_gw_not_connected": "जुड़ा नहीं",
   "settings_pay_gw_not_ready_body": "गेटवे जुड़ने तक ग्राहक ऑनलाइन भुगतान नहीं कर सकते। कैश और काउंटर भुगतान चलते रहेंगे।",
   "settings_pay_gw_noun_keys": "आपकी गेटवे कीज़",
   "settings_pay_gw_off_keeps": "बंद करने पर कीज़ रहती हैं, पर इस्तेमाल नहीं होतीं।",
-  "settings_pay_gw_optional": "· वैकल्पिक",
   "settings_pay_gw_owners_keys": "गेटवे कीज़ सिर्फ़ मालिक बदल सकते हैं।",
   "settings_pay_gw_publishable": "Publishable key",
   "settings_pay_gw_saved": "सेव है",
@@ -13677,7 +13602,6 @@
   "settings_pay_gw_saved_replace_last4": "सेव है ••••{last4}, बदलने के लिए नई पेस्ट करें।",
   "settings_pay_gw_secret_key": "सीक्रेट की",
   "settings_pay_gw_shown_once": "आपके {name} डैशबोर्ड में एक बार दिखती है। हम इसे एन्क्रिप्ट करके रखते हैं और फिर कभी नहीं दिखाते।",
-  "settings_pay_gw_status": "स्थिति",
   "settings_pay_gw_switched_live": "Live पर बदला गया: यह live की है।",
   "settings_pay_gw_switched_test": "Test पर बदला गया: यह test की है।",
   "settings_pay_gw_take_with": "{name} से भुगतान लें",
@@ -13687,9 +13611,7 @@
   "settings_pay_gw_verify": "कीज़ वेरिफ़ाई करें",
   "settings_pay_gw_verify_ok": "{name} ने कीज़ स्वीकार कर लीं।",
   "settings_pay_gw_verify_refused": "गेटवे ने कीज़ नहीं मानीं।",
-  "settings_pay_gw_webhook": "वेबहुक",
   "settings_pay_gw_webhook_body": "नीचे वेबहुक साइनिंग सीक्रेट पेस्ट करें। इसके बिना गेटवे भुगतान कभी कन्फ़र्म नहीं होते।",
-  "settings_pay_gw_webhook_how": "अपने {name} डैशबोर्ड में इस पते पर वेबहुक जोड़ें, नीचे के इवेंट सब्सक्राइब करें और उसका साइनिंग सीक्रेट ऊपर पेस्ट करें।",
   "settings_pay_gw_webhook_secret": "वेबहुक सीक्रेट",
   "settings_pay_gw_webhook_signing": "वेबहुक साइनिंग सीक्रेट",
   "settings_pay_lead": "अपनी UPI ID से UPI भुगतान लें, और टेबल QR से ऑर्डर के नियम तय करें।",
@@ -13723,9 +13645,7 @@
   "settings_pay_upi": "UPI",
   "settings_pay_upi_desc": "ग्राहक किसी भी UPI ऐप से सीधे आपकी UPI ID पर भुगतान करते हैं; स्टाफ भुगतान कन्फ़र्म करता है।",
   "settings_pay_upi_id": "UPI ID",
-  "settings_pay_upi_id_hint": "वह UPI ID जिस पर भुगतान आता है। UPI चालू करने से पहले {amount} के टेस्ट से जाँच लें।",
   "settings_pay_upi_off": "बंद। कोई UPI QR नहीं दिखता।",
-  "settings_pay_upi_on": "चालू। काउंटर और QR ऑर्डर पर आपका UPI QR दिख सकता है।",
   "settings_rail_api_keys": "API कीज़",
   "settings_rail_api_keys_desc": "इंटीग्रेशन और असिस्टेंट के लिए कीज़",
   "settings_rail_appearance": "रंग-रूप",
@@ -13782,17 +13702,14 @@
   "settings_rail_ready": "तैयार",
   "settings_rail_tax": "टैक्स और चार्ज",
   "settings_rail_tax_desc": "GST और सर्विस चार्ज",
-  "settings_save_changes": "बदलाव सेव करें",
   "settings_save_conflict": "आपके खोलने के बाद किसी और ने {sections} सेव कर दिया। उनके बदलाव देखने के लिए वह हिस्सा रीलोड करें।",
   "settings_save_unsaved": "आपके कुछ बदलाव अभी सेव नहीं हुए हैं।",
   "settings_saved_toast": "सेटिंग्स सेव हो गईं",
   "settings_section_error_body": "{message} लोड होने तक सेव बंद है।",
   "settings_section_error_title": "{what} लोड नहीं हो सका",
   "settings_see_plans": "प्लान देखें",
-  "settings_tax_aato": "सालाना टर्नओवर (AATO)",
   "settings_tax_aato_10cr_plus": "₹10 करोड़ या ज़्यादा",
   "settings_tax_aato_5cr_to_10cr": "₹5 करोड़ से ₹10 करोड़",
-  "settings_tax_aato_hint": "₹10 करोड़ से ऊपर ई-इनवॉइस पोर्टल बिल को सिर्फ़ 30 दिन तक लेता है। हम 20वें दिन बताते हैं।",
   "settings_tax_aato_under_5cr": "₹5 करोड़ से कम",
   "settings_tax_aato_unset": "तय नहीं",
   "settings_tax_auto": "अपने आप बनाएँ",
@@ -13805,7 +13722,6 @@
   "settings_tax_composition": "कंपोज़िशन स्कीम",
   "settings_tax_composition_hint": "आप टर्नओवर पर तय रेट भरते हैं और GST अलग से नहीं लेते।",
   "settings_tax_default_gst_rate": "डिफ़ॉल्ट GST रेट",
-  "settings_tax_default_rate": "डिफ़ॉल्ट रेट",
   "settings_tax_einvoicing": "ई-इनवॉइसिंग",
   "settings_tax_einvoicing_hint": "हर ऑर्डर से ई-इनवॉइस बनाएँ और जाँचें।",
   "settings_tax_err_gstin": "15 अक्षरों का GSTIN डालें, जैसे 29ABCDE1234F1Z5।",
@@ -13820,7 +13736,6 @@
   "settings_tax_inter_state": "दूसरा राज्य: हर बिल पर IGST।",
   "settings_tax_intra_state": "वही राज्य: हर बिल पर CGST + SGST।",
   "settings_tax_invalid_gstin": "यह सही GSTIN नहीं है",
-  "settings_tax_invoice_numbers": "इनवॉइस नंबर",
   "settings_tax_invoice_prefix": "इनवॉइस प्रीफ़िक्स",
   "settings_tax_keep_priced": "बदलाव से पहले के ऑर्डर पर वही टैक्स रहेगा जिससे उनकी कीमत बनी थी।",
   "settings_tax_lead": "हर बिल पर GST और POS ऑर्डर पर सर्विस चार्ज।",
@@ -13856,7 +13771,6 @@
   "settings_tax_service_desc": "हर डाइन-इन बिल में जुड़ने वाला प्रतिशत, चाहे POS से हो या टेबल QR से। टेकअवे, ऑनलाइन और डिलीवरी ऑर्डर पर सर्विस चार्ज नहीं लगता।",
   "settings_tax_service_hint": "डिस्काउंट के बाद डाइन-इन बिल में जुड़ता है और ऑर्डर के साथ इस पर टैक्स लगता है। न हो तो 0 डालें।",
   "settings_tax_service_pct": "सर्विस चार्ज (%)",
-  "settings_tax_state": "राज्य",
   "settings_tax_state_reg": "रजिस्ट्रेशन का राज्य",
   "settings_tax_unknown_regime": "अनजान टैक्स व्यवस्था '{regime}'। GST चुनें।",
   "settings_tax_unknown_regime_body": "यह व्यवस्था यहाँ उपलब्ध नहीं है, इसलिए GST पर बदलने तक कुछ भी सेव नहीं होगा।",
@@ -18783,11 +18697,9 @@
   "settings_promo_archive_desc": "बिलिंग पर यह लगना बंद हो जाएगा। पहले बने बिल वैसे ही रहेंगे।",
   "settings_promo_archived": "{name} हटाया गया",
   "settings_promo_brand_title": "आपके ब्रांड से",
-  "settings_promo_brand_desc": "हेड ऑफ़िस इन्हें ब्रांड मेन्यू वाले हर आउटलेट के लिए तय करता है। प्रमोशन चालू रहने पर ये यहाँ लगते हैं।",
   "settings_promo_empty_title": "अभी कोई प्रमोशन नहीं",
   "settings_promo_empty_desc": "एक बार ऑफ़र बनाएँ और बिलिंग इसे हर लागू बिल पर अपने आप लगाएगी।",
   "settings_promo_list_aria": "प्रमोशन",
-  "settings_promo_loading": "प्रमोशन लोड हो रहे हैं",
   "settings_promo_noun": "प्रमोशन",
   "settings_promo_rules_order": "ऑफ़र एक साथ लागू हों तो हर आइटम को वह मिलता है जिससे ग्राहक की सबसे ज़्यादा बचत हो; एक बिल ऑफ़र उन आइटम पर लगता है जिन पर कोई ऑफ़र नहीं।",
   "settings_promo_rules_staff": "ऑफ़र कीमतें हैं, स्टाफ़ की छूट नहीं: ये किसी टीम सदस्य की छूट सीमा में नहीं गिने जाते।",
@@ -22711,5 +22623,630 @@
   "mkt_u4_loyalty_waits_programme": "प्रोग्राम चालू होने तक रुका है।",
   "mkt_u4_loyalty_worth": "आज के पॉइंट मूल्य पर {amount} के बराबर",
   "mkt_u4_loyalty_lead_short": "पॉइंट, टियर और बोनस पॉइंट।",
-  "mkt_u4_loyalty_plan_body": "बार-बार आने वाले ग्राहकों को पॉइंट, टियर और बोनस पॉइंट से इनाम दें।"
+  "mkt_u4_loyalty_plan_body": "बार-बार आने वाले ग्राहकों को पॉइंट, टियर और बोनस पॉइंट से इनाम दें।",
+  "settings_u4_rail_upi": "UPI भुगतान",
+  "settings_u4_general_country": "देश: भारत",
+  "settings_u4_general_pin_tap": "मैप पर वहाँ टैप करें जहाँ आपका आउटलेट है",
+  "settings_u4_hours_lead": "{name} कब खुला रहता है। आपका ऑनलाइन स्टोर इन्हीं घंटों पर चलता है।",
+  "settings_u4_hours_not_set_body": "जब तक आप घंटे सेव नहीं करते, आपका ऑनलाइन स्टोर नहीं जानता कि आप कब खुले हैं।",
+  "settings_u4_brand_not_covered": "कवर नहीं",
+  "settings_u4_brand_access_level": "HQ क्या खोल सकता है",
+  "settings_u4_brand_leave_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "HQ की पहुँच तुरंत खत्म हो जाती है और ब्रांड के आइटम आपके मेन्यू से हट जाते हैं। आपके अपने आइटम, ऑर्डर और आँकड़े बने रहते हैं।",
+        "vertical=*": "HQ की पहुँच तुरंत खत्म हो जाती है और ब्रांड के प्रोडक्ट आपके कैटलॉग से हट जाते हैं। आपके अपने प्रोडक्ट, ऑर्डर और आँकड़े बने रहते हैं।"
+      }
+    }
+  ],
+  "settings_u4_brand_leave_confirm_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "HQ की इस आउटलेट तक पहुँच अभी खत्म हो जाएगी और ब्रांड के आइटम हर डिवाइस पर आपके मेन्यू से हट जाएँगे। वापस जुड़ने के लिए HQ से नया कोड चाहिए।",
+        "vertical=*": "HQ की इस आउटलेट तक पहुँच अभी खत्म हो जाएगी और ब्रांड के प्रोडक्ट हर डिवाइस पर आपके कैटलॉग से हट जाएँगे। वापस जुड़ने के लिए HQ से नया कोड चाहिए।"
+      }
+    }
+  ],
+  "settings_u4_features_picks": "मुफ़्त चुनाव",
+  "settings_u4_features_picks_none": "अभी कुछ नहीं चुना।",
+  "settings_u4_features_always_on": "हमेशा चालू: {list}।",
+  "settings_u4_features_always_on_more": "हमेशा चालू: {list} और {count} और।",
+  "settings_u4_features_show_all": "सभी दिखाएँ",
+  "settings_u4_features_show_less": "कम दिखाएँ",
+  "settings_u4_features_extras_desc": "यह व्यवसाय जो इस्तेमाल करता है उसे चालू करें। हर एक अपने पेज मेन्यू में जोड़ता है।",
+  "settings_u4_features_other_plans": "दूसरे प्लान में",
+  "settings_u4_features_other_plans_owner": "ये बड़े प्लान के साथ आते हैं। इन्हें जोड़ने के लिए प्लान की तुलना करें।",
+  "settings_u4_features_other_plans_other": "ये बड़े प्लान के साथ आते हैं। मालिक अपग्रेड कर सकते हैं।",
+  "settings_u4_features_catalog_retail": "प्रोडक्ट, साइज़, रंग और दाम।",
+  "settings_u4_tags_blank_uses": "खाली छोड़ने पर टैग पर छपेगा: {value}",
+  "settings_u4_dev_erase_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "खोए या बेचे गए डिवाइस के लिए। जो अभी सिंक नहीं हुआ उसे भेजने के बाद, यह डिवाइस पर रखा मेन्यू और ऑर्डर मिटा देता है।",
+        "vertical=*": "खोए या बेचे गए डिवाइस के लिए। जो अभी सिंक नहीं हुआ उसे भेजने के बाद, यह डिवाइस पर रखे प्रोडक्ट और ऑर्डर मिटा देता है।"
+      }
+    }
+  ],
+  "settings_u4_guest_action_products": "प्रोडक्ट देखें",
+  "settings_u4_guest_landing_order_hint": "सीधे कार्ट के साथ प्रोडक्ट पर। ऑनलाइन ऑर्डर बंद होने पर होम पेज दिखता है।",
+  "settings_u4_guest_featured_gone": "कुछ खास प्रोडक्ट अब आपके कैटलॉग में नहीं हैं। उन्हें फिर से चुनें।",
+  "settings_u4_guest_languages_lead": "वे भाषाएँ जिनमें मेहमान आपके स्टोर पेज पढ़ सकते हैं। जिसका फ़ोन आपकी दी गई भाषा में है उसे वही तुरंत दिखती है; बाकी सबको डिफ़ॉल्ट। मेहमान पेज के ऊपर से बदल सकते हैं।",
+  "settings_u4_guest_link_placeholder": "मूल्य सूची (PDF)",
+  "settings_u4o_unit_min": "मिनट",
+  "settings_u4o_online_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आपका अपना टेकअवे स्टोरफ्रंट: ग्राहक पहले ऑर्डर करते हैं और काउंटर से ले जाते हैं।",
+        "vertical=*": "आपका अपना ऑनलाइन स्टोर: ग्राहक पहले ऑर्डर करते हैं और आपसे ले जाते हैं।"
+      }
+    }
+  ],
+  "settings_u4o_online_takeaway": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "टेकअवे",
+        "vertical=*": "पिकअप"
+      }
+    }
+  ],
+  "settings_u4o_online_takeaway_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ग्राहक अपना ऑर्डर काउंटर से लेते हैं।",
+        "vertical=*": "ग्राहक अपना ऑर्डर आपसे लेते हैं।"
+      }
+    }
+  ],
+  "settings_u4o_online_err_takeaway": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "स्टोर खोलने के लिए टेकअवे चालू करें।",
+        "vertical=*": "स्टोर खोलने के लिए पिकअप चालू करें।"
+      }
+    }
+  ],
+  "settings_u4o_online_prep": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तैयारी का समय",
+        "vertical=*": "पिकअप के लिए तैयार होने में"
+      }
+    }
+  ],
+  "settings_u4o_online_pricing_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ऑनलाइन कीमतें आपके मेन्यू की कीमतें हैं।",
+        "vertical=services": "ऑनलाइन कीमतें आपकी सेवाओं की कीमतें हैं।",
+        "vertical=retail": "ऑनलाइन कीमतें आपके प्रोडक्ट की कीमतें हैं।",
+        "vertical=*": "ऑनलाइन कीमतें आपके कैटलॉग की कीमतें हैं।"
+      }
+    }
+  ],
+  "settings_u4o_online_sum_open": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ग्राहक आपके स्टोर लिंक से ऑर्डर करते हैं और काउंटर से ले जाते हैं।",
+        "vertical=*": "ग्राहक आपके स्टोर लिंक से ऑर्डर करते हैं और आपसे ले जाते हैं।"
+      }
+    }
+  ],
+  "settings_u4o_online_sum_guest": "वे नाम और फ़ोन नंबर देकर चेकआउट करते हैं, अकाउंट नहीं चाहिए।",
+  "settings_u4o_online_sum_google": "वे Google से साइन इन करते हैं, ताकि पिछले ऑर्डर देख सकें और दोबारा ऑर्डर कर सकें।",
+  "settings_u4o_online_sum_pay": "वे {methods} से पेमेंट कर सकते हैं।",
+  "settings_u4o_online_sum_ready": "उन्हें बताया जाता है कि ऑर्डर {minutes} मिनट में तैयार होगा।",
+  "settings_u4o_online_sum_min": "ऑर्डर कम से कम {amount} का होना चाहिए।",
+  "settings_u4o_online_no_gateway": "ऑनलाइन पेमेंट के लिए पहले पेमेंट गेटवे चाहिए।",
+  "settings_u4o_online_link": "स्टोर लिंक",
+  "settings_u4o_online_qr": "QR कोड",
+  "settings_u4o_board_board_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तैयार हो रहे और तैयार ऑर्डर नंबर, किचन के काम के साथ अपडेट होते हैं।",
+        "vertical=*": "तैयार हो रहे और तैयार ऑर्डर नंबर, आपकी टीम के काम के साथ अपडेट होते हैं।"
+      }
+    }
+  ],
+  "settings_u4o_book_link": "बुकिंग लिंक",
+  "settings_u4o_book_sum_request": "मेहमान आपके गेस्ट पेज से बुक करते हैं, और हर अनुरोध Reservations में तब तक रुकता है जब तक कोई उसे कन्फ़र्म न करे।",
+  "settings_u4o_book_sum_instant": "मेहमान आपके गेस्ट पेज से बुक करते हैं, और खाली समय तुरंत कन्फ़र्म हो जाता है।",
+  "settings_u4o_book_sum_times": "हर {step} पर समय मिलते हैं, कम से कम {notice} पहले और {days} दिन आगे तक।",
+  "settings_u4o_book_sum_times_now": "हर {step} पर समय मिलते हैं, {days} दिन आगे तक।",
+  "settings_u4o_book_sum_party": "{min} से {max} लोगों की पार्टी बुक कर सकती है, एक समय पर {slots} बुकिंग तक।",
+  "settings_u4o_book_sum_cancel": "मेहमान {duration} पहले तक ऑनलाइन रद्द कर सकते हैं।",
+  "settings_u4o_book_sum_cancel_any": "मेहमान बुक किए समय तक ऑनलाइन रद्द कर सकते हैं।",
+  "settings_u4o_kds_stations": "स्टेशन",
+  "settings_u4o_kds_tips": "जानने लायक",
+  "settings_u4o_dev_lead": [
+    {
+      "declarations": [
+        "input vertical",
+        "input name"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "{name} के लिए ऐप चलाने वाले टिल, किचन स्क्रीन और वेटर फ़ोन। डिवाइस एक बार पेयर करें; उसके बाद आपकी टीम अपने अकाउंट से उस पर साइन इन करती है।",
+        "vertical=*": "{name} के लिए ऐप चलाने वाले टिल। डिवाइस एक बार पेयर करें; उसके बाद आपकी टीम अपने अकाउंट से उस पर साइन इन करती है।"
+      }
+    }
+  ],
+  "settings_u4o_dev_empty_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "बिलिंग काउंटर, किचन स्क्रीन या वेटर का फ़ोन पेयर करें। आपको उस डिवाइस के ऐप में डालने के लिए एक कोड मिलेगा।",
+        "vertical=*": "अपना बिलिंग काउंटर या कोई दूसरा टिल पेयर करें। आपको उस डिवाइस के ऐप में डालने के लिए एक कोड मिलेगा।"
+      }
+    }
+  ],
+  "settings_u4o_dev_pair_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ऐप इंस्टॉल किया हुआ टिल, किचन स्क्रीन या वेटर फ़ोन। आपको उस पर डालने के लिए एक कोड मिलेगा।",
+        "vertical=*": "ऐप इंस्टॉल किया हुआ टिल। आपको उस पर डालने के लिए एक कोड मिलेगा।"
+      }
+    }
+  ],
+  "settings_u4o_dev_online_note": "ऑनलाइन का मतलब है कि उसने पिछले 5 मिनट में संपर्क किया।",
+  "settings_u4o_dev_in_use": "उपयोग में डिवाइस",
+  "settings_u4o_dev_in_use_of": "आपके प्लान के {limit} में से {active} डिवाइस",
+  "settings_u4o_dev_this_device": "यह डिवाइस",
+  "settings_u4o_dev_hub_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "किचन हब",
+        "vertical=*": "स्टोर हब"
+      }
+    }
+  ],
+  "settings_u4o_dev_hub_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "दुकान में हमेशा चालू रहने वाला Windows PC, राउटर से तार से जुड़ा। ऐप वाले टिल और किचन स्क्रीन दुकान के नेटवर्क पर इसके ज़रिए ऑर्डर भेजते और पाते हैं, इंटरनेट बंद होने पर भी।",
+        "vertical=*": "दुकान में हमेशा चालू रहने वाला Windows PC, राउटर से तार से जुड़ा। ऐप वाले टिल दुकान के नेटवर्क पर इसके ज़रिए बिक्री भेजते और पाते हैं, इंटरनेट बंद होने पर भी।"
+      }
+    }
+  ],
+  "settings_u4o_dev_no_hub_manage": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तार से जुड़े Windows टिल या किचन PC को उसके ऐक्शन मेन्यू से हब बनाएं। हब के बिना हर डिवाइस सीधे क्लाउड से बात करता है।",
+        "vertical=*": "तार से जुड़े Windows टिल को उसके ऐक्शन मेन्यू से हब बनाएं। हब के बिना हर डिवाइस सीधे क्लाउड से बात करता है।"
+      }
+    }
+  ],
+  "settings_u4o_dev_make_hub_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ऐसा PC चुनें जो चालू रहे और केबल से राउटर से जुड़ा हो। दुकान के नेटवर्क के टिल और किचन स्क्रीन उससे जुड़ते हैं।",
+        "vertical=*": "ऐसा PC चुनें जो चालू रहे और केबल से राउटर से जुड़ा हो। दुकान के नेटवर्क के टिल उससे जुड़ते हैं।"
+      }
+    }
+  ],
+  "settings_u4o_dev_stop_hub_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "टिल और किचन स्क्रीन फिर से सीधे क्लाउड से बात करने लगते हैं।",
+        "vertical=*": "टिल फिर से सीधे क्लाउड से बात करने लगते हैं।"
+      }
+    }
+  ],
+  "settings_u4o_off_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "इंटरनेट जाने पर भी ऐप वाले टिल, किचन स्क्रीन और वेटर फ़ोन चालू रखें।",
+        "vertical=*": "इंटरनेट जाने पर भी ऐप वाले टिल चालू रखें।"
+      }
+    }
+  ],
+  "settings_u4o_off_sum_window": [
+    {
+      "declarations": [
+        "input vertical",
+        "input window"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "शेयर्ड टिल, किचन स्क्रीन और वेटर फ़ोन इंटरनेट के बिना {window} तक काम करते रहते हैं।",
+        "vertical=*": "शेयर्ड टिल इंटरनेट के बिना {window} तक बेचते रहते हैं।"
+      }
+    }
+  ],
+  "settings_u4o_off_sum_pay": "ऑफ़लाइन वे लेते हैं: {tenders}, हर डिवाइस पर हर आउटेज में {amount} तक।",
+  "settings_u4o_off_sum_approve": "मैनेजर {pct}% तक छूट मंज़ूर कर सकता है: हर ऑर्डर पर {order} और हर डिवाइस पर हर आउटेज में {outage}।",
+  "settings_u4o_off_approvals_desc": "स्टाफ़ खुद {pct}% तक छूट दे सकता है। उससे ज़्यादा पर मैनेजर अपने डिवाइस PIN से टिल पर इन सीमाओं में मंज़ूरी देता है।",
+  "settings_u4o_off_approvals_note": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "यही मंज़ूरी किचन में जा चुकी लाइन हटाने, ऐसा ऑर्डर रद्द करने और टिल की ऑफ़लाइन सीमा से बड़े पेमेंट पर भी लागू है। इन सीमाओं से ऊपर का काम कनेक्शन आने तक रुकता है।",
+        "vertical=*": "यही मंज़ूरी भेजा या भुगतान किया ऑर्डर रद्द करने और टिल की ऑफ़लाइन सीमा से बड़े पेमेंट पर भी लागू है। इन सीमाओं से ऊपर का काम कनेक्शन आने तक रुकता है।"
+      }
+    }
+  ],
+  "settings_u4o_notif_try": "आज़माएं",
+  "settings_u4o_notif_try_desc": "देखें कि सारांश कैसा दिखता है, या खुद को एक टेस्ट भेजें।",
+  "settings_u4o_notif_no_whatsapp": "WhatsApp सारांश अभी उपलब्ध नहीं हैं, इसलिए अभी हर सारांश ईमेल से जाता है।",
+  "settings_u4o_keys_lead": "कीज़ से दूसरे सॉफ़्टवेयर और AI टूल {name} के साथ काम कर पाते हैं। की से हुआ काम उसे बनाने वाले के नाम दर्ज होता है, इसलिए हर की को उतना ही दें जितना ज़रूरी हो।",
+  "settings_u4o_keys_ai_desc": "Claude या Cursor जैसे AI असिस्टेंट आपकी किसी एक की से आपके बिज़नेस की जानकारी देख और बदल सकते हैं। असिस्टेंट सेट करने वाले को नीचे की जानकारी चाहिए।",
+  "settings_u4o_keys_ai_setup": "सेटअप की जानकारी",
+  "settings_u4o_guest_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आपका QR टेबल मेन्यू और ऑनलाइन स्टोर कैसा दिखता और पढ़ा जाता है। सेव करने पर मेहमानों को बदलाव दिखते हैं।",
+        "vertical=*": "आपका ऑनलाइन स्टोर और होम पेज कैसा दिखता और पढ़ा जाता है। सेव करने पर ग्राहकों को बदलाव दिखते हैं।"
+      }
+    }
+  ],
+  "settings_u4o_guest_names_hint": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "डिश के हिंदी और मराठी नाम मेन्यू में, हर आइटम पर जोड़े जाते हैं।",
+        "vertical=*": "प्रोडक्ट के हिंदी और मराठी नाम आपके कैटलॉग में हर आइटम पर जोड़े जाते हैं।"
+      }
+    }
+  ],
+  "settings_u4o_guest_links_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तीन तक, जैसे पूरा मेन्यू PDF, टेबल बुकिंग या वाइन लिस्ट। About शीट और फ़ुटर में दिखते हैं।",
+        "vertical=*": "तीन तक, जैसे साइज़ गाइड, कैटलॉग PDF या बुकिंग पेज। About शीट और फ़ुटर में दिखते हैं।"
+      }
+    }
+  ],
+  "settings_u4o_guest_featured": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "फ़ीचर्ड डिश",
+        "vertical=*": "फ़ीचर्ड प्रोडक्ट"
+      }
+    }
+  ],
+  "settings_u4o_guest_featured_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आपकी पसंद, मेन्यू के ऊपर एक पंक्ति में। कुछ न चुनने पर पंक्ति में लोकप्रिय डिश दिखती हैं।",
+        "vertical=*": "आपकी पसंद, प्रोडक्ट के ऊपर एक पंक्ति में। कुछ न चुनने पर पंक्ति में लोकप्रिय प्रोडक्ट दिखते हैं।"
+      }
+    }
+  ],
+  "settings_u4o_guest_featured_menu_error": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "हम आपका मेन्यू लोड नहीं कर पाए, इसलिए अभी डिश नहीं चुनी जा सकतीं।",
+        "vertical=*": "हम आपके प्रोडक्ट लोड नहीं कर पाए, इसलिए अभी कुछ नहीं चुना जा सकता।"
+      }
+    }
+  ],
+  "settings_u4o_guest_featured_list": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "फ़ीचर्ड डिश, क्रम में",
+        "vertical=*": "फ़ीचर्ड प्रोडक्ट, क्रम में"
+      }
+    }
+  ],
+  "settings_u4o_guest_featured_add": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "डिश जोड़ें",
+        "vertical=*": "प्रोडक्ट जोड़ें"
+      }
+    }
+  ],
+  "settings_u4o_guest_featured_search": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "अपने मेन्यू में खोजें",
+        "vertical=*": "अपने प्रोडक्ट में खोजें"
+      }
+    }
+  ],
+  "settings_u4o_guest_featured_loading": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आपका मेन्यू लोड हो रहा है…",
+        "vertical=*": "आपके प्रोडक्ट लोड हो रहे हैं…"
+      }
+    }
+  ],
+  "settings_u4o_guest_featured_none": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "कोई डिश मेल नहीं खाती",
+        "vertical=*": "कोई प्रोडक्ट मेल नहीं खाता"
+      }
+    }
+  ],
+  "settings_u4o_guest_featured_missing": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू से हटा दी गई",
+        "vertical=*": "अब आपके कैटलॉग में नहीं"
+      }
+    }
+  ],
+  "settings_u4o_guest_featured_ph": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "शेफ़ की पसंद",
+        "vertical=*": "हमारी पसंद"
+      }
+    }
+  ],
+  "settings_u4o_guest_surprise_hint": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ऑनलाइन मेन्यू के ऊपर: किसी भी डिश पर ले जाता है।",
+        "vertical=*": "ऑनलाइन स्टोर के ऊपर: किसी भी प्रोडक्ट पर ले जाता है।"
+      }
+    }
+  ],
+  "settings_u4o_guest_show_online": "अपने ऑनलाइन स्टोर पर दिखाएं",
+  "settings_u4m_links_title": "भुगतान की दूसरी सेटिंग",
+  "settings_u4m_links_desc": "भुगतान एक से ज़्यादा पेज पर सेट होते हैं। बाकी यहाँ हैं।",
+  "settings_u4m_links_methods": "काउंटर क्या लेता है: नकद, कार्ड, UPI और वॉलेट।",
+  "settings_u4m_links_upi_qr": "स्कैन करके भुगतान के लिए आपकी UPI ID, और टेबल QR से ऑर्डर के नियम।",
+  "settings_u4m_links_upi": "आपकी UPI ID, ताकि ग्राहक स्कैन करके भुगतान कर सकें।",
+  "settings_u4m_links_gateways": "ऑनलाइन लिए गए भुगतान के लिए आपकी Razorpay या Stripe कुंजियाँ।",
+  "settings_u4m_methods_summary": "काउंटर {list} लेता है।",
+  "settings_u4m_currency_fixed": "दाम, बिल और रिपोर्ट रुपये में हैं। इसे अभी बदला नहीं जा सकता।",
+  "settings_u4m_pay_lead_upi": "UPI भुगतान सीधे अपनी UPI ID पर लें।",
+  "settings_u4m_upi_on": "चालू। काउंटर ग्राहक के स्कैन के लिए आपका UPI QR दिखा सकता है।",
+  "settings_u4m_upi_id_hint": "वह UPI ID जिस पर भुगतान जाता है। सेव करने के बाद जाँचने के लिए टेस्ट QR दिखाएँ।",
+  "settings_u4m_upi_name_hint": "वह नाम जो ग्राहक भुगतान से पहले अपने UPI ऐप में देखते हैं।",
+  "settings_u4m_upi_test": "अपनी UPI ID जाँचें",
+  "settings_u4m_gw_lead": "ऑनलाइन भुगतान लेने के लिए अपना Razorpay या Stripe खाता जोड़ें।",
+  "settings_u4m_gw_desc_razorpay": "ऑनलाइन लिए गए भुगतान के लिए कार्ड, UPI और नेटबैंकिंग, आपके Razorpay खाते में जमा।",
+  "settings_u4m_gw_webhook_step_title": "एक कदम बाकी: वेबहुक साइनिंग सीक्रेट जोड़ें",
+  "settings_u4m_gw_webhook_address": "वेबहुक पता",
+  "settings_u4m_gw_webhook_how": "अपने {name} डैशबोर्ड में इस पते पर नीचे बताए भुगतान इवेंट के साथ एक वेबहुक जोड़ें, फिर उसका साइनिंग सीक्रेट ऊपर चिपकाएँ।",
+  "settings_u4m_gw_no_address": "आपके खाते के लिए ऑनलाइन भुगतान सेट होते ही आपका वेबहुक पता यहाँ दिखेगा। सपोर्ट से पूछें, हम भेज देंगे।",
+  "settings_u4m_gw_events_names": "{name} में चुनने वाले इवेंट: {events}।",
+  "settings_u4m_gw_dev_address": "यह ऐप का अपना पता है, सिर्फ़ डेवलपमेंट के लिए।",
+  "settings_u4m_gw_check": "कुंजियाँ जाँचें",
+  "settings_u4m_gw_check_desc": "{name} से पूछता है कि क्या वह सेव की गई कुंजियाँ मानता है।",
+  "settings_u4m_gw_delete_desc": "कुंजियाँ फिर से जोड़ने तक ग्राहक {name} से ऑनलाइन भुगतान नहीं कर पाएँगे।",
+  "settings_u4m_apps_lead_shop": "ONDC या magicpin जैसे मार्केटप्लेस ऐप के ऑर्डर जो आप काउंटर पर दर्ज करते हैं, ताकि आपके खाते में बिक्री सही दर्ज हो।",
+  "settings_u4m_apps_strays_title": "फ़ूड डिलीवरी ऐप अभी भी चालू हैं",
+  "settings_u4m_apps_strays_body": "{apps} पहले चालू किए गए थे, इसलिए काउंटर अब भी इन्हें दिखाता है। ये खाने के ऑर्डर के लिए हैं। इन्हें बंद करके सेव करें।",
+  "settings_u4m_apps_strays_off": "इन्हें बंद करें",
+  "settings_u4m_apps_gstin": "ऐप का GSTIN",
+  "settings_u4m_apps_gstin_hint": "आपके राज्य का, {payee} के भेजे GST इनवॉइस से। आपका GST एक्सपोर्ट इन बिक्री को इसी पर दिखाता है।",
+  "settings_u4m_apps_rule_tax": "बिल में GST नहीं जुड़ता। इन ऑर्डर का GST ऐप भरता है, आप नहीं।",
+  "settings_u4m_apps_rule_reports": "आपका GST एक्सपोर्ट इन्हें अलग दिखाता है, हर ऐप की एक लाइन, काउंटर बिक्री के साथ नहीं।",
+  "settings_u4m_apps_legal": "GST कानून में ये ऐप ई-कॉमर्स ऑपरेटर हैं: ये धारा 9(5) के तहत 5% भरते हैं, और बिक्री हर ऑपरेटर GSTIN पर GSTR-1 टेबल 14(b) में जाती है। यह, और ऐप ऑर्डर पर पैकेजिंग चार्ज कैसे लगते हैं, अपने CA से पक्का करें।",
+  "settings_u4m_delivery_fee_places": "दूरी या इलाके के हिसाब से शुल्क",
+  "settings_u4m_delivery_fee_places_desc": "हर दूरी बैंड या मैप पर बनाए इलाके का अपना शुल्क और न्यूनतम ऑर्डर होता है।",
+  "settings_u4m_delivery_eta_row": "समय-सीमा कैसे तय होती है",
+  "settings_u4m_delivery_pay_pickup": "पिकअप पर भुगतान",
+  "settings_u4m_delivery_cod_phone": "बाद में भुगतान सिर्फ़ वेरिफ़ाइड फ़ोन से",
+  "settings_u4m_delivery_sms_desc": "आपके व्यवसाय के लिए SMS सेट होते ही राइडर को लिंक SMS से भेजता है। तब तक इसे डिलीवरी बोर्ड से शेयर करें।",
+  "settings_u4m_tax_lead_shop": "हर बिल पर GST, और आपके इनवॉइस के नंबर कैसे बनते हैं।",
+  "settings_u4m_tax_charge_on_shop": "हर बिल में GST जुड़ता है।",
+  "settings_u4m_tax_legal_missing_title": "ई-इनवॉइस के लिए आपका कानूनी नाम चाहिए",
+  "settings_u4m_tax_legal_missing_body": "ई-इनवॉइसिंग चालू है, पर कानूनी नाम खाली है। इसे अपने GST प्रमाणपत्र के अनुसार भरें, वरना पोर्टल आपके ई-इनवॉइस नहीं लेगा।",
+  "settings_u4m_tax_g_invoices": "दरें और इनवॉइस नंबर",
+  "settings_u4m_tax_g_invoices_desc": "बिल पर GST कैसे निकलता है, और उसके इनवॉइस का नंबर कैसे बनता है।",
+  "settings_u4m_tax_g_einvoice_desc": "GST-पंजीकृत खरीदारों के बिलों के लिए। सरकारी पोर्टल हर एक को एक संदर्भ नंबर देता है।",
+  "settings_u4m_tax_rate_desc": "उन आइटम के लिए जिनकी अपनी दर नहीं है।",
+  "settings_u4m_tax_aato": "पिछले साल का टर्नओवर",
+  "settings_u4m_tax_aato_hint": "पिछले वित्त वर्ष में आपके PAN के हर GSTIN की कुल बिक्री। ₹10 करोड़ से पोर्टल बिल के 30 दिन के भीतर ही ई-इनवॉइस लेता है, इसलिए हम 20वें दिन याद दिलाते हैं।",
+  "settings_u4m_tax_aato_note": "GST में पिछले साल के टर्नओवर को एग्रीगेट एनुअल टर्नओवर (AATO) कहते हैं।",
+  "settings_u4m_promo_own_title": "आपके ऑफ़र",
+  "settings_u4m_promo_own_desc": "काउंटर इन्हें हर उस बिल पर लगाता है जिस पर ये लागू होते हैं।",
+  "settings_u4m_promo_brand_desc": "मुख्य कार्यालय इन्हें हर आउटलेट के लिए तय करता है। प्रमोशन चालू रहने तक ये यहाँ लागू होते हैं, और इन्हें सिर्फ़ मुख्य कार्यालय बदल सकता है।",
+  "settings_u4m_promo_set_by": "{brand} मुख्यालय द्वारा तय",
+  "settings_u4m_promo_set_by_hq": "मुख्य कार्यालय द्वारा तय",
+  "settings_u4m_promo_report_desc": "हर ऑफ़र कैसा रहा: जिन बिलों पर लगा, यूनिट और दी गई छूट।",
+  "settings_u4m_promo_report_link": "ऑफ़र रिपोर्ट खोलें",
+  "settings_u4m_offers_empty_desc": "जिन बिलों पर काउंटर पर ऑफ़र लगा, वे यहाँ दिखते हैं। कूपन कोड ऑफ़र नहीं हैं: उनकी गिनती अलग होती है।",
+  "settings_u4m_offers_coupons_note": "यहाँ सिर्फ़ वे ऑफ़र गिने जाते हैं जो काउंटर खुद लगाता है। कूपन कोड की छूट आपके कूपन के साथ अलग गिनी जाती है।",
+  "settings_u4m_billing_plans_desc": "हर प्लान इस व्यवसाय के लिए क्या जोड़ता है। हर प्लान में GST बिलिंग शामिल है।"
 }

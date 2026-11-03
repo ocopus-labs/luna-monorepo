@@ -1,4 +1,4 @@
-import type { CapabilityReason } from '@ocopus/domain/browser';
+import type { CapabilityReason, Vertical } from '@ocopus/domain/browser';
 import { m } from '@ocopus/i18n/messages';
 import type { IconName } from '@ocopus/ui';
 
@@ -441,11 +441,32 @@ export function activeSection(pathname: string, base: string): RailItem | null {
   return best;
 }
 
-export function visibleRail(access: SettingsAccess): RailGroup[] {
+/**
+ * Sections that only mean something where food is collected at a counter:
+ * the public order board ("Preparing" / "Ready" numbers). A shop or a salon
+ * doesn't see it in the rail (hidden, not relabelled: archetypes.md §7);
+ * access is unchanged, so a saved board keeps working.
+ */
+const FOOD_SERVICE_ONLY: ReadonlySet<SettingsSectionId> = new Set(['order-board']);
+
+export function visibleRail(
+  access: SettingsAccess,
+  vertical: Vertical = 'restaurant',
+): RailGroup[] {
   return SETTINGS_RAIL.map((g) => ({
     ...g,
-    items: g.items.filter((i) => access.sections[i.id].read),
+    items: g.items
+      .filter(
+        (i) =>
+          access.sections[i.id].read && (vertical === 'restaurant' || !FOOD_SERVICE_ONLY.has(i.id)),
+      )
+      .map((i) => (i.id === 'payments' ? { ...i, label: paymentsLabel(access) } : i)),
   })).filter((g) => g.items.length > 0);
+}
+
+/** "UPI and QR ordering" only where QR ordering exists; else just "UPI payments". */
+export function paymentsLabel(access: SettingsAccess): string {
+  return access.qrOrdering.read ? m.settings_rail_payments() : m.settings_u4_rail_upi();
 }
 
 /**

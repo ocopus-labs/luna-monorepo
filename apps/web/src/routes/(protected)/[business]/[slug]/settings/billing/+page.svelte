@@ -29,7 +29,17 @@
     type RazorpaySubscriptionResponse,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Alert, Button, ErrorState, Icon, PageHeader, Skeleton, toast } from '@ocopus/ui';
+  import {
+    Alert,
+    Button,
+    ErrorState,
+    Icon,
+    ListSkeleton,
+    PageHeader,
+    Section,
+    Skeleton,
+    toast,
+  } from '@ocopus/ui';
   import { goto, invalidate } from '$app/navigation';
   import { page } from '$app/state';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
@@ -42,6 +52,7 @@
   import { METRIC_COPY, billingDate } from '$lib/billing/copy';
   import { suggestedPlanSlug } from '$lib/onboarding/plan-intent';
   import { publicEnv } from '$lib/env';
+  import { businessVertical } from '$lib/i18n/vertical';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
@@ -54,6 +65,13 @@
    * billing date, cancel to Free, resume, keep a plan over a scheduled
    * downgrade, open the payment portal, read invoices and edit the GST
    * billing details. Managers read the plan and usage only.
+   *
+   * UI-4f: one page rhythm (`PageHeader`, then blocks 40 px apart, each a
+   * `Section`): the plan (the page's one raised surface), usage against the
+   * plan's limits (the one place a chart answers a question: a ring per
+   * limit), plans, invoices and billing details. The plan named in the
+   * summary and the card marked "Current plan" come from the same
+   * `billing.plan` (#392), so they never disagree.
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -89,6 +107,7 @@
   );
 
   const b = $derived(billing.data ?? null);
+  const food = $derived(businessVertical() === 'restaurant');
   const owner = $derived(b?.canManage === true);
   const plans = $derived(catalog.data?.plans ?? []);
   const freePlan = $derived(plans.find((p) => isFreePlan(p)) ?? null);
@@ -278,73 +297,55 @@
   ><title>{m.billing_page_title()} · {ws.name} · {env.PUBLIC_APP_NAME}</title></svelte:head
 >
 
-{#snippet sectionHead(id: string, title: string, description: string)}
-  <div class="flex flex-col gap-1">
-    <h2 {id} class="scroll-mt-6 text-base font-semibold text-foreground">{title}</h2>
-    <p class="max-w-prose text-sm leading-6 text-pretty text-muted-foreground">{description}</p>
-  </div>
-{/snippet}
-
 {#snippet usageBlock(readOnly: boolean)}
-  <section aria-labelledby="usage" class="mt-12 flex flex-col gap-5 border-t pt-8">
-    {@render sectionHead(
-      'usage',
-      m.billing_page_usage(),
-      m.billing_page_usage_desc({ name: ws.name }),
-    )}
+  <Section
+    id="usage"
+    title={m.billing_page_usage()}
+    description={m.billing_page_usage_desc({ name: ws.name })}
+    loading={usageSection.current.status === 'loading'}
+    error={usageSection.current.status === 'error'
+      ? {
+          message: usageSection.current.error.message,
+          onRetry: () => void usage.refetch(),
+          retrying: usage.isFetching,
+        }
+      : null}
+    class="scroll-mt-6"
+  >
     {#if usageSection.current.status === 'loading'}
-      <ul
-        class="flex flex-col divide-y border-y"
-        aria-busy="true"
-        aria-label={m.billing_page_usage_loading()}
-      >
-        {#each [0, 1] as i (i)}
-          <li class="grid items-center gap-6 py-4 sm:grid-cols-[13rem_minmax(0,1fr)_auto]">
-            <Skeleton class="h-4 w-28" /><Skeleton class="h-2 w-full" /><Skeleton
-              class="h-6 w-16"
-            />
-          </li>
-        {/each}
-      </ul>
-    {:else if usageSection.current.status === 'error'}
-      <ErrorState
-        level={3}
-        title={m.billing_page_usage_error()}
-        message={usageSection.current.error.message}
-        onRetry={() => usage.refetch()}
-        retrying={usage.isFetching}
-        class="items-start text-left"
-      />
+      <ListSkeleton rows={2} plain />
     {:else if usage.data}
       <UsageMeters usage={usage.data} upgradeHref={readOnly ? null : '#plans'} />
     {/if}
-  </section>
+  </Section>
 {/snippet}
 
 {#snippet invoicesBlock(portal: boolean)}
-  <section aria-labelledby="invoices" class="mt-12 flex scroll-mt-6 flex-col gap-5 border-t pt-8">
-    {@render sectionHead('invoices', m.billing_inv_invoices(), m.billing_page_invoices_desc())}
-    <InvoiceList client={ws.client} businessId={ws.businessId} />
-    {#if portal}
-      <div class="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
-        <p class="text-sm text-muted-foreground">
-          {m.billing_page_portal_desc()}
-        </p>
-        <Button variant="outline" loading={openingPortal} onclick={openPortal}>
-          {m.billing_page_open_portal()}
-          <Icon name="arrow-up-right" size={16} />
-        </Button>
-      </div>
-    {/if}
-  </section>
+  <Section
+    id="invoices"
+    title={m.billing_inv_invoices()}
+    description={m.billing_page_invoices_desc()}
+    class="scroll-mt-6"
+  >
+    <div class="flex flex-col gap-4">
+      <InvoiceList client={ws.client} businessId={ws.businessId} />
+      {#if portal}
+        <div class="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
+          <p class="text-sm text-muted-foreground">
+            {m.billing_page_portal_desc()}
+          </p>
+          <Button variant="outline" loading={openingPortal} onclick={openPortal}>
+            {m.billing_page_open_portal()}
+            <Icon name="arrow-up-right" size={16} />
+          </Button>
+        </div>
+      {/if}
+    </div>
+  </Section>
 {/snippet}
 
-<div class="flex flex-col">
-  <PageHeader
-    class="pb-8 sm:pb-10"
-    title={m.billing_page_title()}
-    description={m.billing_page_lead()}
-  />
+<div class="flex flex-col gap-10">
+  <PageHeader title={m.billing_page_title()} description={m.billing_page_lead()} />
 
   <div class="flex flex-col gap-4">
     {#if actionError}
@@ -493,20 +494,19 @@
   {:else if b}
     {@render usageBlock(false)}
 
-    <section
-      aria-labelledby="plans"
-      class="mt-12 flex scroll-mt-6 flex-col gap-5 border-t pt-8"
-      id="plans-section"
+    <Section
+      id="plans"
+      title={m.billing_plans()}
+      description={onSale && b.gateway !== 'razorpay' && !b.hasPaidSubscription
+        ? m.billing_page_plans_desc_autopay()
+        : onSale && b.gateway === 'dodo'
+          ? m.billing_page_plans_desc_dodo()
+          : food
+            ? m.billing_page_plans_desc()
+            : m.settings_u4m_billing_plans_desc()}
+      loading={plansSection.current.status === 'loading'}
+      class="scroll-mt-6"
     >
-      {@render sectionHead(
-        'plans',
-        m.billing_plans(),
-        onSale && b.gateway !== 'razorpay' && !b.hasPaidSubscription
-          ? m.billing_page_plans_desc_autopay()
-          : onSale && b.gateway === 'dodo'
-            ? m.billing_page_plans_desc_dodo()
-            : m.billing_page_plans_desc(),
-      )}
       {#if plansSection.current.status === 'loading'}
         <div
           class="@container flex flex-col gap-5"
@@ -557,25 +557,22 @@
           {suggestedSlug}
         />
       {/if}
-    </section>
+    </Section>
 
     {@render invoicesBlock(b.hasBillingAccount)}
 
-    <section
-      aria-labelledby="billing-details"
-      class="mt-12 flex scroll-mt-6 flex-col gap-5 border-t pt-8"
+    <Section
+      id="billing-details"
+      title={m.billing_page_details()}
+      description={m.billing_page_details_desc()}
+      class="scroll-mt-6"
     >
-      {@render sectionHead(
-        'billing-details',
-        m.billing_page_details(),
-        m.billing_page_details_desc(),
-      )}
       <BillingDetailsForm
         client={ws.client}
         businessId={ws.businessId}
         readOnly={!ws.access.billingDetailsWrite}
       />
-    </section>
+    </Section>
   {/if}
 </div>
 

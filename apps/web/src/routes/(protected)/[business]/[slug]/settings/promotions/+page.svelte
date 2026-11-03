@@ -1,10 +1,12 @@
 <script lang="ts">
   import {
     archiveScheme,
+    brandOverrideKeys,
     catalogKeys,
     createScheme,
     fetchCatalogItems,
     fetchMenuCategories,
+    fetchOutletBrandCatalog,
     fetchSchemes,
     schemeKeys,
     settingsKeys,
@@ -19,17 +21,19 @@
     Badge,
     Button,
     ConfirmDialog,
-    EmptyState,
+    ErrorState,
     Icon,
+    ListSkeleton,
+    PageEmpty,
     PageHeader,
-    Skeleton,
+    RowActions,
+    Section,
     toast,
   } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
-  import SectionError from '$lib/settings/SectionError.svelte';
   import PromotionSheet from '$lib/settings/promotions/PromotionSheet.svelte';
   import { appliesToText, categoryOptions, itemOptions } from '$lib/settings/promotions/targets';
   import {
@@ -48,6 +52,12 @@
    * a scheme applies to everything, categories, or chosen items, styles and
    * variants (picked from the catalog, searched on the server); the Offers
    * report shows how each one did.
+   *
+   * UI-4f: the outlet's own offers, then the brand's as read-only rows that
+   * say "Set by {brand} HQ" (the brand's name from the outlet's brand
+   * catalog), the overlap rules as the footnote of the list they govern, and
+   * the Offers report linked under the lists (never ahead of an empty
+   * state). Row actions sit in the row menu.
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -168,6 +178,18 @@
       archiving = false;
     }
   }
+  // The brand's name for "Set by {brand} HQ", read only when brand offers are listed.
+  const brandCatalog = createQuery(() => ({
+    queryKey: brandOverrideKeys.brand(ws.businessId),
+    queryFn: () => fetchOutletBrandCatalog(ws.client, ws.businessId),
+    staleTime: 60_000,
+    enabled: brand.length > 0,
+  }));
+  const setBy = $derived(
+    brandCatalog.data?.brandName
+      ? m.settings_u4m_promo_set_by({ brand: brandCatalog.data.brandName })
+      : m.settings_u4m_promo_set_by_hq(),
+  );
 </script>
 
 <svelte:head
@@ -176,32 +198,17 @@
   ></svelte:head
 >
 
-<PageHeader
-  class="pb-8 sm:pb-10"
-  title={m.settings_rail_promotions()}
-  description={m.settings_promo_lead()}
->
-  {#snippet actions()}
-    <Button variant="outline" href="{ws.base}/promotions/report" data-offers-report-link
-      ><Icon name="analytics" /> {m.settings_promo_report_link()}</Button
-    >
-    {#if writable && promotions.data && own.length > 0}
-      <Button onclick={() => openSheet(null)}>{m.settings_promo_add()}</Button>
-    {/if}
-  {/snippet}
-</PageHeader>
-
 {#snippet row(p: SchemeView, editable: boolean)}
   {@const state = promotionState(p, today)}
   {@const when = promotionWhen(p)}
-  <li class="flex flex-col gap-2 py-4" data-promotion-row>
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <div class="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
-        <span class="flex items-center gap-2">
+  <li class="flex min-h-14 flex-col gap-1 py-3" data-promotion-row>
+    <div class="flex items-center gap-4">
+      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span class="flex flex-wrap items-center gap-2">
           <span class="text-sm font-medium text-foreground">{p.name}</span>
-          <Badge tone={STATE_TONE[state]}>{stateLabel(state)}</Badge>
+          {#if state !== 'running'}<Badge tone={STATE_TONE[state]}>{stateLabel(state)}</Badge>{/if}
         </span>
-        <span class="text-sm text-pretty text-muted-foreground">
+        <span class="text-[0.8125rem] leading-5 text-pretty text-muted-foreground">
           {[
             promotionOffer(p, ws.currency),
             appliesTo(p),
@@ -211,32 +218,29 @@
             .filter(Boolean)
             .join(' · ')}
         </span>
+        {#if !editable}
+          <span class="flex items-center gap-1.5 text-xs text-muted-foreground" data-brand-set>
+            <Icon name="lock" size={16} class="shrink-0" />{setBy}
+          </span>
+        {/if}
       </div>
       {#if editable && writable}
-        <div class="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={m.settings_promo_edit_title({ name: p.name })}
-            onclick={() => openSheet(p)}>{m.common_edit()}</Button
-          >
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy === p.id}
-            aria-label={p.active
-              ? m.settings_promo_pause_named({ name: p.name })
-              : m.settings_promo_resume_named({ name: p.name })}
-            onclick={() => setActive(p, !p.active)}
-            >{p.active ? m.settings_promo_pause() : m.settings_promo_resume()}</Button
-          >
-          <Button
-            variant="destructive-ghost"
-            size="sm"
-            aria-label={m.settings_promo_archive_named({ name: p.name })}
-            onclick={() => askArchive(p)}>{m.settings_promo_archive()}</Button
-          >
-        </div>
+        <RowActions
+          label={p.name}
+          actions={[
+            { label: m.common_edit(), icon: 'edit', onSelect: () => openSheet(p) },
+            {
+              label: p.active ? m.settings_promo_pause() : m.settings_promo_resume(),
+              onSelect: () => void setActive(p, !p.active),
+            },
+            {
+              label: m.settings_promo_archive(),
+              variant: 'destructive',
+              separatorBefore: true,
+              onSelect: () => askArchive(p),
+            },
+          ]}
+        />
       {/if}
     </div>
     {#if rowError?.id === p.id}
@@ -245,66 +249,88 @@
   </li>
 {/snippet}
 
-{#if promotions.isError}
-  <SectionError
-    what={m.settings_promo_noun()}
-    message={toPresentedError(promotions.error).message}
-    onRetry={() => promotions.refetch()}
-    retrying={promotions.isFetching}
-  />
-{:else if !promotions.data}
-  <div class="flex flex-col divide-y border-y" aria-busy="true">
-    <span class="sr-only">{m.settings_promo_loading()}</span>
-    {#each [0, 1, 2] as i (i)}
-      <div class="flex items-center gap-4 py-4">
-        <div class="flex flex-1 flex-col gap-2">
-          <Skeleton class="h-4 w-40" /><Skeleton class="h-4 w-72 max-w-full" />
-        </div>
-        <Skeleton class="h-9 w-48 rounded-lg" />
-      </div>
-    {/each}
-  </div>
-{:else}
-  {#if own.length === 0}
-    <EmptyState
-      icon="tag"
-      align="start"
-      title={m.settings_promo_empty_title()}
-      description={m.settings_promo_empty_desc()}
-    >
-      {#snippet actions()}
-        {#if writable}<Button onclick={() => openSheet(null)}>{m.settings_promo_add()}</Button>{/if}
-      {/snippet}
-    </EmptyState>
+{#snippet rulesNote()}
+  <span class="flex flex-col gap-1">
+    <span>{m.settings_promo_rules_order()}</span>
+    <span>{m.settings_promo_rules_staff()}</span>
+  </span>
+{/snippet}
+
+{#snippet reportLink()}
+  <a
+    href="{ws.base}/promotions/report"
+    class="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline"
+    data-offers-report-link
+    ><Icon name="analytics" size={16} />{m.settings_u4m_promo_report_link()}</a
+  >
+{/snippet}
+
+<div class="flex flex-col gap-10">
+  <PageHeader title={m.settings_rail_promotions()} description={m.settings_promo_lead()}>
+    {#snippet actions()}
+      {#if writable && promotions.data && own.length > 0}
+        <Button onclick={() => openSheet(null)}>{m.settings_promo_add()}</Button>
+      {/if}
+    {/snippet}
+  </PageHeader>
+
+  {#if !promotions.data && promotions.isError}
+    <ErrorState
+      title={m.settings_section_error_title({ what: m.settings_promo_noun() })}
+      message={m.settings_section_error_body({
+        message: toPresentedError(promotions.error).message,
+      })}
+      onRetry={() => promotions.refetch()}
+      retrying={promotions.isFetching}
+    />
+  {:else if !promotions.data}
+    <Section title={m.settings_u4m_promo_own_title()} loading>
+      <ListSkeleton rows={3} plain />
+    </Section>
   {:else}
-    <ul class="flex flex-col divide-y border-y" aria-label={m.settings_promo_list_aria()}>
-      {#each own as p (p.id)}{@render row(p, true)}{/each}
-    </ul>
-  {/if}
+    {#if !writable}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
 
-  {#if brand.length > 0}
-    <section class="mt-10 flex flex-col gap-3" aria-labelledby="brand-promos-title">
-      <div class="flex flex-col gap-1">
-        <h2 id="brand-promos-title" class="text-base font-semibold text-foreground">
-          {m.settings_promo_brand_title()}
-        </h2>
-        <p class="text-sm text-muted-foreground">{m.settings_promo_brand_desc()}</p>
-      </div>
-      <ul class="flex flex-col divide-y border-y">
-        {#each brand as p (p.id)}{@render row(p, false)}{/each}
-      </ul>
-    </section>
-  {/if}
+    {#if own.length === 0}
+      <PageEmpty
+        kind="first-run"
+        icon="tag"
+        title={m.settings_promo_empty_title()}
+        description={m.settings_promo_empty_desc()}
+        action={writable ? { label: m.settings_promo_add(), onclick: () => openSheet(null) } : null}
+      />
+    {:else}
+      <Section
+        title={m.settings_u4m_promo_own_title()}
+        count={own.length}
+        description={m.settings_u4m_promo_own_desc()}
+        footnote={rulesNote}
+      >
+        <ul class="flex flex-col divide-y border-y" aria-label={m.settings_promo_list_aria()}>
+          {#each own as p (p.id)}{@render row(p, true)}{/each}
+        </ul>
+      </Section>
+    {/if}
 
-  <div class="mt-8 flex max-w-2xl flex-col gap-2 text-sm text-muted-foreground">
-    <p>{m.settings_promo_rules_order()}</p>
-    <p>{m.settings_promo_rules_staff()}</p>
-  </div>
+    {#if brand.length > 0}
+      <Section
+        title={m.settings_promo_brand_title()}
+        count={brand.length}
+        description={m.settings_u4m_promo_brand_desc()}
+        footnote={own.length === 0 ? rulesNote : undefined}
+      >
+        <ul class="flex flex-col divide-y border-y" aria-label={m.settings_promo_brand_title()}>
+          {#each brand as p (p.id)}{@render row(p, false)}{/each}
+        </ul>
+      </Section>
+    {/if}
 
-  {#if !writable}
-    <div class="pt-6"><ReadOnlyNote text={MANAGERS_PLUS} /></div>
+    {#if own.length > 0 || brand.length > 0}
+      <Section title={m.settings_offers_title()} description={m.settings_u4m_promo_report_desc()}>
+        {@render reportLink()}
+      </Section>
+    {/if}
   {/if}
-{/if}
+</div>
 
 <PromotionSheet
   bind:open={sheetOpen}

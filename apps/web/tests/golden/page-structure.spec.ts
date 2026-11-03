@@ -77,6 +77,20 @@ const PAGES: { name: string; path: () => string }[] = [
   { name: 'campaigns', path: () => `${STORE}/campaigns` },
   { name: 'coupons', path: () => `${STORE}/coupons` },
   { name: 'assistant', path: () => `${STORE}/assistant` },
+  // UI-4f: Settings on the Settings-form archetype.
+  { name: 'settings-general', path: () => `${STORE}/settings` },
+  { name: 'settings-hours', path: () => `${STORE}/settings/hours` },
+  { name: 'settings-payment-methods', path: () => `${STORE}/settings/payment-methods` },
+  { name: 'settings-payment-gateways', path: () => `${STORE}/settings/payments/credentials` },
+  { name: 'settings-tax', path: () => `${STORE}/settings/tax` },
+  { name: 'settings-promotions', path: () => `${STORE}/settings/promotions` },
+  { name: 'settings-online-store', path: () => `${STORE}/settings/online-ordering` },
+  { name: 'settings-guest-pages', path: () => `${STORE}/settings/guest-pages` },
+  { name: 'settings-devices', path: () => `${STORE}/settings/devices` },
+  { name: 'settings-offline', path: () => `${STORE}/settings/offline` },
+  { name: 'settings-notifications', path: () => `${STORE}/settings/notifications` },
+  { name: 'settings-features', path: () => `${STORE}/settings/features` },
+  { name: 'settings-billing', path: () => `${STORE}/settings/billing` },
 ];
 
 interface PageBaseline {

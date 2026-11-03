@@ -26,6 +26,7 @@ import PageHeader from '../src/page/PageHeader.svelte';
 import TableSkeleton from '../src/page/TableSkeleton.svelte';
 import KpiHarness from './fixtures/KpiHarness.svelte';
 import SectionHarness from './fixtures/SectionHarness.svelte';
+import SettingsGroupHarness from './fixtures/SettingsGroupHarness.svelte';
 import { expectAccessible } from './axe';
 
 const NBSP = String.fromCharCode(0xa0);
@@ -468,6 +469,14 @@ describe('page parts', () => {
     expect(container.textContent).not.toContain('350 products');
     await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(onClear).toHaveBeenCalledOnce();
+  });
+
+  it('SettingsGroup puts its aside status beside the title (UI-4f)', async () => {
+    const { container } = render(SettingsGroupHarness);
+    const heading = screen.getByRole('heading', { name: 'PIN' });
+    expect(heading.parentElement?.contains(screen.getByTestId('aside'))).toBe(true);
+    expect(screen.getByRole('region', { name: 'PIN' })).toBeTruthy();
+    await expectAccessible(container);
   });
 
   it('FormFooter states the change count in words', () => {

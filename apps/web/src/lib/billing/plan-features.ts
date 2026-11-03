@@ -6,6 +6,7 @@ import {
   LAUNCH_CONFIG,
   TIER_ORDER,
   getFeatureTypeConfig,
+  verticalOf,
   type FeatureTier,
 } from '@ocopus/domain/browser';
 import { m } from '@ocopus/i18n/messages';
@@ -100,6 +101,19 @@ export function tierOwnFeatures(tier: FeatureTier, type: string): string[] {
   ).map((f) => f.slug);
 }
 
+/**
+ * The plan's one-line theme. The seeded descriptions are written for food
+ * businesses ("billing, KOT, tables"), so other verticals don't get them
+ * (UI-4f: a clothing chain read about KOT and tables); their cards lead with
+ * the feature list instead.
+ */
+export function planBlurb(
+  plan: { readonly description?: string | null },
+  type: string,
+): string | null {
+  return plan.description && verticalOf(type) === 'restaurant' ? plan.description : null;
+}
+
 export interface TierFeatures {
   /** "Everything in Growth, plus"; null on Free. */
   readonly lead: string | null;
@@ -108,20 +122,25 @@ export interface TierFeatures {
 
 /**
  * The card's feature list for a tier. Free names what it runs on (POS, GST
- * bills, KOT, tables and menu, two picks); every paid tier says what it adds
- * over the tier below.
+ * bills, kitchen tickets and tables where the business type has them, the
+ * menu or catalog, two picks); every paid tier says what it adds over the
+ * tier below.
  */
 export function tierFeatures(tier: FeatureTier, type: string): TierFeatures {
   if (tier === 'FREE') {
+    const cfg = getFeatureTypeConfig(type);
+    const offered = new Set([...cfg.coreFeatures, ...cfg.availableFeatures]);
     return {
       lead: null,
       lines: [
         m.billing_feature_pos(),
-        m.billing_feature_kot(),
-        m.billing_feature_tables_menu({
-          tables: getFeatureLabel('tables', type),
-          menu: getFeatureLabel('menu', type).toLowerCase(),
-        }),
+        ...(offered.has('kds') ? [m.billing_feature_kot()] : []),
+        offered.has('tables')
+          ? m.billing_feature_tables_menu({
+              tables: getFeatureLabel('tables', type),
+              menu: getFeatureLabel('menu', type).toLowerCase(),
+            })
+          : getFeatureLabel('menu', type),
         m.billing_feature_email_receipts(),
         m.billing_feature_picks({ count: FREE_PICK_LIMIT, picks: pickList(type) }),
       ],

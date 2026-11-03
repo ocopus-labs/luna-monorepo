@@ -23,18 +23,23 @@
   import {
     Button,
     Combobox,
+    ErrorState,
     Field,
     FileButton,
     FormSkeleton,
     Icon,
+    Img,
     Input,
     MoneyInput,
     PageHeader,
     Select,
+    SettingRow,
+    SettingsGroup,
     Textarea,
     toast,
   } from '@ocopus/ui';
-  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
+  import { businessVertical } from '$lib/i18n/vertical';
+  import { cloudImage } from '$lib/media/image';
   import { imageToDataUrl, timezoneOptions } from '$lib/onboarding/essentials';
   import { MANAGERS_PLUS, OWNERS_ONLY } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
@@ -42,9 +47,7 @@
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import RateInEffect from '$lib/settings/RateInEffect.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
-  import ReadOnlyRow from '$lib/settings/ReadOnlyRow.svelte';
-  import SaveBar from '$lib/settings/SaveBar.svelte';
-  import SectionError from '$lib/settings/SectionError.svelte';
+  import SettingsSave from '$lib/settings/SettingsSave.svelte';
   import { publicEnv } from '$lib/env';
   import { guestNoticeHref } from '$lib/store/guest-notice';
   import { businessTypeLabel } from '$lib/settings/feature-labels';
@@ -53,6 +56,12 @@
    * Settings › General (PRD 16 §5.2): identity and logo (owners), defaults
    * (owners and managers), the business type read-only with a link to
    * Features. Each part saves with its own section version (BE-SET-02).
+   *
+   * UI-4f: the Settings-form archetype (archetypes.md §1): groups of
+   * label/description rows (`SettingsGroup`, `SettingRow`) and one shared
+   * `FormFooter` (`SettingsSave`). Readers see the same rows with the values
+   * as text. The till's starting order type (dine-in vs takeaway) is a
+   * food-service setting, hidden for other verticals.
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -351,6 +360,9 @@
     }
   }
 
+  const vertical = $derived(businessVertical());
+  /** Dine-in vs takeaway only exists where food is served. */
+  const orderTypes = $derived(vertical === 'restaurant');
   const ie = $derived(identity.visibleErrors);
   const de = $derived(defaults.visibleErrors);
 </script>
@@ -360,415 +372,462 @@
   ></svelte:head
 >
 
-<PageHeader
-  class="pb-8 sm:pb-10"
-  title={m.settings_rail_general()}
-  description={m.settings_general_lead({ name: ws.name })}
-/>
-
-{#if business.isError}
-  <SectionError
-    what={m.settings_general_noun_details()}
-    message={toPresentedError(business.error).message}
-    onRetry={() => business.refetch()}
-    retrying={business.isFetching}
+<div class="flex flex-col gap-10">
+  <PageHeader
+    title={m.settings_rail_general()}
+    description={m.settings_general_lead({ name: ws.name })}
   />
-{:else}
-  <SettingsBlock
-    id="identity"
-    title={m.settings_general_identity()}
-    description={m.settings_general_identity_desc()}
-  >
-    {#if !identity.loaded}
-      <FormSkeleton rows={4} />
-    {:else if !identity.editable && identity.draft}
-      {@const d = identity.draft}
-      <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-        <ReadOnlyRow label={m.settings_general_business_name()} value={d.name} />
-        <ReadOnlyRow label={m.settings_general_website()} value={d.website} />
-        <ReadOnlyRow
-          label={m.settings_general_address()}
-          value={[d.street, d.city, d.state, d.postalCode].filter(Boolean).join(', ')}
-        />
-        <ReadOnlyRow label={m.common_phone()} value={d.phone} />
-        <ReadOnlyRow label={m.settings_general_email()} value={d.email} />
-        <ReadOnlyRow label={m.settings_general_description()} value={d.description} />
-      </div>
-      <ReadOnlyNote text={OWNERS_ONLY} />
-    {:else if identity.draft}
-      <ConflictAlert form={identity} />
-      <div class="flex flex-col gap-5">
-        <Field.Root invalid={!!ie.name} required>
-          <Field.Label>{m.settings_general_business_name()}</Field.Label>
-          <Input bind:value={identity.draft.name} maxlength={100} autocomplete="organization" />
-          <Field.Error message={ie.name} />
-        </Field.Root>
-        <Field.Root invalid={!!ie.description}>
-          <Field.Label>{m.settings_general_description()}</Field.Label>
-          <Textarea bind:value={identity.draft.description} rows={3} maxlength={500} showCount />
-          <Field.Description>{m.settings_general_description_hint()}</Field.Description>
-          <Field.Error message={ie.description} />
-        </Field.Root>
-        <Field.Root>
-          <Field.Label>{m.settings_general_street()}</Field.Label>
-          <Input bind:value={identity.draft.street} autocomplete="street-address" maxlength={255} />
-        </Field.Root>
-        <div class="grid gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_7rem]">
-          <Field.Root>
-            <Field.Label>{m.settings_general_city()}</Field.Label>
-            <Input bind:value={identity.draft.city} autocomplete="address-level2" maxlength={100} />
-          </Field.Root>
-          <Field.Root>
-            <Field.Label>{m.settings_general_state()}</Field.Label>
-            <Select
-              options={stateOptions}
-              placeholder={m.settings_general_state_placeholder()}
-              bind:value={identity.draft.state}
-            />
-          </Field.Root>
-          <Field.Root invalid={!!ie.postalCode}>
-            <Field.Label>{m.settings_general_pincode()}</Field.Label>
-            <Input
-              bind:value={identity.draft.postalCode}
-              inputmode="numeric"
-              maxlength={6}
-              autocomplete="postal-code"
-            />
-            <Field.Error message={ie.postalCode} />
-          </Field.Root>
-        </div>
-        <div class="flex flex-col gap-2">
-          <p class="text-sm font-medium text-foreground">{m.settings_general_pin()}</p>
-          <p class="text-sm text-muted-foreground">{m.settings_general_pin_hint()}</p>
-          <LocationPicker
-            value={identity.draft.pin}
-            onChange={(at) => identity.draft && (identity.draft.pin = at)}
-            label={m.settings_general_pin()}
-            class="h-56"
-          />
-        </div>
-        <div class="grid gap-5 sm:grid-cols-2">
-          <Field.Root invalid={!!ie.phone}>
-            <Field.Label>{m.common_phone()}</Field.Label>
-            <Input
-              bind:value={identity.draft.phone}
-              type="tel"
-              inputmode="tel"
-              autocomplete="tel"
-            />
-            <Field.Error message={ie.phone} />
-          </Field.Root>
-          <Field.Root invalid={!!ie.email}>
-            <Field.Label>{m.settings_general_email()}</Field.Label>
-            <Input bind:value={identity.draft.email} type="email" autocomplete="email" />
-            <Field.Error message={ie.email} />
-          </Field.Root>
-        </div>
-        <Field.Root invalid={!!ie.website}>
-          <Field.Label>{m.settings_general_website()}</Field.Label>
-          <Input bind:value={identity.draft.website} type="url" placeholder="https://" />
-          <Field.Error message={ie.website} />
-        </Field.Root>
-        <ReadOnlyRow label={m.settings_general_country()} value={m.settings_general_india()} />
-      </div>
-    {/if}
-  </SettingsBlock>
 
-  {#if access.logoWrite || business.data?.logo}
-    <SettingsBlock
-      id="logo"
-      title={m.settings_general_logo()}
-      description={m.settings_general_logo_desc()}
+  {#snippet value(text: string | null | undefined, lang?: string)}
+    <span
+      lang={text ? lang : undefined}
+      class={[
+        'block max-w-[22rem] text-right text-sm break-words',
+        text ? 'text-foreground' : 'text-muted-foreground',
+      ]}>{text || m.settings_not_set()}</span
     >
-      {#if !business.data}
-        <FormSkeleton rows={1} />
-      {:else}
-        <div class="flex items-center gap-4">
-          <div
-            class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted"
-          >
-            {#if business.data.logo}
-              <img
-                src={business.data.logo}
-                alt={m.settings_general_logo_alt({ name: ws.name })}
-                class="size-full object-contain"
+  {/snippet}
+
+  {#if business.isError && !business.data}
+    <ErrorState
+      title={m.settings_section_error_title({ what: m.settings_general_noun_details() })}
+      message={m.settings_section_error_body({ message: toPresentedError(business.error).message })}
+      onRetry={() => business.refetch()}
+      retrying={business.isFetching}
+    />
+  {:else if !identity.loaded}
+    <FormSkeleton rows={8} />
+  {:else}
+    <div class="flex flex-col gap-8">
+      <SettingsGroup
+        id="identity"
+        title={m.settings_general_identity()}
+        description={m.settings_general_identity_desc()}
+      >
+        {#if !identity.editable && identity.draft}
+          {@const d = identity.draft}
+          <SettingRow label={m.settings_general_business_name()}>
+            {#snippet control()}{@render value(d.name)}{/snippet}
+          </SettingRow>
+          <SettingRow label={m.settings_general_address()}>
+            {#snippet control()}{@render value(
+                [d.street, d.city, d.state, d.postalCode].filter(Boolean).join(', '),
+              )}{/snippet}
+          </SettingRow>
+          <SettingRow label={m.common_phone()}>
+            {#snippet control()}{@render value(d.phone)}{/snippet}
+          </SettingRow>
+          <SettingRow label={m.settings_general_email()}>
+            {#snippet control()}{@render value(d.email)}{/snippet}
+          </SettingRow>
+          <SettingRow label={m.settings_general_website()}>
+            {#snippet control()}{@render value(d.website)}{/snippet}
+          </SettingRow>
+          {#if d.description}
+            <SettingRow label={m.settings_general_description()} layout="stacked">
+              {#snippet control()}<p class="text-sm text-pretty text-foreground">
+                  {d.description}
+                </p>{/snippet}
+            </SettingRow>
+          {/if}
+        {:else if identity.draft}
+          <ConflictAlert form={identity} />
+          <SettingRow label={m.settings_general_business_name()} layout="stacked" error={ie.name}>
+            {#snippet control()}
+              <Input
+                bind:value={identity.draft!.name}
+                maxlength={100}
+                autocomplete="organization"
+                required
               />
-            {:else}
-              <Icon name="image" size={24} class="text-muted-foreground" />
-            {/if}
-          </div>
-          {#if access.logoWrite}
-            <div class="flex flex-wrap items-center gap-2">
-              <FileButton
-                accept="image/png,image/jpeg,image/webp"
-                size="sm"
-                disabled={logoBusy}
-                onSelect={pickLogo}
-                aria-describedby="logo-hint"
-              >
-                {logoBusy
-                  ? m.common_saving()
-                  : business.data.logo
-                    ? m.settings_general_logo_replace()
-                    : m.settings_guest_logo_upload()}
-              </FileButton>
-              {#if business.data.logo}
-                <Button variant="ghost" size="sm" disabled={logoBusy} onclick={removeLogo}
-                  >{m.common_remove()}</Button
-                >
-              {/if}
-            </div>
-          {/if}
-        </div>
-        <p id="logo-hint" class="text-sm text-muted-foreground">
-          {m.settings_general_logo_hint()}
-        </p>
-        {#if logoError}<p class="text-sm font-medium text-destructive" role="alert">
-            {logoError}
-          </p>{/if}
-      {/if}
-    </SettingsBlock>
-  {/if}
-
-  <SettingsBlock
-    id="defaults"
-    title={m.settings_general_defaults()}
-    description={m.settings_general_defaults_desc()}
-  >
-    {#if !defaults.loaded || !defaults.draft}
-      <FormSkeleton rows={3} />
-    {:else if !defaults.editable}
-      <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-        <ReadOnlyRow label={m.settings_general_timezone()} value={defaults.draft.timezone} />
-        <ReadOnlyRow label={m.settings_general_flat_rate()} value="{defaults.draft.taxRate}%" />
-        <ReadOnlyRow
-          label={m.settings_general_language_label()}
-          value={LOCALE_NAMES[defaults.draft.language].native}
-          valueLang={defaults.draft.language}
-        />
-        <ReadOnlyRow
-          label={m.settings_general_order_type_label()}
-          value={orderTypeOptions.find((o) => o.value === defaults.draft!.orderType)?.label ?? ''}
-        />
-      </div>
-      <RateInEffect tax={tax.data ?? null} flatRate={business.data?.taxRate} href={null} />
-      <ReadOnlyNote text={MANAGERS_PLUS} />
-    {:else}
-      <ConflictAlert form={defaults} />
-      <Field.Root invalid={!!de.timezone}>
-        <Field.Label>{m.settings_general_timezone()}</Field.Label>
-        <Combobox
-          options={zones}
-          bind:value={defaults.draft.timezone}
-          placeholder={m.settings_general_timezone_search()}
-          limit={60}
-          class="max-w-md"
-          disabled={!defaults.editable}
-        />
-        <Field.Description>{m.settings_general_timezone_hint()}</Field.Description>
-        <Field.Error message={de.timezone} />
-      </Field.Root>
-      <Field.Root invalid={!!de.taxRate} disabled={gstOn || !defaults.editable}>
-        <Field.Label>{m.settings_general_flat_rate_pct()}</Field.Label>
-        <Input
-          bind:value={defaults.draft.taxRate}
-          inputmode="decimal"
-          class="max-w-32"
-          disabled={gstOn || !defaults.editable}
-        />
-        <Field.Description>
-          {#if gstOn}
-            {m.settings_general_rate_gst_on()}
-          {:else}
-            {m.settings_general_rate_gst_off()}
-          {/if}
-        </Field.Description>
-        <Field.Error message={de.taxRate} />
-      </Field.Root>
-      <RateInEffect
-        tax={tax.data ?? null}
-        flatRate={business.data?.taxRate}
-        href={access.sections.tax.read ? `${ws.base}/tax` : null}
-      />
-      <Field.Root disabled={!defaults.editable}>
-        <Field.Label>{m.settings_general_language_label()}</Field.Label>
-        <Select
-          options={languageOptions}
-          bind:value={defaults.draft.language}
-          class="max-w-md"
-          disabled={!defaults.editable}
-        />
-        <Field.Description>{m.settings_general_language_hint()}</Field.Description>
-      </Field.Root>
-      <Field.Root disabled={!defaults.editable}>
-        <Field.Label>{m.settings_general_order_type_label()}</Field.Label>
-        <Select
-          options={orderTypeOptions}
-          bind:value={defaults.draft.orderType}
-          class="max-w-md"
-          disabled={!defaults.editable}
-        />
-        <Field.Description>{m.settings_general_order_type_hint()}</Field.Description>
-      </Field.Root>
-    {/if}
-  </SettingsBlock>
-
-  <SettingsBlock
-    id="returns"
-    title={m.settings_general_returns()}
-    description={m.settings_general_returns_desc()}
-  >
-    {#if !returns.loaded || !returns.draft}
-      <FormSkeleton rows={1} />
-    {:else if !returns.editable}
-      <ReadOnlyRow
-        label={m.settings_general_staff_return_limit()}
-        value={returns.draft.staffLimit
-          ? formatMoney(returns.draft.staffLimit, ws.currency)
-          : m.settings_general_staff_return_none()}
-      />
-      <ReadOnlyNote text={OWNERS_ONLY} />
-    {:else}
-      <ConflictAlert form={returns} />
-      <Field.Root invalid={!!re.staffLimit}>
-        <Field.Label>{m.settings_general_staff_return_limit()}</Field.Label>
-        <MoneyInput
-          bind:value={returns.draft.staffLimit}
-          currency={ws.currency}
-          class="max-w-xs"
-          data-staff-return-limit
-        />
-        <Field.Description>{m.settings_general_staff_return_hint()}</Field.Description>
-        <Field.Error message={re.staffLimit} />
-      </Field.Root>
-    {/if}
-  </SettingsBlock>
-
-  <SettingsBlock
-    id="guest-privacy"
-    title={m.settings_general_privacy()}
-    description={m.settings_general_privacy_desc()}
-  >
-    {#if !privacy.loaded || !privacy.draft}
-      <FormSkeleton rows={3} />
-    {:else if !privacy.editable}
-      <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-        <ReadOnlyRow
-          label={m.settings_general_privacy_email()}
-          value={privacy.draft.contactEmail || m.settings_not_set()}
-        />
-        <ReadOnlyRow
-          label={m.settings_general_privacy_phone()}
-          value={privacy.draft.contactPhone || m.settings_not_set()}
-        />
-        <ReadOnlyRow
-          label={m.settings_general_own_notice()}
-          value={privacy.draft.noticeUrl || m.settings_not_set()}
-        />
-        <ReadOnlyRow
-          label={m.settings_general_erase_inactive()}
-          value={inactiveLabel(privacy.draft.inactiveYears)}
-        />
-      </div>
-      <ReadOnlyNote text={OWNERS_ONLY} />
-    {:else}
-      <ConflictAlert form={privacy} />
-      <Field.Root invalid={!!pe.contactEmail}>
-        <Field.Label
-          >{m.settings_general_privacy_email()}
-          <span class="font-normal text-muted-foreground">{m.settings_paren_recommended()}</span
-          ></Field.Label
-        >
-        <Input
-          bind:value={privacy.draft.contactEmail}
-          type="email"
-          autocomplete="off"
-          class="max-w-md"
-        />
-        <Field.Description>{m.settings_general_privacy_email_hint()}</Field.Description>
-        <Field.Error message={pe.contactEmail} />
-      </Field.Root>
-      <Field.Root invalid={!!pe.contactPhone}>
-        <Field.Label
-          >{m.settings_general_privacy_phone()}
-          <span class="font-normal text-muted-foreground">{m.settings_paren_optional()}</span
-          ></Field.Label
-        >
-        <Input
-          bind:value={privacy.draft.contactPhone}
-          type="tel"
-          inputmode="tel"
-          autocomplete="off"
-          class="max-w-xs"
-        />
-        <Field.Error message={pe.contactPhone} />
-      </Field.Root>
-      <Field.Root invalid={!!pe.noticeUrl}>
-        <Field.Label
-          >{m.settings_general_own_notice_label()}
-          <span class="font-normal text-muted-foreground">{m.settings_paren_optional()}</span
-          ></Field.Label
-        >
-        <Input
-          bind:value={privacy.draft.noticeUrl}
-          type="url"
-          inputmode="url"
-          autocomplete="off"
-          placeholder="https://"
-          class="max-w-xl"
-        />
-        <Field.Description>{m.settings_general_own_notice_hint()}</Field.Description>
-        <Field.Error message={pe.noticeUrl} />
-      </Field.Root>
-      <Field.Root>
-        <Field.Label>{m.settings_general_erase_inactive()}</Field.Label>
-        <Select
-          options={inactiveOptions}
-          bind:value={privacy.draft.inactiveYears}
-          class="max-w-md"
-        />
-        <Field.Description
-          >{m.settings_general_erase_hint({
-            hours: RETENTION.inactiveGuest.noticeHours,
-          })}</Field.Description
-        >
-      </Field.Root>
-    {/if}
-    {#if business.data}
-      <div>
-        <Button
-          variant="outline"
-          size="sm"
-          href={guestNoticeHref(ws.slug)}
-          target="_blank"
-          rel="noopener"
-        >
-          <Icon name="arrow-up-right" size={16} />
-          {m.settings_general_view_privacy_page()}
-          <span class="sr-only">{m.settings_new_tab()}</span>
-        </Button>
-      </div>
-    {/if}
-  </SettingsBlock>
-
-  <SettingsBlock
-    id="type"
-    title={m.settings_general_type()}
-    description={m.settings_general_type_desc()}
-  >
-    {#if business.data}
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <p class="text-sm text-foreground">{typeLabel}</p>
-        {#if access.typeChange}
-          <Button variant="outline" size="sm" href="{ws.base}/features#business-type"
-            >{m.settings_general_type_change()}</Button
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            label={m.settings_general_description()}
+            description={m.settings_general_description_hint()}
+            layout="stacked"
+            error={ie.description}
           >
+            {#snippet control()}
+              <Textarea
+                bind:value={identity.draft!.description}
+                rows={3}
+                maxlength={500}
+                showCount
+              />
+            {/snippet}
+          </SettingRow>
+          <div class="@container flex flex-col gap-4 py-4">
+            <Field.Root>
+              <Field.Label>{m.settings_general_street()}</Field.Label>
+              <Input
+                bind:value={identity.draft.street}
+                autocomplete="street-address"
+                maxlength={255}
+              />
+            </Field.Root>
+            <div class="grid gap-4 @[30rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_7rem]">
+              <Field.Root>
+                <Field.Label>{m.settings_general_city()}</Field.Label>
+                <Input
+                  bind:value={identity.draft.city}
+                  autocomplete="address-level2"
+                  maxlength={100}
+                />
+              </Field.Root>
+              <Field.Root>
+                <Field.Label>{m.settings_general_state()}</Field.Label>
+                <Select
+                  options={stateOptions}
+                  placeholder={m.settings_general_state_placeholder()}
+                  bind:value={identity.draft.state}
+                />
+              </Field.Root>
+              <Field.Root invalid={!!ie.postalCode}>
+                <Field.Label>{m.settings_general_pincode()}</Field.Label>
+                <Input
+                  bind:value={identity.draft.postalCode}
+                  inputmode="numeric"
+                  maxlength={6}
+                  autocomplete="postal-code"
+                />
+                <Field.Error message={ie.postalCode} />
+              </Field.Root>
+            </div>
+            <p class="text-xs text-muted-foreground">{m.settings_u4_general_country()}</p>
+          </div>
+          <div class="flex flex-col gap-2 py-4">
+            <p class="text-sm font-medium text-foreground">{m.settings_general_pin()}</p>
+            <p class="text-[0.8125rem] leading-5 text-muted-foreground">
+              {m.settings_general_pin_hint()}
+            </p>
+            <LocationPicker
+              value={identity.draft.pin}
+              onChange={(at) => identity.draft && (identity.draft.pin = at)}
+              label={m.settings_general_pin()}
+              hint={m.settings_u4_general_pin_tap()}
+              class="h-56"
+            />
+          </div>
+          <SettingRow label={m.common_phone()} error={ie.phone}>
+            {#snippet control()}
+              <Input
+                bind:value={identity.draft!.phone}
+                type="tel"
+                inputmode="tel"
+                autocomplete="tel"
+                class="w-56"
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow label={m.settings_general_email()} error={ie.email}>
+            {#snippet control()}
+              <Input
+                bind:value={identity.draft!.email}
+                type="email"
+                autocomplete="email"
+                class="w-72"
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow label={m.settings_general_website()} error={ie.website}>
+            {#snippet control()}
+              <Input
+                bind:value={identity.draft!.website}
+                type="url"
+                placeholder="https://"
+                class="w-72"
+              />
+            {/snippet}
+          </SettingRow>
         {/if}
-      </div>
-    {:else}
-      <FormSkeleton rows={1} />
-    {/if}
-  </SettingsBlock>
+        {#snippet footnote()}{#if !identity.editable}<ReadOnlyNote
+              text={OWNERS_ONLY}
+            />{/if}{/snippet}
+      </SettingsGroup>
 
-  <SaveBar {forms} />
-{/if}
+      {#if access.logoWrite || business.data?.logo}
+        <SettingsGroup
+          id="logo"
+          title={m.settings_general_logo()}
+          description={m.settings_general_logo_desc()}
+        >
+          <SettingRow
+            label={m.settings_general_logo()}
+            description={m.settings_general_logo_hint()}
+            error={logoError}
+          >
+            {#snippet control()}
+              <div class="flex items-center gap-3">
+                <div
+                  class="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted"
+                >
+                  {#if business.data?.logo}
+                    <Img
+                      image={cloudImage(business.data.logo, 'logo')}
+                      alt={m.settings_general_logo_alt({ name: ws.name })}
+                      class="size-full object-contain"
+                    >
+                      {#snippet fallback()}<Icon
+                          name="image"
+                          size={24}
+                          class="text-muted-foreground"
+                        />{/snippet}
+                    </Img>
+                  {:else}
+                    <Icon name="image" size={24} class="text-muted-foreground" />
+                  {/if}
+                </div>
+                {#if access.logoWrite}
+                  <div class="flex flex-col items-start gap-1">
+                    <FileButton
+                      accept="image/png,image/jpeg,image/webp"
+                      variant="outline"
+                      disabled={logoBusy}
+                      onSelect={pickLogo}
+                    >
+                      {logoBusy
+                        ? m.common_saving()
+                        : business.data?.logo
+                          ? m.settings_general_logo_replace()
+                          : m.settings_guest_logo_upload()}
+                    </FileButton>
+                    {#if business.data?.logo}
+                      <Button variant="ghost" disabled={logoBusy} onclick={removeLogo}
+                        >{m.common_remove()}</Button
+                      >
+                    {/if}
+                  </div>
+                {/if}
+              </div>
+            {/snippet}
+          </SettingRow>
+        </SettingsGroup>
+      {/if}
+
+      {#if defaults.draft}
+        {@const dd = defaults.draft}
+        <SettingsGroup
+          id="defaults"
+          title={m.settings_general_defaults()}
+          description={m.settings_general_defaults_desc()}
+        >
+          <ConflictAlert form={defaults} />
+          <SettingRow
+            label={m.settings_general_timezone()}
+            description={m.settings_general_timezone_hint()}
+            error={de.timezone}
+          >
+            {#snippet control()}
+              {#if defaults.editable}
+                <Combobox
+                  options={zones}
+                  bind:value={defaults.draft!.timezone}
+                  placeholder={m.settings_general_timezone_search()}
+                  limit={60}
+                  class="w-64"
+                />
+              {:else}{@render value(dd.timezone)}{/if}
+            {/snippet}
+          </SettingRow>
+          {#if !gstOn}
+            <SettingRow
+              label={m.settings_general_flat_rate_pct()}
+              description={m.settings_general_rate_gst_off()}
+              error={de.taxRate}
+            >
+              {#snippet control()}
+                {#if defaults.editable}
+                  <Input
+                    bind:value={defaults.draft!.taxRate}
+                    inputmode="decimal"
+                    class="w-20 text-right tabular-nums"
+                  />
+                {:else}{@render value(`${dd.taxRate}%`)}{/if}
+              {/snippet}
+            </SettingRow>
+          {/if}
+          <SettingRow
+            label={m.settings_general_language_label()}
+            description={m.settings_general_language_hint()}
+          >
+            {#snippet control()}
+              {#if defaults.editable}
+                <Select
+                  options={languageOptions}
+                  bind:value={defaults.draft!.language}
+                  class="w-48"
+                />
+              {:else}{@render value(LOCALE_NAMES[dd.language].native, dd.language)}{/if}
+            {/snippet}
+          </SettingRow>
+          {#if orderTypes}
+            <SettingRow
+              label={m.settings_general_order_type_label()}
+              description={m.settings_general_order_type_hint()}
+            >
+              {#snippet control()}
+                {#if defaults.editable}
+                  <Select
+                    options={orderTypeOptions}
+                    bind:value={defaults.draft!.orderType}
+                    class="w-64"
+                  />
+                {:else}{@render value(
+                    orderTypeOptions.find((o) => o.value === dd.orderType)?.label ?? '',
+                  )}{/if}
+              {/snippet}
+            </SettingRow>
+          {/if}
+          {#snippet footnote()}
+            <div class="flex flex-col gap-2">
+              <RateInEffect
+                tax={tax.data ?? null}
+                flatRate={business.data?.taxRate}
+                href={access.sections.tax.read ? `${ws.base}/tax` : null}
+              />
+              {#if !defaults.editable}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
+            </div>
+          {/snippet}
+        </SettingsGroup>
+      {/if}
+
+      {#if returns.draft}
+        <SettingsGroup
+          id="returns"
+          title={m.settings_general_returns()}
+          description={m.settings_general_returns_desc()}
+        >
+          <ConflictAlert form={returns} />
+          <SettingRow
+            label={m.settings_general_staff_return_limit()}
+            description={m.settings_general_staff_return_hint()}
+            error={re.staffLimit}
+          >
+            {#snippet control()}
+              {#if returns.editable}
+                <MoneyInput
+                  bind:value={returns.draft!.staffLimit}
+                  currency={ws.currency}
+                  class="w-36"
+                  data-staff-return-limit
+                />
+              {:else}{@render value(
+                  returns.draft!.staffLimit
+                    ? formatMoney(returns.draft!.staffLimit, ws.currency)
+                    : m.settings_general_staff_return_none(),
+                )}{/if}
+            {/snippet}
+          </SettingRow>
+          {#snippet footnote()}{#if !returns.editable}<ReadOnlyNote
+                text={OWNERS_ONLY}
+              />{/if}{/snippet}
+        </SettingsGroup>
+      {/if}
+
+      {#if privacy.draft}
+        {@const pd = privacy.draft}
+        <SettingsGroup
+          id="guest-privacy"
+          title={m.settings_general_privacy()}
+          description={m.settings_general_privacy_desc()}
+        >
+          <ConflictAlert form={privacy} />
+          <SettingRow
+            label={m.settings_general_privacy_email()}
+            description={m.settings_general_privacy_email_hint()}
+            error={pe.contactEmail}
+          >
+            {#snippet control()}
+              {#if privacy.editable}
+                <Input
+                  bind:value={privacy.draft!.contactEmail}
+                  type="email"
+                  autocomplete="off"
+                  class="w-72"
+                />
+              {:else}{@render value(pd.contactEmail)}{/if}
+            {/snippet}
+          </SettingRow>
+          <SettingRow label={m.settings_general_privacy_phone()} error={pe.contactPhone}>
+            {#snippet control()}
+              {#if privacy.editable}
+                <Input
+                  bind:value={privacy.draft!.contactPhone}
+                  type="tel"
+                  inputmode="tel"
+                  autocomplete="off"
+                  class="w-56"
+                />
+              {:else}{@render value(pd.contactPhone)}{/if}
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            label={m.settings_general_own_notice_label()}
+            description={m.settings_general_own_notice_hint()}
+            layout={privacy.editable ? 'stacked' : 'inline'}
+            error={pe.noticeUrl}
+          >
+            {#snippet control()}
+              {#if privacy.editable}
+                <Input
+                  bind:value={privacy.draft!.noticeUrl}
+                  type="url"
+                  inputmode="url"
+                  autocomplete="off"
+                  placeholder="https://"
+                />
+              {:else}{@render value(pd.noticeUrl)}{/if}
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            label={m.settings_general_erase_inactive()}
+            description={m.settings_general_erase_hint({
+              hours: RETENTION.inactiveGuest.noticeHours,
+            })}
+            layout={privacy.editable ? 'stacked' : 'inline'}
+          >
+            {#snippet control()}
+              {#if privacy.editable}
+                <Select options={inactiveOptions} bind:value={privacy.draft!.inactiveYears} />
+              {:else}{@render value(inactiveLabel(pd.inactiveYears))}{/if}
+            {/snippet}
+          </SettingRow>
+          {#snippet footnote()}
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              {#if !privacy.editable}<ReadOnlyNote text={OWNERS_ONLY} />{:else}<span></span>{/if}
+              <Button
+                variant="outline"
+                href={guestNoticeHref(ws.slug)}
+                target="_blank"
+                rel="noopener"
+              >
+                <Icon name="arrow-up-right" size={16} />
+                {m.settings_general_view_privacy_page()}
+                <span class="sr-only">{m.settings_new_tab()}</span>
+              </Button>
+            </div>
+          {/snippet}
+        </SettingsGroup>
+      {/if}
+
+      <SettingsGroup
+        id="type"
+        title={m.settings_general_type()}
+        description={m.settings_general_type_desc()}
+      >
+        <SettingRow label={typeLabel}>
+          {#snippet control()}
+            {#if access.typeChange}
+              <Button variant="outline" href="{ws.base}/features#business-type"
+                >{m.settings_general_type_change()}</Button
+              >
+            {/if}
+          {/snippet}
+        </SettingRow>
+      </SettingsGroup>
+    </div>
+
+    <SettingsSave {forms} />
+  {/if}
+</div>

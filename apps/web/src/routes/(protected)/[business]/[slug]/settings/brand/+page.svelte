@@ -14,21 +14,29 @@
     Alert,
     Button,
     ConfirmDialog,
+    ErrorState,
     FormSkeleton,
+    Icon,
+    PageEmpty,
     PageHeader,
     RadioGroup,
+    SettingRow,
+    SettingsGroup,
     toast,
   } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
-  import ConsentSummary from '$lib/settings/brand/ConsentSummary.svelte';
   import JoinBrand from '$lib/settings/brand/JoinBrand.svelte';
   import TransferOwnership from '$lib/settings/brand/TransferOwnership.svelte';
-  import { hqAccessLabel, hqAccessOptions, relationLabel } from '$lib/settings/brand/labels';
+  import {
+    hqAccessLabel,
+    hqAccessOptions,
+    hqNeverSeesLabels,
+    hqSeesLabels,
+    relationLabel,
+  } from '$lib/settings/brand/labels';
+  import { businessVertical } from '$lib/i18n/vertical';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
-  import ReadOnlyRow from '$lib/settings/ReadOnlyRow.svelte';
-  import SectionError from '$lib/settings/SectionError.svelte';
-  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
 
   /**
    * Settings › Brand (RX-35, franchise-plan §2.2 and §5 "outlet-side
@@ -37,6 +45,10 @@
    * changing HQ's access (franchisees), handing the outlet to a new owner and
    * leaving. Managers read it. Leaving takes effect at once. RX-36: whether
    * this outlet is on Enterprise, so the brand's HQ reports it.
+   *
+   * UI-4f: Settings-form groups (membership, what HQ sees, transfer, leave);
+   * leaving is a quiet destructive action, not the loudest thing on the
+   * page; a manager reads it with the values as text.
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -99,143 +111,191 @@
   ></svelte:head
 >
 
-<PageHeader
-  class="pb-8 sm:pb-10"
-  title={m.settings_rail_brand()}
-  description={m.settings_brand_lead()}
-/>
+<div class="flex flex-col gap-10">
+  <PageHeader title={m.settings_rail_brand()} description={m.settings_brand_lead()} />
 
-{#if brand.isError}
-  <SectionError
-    what={m.settings_brand_noun()}
-    message={toPresentedError(brand.error).message}
-    onRetry={() => brand.refetch()}
-    retrying={brand.isFetching}
-  />
-{:else if !data}
-  <SettingsBlock id="brand-membership" title={m.settings_brand_membership()}>
-    <FormSkeleton rows={3} />
-  </SettingsBlock>
-{:else if !inBrand}
-  <SettingsBlock
-    id="brand-join"
-    title={m.settings_brand_join_title()}
-    description={m.settings_brand_join_desc()}
-  >
+  {#snippet value(text: string | null | undefined)}
+    <span
+      class={[
+        'block text-right text-sm break-words',
+        text ? 'text-foreground' : 'text-muted-foreground',
+      ]}>{text || m.settings_not_set()}</span
+    >
+  {/snippet}
+
+  {#if brand.isError && !data}
+    <ErrorState
+      title={m.settings_section_error_title({ what: m.settings_brand_noun() })}
+      message={m.settings_section_error_body({ message: toPresentedError(brand.error).message })}
+      onRetry={() => brand.refetch()}
+      retrying={brand.isFetching}
+    />
+  {:else if !data}
+    <FormSkeleton rows={4} />
+  {:else if !inBrand}
     {#if isOwner}
-      <JoinBrand
-        client={ws.client}
-        businessId={ws.businessId}
-        businessName={ws.name}
-        onJoined={refresh}
-      />
+      <SettingsGroup
+        id="brand-join"
+        title={m.settings_brand_join_title()}
+        description={m.settings_brand_join_desc()}
+      >
+        <div class="py-1">
+          <JoinBrand
+            client={ws.client}
+            businessId={ws.businessId}
+            businessName={ws.name}
+            onJoined={refresh}
+          />
+        </div>
+      </SettingsGroup>
     {:else}
-      <p class="text-sm leading-6 text-muted-foreground">{m.settings_brand_none()}</p>
-      <ReadOnlyNote text={m.settings_brand_owner_only()} />
+      <PageEmpty
+        kind="restricted"
+        title={m.settings_brand_none()}
+        description={m.settings_brand_owner_only()}
+      />
     {/if}
-  </SettingsBlock>
-{:else if data.franchise}
-  <SettingsBlock id="brand-membership" title={m.settings_brand_membership()}>
-    <div class="grid gap-x-8 gap-y-3 sm:grid-cols-3">
-      <ReadOnlyRow label={m.settings_brand_name()} value={data.franchise.name} />
-      <ReadOnlyRow label={m.settings_brand_relation()} value={relationLabel(data.relation)} />
-      <ReadOnlyRow
-        label={m.settings_brand_joined_on()}
-        value={data.joinedAt ? formatDate(data.joinedAt, { timeZone: ws.timezone }) : ''}
-      />
-    </div>
-  </SettingsBlock>
-
-  {#if data.coverage}
-    <SettingsBlock id="brand-coverage" title={m.settings_brand_coverage_title()}>
-      <div class="flex flex-col items-start gap-4">
-        {#if data.coverage.state === 'covered'}
-          <p class="text-sm leading-6 text-muted-foreground">
-            {m.settings_brand_coverage_covered()}
-          </p>
-        {:else}
-          <Alert tone={data.coverage.state === 'grace' ? 'warning' : 'info'}>
-            {data.coverage.state === 'grace' && data.coverage.graceUntil
-              ? m.settings_brand_coverage_grace({
-                  date: formatDate(data.coverage.graceUntil, { timeZone: ws.timezone }),
-                })
-              : m.settings_brand_coverage_uncovered()}
-          </Alert>
-          {#if data.isOwner && ws.access.sections.billing.read}
-            <Button href="{ws.base}/billing" variant="outline"
-              >{m.settings_brand_coverage_cta()}</Button
-            >
-          {/if}
+  {:else if data.franchise}
+    <div class="flex flex-col gap-8">
+      <SettingsGroup id="brand-membership" title={m.settings_brand_membership()}>
+        <SettingRow label={m.settings_brand_name()}>
+          {#snippet control()}{@render value(data.franchise?.name)}{/snippet}
+        </SettingRow>
+        <SettingRow label={m.settings_brand_relation()}>
+          {#snippet control()}{@render value(relationLabel(data.relation))}{/snippet}
+        </SettingRow>
+        <SettingRow label={m.settings_brand_joined_on()}>
+          {#snippet control()}{@render value(
+              data.joinedAt ? formatDate(data.joinedAt, { timeZone: ws.timezone }) : '',
+            )}{/snippet}
+        </SettingRow>
+        {#if data.coverage}
+          <SettingRow
+            label={m.settings_brand_coverage_title()}
+            description={data.coverage.state === 'covered'
+              ? m.settings_brand_coverage_covered()
+              : data.coverage.state === 'grace' && data.coverage.graceUntil
+                ? m.settings_brand_coverage_grace({
+                    date: formatDate(data.coverage.graceUntil, { timeZone: ws.timezone }),
+                  })
+                : m.settings_brand_coverage_uncovered()}
+          >
+            {#snippet control()}
+              {#if data.coverage?.state !== 'covered' && data.isOwner && ws.access.sections.billing.read}
+                <Button href="{ws.base}/billing" variant="outline"
+                  >{m.settings_brand_coverage_cta()}</Button
+                >
+              {:else if data.coverage?.state === 'covered'}
+                <Icon name="check-circle" size={20} class="text-success" />
+              {:else}
+                <span class="flex items-center gap-1.5 text-sm text-warning-ink">
+                  <span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>
+                  {m.settings_u4_brand_not_covered()}
+                </span>
+              {/if}
+            {/snippet}
+          </SettingRow>
         {/if}
-      </div>
-    </SettingsBlock>
-  {/if}
+      </SettingsGroup>
 
-  <SettingsBlock
-    id="brand-access"
-    title={m.settings_brand_access_title()}
-    description={data.relation === 'company'
-      ? m.settings_brand_access_company_desc()
-      : m.settings_brand_access_franchisee_desc()}
-  >
-    <div class="flex flex-col gap-6">
-      {#if isOwner && data.relation === 'franchisee'}
-        <RadioGroup
-          aria-label={m.settings_brand_access_title()}
-          options={hqAccessOptions()}
-          value={data.hqAccess ?? 'console'}
-          disabled={accessBusy}
-          onValueChange={changeAccess}
-        />
-      {:else}
-        <ReadOnlyRow label={m.settings_brand_access_title()} value={hqAccessLabel(data.hqAccess)} />
-      {/if}
-      <ConsentSummary sees={data.hqSees} neverSees={data.hqNeverSees} />
-    </div>
-  </SettingsBlock>
+      <SettingsGroup
+        id="brand-access"
+        title={m.settings_brand_access_title()}
+        description={data.relation === 'company'
+          ? m.settings_brand_access_company_desc()
+          : m.settings_brand_access_franchisee_desc()}
+      >
+        {#if isOwner && data.relation === 'franchisee'}
+          <SettingRow label={m.settings_u4_brand_access_level()} layout="stacked">
+            {#snippet control()}
+              <RadioGroup
+                aria-label={m.settings_brand_access_title()}
+                options={hqAccessOptions()}
+                value={data.hqAccess ?? 'console'}
+                disabled={accessBusy}
+                onValueChange={changeAccess}
+              />
+            {/snippet}
+          </SettingRow>
+        {:else}
+          <SettingRow label={m.settings_u4_brand_access_level()}>
+            {#snippet control()}{@render value(hqAccessLabel(data.hqAccess))}{/snippet}
+          </SettingRow>
+        {/if}
+        <SettingRow label={m.settings_brand_sees_title()} layout="stacked">
+          {#snippet control()}
+            <ul class="flex flex-col gap-1.5">
+              {#each hqSeesLabels(data.hqSees) as line (line)}
+                <li class="flex items-start gap-2 text-sm leading-6 text-foreground">
+                  <Icon name="check" size={16} class="mt-1 shrink-0 text-success" />
+                  <span>{line}</span>
+                </li>
+              {/each}
+            </ul>
+          {/snippet}
+        </SettingRow>
+        <SettingRow label={m.settings_brand_never_title()} layout="stacked">
+          {#snippet control()}
+            <ul class="flex flex-col gap-1.5">
+              {#each hqNeverSeesLabels(data.hqNeverSees) as line (line)}
+                <li class="flex items-start gap-2 text-sm leading-6 text-muted-foreground">
+                  <Icon name="close" size={16} class="mt-1 shrink-0" />
+                  <span>{line}</span>
+                </li>
+              {/each}
+            </ul>
+          {/snippet}
+        </SettingRow>
+      </SettingsGroup>
 
-  {#if isOwner}
-    <SettingsBlock
-      id="brand-transfer"
-      title={m.settings_brand_transfer_title()}
-      description={m.settings_brand_transfer_desc()}
-    >
-      <TransferOwnership
-        client={ws.client}
-        businessId={ws.businessId}
-        timezone={ws.timezone}
-        pending={data.pendingTransfer}
-        onChanged={async () => {
-          await brand.refetch();
-        }}
-      />
-    </SettingsBlock>
-
-    <SettingsBlock
-      id="brand-leave"
-      title={m.settings_brand_leave_title()}
-      description={m.settings_brand_leave_desc()}
-    >
-      <div>
-        <Button variant="destructive" onclick={() => (leaveOpen = true)}
-          >{m.settings_brand_leave_button({ brand: data.franchise.name })}</Button
+      {#if isOwner}
+        <SettingsGroup
+          id="brand-transfer"
+          title={m.settings_brand_transfer_title()}
+          description={m.settings_brand_transfer_desc()}
         >
-      </div>
-    </SettingsBlock>
-  {:else}
-    <ReadOnlyNote text={m.settings_brand_owner_only()} />
+          <div class="py-1">
+            <TransferOwnership
+              client={ws.client}
+              businessId={ws.businessId}
+              timezone={ws.timezone}
+              pending={data.pendingTransfer}
+              onChanged={async () => {
+                await brand.refetch();
+              }}
+            />
+          </div>
+        </SettingsGroup>
+
+        <SettingsGroup
+          id="brand-leave"
+          title={m.settings_brand_leave_title()}
+          description={m.settings_u4_brand_leave_desc({ vertical: businessVertical() })}
+        >
+          <SettingRow label={m.settings_brand_leave_button({ brand: data.franchise.name })}>
+            {#snippet control()}
+              <Button variant="destructive-ghost" onclick={() => (leaveOpen = true)}
+                >{m.settings_brand_leave_title()}</Button
+              >
+            {/snippet}
+          </SettingRow>
+        </SettingsGroup>
+      {:else}
+        <ReadOnlyNote text={m.settings_brand_owner_only()} />
+      {/if}
+
+      {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
+    </div>
+
+    <ConfirmDialog
+      bind:open={leaveOpen}
+      tone="destructive"
+      title={m.settings_brand_leave_confirm_title({ brand: data.franchise.name })}
+      description={m.settings_u4_brand_leave_confirm_body({ vertical: businessVertical() })}
+      confirmLabel={m.settings_brand_leave_title()}
+      cancelLabel={m.common_cancel()}
+      busy={leaving}
+      onConfirm={leave}
+    />
   {/if}
-
-  {#if actionError}<Alert tone="destructive" class="mt-4">{actionError}</Alert>{/if}
-
-  <ConfirmDialog
-    bind:open={leaveOpen}
-    tone="destructive"
-    title={m.settings_brand_leave_confirm_title({ brand: data.franchise.name })}
-    description={m.settings_brand_leave_confirm_body()}
-    confirmLabel={m.settings_brand_leave_title()}
-    cancelLabel={m.common_cancel()}
-    busy={leaving}
-    onConfirm={leave}
-  />
-{/if}
+</div>

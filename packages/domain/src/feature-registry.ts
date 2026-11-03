@@ -223,7 +223,7 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     // menu link.
     slug: 'guest-page-themes',
     labels: { default: 'Guest page themes' },
-    description: 'Theme, banner, announcement and featured dishes on your guest page',
+    description: 'Theme, banner, announcement and featured items on your guest page',
     icon: 'Paintbrush',
     routes: [],
     sidebarGroup: 'management',

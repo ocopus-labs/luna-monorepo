@@ -2,9 +2,8 @@
   import { m } from '@ocopus/i18n/messages';
   import { fetchBusinesses, queryKeys, resetReadFreshness } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Alert, Button, Field, Icon, Skeleton, Switch, toast } from '@ocopus/ui';
+  import { Alert, Button, Field, Icon, SettingsGroup, Skeleton, Switch, toast } from '@ocopus/ui';
   import { onMount } from 'svelte';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { localAdapter, localDegraded, readCache } from '$lib/local/store';
   import { browserStaffClient } from '$lib/session/staff';
   import { publicEnv } from '$lib/env';
@@ -122,123 +121,126 @@
   }
 </script>
 
-<SettingsSection
+<SettingsGroup
+  class="pb-8"
   id="device-saved-data"
   title={m.device_saved_title()}
   description={m.device_saved_description()}
 >
-  {#if rows === null}
-    <div class="flex items-start gap-3" aria-hidden="true">
-      <Skeleton class="mt-0.5 size-5 shrink-0 rounded-full" />
-      <div class="flex flex-col gap-1.5">
-        <Skeleton class="h-5 w-48" />
-        <Skeleton class="h-4 w-64" />
+  <div class="flex min-w-0 flex-col gap-5">
+    {#if rows === null}
+      <div class="flex items-start gap-3" aria-hidden="true">
+        <Skeleton class="mt-0.5 size-5 shrink-0 rounded-full" />
+        <div class="flex flex-col gap-1.5">
+          <Skeleton class="h-5 w-48" />
+          <Skeleton class="h-4 w-64" />
+        </div>
       </div>
-    </div>
-  {:else if failed}
-    <Alert tone="warning">{m.device_saved_read_failed()}</Alert>
-  {:else if degraded}
-    <div class="flex items-start gap-3">
-      <Icon name="info" class="mt-0.5 shrink-0 text-muted-foreground" />
-      <p class="text-sm text-pretty text-muted-foreground">
-        {native ? m.device_saved_degraded_app() : m.device_saved_degraded_sites()}
-      </p>
-    </div>
-  {:else}
-    <div class="flex items-start gap-3">
-      <Icon name={native ? 'lock' : 'security'} class="mt-0.5 shrink-0 text-muted-foreground" />
-      <div class="flex min-w-0 flex-col gap-0.5">
-        <p class="text-sm font-medium text-foreground">
-          {rows.length === 0
-            ? m.device_saved_nothing()
-            : m.device_saved_total({ size: size(total), count: rows.length })}
-        </p>
+    {:else if failed}
+      <Alert tone="warning">{m.device_saved_read_failed()}</Alert>
+    {:else if degraded}
+      <div class="flex items-start gap-3">
+        <Icon name="info" class="mt-0.5 shrink-0 text-muted-foreground" />
         <p class="text-sm text-pretty text-muted-foreground">
-          {#if native}
-            {m.device_saved_native()}
-          {:else if quota && !quota.persisted}
-            {m.device_saved_may_clear()}
-          {:else}
-            {m.device_saved_encrypted()}
-          {/if}
-          {#if quota && quota.usage > 0 && !native}
-            {m.device_saved_usage({ size: size(quota.usage) })}
-          {/if}
+          {native ? m.device_saved_degraded_app() : m.device_saved_degraded_sites()}
         </p>
       </div>
-    </div>
-
-    {#if readyBusiness && (shared || readiness)}
-      <div
-        class="flex items-start gap-3"
-        data-offline-readiness={readiness?.ready ? 'ready' : 'not-ready'}
-      >
-        <Icon
-          name={readiness?.ready ? 'check-circle' : 'time'}
-          class="mt-0.5 shrink-0 {readiness?.ready ? 'text-success' : 'text-muted-foreground'}"
-        />
+    {:else}
+      <div class="flex items-start gap-3">
+        <Icon name={native ? 'lock' : 'security'} class="mt-0.5 shrink-0 text-muted-foreground" />
         <div class="flex min-w-0 flex-col gap-0.5">
           <p class="text-sm font-medium text-foreground">
-            {readinessText(readiness, undefined)}
+            {rows.length === 0
+              ? m.device_saved_nothing()
+              : m.device_saved_total({ size: size(total), count: rows.length })}
           </p>
           <p class="text-sm text-pretty text-muted-foreground">
-            {#if shared}
-              {m.device_saved_shared_detail({ name: shared.business.name })}
+            {#if native}
+              {m.device_saved_native()}
+            {:else if quota && !quota.persisted}
+              {m.device_saved_may_clear()}
             {:else}
-              {m.device_saved_personal_detail({ name: readyBusiness.name })}
+              {m.device_saved_encrypted()}
+            {/if}
+            {#if quota && quota.usage > 0 && !native}
+              {m.device_saved_usage({ size: size(quota.usage) })}
             {/if}
           </p>
         </div>
       </div>
-    {/if}
 
-    {#if rows.length > 0}
-      <ul class="divide-y border-y">
-        {#each rows as row (row.businessId)}
-          <li class="flex items-center justify-between gap-4 py-3">
-            <div class="flex min-w-0 flex-col">
-              <span class="truncate text-sm font-medium text-foreground"
-                >{nameOf(row.businessId)}</span
-              >
-              <span class="text-sm text-muted-foreground tabular-nums">{size(row.bytes)}</span>
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={m.device_saved_clear_for({ name: nameOf(row.businessId) })}
-              loading={busy === row.businessId}
-              disabled={busy !== null}
-              onclick={() => clear({ businessId: row.businessId })}
-            >
-              {m.common_clear()}
-            </Button>
-          </li>
-        {/each}
-      </ul>
-      <Button
-        variant="outline"
-        class="self-start"
-        loading={busy === 'all'}
-        disabled={busy !== null}
-        onclick={() => clear('all')}
-      >
-        {m.device_saved_clear_all()}
-      </Button>
-    {/if}
-    {#if photosHere}
-      <Field.Root
-        orientation="horizontal"
-        class="flex-nowrap items-start justify-between gap-6 border-t pt-4"
-      >
-        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <Field.Label>{m.device_saved_photos_label()}</Field.Label>
-          <Field.Description>{m.device_saved_photos_description()}</Field.Description>
+      {#if readyBusiness && (shared || readiness)}
+        <div
+          class="flex items-start gap-3"
+          data-offline-readiness={readiness?.ready ? 'ready' : 'not-ready'}
+        >
+          <Icon
+            name={readiness?.ready ? 'check-circle' : 'time'}
+            class="mt-0.5 shrink-0 {readiness?.ready ? 'text-success' : 'text-muted-foreground'}"
+          />
+          <div class="flex min-w-0 flex-col gap-0.5">
+            <p class="text-sm font-medium text-foreground">
+              {readinessText(readiness, undefined)}
+            </p>
+            <p class="text-sm text-pretty text-muted-foreground">
+              {#if shared}
+                {m.device_saved_shared_detail({ name: shared.business.name })}
+              {:else}
+                {m.device_saved_personal_detail({ name: readyBusiness.name })}
+              {/if}
+            </p>
+          </div>
         </div>
-        <Switch bind:checked={() => savePhotos, changePhotos} class="mt-0.5" />
-      </Field.Root>
+      {/if}
+
+      {#if rows.length > 0}
+        <ul class="divide-y border-y">
+          {#each rows as row (row.businessId)}
+            <li class="flex items-center justify-between gap-4 py-3">
+              <div class="flex min-w-0 flex-col">
+                <span class="truncate text-sm font-medium text-foreground"
+                  >{nameOf(row.businessId)}</span
+                >
+                <span class="text-sm text-muted-foreground tabular-nums">{size(row.bytes)}</span>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={m.device_saved_clear_for({ name: nameOf(row.businessId) })}
+                loading={busy === row.businessId}
+                disabled={busy !== null}
+                onclick={() => clear({ businessId: row.businessId })}
+              >
+                {m.common_clear()}
+              </Button>
+            </li>
+          {/each}
+        </ul>
+        <Button
+          variant="outline"
+          class="self-start"
+          loading={busy === 'all'}
+          disabled={busy !== null}
+          onclick={() => clear('all')}
+        >
+          {m.device_saved_clear_all()}
+        </Button>
+      {/if}
+      {#if photosHere}
+        <Field.Root
+          orientation="horizontal"
+          class="flex-nowrap items-start justify-between gap-6 border-t pt-4"
+        >
+          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <Field.Label>{m.device_saved_photos_label()}</Field.Label>
+            <Field.Description>{m.device_saved_photos_description()}</Field.Description>
+          </div>
+          <Switch bind:checked={() => savePhotos, changePhotos} class="mt-0.5" />
+        </Field.Root>
+      {/if}
+      {#if readCache && !readCache.enabled && readCache.currentUser}
+        <Alert tone="info">{m.device_saved_support_session()}</Alert>
+      {/if}
     {/if}
-    {#if readCache && !readCache.enabled && readCache.currentUser}
-      <Alert tone="info">{m.device_saved_support_session()}</Alert>
-    {/if}
-  {/if}
-</SettingsSection>
+  </div>
+</SettingsGroup>

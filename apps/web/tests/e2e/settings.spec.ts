@@ -38,10 +38,20 @@ async function open(page: Page, path = '') {
 const rail = (page: Page) => page.getByRole('navigation', { name: 'Settings' });
 
 test.describe('role gates', () => {
-  test('owner: every section in the rail, identity editable, essentials counted', async ({ browser }) => {
+  test('owner: every section in the rail, identity editable, essentials counted', async ({
+    browser,
+  }) => {
     const page = await s.page(browser, host.email);
     await open(page);
-    for (const label of ['General', 'Appearance', 'Opening hours', 'Payment gateways', 'Tax and charges', 'Features', 'API keys']) {
+    for (const label of [
+      'General',
+      'Appearance',
+      'Opening hours',
+      'Payment gateways',
+      'Tax and charges',
+      'Features',
+      'API keys',
+    ]) {
       await expect(rail(page).getByRole('link', { name: new RegExp(`^${label}`) })).toBeVisible();
     }
     await expect(page.getByRole('textbox', { name: 'Business name' })).toBeEditable();
@@ -49,21 +59,28 @@ test.describe('role gates', () => {
     await expectNoA11yViolations(page);
   });
 
-  test('manager: identity read-only with the owner notice, defaults editable, no appearance', async ({ browser }) => {
+  test('manager: identity read-only with the owner notice, defaults editable, no appearance', async ({
+    browser,
+  }) => {
     const page = await s.page(browser, manager.email);
     await open(page);
     await expect(page.getByRole('textbox', { name: 'Business name' })).toHaveCount(0);
-    await expect(page.getByTestId('read-only-note').first()).toHaveText(/Only owners can change this/);
+    await expect(page.getByTestId('read-only-note').first()).toHaveText(
+      /Only owners can change this/,
+    );
     await expect(page.getByRole('combobox', { name: 'Time zone' })).toBeVisible();
     await expect(rail(page).getByRole('link', { name: /^Appearance/ })).toHaveCount(0);
 
     // An owner-only URL renders the forbidden state, not a form.
     await open(page, '/appearance');
     await expect(page.getByRole('heading', { name: /You can't open appearance/ })).toBeVisible();
+    await expect(page.locator('[data-settings-gate="restricted"]')).toBeVisible();
     await expect(page.getByTestId('settings-save')).toHaveCount(0);
   });
 
-  test('staff and accountants: no Settings in the nav and no settings forms', async ({ browser }) => {
+  test('staff and accountants: no Settings in the nav and no settings forms', async ({
+    browser,
+  }) => {
     for (const who of [staff, accountant]) {
       const page = await s.page(browser, who.email);
       await page.setViewportSize({ width: 1280, height: 900 });
@@ -72,7 +89,9 @@ test.describe('role gates', () => {
       await expect(page.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0);
       await page.goto(url());
       await settle(page);
-      await expect(page.getByRole('heading', { name: 'Settings are for owners and managers' })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: 'Settings are for owners and managers' }),
+      ).toBeVisible();
       await expect(page.getByRole('textbox')).toHaveCount(0);
     }
   });
@@ -100,7 +119,9 @@ test.describe('a failed load blocks save', () => {
         : route.continue(),
     );
     await open(page, '/online-ordering');
-    await expect(page.getByTestId('section-error')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: /^Couldn't load/ })).toBeVisible({
+      timeout: 20_000,
+    });
     await expect(page.getByRole('switch')).toHaveCount(0);
     await expect(page.getByTestId('settings-save')).toHaveCount(0);
     await page.unroute('**/online-ordering/settings');
@@ -114,14 +135,18 @@ test.describe('a failed load blocks save', () => {
         : route.continue(),
     );
     await open(page);
-    await expect(page.getByTestId('section-error')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: /^Couldn't load/ })).toBeVisible({
+      timeout: 20_000,
+    });
     await expect(page.getByRole('textbox', { name: 'Business name' })).toHaveCount(0);
     await expect(page.getByTestId('settings-save')).toHaveCount(0);
     await page.unroute(`**/api/v1/business/${host.business.id}`);
   });
 });
 
-test('a concurrent save is a 409 conflict that keeps the edits until Reload', async ({ browser }) => {
+test('a concurrent save is a 409 conflict that keeps the edits until Reload', async ({
+  browser,
+}) => {
   const page = await s.page(browser, host.email);
   await open(page, '/hours');
   await page.getByRole('switch', { name: /Monday/ }).click();
@@ -136,14 +161,17 @@ test('a concurrent save is a 409 conflict that keeps the edits until Reload', as
   await expect(page.getByTestId('settings-save')).toBeDisabled();
   await page.getByRole('button', { name: /^Reload opening hours/ }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Updated elsewhere' })).toHaveCount(0);
-  await expect(page.getByTestId('settings-save')).toHaveCount(0);
+  // The shared FormFooter stays, with Save off until something changes again.
+  await expect(page.getByTestId('settings-save')).toBeDisabled();
 });
 
 test('unsaved edits ask before leaving, and Stay keeps them', async ({ browser }) => {
   const page = await s.page(browser, host.email);
   await open(page, '/hours');
   await page.getByRole('switch', { name: /Tuesday/ }).click();
-  await rail(page).getByRole('link', { name: /^General/ }).click();
+  await rail(page)
+    .getByRole('link', { name: /^General/ })
+    .click();
   const dialog = page.getByRole('alertdialog', { name: 'Leave without saving?' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Stay on this page' }).click();

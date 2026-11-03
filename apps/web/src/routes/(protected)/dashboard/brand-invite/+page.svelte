@@ -8,9 +8,8 @@
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Button, Field, Input, PageHeader, toast } from '@ocopus/ui';
+  import { Alert, Button, Field, Input, PageHeader, SettingsGroup, toast } from '@ocopus/ui';
   import { goto } from '$app/navigation';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { publicEnv } from '$lib/env';
   import { roleLabel } from '$lib/hq/format';
   import { browserStaffClient } from '$lib/session/staff';
@@ -68,65 +67,68 @@
   description={m.account_brand_invite_lead()}
 />
 
-<SettingsSection
+<SettingsGroup
+  class="pb-8"
   id="brand-invite"
   title={consent
     ? m.account_brand_invite_review({ brand: consent.brand.name })
     : m.account_brand_invite_code_title()}
 >
-  {#if !consent}
-    <form
-      class="flex flex-col gap-4 sm:flex-row sm:items-end"
-      onsubmit={(e) => {
-        e.preventDefault();
-        void preview();
-      }}
-    >
-      <Field.Root class="sm:w-60">
-        <Field.Label>{m.settings_brand_code_label()}</Field.Label>
-        <Input
-          data-private
-          bind:value={code}
-          autocomplete="off"
-          autocapitalize="characters"
-          spellcheck={false}
-          maxlength={12}
-          class="font-mono tracking-wider uppercase"
-          data-testid="brand-invite-code"
-        />
-        <Field.Description>{m.account_brand_invite_code_hint()}</Field.Description>
-      </Field.Root>
-      <Button type="submit" disabled={busy || code.trim().length < 8} loading={busy}
-        >{m.settings_brand_code_continue()}</Button
+  <div class="flex min-w-0 flex-col gap-5">
+    {#if !consent}
+      <form
+        class="flex flex-col gap-4 sm:flex-row sm:items-end"
+        onsubmit={(e) => {
+          e.preventDefault();
+          void preview();
+        }}
       >
-    </form>
-  {:else}
-    <div class="flex flex-col gap-6">
-      <p class="max-w-prose text-sm leading-6 text-muted-foreground">
-        {consent.role === 'area_manager'
-          ? m.account_brand_invite_area({
-              brand: consent.brand.name,
-              outlets: consent.outlets.join(', '),
-            })
-          : m.account_brand_invite_role({
-              brand: consent.brand.name,
-              role: roleLabel(consent.role),
-            })}
-      </p>
-      <div class="flex flex-wrap gap-3">
-        <Button onclick={accept} loading={busy} disabled={busy} data-testid="brand-invite-accept"
-          >{m.account_brand_invite_accept({ brand: consent.brand.name })}</Button
+        <Field.Root class="sm:w-60">
+          <Field.Label>{m.settings_brand_code_label()}</Field.Label>
+          <Input
+            data-private
+            bind:value={code}
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck={false}
+            maxlength={12}
+            class="font-mono tracking-wider uppercase"
+            data-testid="brand-invite-code"
+          />
+          <Field.Description>{m.account_brand_invite_code_hint()}</Field.Description>
+        </Field.Root>
+        <Button type="submit" disabled={busy || code.trim().length < 8} loading={busy}
+          >{m.settings_brand_code_continue()}</Button
         >
-        <Button
-          variant="outline"
-          disabled={busy}
-          onclick={() => {
-            consent = null;
-            error = null;
-          }}>{m.common_cancel()}</Button
-        >
+      </form>
+    {:else}
+      <div class="flex flex-col gap-6">
+        <p class="max-w-prose text-sm leading-6 text-muted-foreground">
+          {consent.role === 'area_manager'
+            ? m.account_brand_invite_area({
+                brand: consent.brand.name,
+                outlets: consent.outlets.join(', '),
+              })
+            : m.account_brand_invite_role({
+                brand: consent.brand.name,
+                role: roleLabel(consent.role),
+              })}
+        </p>
+        <div class="flex flex-wrap gap-3">
+          <Button onclick={accept} loading={busy} disabled={busy} data-testid="brand-invite-accept"
+            >{m.account_brand_invite_accept({ brand: consent.brand.name })}</Button
+          >
+          <Button
+            variant="outline"
+            disabled={busy}
+            onclick={() => {
+              consent = null;
+              error = null;
+            }}>{m.common_cancel()}</Button
+          >
+        </div>
       </div>
-    </div>
-  {/if}
-  {#if error}<Alert tone="destructive" class="mt-4">{error}</Alert>{/if}
-</SettingsSection>
+    {/if}
+    {#if error}<Alert tone="destructive" class="mt-4">{error}</Alert>{/if}
+  </div>
+</SettingsGroup>

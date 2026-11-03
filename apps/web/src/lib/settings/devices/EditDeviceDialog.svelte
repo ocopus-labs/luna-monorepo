@@ -4,7 +4,8 @@
   import { DEVICE_LIMITS, type DeviceMode } from '@ocopus/domain/browser';
   import { Alert, Button, Dialog, Field, Input, RadioGroup } from '@ocopus/ui';
   import type { SettingsWorkspace } from '$lib/settings/context.svelte';
-  import { MODE_OPTIONS } from './present';
+  import { businessVertical } from '$lib/i18n/vertical';
+  import { modeOptionsFor } from './present';
 
   /**
    * Rename a device, or change what it opens as (TAURI-03). The device picks
@@ -21,6 +22,7 @@
   let name = $state('');
   let mode = $state<DeviceMode>('counter');
   let busy = $state(false);
+  const modeOptions = $derived(modeOptionsFor(businessVertical(), target?.mode));
   let error = $state<string | null>(null);
 
   $effect.pre(() => {
@@ -79,15 +81,17 @@
         <Input bind:value={name} maxlength={DEVICE_LIMITS.nameMaxLength} autocomplete="off" />
         <Field.Error message={nameError} />
       </Field.Root>
-      <Field.Root>
-        <Field.Label>{m.settings_dev_what_for()}</Field.Label>
-        <RadioGroup
-          options={MODE_OPTIONS}
-          value={mode}
-          onValueChange={(v) => (mode = v as DeviceMode)}
-          name="edit-device-mode"
-        />
-      </Field.Root>
+      {#if modeOptions.length > 1}
+        <Field.Root>
+          <Field.Label>{m.settings_dev_what_for()}</Field.Label>
+          <RadioGroup
+            options={modeOptions}
+            value={mode}
+            onValueChange={(v) => (mode = v as DeviceMode)}
+            name="edit-device-mode"
+          />
+        </Field.Root>
+      {/if}
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
       <Dialog.Footer>
         <Button variant="outline" onclick={() => (target = null)} disabled={busy}

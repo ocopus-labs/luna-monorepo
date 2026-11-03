@@ -1,8 +1,7 @@
 <script lang="ts">
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Button, Field, Icon, Switch, toast } from '@ocopus/ui';
+  import { Alert, Button, Field, Icon, SettingsGroup, Switch, toast } from '@ocopus/ui';
   import { onMount } from 'svelte';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { publicEnv } from '$lib/env';
   import type { DesktopUpdate } from '$lib/native/tauri';
 
@@ -77,52 +76,57 @@
 </script>
 
 {#if showStartup}
-  <SettingsSection id="device-startup" title={m.device_startup_title()}>
-    <Field.Root
-      orientation="horizontal"
-      disabled={startup === null || busy === 'startup'}
-      class="flex-nowrap items-start justify-between gap-6"
-    >
-      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Field.Label>{m.device_startup_label()}</Field.Label>
-        <Field.Description>
-          {m.device_startup_description({ app: appName })}
-        </Field.Description>
-      </div>
-      <Switch bind:checked={() => startup ?? false, setStartup} class="mt-0.5" />
-    </Field.Root>
-  </SettingsSection>
+  <SettingsGroup class="pb-8" id="device-startup" title={m.device_startup_title()}>
+    <div class="flex min-w-0 flex-col gap-5">
+      <Field.Root
+        orientation="horizontal"
+        disabled={startup === null || busy === 'startup'}
+        class="flex-nowrap items-start justify-between gap-6"
+      >
+        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <Field.Label>{m.device_startup_label()}</Field.Label>
+          <Field.Description>
+            {m.device_startup_description({ app: appName })}
+          </Field.Description>
+        </div>
+        <Switch bind:checked={() => startup ?? false, setStartup} class="mt-0.5" />
+      </Field.Root>
+    </div>
+  </SettingsGroup>
 {/if}
 
-<SettingsSection
+<SettingsGroup
+  class="pb-8"
   id="device-updates"
   title={m.device_updates_title()}
   description={m.device_updates_description()}
 >
-  <div class="flex flex-col gap-0.5">
-    <p class="text-sm font-medium text-foreground">
-      {version
-        ? m.device_updates_app_version({ app: appName, version })
-        : m.device_updates_app({ app: appName })}
-    </p>
-    {#if update === null}
-      <p class="text-sm text-muted-foreground">{m.device_updates_latest()}</p>
-    {:else if update}
-      <p class="text-sm text-pretty text-muted-foreground">
-        {m.device_updates_ready({ version: update.version, app: appName })}
+  <div class="flex min-w-0 flex-col gap-5">
+    <div class="flex flex-col gap-0.5">
+      <p class="text-sm font-medium text-foreground">
+        {version
+          ? m.device_updates_app_version({ app: appName, version })
+          : m.device_updates_app({ app: appName })}
       </p>
-    {/if}
+      {#if update === null}
+        <p class="text-sm text-muted-foreground">{m.device_updates_latest()}</p>
+      {:else if update}
+        <p class="text-sm text-pretty text-muted-foreground">
+          {m.device_updates_ready({ version: update.version, app: appName })}
+        </p>
+      {/if}
+    </div>
+    <div class="flex flex-wrap gap-2">
+      {#if update}
+        <Button onclick={installUpdate} loading={busy === 'install'}
+          >{m.device_updates_restart()}</Button
+        >
+      {:else}
+        <Button variant="outline" onclick={checkUpdate} loading={busy === 'update'}>
+          <Icon name="refresh" size={16} />{m.device_updates_check()}
+        </Button>
+      {/if}
+    </div>
+    {#if updateError}<Alert tone="destructive">{updateError}</Alert>{/if}
   </div>
-  <div class="flex flex-wrap gap-2">
-    {#if update}
-      <Button onclick={installUpdate} loading={busy === 'install'}
-        >{m.device_updates_restart()}</Button
-      >
-    {:else}
-      <Button variant="outline" onclick={checkUpdate} loading={busy === 'update'}>
-        <Icon name="refresh" size={16} />{m.device_updates_check()}
-      </Button>
-    {/if}
-  </div>
-  {#if updateError}<Alert tone="destructive">{updateError}</Alert>{/if}
-</SettingsSection>
+</SettingsGroup>

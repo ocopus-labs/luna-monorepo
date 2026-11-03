@@ -11,11 +11,19 @@
     type NotificationPreferences,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Button, ErrorState, Field, PageHeader, Skeleton, Switch, toast } from '@ocopus/ui';
+  import {
+    Button,
+    ErrorState,
+    Field,
+    PageHeader,
+    SettingsGroup,
+    Skeleton,
+    Switch,
+    toast,
+  } from '@ocopus/ui';
   import { beforeNavigate } from '$app/navigation';
   import { m } from '@ocopus/i18n/messages';
   import FormAlert from '$lib/auth/FormAlert.svelte';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import DeviceAppSection from '$lib/pwa/DeviceAppSection.svelte';
   import DailySummarySubscriptions from '$lib/account/DailySummarySubscriptions.svelte';
   import { publicEnv } from '$lib/env';
@@ -198,9 +206,8 @@
   </li>
 {/snippet}
 
-<form class="flex flex-col" novalidate onsubmit={save}>
+<form class="flex flex-col gap-8" novalidate onsubmit={save}>
   <PageHeader
-    class="pb-8 sm:pb-10"
     title={m.account_notif_title()}
     description={m.account_notif_lead({ email: data.user.email })}
   />
@@ -210,75 +217,79 @@
   <!-- This device (pwa-brief §5.1, §6.8): installing the app and order alerts. -->
   <DeviceAppSection userId={data.user.id} />
 
-  <SettingsSection
+  <SettingsGroup
     id="email-alerts"
     title={m.account_notif_email_title()}
     description={m.account_notif_email_description()}
   >
-    {#if prefsSection.current.status === 'loading' || !draft}
-      {#if prefsSection.current.status === 'error'}
-        <ErrorState
-          level={3}
-          title={m.account_notif_load_failed()}
-          message={prefsSection.current.error.message}
-          onRetry={() => prefs.refetch()}
-          retrying={prefs.isFetching}
-        />
+    <div class="flex min-w-0 flex-col gap-5">
+      {#if prefsSection.current.status === 'loading' || !draft}
+        {#if prefsSection.current.status === 'error'}
+          <ErrorState
+            level={3}
+            title={m.account_notif_load_failed()}
+            message={prefsSection.current.error.message}
+            onRetry={() => prefs.refetch()}
+            retrying={prefs.isFetching}
+          />
+        {:else}
+          {@render rowSkeleton(5)}
+        {/if}
       {:else}
-        {@render rowSkeleton(5)}
-      {/if}
-    {:else}
-      <ul class="flex flex-col divide-y border-y">
-        {@render toggleRow(
-          m.account_notif_email_label(),
-          draft.emailNotifications ? m.account_notif_email_on() : m.account_notif_email_off(),
-          draft.emailNotifications,
-          (v) => setAlert('emailNotifications', v),
-        )}
-      </ul>
-      <ul
-        class="-mt-5 flex flex-col divide-y border-b pl-0 sm:pl-6"
-        aria-label={m.account_notif_alerts_list()}
-      >
-        {#each ALERTS as alert (alert.key)}
+        <ul class="flex flex-col divide-y border-y">
           {@render toggleRow(
-            alert.label(),
-            alert.description(),
-            draft[alert.key],
-            (v) => setAlert(alert.key, v),
-            !draft.emailNotifications,
+            m.account_notif_email_label(),
+            draft.emailNotifications ? m.account_notif_email_on() : m.account_notif_email_off(),
+            draft.emailNotifications,
+            (v) => setAlert('emailNotifications', v),
           )}
-        {/each}
-      </ul>
-    {/if}
-  </SettingsSection>
+        </ul>
+        <ul
+          class="-mt-5 flex flex-col divide-y border-b pl-0 sm:pl-6"
+          aria-label={m.account_notif_alerts_list()}
+        >
+          {#each ALERTS as alert (alert.key)}
+            {@render toggleRow(
+              alert.label(),
+              alert.description(),
+              draft[alert.key],
+              (v) => setAlert(alert.key, v),
+              !draft.emailNotifications,
+            )}
+          {/each}
+        </ul>
+      {/if}
+    </div>
+  </SettingsGroup>
 
-  <SettingsSection
+  <SettingsGroup
     id="marketing"
     title={m.account_notif_marketing_title()}
     description={m.account_notif_marketing_description()}
   >
-    {#if consentSection.current.status === 'error'}
-      <ErrorState
-        level={3}
-        title={m.account_notif_marketing_failed()}
-        message={consentSection.current.error.message}
-        onRetry={() => consent.refetch()}
-        retrying={consent.isFetching}
-      />
-    {:else if marketing === null}
-      {@render rowSkeleton(1)}
-    {:else}
-      <ul class="flex flex-col divide-y border-y">
-        {@render toggleRow(
-          m.account_notif_marketing_label(),
-          m.account_notif_marketing_row(),
-          marketing,
-          (v) => (marketing = v),
-        )}
-      </ul>
-    {/if}
-  </SettingsSection>
+    <div class="flex min-w-0 flex-col gap-5">
+      {#if consentSection.current.status === 'error'}
+        <ErrorState
+          level={3}
+          title={m.account_notif_marketing_failed()}
+          message={consentSection.current.error.message}
+          onRetry={() => consent.refetch()}
+          retrying={consent.isFetching}
+        />
+      {:else if marketing === null}
+        {@render rowSkeleton(1)}
+      {:else}
+        <ul class="flex flex-col divide-y border-y">
+          {@render toggleRow(
+            m.account_notif_marketing_label(),
+            m.account_notif_marketing_row(),
+            marketing,
+            (v) => (marketing = v),
+          )}
+        </ul>
+      {/if}
+    </div>
+  </SettingsGroup>
 
   <div
     class="sticky bottom-24 z-10 mt-8 flex flex-wrap items-center justify-end gap-3 border-t bg-background/95 py-4 backdrop-blur md:bottom-0"

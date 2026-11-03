@@ -190,7 +190,8 @@ test('the business default language applies to a staff member with no language o
   const field = page.getByRole('button', { name: anyLang('settings_general_language_label', true) });
   await field.click();
   await page.getByRole('option', { name: /^मराठी/ }).click();
-  await page.getByRole('button', { name: anyLang('settings_save_changes') }).first().click();
+  // UI-4f: the shared FormFooter's Save.
+  await page.getByTestId('settings-save').click();
   await expect
     .poll(async () => {
       const res = await page.request.get(`${API_URL}/api/v1/business/slug/${host.business.slug}/context`);

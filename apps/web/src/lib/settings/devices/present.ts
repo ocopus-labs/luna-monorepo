@@ -5,6 +5,7 @@ import {
   DEVICE_PLATFORM_LABELS,
   type DeviceMode,
   type DevicePlatform,
+  type Vertical,
 } from '@ocopus/domain/browser';
 import { deviceState, formatRelative, relativeSeen, type DeviceRow } from '@ocopus/client-core';
 import { m } from '@ocopus/i18n/messages';
@@ -36,6 +37,18 @@ export const MODE_OPTIONS = DEVICE_MODES.map((mode) => ({
       : (MODE_WORDS[mode]?.description() ?? DEVICE_MODE_DESCRIPTIONS[mode]);
   },
 }));
+
+/**
+ * What a device can open as in this vertical (UI-4f): a kitchen screen and a
+ * waiter phone are restaurant modes, so other verticals are offered the
+ * counter only (hidden, not relabelled). `keep` is a device's current mode,
+ * kept so editing an older device never drops it.
+ */
+export function modeOptionsFor(vertical: Vertical, keep?: string | null) {
+  return MODE_OPTIONS.filter(
+    (o) => vertical === 'restaurant' || o.value === 'counter' || o.value === keep,
+  );
+}
 
 /** "2 days ago" in a sentence: the client-core English form, else the UI language's relative time. */
 function ago(iso: string | null, now: number): string {

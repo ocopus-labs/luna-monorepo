@@ -11,7 +11,7 @@ import {
   type Plan,
 } from '@ocopus/client-core';
 import { METRIC_COPY, billingDate, gstSuffix, paise, planPrice } from './copy';
-import { tierFeatures } from './plan-features';
+import { planBlurb, tierFeatures } from './plan-features';
 import { m } from '@ocopus/i18n/messages';
 
 /**
@@ -41,7 +41,8 @@ export function planIncludes(plan: Plan): string {
 
 /** What a tier adds, from the registry ("QR ordering at the table, Coupons, …"). */
 function planAdds(plan: Plan, businessType: string): string {
-  if (plan.description) return plan.description;
+  const blurb = planBlurb(plan, businessType);
+  if (blurb) return blurb;
   const lines = tierFeatures(plan.tier, businessType).lines;
   if (!lines.length) return planIncludes(plan);
   const [first, ...rest] = lines;

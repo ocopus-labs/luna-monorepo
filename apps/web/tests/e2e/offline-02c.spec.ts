@@ -47,7 +47,7 @@ test.describe('Settings › Offline @web', () => {
     await page.getByLabel('Per device, per outage').first().fill('30000');
     await page.getByLabel('Largest UPI payment').fill('5000');
     await page.getByTestId('settings-save').click();
-    await expect(page.locator('[data-save-bar]')).toHaveCount(0, { timeout: 10_000 });
+    await expect(page.getByTestId('settings-save')).toBeDisabled({ timeout: 10_000 });
     await expect
       .poll(() =>
         host.call<{ windowHours: number; cashPerPeriod: number; upiPerTxn: number }>(
@@ -77,7 +77,7 @@ test.describe('Settings › Offline @web', () => {
     await passConsent(page);
     await page.goto(`${host.business.base}/settings/offline`);
     await expect(page.getByText('Works offline for up to')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('2 days')).toBeVisible();
+    await expect(page.getByText('2 days', { exact: true })).toBeVisible();
     await expect(page.getByTestId('read-only-note').first()).toContainText(
       'Only owners can change this.',
     );
