@@ -234,7 +234,7 @@
       {/each}
     </ul>
   {:else}
-    <SettingsGroup
+    <SettingsGroup class="pb-8"
       id="printers-list"
       title={m.device_page_printers()}
       description={runtime === 'tauri'
@@ -326,7 +326,7 @@
     </SettingsGroup>
 
     {#if cfg.printers.length > 0}
-      <SettingsGroup
+      <SettingsGroup class="pb-8"
         id="printers-routing"
         title={m.device_printers_routing_title()}
         description={m.device_printers_routing_description()}
@@ -420,7 +420,7 @@
         </div>
       </SettingsGroup>
 
-      <SettingsGroup
+      <SettingsGroup class="pb-8"
         id="printers-drawer"
         title={m.device_printers_drawer_title()}
         description={m.device_printers_drawer_description()}

@@ -76,7 +76,7 @@
   description={m.account_outlet_transfer_lead()}
 />
 
-<SettingsGroup
+<SettingsGroup class="pb-8"
   id="outlet-transfer"
   title={consent
     ? m.account_outlet_transfer_review({ business: consent.business.name })

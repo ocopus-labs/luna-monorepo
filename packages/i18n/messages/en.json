@@ -22812,6 +22812,7 @@
   "set_u4_features_other_plans": "On other plans",
   "set_u4_features_other_plans_owner": "These come with a bigger plan. Compare the plans to add them.",
   "set_u4_features_other_plans_other": "These come with a bigger plan. The owner can upgrade.",
+  "set_u4_features_catalog_retail": "Products, sizes, colours and prices.",
   "set_u4_tags_blank_uses": "Left blank, the tag prints: {value}",
   "set_u4o_unit_min": "min",
   "set_u4o_online_lead": [

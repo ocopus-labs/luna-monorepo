@@ -203,7 +203,7 @@
       body={m.device_pin_app_only_body()}
     />
   {:else}
-    <SettingsGroup
+    <SettingsGroup class="pb-8"
       id="pin"
       title="PIN"
       description={m.device_pin_section_description({ length: OFFLINE_PIN_LENGTH })}
@@ -316,7 +316,7 @@
     />
 
     {#if data.shared}
-      <SettingsGroup
+      <SettingsGroup class="pb-8"
         id="offline"
         title={m.device_pin_offline_title()}
         description={m.device_pin_offline_shared_description()}
@@ -355,7 +355,7 @@
       </SettingsGroup>
     {:else}
       <!-- OFF-04b: an owner's or manager's own device sells offline too. -->
-      <SettingsGroup
+      <SettingsGroup class="pb-8"
         id="offline"
         title={m.device_pin_offline_title()}
         description={m.device_pin_offline_personal_description()}

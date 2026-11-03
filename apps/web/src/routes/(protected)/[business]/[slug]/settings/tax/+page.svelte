@@ -564,13 +564,13 @@
                 {m.settings_tax_prefix_limit({ max: INVOICE_NUMBER_MAX_LENGTH })}
                 {storedPreview.format === 'compact'
                   ? m.settings_tax_prefix_compact({
-                      derived: storedPreview.derivedPrefix,
+                      derived: storedPreview.derivedPrefix ?? storedPrefix,
                       stored: storedPrefix,
                       example: storedPreview.thisYear,
                     })
                   : m.settings_tax_prefix_next_fy({
                       fy: String(storedPreview.nextFinancialYear ?? ''),
-                      derived: storedPreview.derivedPrefix,
+                      derived: storedPreview.derivedPrefix ?? storedPrefix,
                       stored: storedPrefix,
                       example: storedPreview.nextYear ?? '',
                     })}

@@ -777,14 +777,11 @@
             description={m.settings_general_erase_hint({
               hours: RETENTION.inactiveGuest.noticeHours,
             })}
+            layout={privacy.editable ? 'stacked' : 'inline'}
           >
             {#snippet control()}
               {#if privacy.editable}
-                <Select
-                  options={inactiveOptions}
-                  bind:value={privacy.draft!.inactiveYears}
-                  class="w-64"
-                />
+                <Select options={inactiveOptions} bind:value={privacy.draft!.inactiveYears} />
               {:else}{@render value(inactiveLabel(pd.inactiveYears))}{/if}
             {/snippet}
           </SettingRow>

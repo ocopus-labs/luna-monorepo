@@ -183,7 +183,7 @@
   </div>
 {/snippet}
 
-<SettingsGroup
+<SettingsGroup class="pb-8"
   id="device"
   title={m.pwa_section_title()}
   description={m.pwa_section_description({ app: appName })}

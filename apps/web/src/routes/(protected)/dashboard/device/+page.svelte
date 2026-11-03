@@ -142,7 +142,7 @@
     body={m.device_page_modes_app_only_body()}
   />
 {:else}
-  <SettingsGroup id="device-kind" title={m.device_page_what_it_is()}>
+  <SettingsGroup class="pb-8" id="device-kind" title={m.device_page_what_it_is()}>
     <div class="flex min-w-0 flex-col gap-5">
     {#if shared}
       <div class="flex items-start gap-3">
@@ -184,7 +184,7 @@
     </div>
   </SettingsGroup>
 
-  <SettingsGroup
+  <SettingsGroup class="pb-8"
     id="device-mode"
     title={m.device_page_opens_as()}
     description={shared ? m.device_page_opens_as_shared() : m.device_page_opens_as_personal()}
@@ -207,7 +207,7 @@
   </SettingsGroup>
 
   {#if pins}
-    <SettingsGroup
+    <SettingsGroup class="pb-8"
       id="device-pin"
       title={m.device_pin_title()}
       description={shared ? m.device_page_pin_shared() : m.device_page_pin_personal()}
@@ -234,7 +234,7 @@
     </SettingsGroup>
   {/if}
 
-  <SettingsGroup
+  <SettingsGroup class="pb-8"
     id="device-printers"
     title={m.device_page_printers()}
     description={m.device_page_printers_description()}
@@ -258,7 +258,7 @@
   </SettingsGroup>
 
   {#if shared && kioskMode && kiosk}
-    <SettingsGroup
+    <SettingsGroup class="pb-8"
       id="device-kiosk"
       title={m.device_page_kiosk()}
       description={m.device_page_kiosk_description({ app: appName })}
@@ -333,7 +333,7 @@
 {/if}
 
 <!-- The UI language for everyone on this device (i18n-plan §3.2): in a browser and in the apps. -->
-<SettingsGroup
+<SettingsGroup class="pb-8"
   id="device-language"
   title={m.device_language_title()}
   description={m.device_language_description()}

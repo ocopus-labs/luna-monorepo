@@ -232,7 +232,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
           <span class="flex items-center gap-2">
             <Icon name="time" size={16} />
-            {m.settings_hours_zone({ zone })} ·
+            {m.settings_hours_zone({ zone })}
             {openDays === 0
               ? m.settings_hours_closed_all()
               : openDays === 7

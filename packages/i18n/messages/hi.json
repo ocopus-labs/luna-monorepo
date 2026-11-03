@@ -22728,6 +22728,7 @@
   "set_u4_features_other_plans": "दूसरे प्लान में",
   "set_u4_features_other_plans_owner": "ये बड़े प्लान के साथ आते हैं। इन्हें जोड़ने के लिए प्लान की तुलना करें।",
   "set_u4_features_other_plans_other": "ये बड़े प्लान के साथ आते हैं। मालिक अपग्रेड कर सकते हैं।",
+  "set_u4_features_catalog_retail": "प्रोडक्ट, साइज़, रंग और दाम।",
   "set_u4_tags_blank_uses": "खाली छोड़ने पर टैग पर छपेगा: {value}",
   "set_u4o_unit_min": "मिनट",
   "set_u4o_online_lead": [

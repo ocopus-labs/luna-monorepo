@@ -267,7 +267,7 @@
         >
           {#snippet control()}
             {#if ro}
-              <span class="text-sm font-medium text-foreground"
+              <span class="block text-right text-sm text-foreground"
                 >{d.enabled ? m.settings_on() : m.settings_off()}</span
               >
             {:else}
@@ -284,7 +284,7 @@
           >
             {#snippet control()}
               {#if ro}
-                <span class="text-sm font-medium text-foreground"
+                <span class="block text-right text-sm text-foreground"
                   >{dayLabel(Number(d.windowHours))}</span
                 >
               {:else}
@@ -309,7 +309,7 @@
           {#if ro}
             <SettingRow label={m.settings_off_ways()}>
               {#snippet control()}
-                <span class="text-sm font-medium text-foreground"
+                <span class="block text-right text-sm text-foreground"
                   >{d.tenders.map(tenderLabel).join(', ') || m.common_none()}</span
                 >
               {/snippet}
@@ -335,7 +335,7 @@
           >
             {#snippet control()}
               {#if ro}
-                <span class="text-sm font-medium text-foreground tabular-nums"
+                <span class="block text-right text-sm text-foreground tabular-nums"
                   >{money(d.cashPerPeriod)}</span
                 >
               {:else}
@@ -350,7 +350,7 @@
           >
             {#snippet control()}
               {#if ro}
-                <span class="text-sm font-medium text-foreground tabular-nums"
+                <span class="block text-right text-sm text-foreground tabular-nums"
                   >{money(d.upiPerTxn)}</span
                 >
               {:else}
@@ -377,7 +377,7 @@
           >
             {#snippet control()}
               {#if ro}
-                <span class="text-sm font-medium text-foreground tabular-nums"
+                <span class="block text-right text-sm text-foreground tabular-nums"
                   >{m.settings_off_pct_of_order({ pct: d.approveMaxPct })}</span
                 >
               {:else}
@@ -399,7 +399,7 @@
           >
             {#snippet control()}
               {#if ro}
-                <span class="text-sm font-medium text-foreground tabular-nums"
+                <span class="block text-right text-sm text-foreground tabular-nums"
                   >{money(d.approveMaxPerOrder)}</span
                 >
               {:else}
@@ -414,7 +414,7 @@
           >
             {#snippet control()}
               {#if ro}
-                <span class="text-sm font-medium text-foreground tabular-nums"
+                <span class="block text-right text-sm text-foreground tabular-nums"
                   >{money(d.approvePerPeriod)}</span
                 >
               {:else}

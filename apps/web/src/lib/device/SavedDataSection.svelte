@@ -121,7 +121,7 @@
   }
 </script>
 
-<SettingsGroup
+<SettingsGroup class="pb-8"
   id="device-saved-data"
   title={m.device_saved_title()}
   description={m.device_saved_description()}

@@ -158,7 +158,12 @@
   const sentence = (d: string) => stop(d.trim());
 
   function describe(f: { slug: string; description: string; dependsOn: readonly string[] }) {
-    const d = featureDescription(f.slug, f.description).trim();
+    // The catalog's registry line says "menu"; a shop reads its own words.
+    const d = (
+      f.slug === 'menu' && ws.type === 'retail'
+        ? m.set_u4_features_catalog_retail()
+        : featureDescription(f.slug, f.description)
+    ).trim();
     const bits = [stop(d)];
     const deps = f.dependsOn.filter((d) => !HIDDEN.has(d));
     if (deps.length) bits.push(m.settings_features_needs({ list: list(deps) }));
@@ -433,7 +438,7 @@
         <div class="flex flex-col divide-y" data-testid="feature-list">
           {#each optional as f (f.slug)}
             {@const on = enabled.has(f.slug)}
-            <div data-feature={f.slug}>
+            <div data-feature={f.slug} class="py-4 first:pt-0">
               <SettingRow label={label(f.slug)} description={describe(f)}>
                 {#snippet control()}
                   <span class="flex items-center gap-3">
@@ -472,7 +477,7 @@
             : m.set_u4_features_other_plans_other()}
         >
           {#each locked as f (f.slug)}
-            <div data-feature={f.slug} data-locked>
+            <div data-feature={f.slug} data-locked class="py-4 first:pt-0 last:pb-0">
               <SettingRow label={f.label} description={sentence(f.description)}>
                 {#snippet control()}
                   <span class="flex items-center gap-1.5 text-sm whitespace-nowrap text-muted-foreground">

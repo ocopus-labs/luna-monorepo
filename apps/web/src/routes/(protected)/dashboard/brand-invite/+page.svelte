@@ -67,7 +67,7 @@
   description={m.account_brand_invite_lead()}
 />
 
-<SettingsGroup
+<SettingsGroup class="pb-8"
   id="brand-invite"
   title={consent
     ? m.account_brand_invite_review({ brand: consent.brand.name })

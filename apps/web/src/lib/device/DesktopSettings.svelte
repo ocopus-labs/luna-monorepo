@@ -76,7 +76,7 @@
 </script>
 
 {#if showStartup}
-  <SettingsGroup id="device-startup" title={m.device_startup_title()}>
+  <SettingsGroup class="pb-8" id="device-startup" title={m.device_startup_title()}>
     <div class="flex min-w-0 flex-col gap-5">
     <Field.Root
       orientation="horizontal"
@@ -95,7 +95,7 @@
   </SettingsGroup>
 {/if}
 
-<SettingsGroup
+<SettingsGroup class="pb-8"
   id="device-updates"
   title={m.device_updates_title()}
   description={m.device_updates_description()}

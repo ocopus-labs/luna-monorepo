@@ -78,7 +78,7 @@
   </p>
 {/if}
 
-<SettingsGroup
+<SettingsGroup class="pb-8"
   id="guide-pin"
   title={m.device_dedicated_pin_title()}
   description={m.device_dedicated_pin_description()}
@@ -119,7 +119,7 @@
   </div>
 </SettingsGroup>
 
-<SettingsGroup
+<SettingsGroup class="pb-8"
   id="guide-owner"
   title={m.device_dedicated_owner_title()}
   description={m.device_dedicated_owner_description({ app: appName })}
@@ -176,7 +176,7 @@
   </div>
 </SettingsGroup>
 
-<SettingsGroup
+<SettingsGroup class="pb-8"
   id="guide-awake"
   title={m.device_dedicated_awake_title()}
   description={m.device_dedicated_awake_description()}
