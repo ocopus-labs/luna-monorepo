@@ -729,6 +729,7 @@
       "setup": false,
       "newOrder": false,
       "assistant": false,
+      "analytics": false,
       "reports": {
         "gst": false,
         "exports": false
@@ -762,7 +763,8 @@
       "sections": {
         "trend": false,
         "breakdown": false,
-        "heatmap": false
+        "heatmap": false,
+        "flow": false
       },
       "links": {
         "orders": false,

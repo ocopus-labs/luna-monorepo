@@ -1176,6 +1176,7 @@
       "setup": true,
       "newOrder": true,
       "assistant": true,
+      "analytics": true,
       "reports": {
         "gst": true,
         "exports": true
@@ -1209,7 +1210,8 @@
       "sections": {
         "trend": false,
         "breakdown": false,
-        "heatmap": false
+        "heatmap": false,
+        "flow": false
       },
       "links": {
         "orders": true,

@@ -351,7 +351,11 @@
     <!-- Not `Cell`: the address is marked private for session replay. -->
     <span class="flex min-w-0 flex-col gap-0.5">
       <span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-        <span class="truncate text-sm font-medium text-foreground">{name}</span>
+        <!-- A member without a name falls back to the address: keep it out of replays. -->
+        <span
+          class="truncate text-sm font-medium text-foreground"
+          data-private={mb.user.name ? undefined : ''}>{name}</span
+        >
         {#if mb.userId === w.page.userId}<span class="text-xs font-normal text-muted-foreground"
             >{m.team_you()}</span
           >{/if}

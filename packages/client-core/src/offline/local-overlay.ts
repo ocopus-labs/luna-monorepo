@@ -339,5 +339,16 @@ export function overlayOverview(o: OverviewData, f: LocalDayFigures, day: string
         ? { ...h, orders: h.orders + add.orders, value: round2(h.value + add.value) }
         : h;
     }),
+    // UI-4h: today's spark point moves with the strip (pieces and the UPI
+    // share have no device-side figure: they stay as saved).
+    spark: (o.spark ?? []).map((d) =>
+      d.date === day
+        ? {
+            ...d,
+            netSales: round2(d.netSales + f.settledValue),
+            bills: (d.bills ?? 0) + f.settledBills,
+          }
+        : d,
+    ),
   };
 }
