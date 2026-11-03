@@ -21,6 +21,12 @@ export const FUNNEL_DAYS = 90;
 const DAY = 86_400_000;
 const dayKey = (t: number) => new Date(t).toISOString().slice(0, 10);
 
+/** A real `YYYY-MM-DD` day (round-trips through a UTC date). */
+export function isCalendarDay(d: string): boolean {
+  const t = Date.parse(`${d}T00:00:00Z`);
+  return !Number.isNaN(t) && dayKey(t) === d;
+}
+
 /** Every `YYYY-MM-DD` from `from` to `to`, inclusive. */
 export function dayKeys(from: string, to: string): string[] {
   const out: string[] = [];
@@ -43,6 +49,16 @@ export function dailyRange(
   to: string | undefined,
   now: Date,
 ): { from: string; to: string } {
+  for (const d of [from, to]) {
+    // The DTO checks the shape; a real calendar day is checked here
+    // (2026-13-01 or 2026-02-30 is a 400, not a Postgres error).
+    if (d !== undefined && !isCalendarDay(d)) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: `${d} is not a calendar day.`,
+      });
+    }
+  }
   const today = formatDateOnlyInTz(now, PLATFORM_TIME_ZONE);
   const end = to && to < today ? to : today;
   const start = from ?? dayKey(Date.parse(`${end}T00:00:00Z`) - 29 * DAY);
@@ -52,7 +68,11 @@ export function dailyRange(
       message: 'from must be on or before to.',
     });
   }
-  if (dayKeys(start, end).length > DAILY_MAX_DAYS) {
+  // Counted from the instants, before any list of days is built.
+  const span =
+    (Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / DAY +
+    1;
+  if (span > DAILY_MAX_DAYS) {
     throw new BadRequestException({
       code: 'VALIDATION_ERROR',
       message: `A daily read covers at most ${DAILY_MAX_DAYS} days.`,

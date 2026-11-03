@@ -162,6 +162,20 @@ describe('dailyRange', () => {
   });
 });
 
+describe('impossible days', () => {
+  it('are a 400 before any SQL runs', () => {
+    expect(() => dailyRange('2026-13-01', undefined, NOW)).toThrow(
+      BadRequestException,
+    );
+    expect(() => dailyRange(undefined, '2026-02-30', NOW)).toThrow(
+      BadRequestException,
+    );
+    expect(() => dailyRange('0001-01-01', undefined, NOW)).toThrow(
+      BadRequestException,
+    );
+  });
+});
+
 describe('daily', () => {
   it('counts per IST day with zero days present', async () => {
     const r = await service().daily(

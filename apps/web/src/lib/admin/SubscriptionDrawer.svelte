@@ -260,7 +260,7 @@
       <Sheet.Header class="pr-12">
         <Sheet.Title>{s.businessName ?? 'No business yet'}</Sheet.Title>
         <Sheet.Description>
-          Paid by {s.payerEmailMasked ?? 'nobody yet'} ·
+          {s.payerEmailMasked ? `Paid by ${s.payerEmailMasked}` : 'The payer has no email on file'} ·
           <a
             href="/admin/users/{s.payerId}"
             class="inline-flex min-h-10 items-center font-medium text-foreground hover:underline"
