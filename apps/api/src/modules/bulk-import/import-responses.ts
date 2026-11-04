@@ -54,7 +54,11 @@ export function errorRows(
   return outcomes
     .filter((o) => o.action === 'error')
     .slice(0, max)
-    .map((o) => ({ line: o.line, cells: byLine.get(o.line) ?? [], issues: o.issues }));
+    .map((o) => ({
+      line: o.line,
+      cells: byLine.get(o.line) ?? [],
+      issues: o.issues,
+    }));
 }
 
 /** A whole batch refused (a 4xx): every row is a row to fix; the run moves on. */

@@ -62,7 +62,8 @@ interface ItemsWrite {
 
 /** The batch's audit row: counts only. */
 function auditRow(b: ItemsBatch, applied: ApplyItemsResult) {
-  const count = (action: string) => applied.outcomes.filter((o) => o.action === action).length;
+  const count = (action: string) =>
+    applied.outcomes.filter((o) => o.action === action).length;
   return {
     businessId: b.ctx.businessId,
     userId: b.ctx.actor.userId,
@@ -200,7 +201,10 @@ export class ItemsImporter implements EntityImporter {
     };
     let out: ItemsWrite;
     try {
-      out = await this.prisma.$transaction((tx) => this.writeInTx(tx, batch), ITEMS_TX);
+      out = await this.prisma.$transaction(
+        (tx) => this.writeInTx(tx, batch),
+        ITEMS_TX,
+      );
     } catch (e) {
       throw catalogWriteError(e);
     }
@@ -216,26 +220,38 @@ export class ItemsImporter implements EntityImporter {
     await this.images.enqueue(businessId, pending);
     return {
       outcomes: out.result.outcomes,
-      totals: { categoriesCreated: out.result.categoriesCreated, images: pending.length },
+      totals: {
+        categoriesCreated: out.result.categoriesCreated,
+        images: pending.length,
+      },
       notices: this.notices(out.result, out.menu, facts.retail),
     };
   }
 
   /** The catalog write, the stock links and the audit row, in one transaction. */
-  private async writeInTx(tx: Prisma.TransactionClient, b: ItemsBatch): Promise<ItemsWrite> {
+  private async writeInTx(
+    tx: Prisma.TransactionClient,
+    b: ItemsBatch,
+  ): Promise<ItemsWrite> {
     const { businessId } = b.ctx;
     let result: ApplyItemsResult | null = null;
-    const write = await this.catalog.writeInExistingTx(tx, businessId, (draft) => {
-      result = applyItemRows(draft, b.records, {
-        newId: uuidv4,
-        now: new Date().toISOString(),
-        requiresKitchen: b.facts.requiresKitchen,
-      });
-      return result.touchedItemIds.length ? result : NO_CATALOG_CHANGE;
-    });
+    const write = await this.catalog.writeInExistingTx(
+      tx,
+      businessId,
+      (draft) => {
+        result = applyItemRows(draft, b.records, {
+          newId: uuidv4,
+          now: new Date().toISOString(),
+          requiresKitchen: b.facts.requiresKitchen,
+        });
+        return result.touchedItemIds.length ? result : NO_CATALOG_CHANGE;
+      },
+    );
     const applied: ApplyItemsResult | null = result;
     if (!applied) throw new Error('catalog mutation did not run');
-    const touched = write.menu.items.filter((i) => applied.touchedItemIds.includes(i.id));
+    const touched = write.menu.items.filter((i) =>
+      applied.touchedItemIds.includes(i.id),
+    );
     const stockChanges = b.link
       ? await this.linkStock(tx, { batch: b, items: touched, menu: write.menu })
       : [];
@@ -250,7 +266,11 @@ export class ItemsImporter implements EntityImporter {
   }
 
   /** `catalog:changed` and the stock state, after commit. */
-  private announce(businessId: string, out: ItemsWrite, inventoryOn: boolean): void {
+  private announce(
+    businessId: string,
+    out: ItemsWrite,
+    inventoryOn: boolean,
+  ): void {
     if (out.written) {
       emitCatalogChanged(
         this.events,
@@ -274,14 +294,21 @@ export class ItemsImporter implements EntityImporter {
       .map((item) => ({
         item,
         variants: item.variants ?? [],
-        category: w.menu.categories.find((c) => c.id === item.categoryId)?.name ?? '',
+        category:
+          w.menu.categories.find((c) => c.id === item.categoryId)?.name ?? '',
       }));
     if (!targets.length) return [];
     // `skip`: a SKU an archived or non-retail stock item holds leaves that
     // variant unlinked rather than failing the batch.
-    const linked = await linkVariantStockInTx(tx, businessId, targets, actor.userId, {
-      unusable: 'skip',
-    });
+    const linked = await linkVariantStockInTx(
+      tx,
+      businessId,
+      targets,
+      actor.userId,
+      {
+        unusable: 'skip',
+      },
+    );
     if (!linked.linked) return [];
     return this.availability.recompute(
       tx,

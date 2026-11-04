@@ -159,7 +159,7 @@ interface Hop {
 
 /** The media type of a `Content-Type` header, lower case (`image/jpg` → jpeg). */
 function mediaTypeOf(header: unknown): string {
-  const type = String(header ?? '')
+  const type = (typeof header === 'string' ? header : '')
     .split(';')[0]
     .trim()
     .toLowerCase();

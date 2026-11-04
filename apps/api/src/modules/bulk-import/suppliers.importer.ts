@@ -170,7 +170,7 @@ export class SuppliersImporter implements EntityImporter {
     const plan = planSupplierRows(
       records,
       await this.existing(ctx.businessId),
-      ctx.asOf,
+      asOf,
     );
     const bad = await this.checked(plan);
     const outcomes = plan.outcomes.map((o): RowOutcome =>

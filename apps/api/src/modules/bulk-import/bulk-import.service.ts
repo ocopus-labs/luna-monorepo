@@ -126,8 +126,15 @@ export class BulkImportService {
   }
 
   /** Parse, check the mapping, read the records (whole-file checks run). */
-  private async prepare(caller: ImportCaller, req: ImportRequest): Promise<PreparedUpload> {
-    const { table, hash } = await readImportTable(this.cache, req.file, req.entity);
+  private async prepare(
+    caller: ImportCaller,
+    req: ImportRequest,
+  ): Promise<PreparedUpload> {
+    const { table, hash } = await readImportTable(
+      this.cache,
+      req.file,
+      req.entity,
+    );
     const mapping = parseMapping(req.entity, req.mapping, table.headers.length);
     const records = readRecords(req.entity, table.rows, mapping);
     this.importers[req.entity].prepare(records);
@@ -135,7 +142,11 @@ export class BulkImportService {
     return { table, hash, mapping, records, ...biz };
   }
 
-  private context(caller: ImportCaller, asOf: string, runId?: string): ImportContext {
+  private context(
+    caller: ImportCaller,
+    asOf: string,
+    runId?: string,
+  ): ImportContext {
     return {
       businessId: caller.businessId,
       actor: caller.actor,
@@ -152,8 +163,16 @@ export class BulkImportService {
     upload: ImportUpload & { preset?: ImportPreset },
   ): Promise<ImportInspectResponseDto> {
     const { entity } = upload;
-    const { table, hash } = await readImportTable(this.cache, upload.file, entity);
-    const mapping = guessImportMapping(entity, table.headers, upload.preset ?? 'luna');
+    const { table, hash } = await readImportTable(
+      this.cache,
+      upload.file,
+      entity,
+    );
+    const mapping = guessImportMapping(
+      entity,
+      table.headers,
+      upload.preset ?? 'luna',
+    );
     const [templates, run, biz] = await Promise.all([
       this.templateStore.list({ businessId: caller.businessId, entity }),
       resumableRun(this.prisma, caller.businessId, entity, hash),
@@ -175,7 +194,10 @@ export class BulkImportService {
 
   // ── Dry run ────────────────────────────────────────────────────────────
 
-  async dryRun(caller: ImportCaller, req: ImportRequest): Promise<ImportDryRunResponseDto> {
+  async dryRun(
+    caller: ImportCaller,
+    req: ImportRequest,
+  ): Promise<ImportDryRunResponseDto> {
     const started = Date.now();
     const p = await this.prepare(caller, req);
     const ctx = this.context(caller, req.asOf ?? p.today);
@@ -195,7 +217,10 @@ export class BulkImportService {
 
   // ── Apply ──────────────────────────────────────────────────────────────
 
-  async applyBatch(caller: ImportCaller, req: ImportBatchRequest): Promise<ImportBatchResponseDto> {
+  async applyBatch(
+    caller: ImportCaller,
+    req: ImportBatchRequest,
+  ): Promise<ImportBatchResponseDto> {
     const startedAt = Date.now();
     const p = await this.prepare(caller, req);
     const from = req.from ?? 0;
@@ -214,9 +239,24 @@ export class BulkImportService {
     const ctx = this.context(caller, runAsOf(claimed, p.today), claimed.id);
     const result = await this.writeOrRelease(claimed, req.entity, ctx, batch);
     const counts = countOutcomes(result.outcomes);
-    const runCounts = addCounts(countsOf(claimed.counts), { ...counts, ...result.totals });
-    const run = await advanceRun(this.prisma, claimed, from + batch.length, runCounts);
-    return batchResponse({ run, table: p.table, result, counts, runCounts, startedAt });
+    const runCounts = addCounts(countsOf(claimed.counts), {
+      ...counts,
+      ...result.totals,
+    });
+    const run = await advanceRun(
+      this.prisma,
+      claimed,
+      from + batch.length,
+      runCounts,
+    );
+    return batchResponse({
+      run,
+      table: p.table,
+      result,
+      counts,
+      runCounts,
+      startedAt,
+    });
   }
 
   /** The batch, or the claim released (nothing advanced) when it threw. */
@@ -256,7 +296,10 @@ export class BulkImportService {
   // ── Photos ─────────────────────────────────────────────────────────────
 
   /** The photos a run asked for: pending, stored, and those that couldn't be fetched. */
-  async images(ref: { businessId: string; runId: string }): Promise<ImportImagesStatusDto> {
+  async images(ref: {
+    businessId: string;
+    runId: string;
+  }): Promise<ImportImagesStatusDto> {
     const run = await this.prisma.importRun.findFirst({
       where: { id: ref.runId, businessId: ref.businessId },
       select: { id: true },
@@ -272,7 +315,10 @@ export class BulkImportService {
 }
 
 /** An unfinished run of this same file (same row count), to continue. */
-function resumeOf(run: ImportRun | null, table: SheetTable): ImportInspectResponseDto['resume'] {
+function resumeOf(
+  run: ImportRun | null,
+  table: SheetTable,
+): ImportInspectResponseDto['resume'] {
   if (!run || run.totalRows !== table.rows.length) return null;
   return {
     runId: run.id,

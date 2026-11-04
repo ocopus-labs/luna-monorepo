@@ -108,7 +108,7 @@ const mappingInvalid = (details: Record<string, unknown>) =>
   });
 
 function parsedObject(raw: string): Record<string, unknown> {
-  let parsed: unknown = null;
+  let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {

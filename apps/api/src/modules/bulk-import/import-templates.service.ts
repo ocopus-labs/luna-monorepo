@@ -56,7 +56,11 @@ const unknownField = (field: string) =>
   });
 
 /** A usable header for a known field, else the field is refused. */
-function headerKeyOf(known: ReadonlySet<string>, field: string, header: unknown): string {
+function headerKeyOf(
+  known: ReadonlySet<string>,
+  field: string,
+  header: unknown,
+): string {
   const usable = typeof header === 'string' && header.length <= MAX_HEADER;
   if (!known.has(field) || !usable) throw unknownField(field);
   return importHeaderKey(header);

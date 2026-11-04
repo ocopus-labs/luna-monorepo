@@ -205,7 +205,10 @@ export class BulkImportController {
     @Query() query: ImportEntityQueryDto,
   ): Promise<ImportTemplatesResponseDto> {
     return {
-      templates: await this.templateStore.list({ businessId, entity: query.entity }),
+      templates: await this.templateStore.list({
+        businessId,
+        entity: query.entity,
+      }),
     };
   }
 
@@ -218,7 +221,11 @@ export class BulkImportController {
     @Body() body: SaveImportTemplateDto,
     @Session() session: UserSession,
   ): Promise<ImportTemplateDto> {
-    return this.templateStore.save({ ...body, businessId, userId: session.user.id });
+    return this.templateStore.save({
+      ...body,
+      businessId,
+      userId: session.user.id,
+    });
   }
 
   @Delete('templates/:templateId')

@@ -25,7 +25,10 @@ interface Debtor {
 }
 
 /** A balance whose customer was merged or erased meanwhile. */
-const BALANCE_LOST: RowIssue = { code: 'write_failed', field: 'openingBalance' };
+const BALANCE_LOST: RowIssue = {
+  code: 'write_failed',
+  field: 'openingBalance',
+};
 
 /**
  * The balances with their customer ids; a customer that can't be found
@@ -39,14 +42,17 @@ function debtorsOf(
   const lost: number[] = [];
   for (const b of balances) {
     const customerId = idOf(b.phoneE164);
-    if (customerId) debtors.push({ line: b.line, customerId, amount: b.amount });
+    if (customerId)
+      debtors.push({ line: b.line, customerId, amount: b.amount });
     else lost.push(b.line);
   }
   return { debtors, lost };
 }
 
 function withRefusal(o: RowOutcome, issue: RowIssue | undefined): RowOutcome {
-  return issue ? { ...o, action: 'error', issues: [issue], changes: undefined } : o;
+  return issue
+    ? { ...o, action: 'error', issues: [issue], changes: undefined }
+    : o;
 }
 
 /** Phones looked up per query (each expands to its blind-index candidates). */
@@ -133,8 +139,9 @@ export class CustomersImporter implements EntityImporter {
     const { lookups, goLiveDate } = await this.lookups(ctx, records);
     const plan = planCustomerRows(records, lookups);
     const ids = await this.createNew(ctx, plan.creates);
-    const { debtors, lost } = debtorsOf(plan.balances, (phone) =>
-      ids.get(phone) ?? lookups.existing.get(phone),
+    const { debtors, lost } = debtorsOf(
+      plan.balances,
+      (phone) => ids.get(phone) ?? lookups.existing.get(phone),
     );
     const failed = await this.putOnDraft(ctx, { debtors, goLiveDate });
     const refused = new Map<number, RowIssue>();
@@ -157,7 +164,11 @@ export class CustomersImporter implements EntityImporter {
     creates: CustomerPlan['creates'],
   ): Promise<Map<string, string>> {
     if (!creates.length) return new Map();
-    const { ids } = await this.customers.importBatch(ctx.businessId, creates, ctx.actor);
+    const { ids } = await this.customers.importBatch(
+      ctx.businessId,
+      creates,
+      ctx.actor,
+    );
     return ids;
   }
 
@@ -167,13 +178,21 @@ export class CustomersImporter implements EntityImporter {
     w: { debtors: Debtor[]; goLiveDate: string },
   ): Promise<RowIssue | null> {
     try {
-      await this.opening.importDebtors(ctx.businessId, w.debtors, w.goLiveDate, ctx.actor);
+      await this.opening.importDebtors(
+        ctx.businessId,
+        w.debtors,
+        w.goLiveDate,
+        ctx.actor,
+      );
       return null;
     } catch (e) {
       if (!(e instanceof HttpException) || e.getStatus() >= 500) throw e;
       const body = e.getResponse() as { details?: { reason?: string } };
       const posted = body?.details?.reason === 'posted';
-      return { code: posted ? 'opening_posted' : 'write_failed', field: 'openingBalance' };
+      return {
+        code: posted ? 'opening_posted' : 'write_failed',
+        field: 'openingBalance',
+      };
     }
   }
 }
