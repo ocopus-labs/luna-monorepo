@@ -3813,6 +3813,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/catalog/product-suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductSuggestionController_suggest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/catalog/product-suggestion/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The item is being saved with the suggested photo: copy it into our
+         *     storage (the catalog upload path) and return its URL and credit.
+         */
+        post: operations["ProductSuggestionController_copyPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/commissions": {
         parameters: {
             query?: never;
@@ -19022,6 +19058,8 @@ export interface components {
             foodCost?: number;
             id: string;
             image?: string;
+            /** @description Photo credit ("Open Food Facts contributors, CC BY-SA"); absent = our own photo. */
+            imageCredit?: string;
             /** @deprecated */
             ingredients?: components["schemas"]["CatalogItemIngredient"][];
             isAvailable: boolean;
@@ -20128,6 +20166,12 @@ export interface components {
              *     the image.
              */
             image?: string | null;
+            /**
+             * @description Who to credit for the photo ("Open Food Facts contributors, CC BY-SA"),
+             *     when it was copied from a public product database. A new `image` sent
+             *     without it clears it (the credit belongs to the photo); `null` clears.
+             */
+            imageCredit?: string | null;
             /** @deprecated */
             ingredients?: components["schemas"]["MenuItemIngredientDto"][] | null;
             /** @description Defaults to true. */
@@ -29273,6 +29317,54 @@ export interface components {
             item: components["schemas"]["InventoryItemDto"];
             message: string;
         };
+        ProductNetQuantityDto: {
+            /** @description "500 g". */
+            text: string;
+            /** @enum {string} */
+            unit: "g" | "kg" | "mg" | "ml" | "l" | "cl";
+            /** @description Plain decimal ("500", "1.5"). */
+            value: string;
+        };
+        ProductSuggestionCodeDto: {
+            /** @description The scanned code; only valid 8–14 digit GTINs are looked up. */
+            code: string;
+        };
+        ProductSuggestionCreditDto: {
+            /** @description The photo licence ("CC BY-SA"); the product data is ODbL. */
+            license: string;
+            /** @description "Open Food Facts contributors". */
+            text: string;
+            /** @description The product's public page at the source. */
+            url: string;
+        };
+        ProductSuggestionDto: {
+            brand: string | null;
+            /** @description The most specific English category ("Instant noodles"). */
+            categoryHint: string | null;
+            /** @description Every English category, most specific first. */
+            categoryTerms: string[];
+            credit: components["schemas"]["ProductSuggestionCreditDto"];
+            /** @description The photo at the source (shown from there until the item is saved). */
+            imageUrl: string | null;
+            name: string;
+            netQuantity: components["schemas"]["ProductNetQuantityDto"] | null;
+            /** @description The label's own quantity text ("400 g e"). */
+            quantity: string | null;
+            /** @enum {string} */
+            source: "open_food_facts" | "open_beauty_facts" | "open_products_facts";
+            /** @description "Open Food Facts". */
+            sourceName: string;
+        };
+        ProductSuggestionPhotoResponseDto: {
+            /** @description What the item stores as `imageCredit`. */
+            credit: string;
+            /** @description The photo, now in our storage (the catalog upload path). */
+            url: string;
+        };
+        ProductSuggestionResponseDto: {
+            /** @description `null`: nothing found, a code we don't look up, or lookups are off. */
+            suggestion: components["schemas"]["ProductSuggestionDto"] | null;
+        };
         ProductionBatchDto: {
             actualYieldBase: string;
             baseUnit: string;
@@ -35020,6 +35112,12 @@ export interface components {
              *     the image.
              */
             image?: string | null;
+            /**
+             * @description Who to credit for the photo ("Open Food Facts contributors, CC BY-SA"),
+             *     when it was copied from a public product database. A new `image` sent
+             *     without it clears it (the credit belongs to the photo); `null` clears.
+             */
+            imageCredit?: string | null;
             /** @deprecated */
             ingredients?: components["schemas"]["MenuItemIngredientDto"][] | null;
             isAvailable?: boolean;
@@ -42663,6 +42761,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogOverrideResponseDto"];
+                };
+            };
+        };
+    };
+    ProductSuggestionController_suggest: {
+        parameters: {
+            query: {
+                /** @description The scanned code; only valid 8–14 digit GTINs are looked up. */
+                code: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductSuggestionResponseDto"];
+                };
+            };
+        };
+    };
+    ProductSuggestionController_copyPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductSuggestionCodeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductSuggestionPhotoResponseDto"];
                 };
             };
         };

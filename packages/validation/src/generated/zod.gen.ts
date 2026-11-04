@@ -8696,6 +8696,7 @@ export const zCatalogItem = z.object({
     foodCost: z.number().optional(),
     id: z.string(),
     image: z.string().optional(),
+    imageCredit: z.string().optional(),
     ingredients: z.array(zCatalogItemIngredient).optional(),
     isAvailable: z.boolean(),
     isCombo: z.boolean().optional(),
@@ -8768,6 +8769,7 @@ export const zCreateMenuItemDto = z.object({
     eligibleResourceIds: z.array(z.string()).max(200).nullish(),
     eligibleStaffIds: z.array(z.string()).max(200).nullish(),
     image: z.url().nullish(),
+    imageCredit: z.string().max(200).nullish(),
     ingredients: z.array(zMenuItemIngredientDto).max(100).nullish(),
     isAvailable: z.boolean().optional(),
     isCombo: z.boolean().nullish(),
@@ -11208,6 +11210,55 @@ export const zProduceBatchDto = z.object({
     batches: z.number().gte(0.001),
     idempotencyKey: z.string().max(100).optional(),
     note: z.string().max(500).optional()
+});
+
+export const zProductNetQuantityDto = z.object({
+    text: z.string(),
+    unit: z.enum([
+        'g',
+        'kg',
+        'mg',
+        'ml',
+        'l',
+        'cl'
+    ]),
+    value: z.string()
+});
+
+export const zProductSuggestionCodeDto = z.object({
+    code: z.string().max(32)
+});
+
+export const zProductSuggestionCreditDto = z.object({
+    license: z.string(),
+    text: z.string(),
+    url: z.string()
+});
+
+export const zProductSuggestionDto = z.object({
+    brand: z.string().nullable(),
+    categoryHint: z.string().nullable(),
+    categoryTerms: z.array(z.string()),
+    credit: zProductSuggestionCreditDto,
+    imageUrl: z.string().nullable(),
+    name: z.string(),
+    netQuantity: zProductNetQuantityDto.nullable(),
+    quantity: z.string().nullable(),
+    source: z.enum([
+        'open_food_facts',
+        'open_beauty_facts',
+        'open_products_facts'
+    ]),
+    sourceName: z.string()
+});
+
+export const zProductSuggestionPhotoResponseDto = z.object({
+    credit: z.string(),
+    url: z.string()
+});
+
+export const zProductSuggestionResponseDto = z.object({
+    suggestion: zProductSuggestionDto.nullable()
 });
 
 export const zProductionBatchDto = z.object({
@@ -17692,6 +17743,7 @@ export const zUpdateMenuItemDto = z.object({
     eligibleStaffIds: z.array(z.string()).max(200).nullish(),
     expectedVersion: z.number().gte(1).optional(),
     image: z.url().nullish(),
+    imageCredit: z.string().max(200).nullish(),
     ingredients: z.array(zMenuItemIngredientDto).max(100).nullish(),
     isAvailable: z.boolean().optional(),
     isCombo: z.boolean().nullish(),
@@ -21180,6 +21232,24 @@ export const zCatalogOverrideControllerSetPath = z.object({
 });
 
 export const zCatalogOverrideControllerSetResponse = zCatalogOverrideResponseDto;
+
+export const zProductSuggestionControllerSuggestPath = z.object({
+    businessId: z.string()
+});
+
+export const zProductSuggestionControllerSuggestQuery = z.object({
+    code: z.string().max(32)
+});
+
+export const zProductSuggestionControllerSuggestResponse = zProductSuggestionResponseDto;
+
+export const zProductSuggestionControllerCopyPhotoBody = zProductSuggestionCodeDto;
+
+export const zProductSuggestionControllerCopyPhotoPath = z.object({
+    businessId: z.string()
+});
+
+export const zProductSuggestionControllerCopyPhotoResponse = zProductSuggestionPhotoResponseDto;
 
 export const zCommissionControllerReportPath = z.object({
     businessId: z.string()

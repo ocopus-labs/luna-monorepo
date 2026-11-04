@@ -101,6 +101,8 @@ export class CatalogItem implements MenuItem {
   translations?: MenuTextTranslationsDto;
   price: number;
   image?: string;
+  /** Photo credit ("Open Food Facts contributors, CC BY-SA"); absent = our own photo. */
+  imageCredit?: string;
   categoryId: string;
   isAvailable: boolean;
   isVegetarian?: boolean;

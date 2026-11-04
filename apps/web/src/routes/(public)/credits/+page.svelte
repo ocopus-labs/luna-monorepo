@@ -126,6 +126,36 @@
         </dd>
         <!-- i18n-ignore-end -->
       </div>
+      <div class="flex flex-col gap-1 py-4">
+        <dt class="text-sm font-medium text-foreground">{m.pwa_credits_products()}</dt>
+        <!-- i18n-ignore-start -->
+        <dd class="text-sm leading-6 text-muted-foreground">
+          Product names, brands, sizes and photos suggested on scan come from
+          <a
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            href="https://world.openfoodfacts.org">Open Food Facts</a
+          >,
+          <a
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            href="https://world.openbeautyfacts.org">Open Beauty Facts</a
+          >
+          and
+          <a
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            href="https://world.openproductsfacts.org">Open Products Facts</a
+          >, by their contributors. The data is available under the
+          <a
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License</a
+          >
+          and the photos under
+          <a
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a
+          >.
+        </dd>
+        <!-- i18n-ignore-end -->
+      </div>
     </dl>
     <p class="text-sm text-muted-foreground">
       {m.pwa_credits_by({ app: appName, company: BRAND.company })}

@@ -212,6 +212,18 @@ export class MenuItemOptionalFieldsDto {
   @IsUrl({}, { message: 'image must be a valid URL' })
   image?: string | null;
 
+  /**
+   * Who to credit for the photo ("Open Food Facts contributors, CC BY-SA"),
+   * when it was copied from a public product database. A new `image` sent
+   * without it clears it (the credit belongs to the photo); `null` clears.
+   */
+  @ApiProperty({ type: String, required: false, nullable: true })
+  @Transform(trimToNull)
+  @IsString()
+  @IsOptional()
+  @MaxLength(200)
+  imageCredit?: string | null;
+
   @IsBoolean()
   @IsOptional()
   isVegetarian?: boolean | null;

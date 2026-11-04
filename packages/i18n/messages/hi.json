@@ -23524,5 +23524,14 @@
   "ui_ticket_priority_high": "जल्दी",
   "ui_ticket_priority_urgent": "अर्जेंट",
   "ui_toast_dismiss": "बंद करें",
-  "ui_toaster_label": "सूचनाएँ"
+  "ui_toaster_label": "सूचनाएँ",
+  "catalog_suggest_looking": "यह बारकोड खोजा जा रहा है…",
+  "catalog_suggest_found_title": "{source} से सुझाव: सेव करने से पहले जाँच लें",
+  "catalog_suggest_found_body": "जिन ख़ाली फ़ील्ड के विवरण मिले, वे हमने भर दिए। आपके सेव करने तक कुछ सेव नहीं होता।",
+  "catalog_suggest_clear": "सुझाव हटाएँ",
+  "catalog_suggest_none": "इस बारकोड का कोई विवरण नहीं मिला। नीचे भरें।",
+  "catalog_suggest_failed": "अभी यह बारकोड नहीं खोज पाए। नीचे विवरण भरें।",
+  "catalog_suggest_photo_failed": "सुझाई गई फ़ोटो कॉपी नहीं हो पाई। उसे हटाएँ या फिर से सेव करें।",
+  "catalog_photo_credit": "फ़ोटो: {credit}",
+  "pwa_credits_products": "प्रोडक्ट विवरण"
 }

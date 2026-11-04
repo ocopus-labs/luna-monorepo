@@ -22,13 +22,25 @@
    */
   interface Props {
     value: string | null;
+    /**
+     * Who to credit for the photo (one from a public product database:
+     * "Open Food Facts contributors, CC BY-SA"); a photo uploaded or taken
+     * here, or Remove, clears it.
+     */
+    credit?: string | null;
     name: string;
     disabled?: boolean;
     /** Reports an upload in progress, so the form can hold Save. */
     onBusy?: (busy: boolean) => void;
   }
 
-  let { value = $bindable(), name, disabled = false, onBusy }: Props = $props();
+  let {
+    value = $bindable(),
+    credit = $bindable(null),
+    name,
+    disabled = false,
+    onBusy,
+  }: Props = $props();
   let busy = $state(false);
   let error = $state<string | null>(null);
   const hintId = $props.id();
@@ -68,6 +80,7 @@
         return;
       }
       value = await uploadCatalogImage(browserStaffClient(), webp);
+      credit = null;
     } catch (failure) {
       error = toPresentedError(failure).message;
     } finally {
@@ -87,6 +100,7 @@
       <img
         src={value}
         alt={name ? m.catalog_photo_of({ name }) : m.catalog_photo_of_this_item()}
+        referrerpolicy="no-referrer"
         class="size-full object-cover"
       />
     {:else}
@@ -117,11 +131,19 @@
           {m.catalog_take_photo()}
         </FileButton>
         {#if value}
-          <Button variant="ghost" size="sm" disabled={busy} onclick={() => (value = null)}
-            >{m.common_remove()}</Button
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onclick={() => ((value = null), (credit = null))}>{m.common_remove()}</Button
           >
         {/if}
       </div>
+    {/if}
+    {#if value && credit}
+      <p class="text-xs text-muted-foreground" data-photo-credit>
+        {m.catalog_photo_credit({ credit })}
+      </p>
     {/if}
     <p id={hintId} class="text-sm text-muted-foreground">
       {m.catalog_photo_hint()}

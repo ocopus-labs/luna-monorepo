@@ -146,7 +146,8 @@ export function rowSelects(opts: {
         FROM catalog_categories t ${join}${cond('categories')}`,
     items: Prisma.sql`
       SELECT t.catalog_id AS "catalogId", t.id, t.category_id AS "categoryId", t.name,
-             t.description, t.translations, t.image, t.price::text AS price,
+             t.description, t.translations, t.image, t.image_credit AS "imageCredit",
+             t.price::text AS price,
              t.mrp::text AS mrp, t.is_available AS "isAvailable", t.is_combo AS "isCombo",
              t.requires_kitchen AS "requiresKitchen", t.tax_code AS "taxCode",
              t.tax_category AS "taxCategory", t.custom_tax_rate::text AS "customTaxRate",
@@ -805,6 +806,7 @@ export const TABLES: { [K in RowKey]: TableSpec<R<K>> } = {
       col('description', 'text', (r) => r.description),
       col('translations', 'jsonb', (r) => r.translations),
       col('image', 'text', (r) => r.image),
+      col('image_credit', 'text', (r) => r.imageCredit),
       col('price', 'numeric', (r) => r.price),
       col('mrp', 'numeric', (r) => r.mrp),
       col('is_available', 'boolean', (r) => r.isAvailable),

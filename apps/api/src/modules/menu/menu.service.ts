@@ -10,6 +10,7 @@ import { v4 as uuidv4 } from 'uuid';
 import {
   ITEM_PLAIN_FIELDS,
   applyDiff,
+  applyImageCredit,
   assertModifierGroupRules,
   escapeLike,
   itemsPage,
@@ -746,6 +747,7 @@ export class MenuService {
 
     if (prepared.image === null) delete item.image;
     else if (prepared.image !== undefined) item.image = prepared.image;
+    applyImageCredit(item, dto, prepared.image);
 
     // i18n PR 4: names in Hindi / Marathi, normalised; never priced.
     applyTranslations(item, dto.translations, { description: true });
