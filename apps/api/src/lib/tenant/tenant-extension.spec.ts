@@ -313,6 +313,7 @@ describe('relational catalog models (CAT-1)', () => {
     // RX-16: import runs and saved mappings.
     'ImportRun',
     'ImportMappingTemplate',
+    'ImportImageTask',
     // RX-50: imported GSTR-2B statements and their documents.
     'Gstr2bImport',
     'Gstr2bRow',

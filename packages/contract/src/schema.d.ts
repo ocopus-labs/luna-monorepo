@@ -5082,6 +5082,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/imports/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Write the next batch (500 rows) of a run; the first batch starts the run. */
+        post: operations["BulkImportController_apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/imports/dry-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Plan every row against the business: what will be created, updated, skipped. Writes nothing. */
+        post: operations["BulkImportController_dryRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/imports/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read the file's headers and guess the mapping (nothing written). */
+        post: operations["BulkImportController_inspect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/imports/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Luna template for a kind of import (XLSX). */
+        get: operations["BulkImportController_template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/imports/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BulkImportController_templates"];
+        put?: never;
+        /** Save (or replace, by name) a column mapping for the next file. */
+        post: operations["BulkImportController_saveTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/imports/templates/{templateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["BulkImportController_deleteTemplate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/inventory": {
         parameters: {
             query?: never;
@@ -25021,6 +25122,177 @@ export interface components {
             /** @description Null when the current session is not an impersonation session. */
             impersonation?: components["schemas"]["ImpersonationStateDto"] | null;
         };
+        ImportApplyFormDto: {
+            /**
+             * @description Opening balances (payables, receivables) are as on this day. Default today.
+             * @example 2026-11-01
+             */
+            asOf?: string;
+            /** @enum {string} */
+            entity: "items" | "stock" | "suppliers" | "customers";
+            /** Format: binary */
+            file: string;
+            /**
+             * @description The first row (0-based data row) of this batch: the run's `nextRow`.
+             * @default 0
+             */
+            from: number;
+            /**
+             * @description JSON object: field key → column index (0-based).
+             * @example {"name":1,"price":6}
+             */
+            mapping: string;
+            /** @enum {string} */
+            preset?: "luna" | "vasy";
+            /**
+             * Format: uuid
+             * @description The run to continue; absent on the first batch.
+             */
+            runId?: string;
+        };
+        ImportBatchResponseDto: {
+            /** @description This batch's counts. */
+            counts: components["schemas"]["ImportCountsDto"];
+            /** @description This batch's error rows with their cells. */
+            errors: components["schemas"]["ImportErrorRowDto"][];
+            nextRow: number;
+            notices: components["schemas"]["ImportNoticeDto"][];
+            /** @description The run's counts so far. */
+            runCounts: components["schemas"]["ImportCountsDto"];
+            runId: string;
+            /** @description The run's totals so far. */
+            runTotals: components["schemas"]["ImportTotalsDto"];
+            /** @enum {string} */
+            status: "applying" | "paused" | "done";
+            tookMs: number;
+            totalRows: number;
+            totals: components["schemas"]["ImportTotalsDto"];
+        };
+        ImportCountsDto: {
+            create: number;
+            error: number;
+            skip: number;
+            update: number;
+        };
+        ImportDryRunResponseDto: {
+            counts: components["schemas"]["ImportCountsDto"];
+            currency: string;
+            /** @enum {string} */
+            entity: "items" | "stock" | "suppliers" | "customers";
+            /** @description Error rows with their cells (capped at IMPORT_LIMITS.maxErrorRows). */
+            errors: components["schemas"]["ImportErrorRowDto"][];
+            notices: components["schemas"]["ImportNoticeDto"][];
+            /** @description The rows to review: errors first, then changes, then skips (capped). */
+            rows: components["schemas"]["ImportRowDto"][];
+            /** @description Milliseconds the server took (parse + plan). */
+            tookMs: number;
+            totalRows: number;
+            totals: components["schemas"]["ImportTotalsDto"];
+        };
+        ImportErrorRowDto: {
+            cells: string[];
+            issues: components["schemas"]["ImportRowIssueDto"][];
+            line: number;
+        };
+        ImportInspectFormDto: {
+            /** @enum {string} */
+            entity: "items" | "stock" | "suppliers" | "customers";
+            /** Format: binary */
+            file: string;
+            /** @enum {string} */
+            preset?: "luna" | "vasy";
+        };
+        ImportInspectResponseDto: {
+            currency: string;
+            /** @enum {string} */
+            entity: "items" | "stock" | "suppliers" | "customers";
+            /** @description The header row's number in the file. */
+            headerLine: number;
+            headers: string[];
+            /** @description The guessed mapping: field key → column index. */
+            mapping: {
+                [key: string]: number;
+            };
+            /** @description Required fields the guess left unmapped. */
+            missing: string[];
+            /** @description An unfinished run of this same file, to continue. */
+            resume?: components["schemas"]["ImportResumeDto"] | null;
+            sample: string[][];
+            templates: components["schemas"]["ImportTemplateDto"][];
+            totalRows: number;
+        };
+        ImportNoticeDto: {
+            /** @enum {string} */
+            code: "balances_to_draft" | "plain_items_no_stock" | "stock_not_linked";
+            goLiveDate?: string;
+        };
+        ImportResumeDto: {
+            /** @description The mapping the run was started with (field key → column index). */
+            mapping: {
+                [key: string]: number;
+            };
+            nextRow: number;
+            runId: string;
+            totalRows: number;
+        };
+        ImportRowDto: {
+            /** @enum {string} */
+            action: "create" | "update" | "skip" | "error";
+            changes?: string[];
+            issues: components["schemas"]["ImportRowIssueDto"][];
+            /** @description What the row names (a product, a SKU, a customer's name). */
+            label: string;
+            /** @description The row's number in the file. */
+            line: number;
+        };
+        ImportRowIssueDto: {
+            /** @description What is wrong, as a code the screen words (`price_above_mrp`). */
+            code: string;
+            /** @description The field it is about (`price`). */
+            field?: string;
+            /** @description Non-personal details (a row number, a limit, a product name). */
+            params?: {
+                [key: string]: string | number;
+            };
+        };
+        ImportRunFormDto: {
+            /**
+             * @description Opening balances (payables, receivables) are as on this day. Default today.
+             * @example 2026-11-01
+             */
+            asOf?: string;
+            /** @enum {string} */
+            entity: "items" | "stock" | "suppliers" | "customers";
+            /** Format: binary */
+            file: string;
+            /**
+             * @description JSON object: field key → column index (0-based).
+             * @example {"name":1,"price":6}
+             */
+            mapping: string;
+            /** @enum {string} */
+            preset?: "luna" | "vasy";
+        };
+        ImportTemplateDto: {
+            createdAt: string;
+            /** @enum {string} */
+            entity: "items" | "stock" | "suppliers" | "customers";
+            id: string;
+            mapping: {
+                [key: string]: string;
+            };
+            name: string;
+        };
+        ImportTemplatesResponseDto: {
+            templates: components["schemas"]["ImportTemplateDto"][];
+        };
+        ImportTotalsDto: {
+            /** @description Opening payables or receivables written (2 dp). */
+            balance?: string;
+            categoriesCreated?: number;
+            /** @description Opening stock value (2 dp), in the business currency. */
+            stockValue?: string;
+        };
         IncidentBusinessDto: {
             id: string;
             name: string | null;
@@ -31644,6 +31916,15 @@ export interface components {
             lines: components["schemas"]["RecipeLineInputDto"][];
             /** @enum {string} */
             mode: "replace" | "add";
+        };
+        SaveImportTemplateDto: {
+            /** @enum {string} */
+            entity: "items" | "stock" | "suppliers" | "customers";
+            /** @description Field key → header text, as the file names the column. */
+            mapping: {
+                [key: string]: string;
+            };
+            name: string;
         };
         SaveItemRecipeDto: {
             base?: components["schemas"]["RecipeLinesDto"] | null;
@@ -44659,6 +44940,191 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HomeResponseDto"];
                 };
+            };
+        };
+    };
+    BulkImportController_apply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ImportApplyFormDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportBatchResponseDto"];
+                };
+            };
+            /** @description IMPORT_TOO_LARGE */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BulkImportController_dryRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ImportRunFormDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportDryRunResponseDto"];
+                };
+            };
+            /** @description IMPORT_TOO_LARGE */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BulkImportController_inspect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ImportInspectFormDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportInspectResponseDto"];
+                };
+            };
+            /** @description IMPORT_TOO_LARGE */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BulkImportController_template: {
+        parameters: {
+            query: {
+                entity: "items" | "stock" | "suppliers" | "customers";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
+    BulkImportController_templates: {
+        parameters: {
+            query: {
+                entity: "items" | "stock" | "suppliers" | "customers";
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportTemplatesResponseDto"];
+                };
+            };
+        };
+    };
+    BulkImportController_saveTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveImportTemplateDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportTemplateDto"];
+                };
+            };
+        };
+    };
+    BulkImportController_deleteTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

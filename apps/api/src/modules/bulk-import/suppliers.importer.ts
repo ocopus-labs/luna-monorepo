@@ -20,6 +20,7 @@ import type { EntityImporter, ImportContext, ImportResult } from './importer';
 
 /** DTO property → the file's field key. */
 const FIELD_OF: Record<string, string> = { taxId: 'gstin', openingBalanceOn: 'openingBalance' };
+const fieldOf = (f: string | undefined) => (f ? (FIELD_OF[f] ?? f) : undefined);
 
 const ISSUE_OF: Record<string, RowIssueCode> = {
   phone: 'phone_invalid',
@@ -178,6 +179,7 @@ export class SuppliersImporter implements EntityImporter {
     if (!(e instanceof HttpException) || e.getStatus() >= 500) throw e;
     const body = e.getResponse() as { code?: string; details?: { field?: string } };
     const code = (body?.code && REFUSAL_OF[body.code]) || 'write_failed';
-    return { code, ...(body?.details?.field && { field: body.details.field }) };
+    const field = fieldOf(body?.details?.field);
+    return { code, ...(field && { field }) };
   }
 }

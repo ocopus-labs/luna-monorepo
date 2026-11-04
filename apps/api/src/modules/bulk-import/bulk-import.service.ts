@@ -30,6 +30,7 @@ import type {
   ImportBatchResponseDto,
   ImportDryRunResponseDto,
   ImportErrorRowDto,
+  ImportImagesStatusDto,
   ImportInspectResponseDto,
   ImportRowDto,
   ImportTemplateDto,
@@ -46,6 +47,7 @@ import {
   ZERO_COUNTS,
   type RunCounts,
 } from './import-runs';
+import { ImportImagesService } from './import-images.service';
 import { ImportTableCache, fileHashOf } from './import-table-cache';
 import type { EntityImporter, ImportActor, ImportContext, ImportResult } from './importer';
 import { ItemsImporter } from './items.importer';
@@ -105,6 +107,7 @@ export class BulkImportService {
     stock: StockImporter,
     suppliers: SuppliersImporter,
     customers: CustomersImporter,
+    private readonly imageTasks: ImportImagesService,
   ) {
     this.importers = { items, stock, suppliers, customers };
   }
@@ -264,8 +267,14 @@ export class BulkImportService {
     };
   }
 
-  private context(caller: ImportCaller, asOf: string): ImportContext {
-    return { businessId: caller.businessId, actor: caller.actor, featureOn: caller.featureOn, asOf };
+  private context(caller: ImportCaller, asOf: string, runId?: string): ImportContext {
+    return {
+      businessId: caller.businessId,
+      actor: caller.actor,
+      featureOn: caller.featureOn,
+      asOf,
+      ...(runId && { runId }),
+    };
   }
 
   // ── Apply ──────────────────────────────────────────────────────────────
@@ -297,7 +306,7 @@ export class BulkImportService {
     const batch = records.slice(from, from + IMPORT_LIMITS.batchRows);
     let result: ImportResult;
     try {
-      result = await this.writeBatch(entity, this.context(caller, asOf), batch);
+      result = await this.writeBatch(entity, this.context(caller, asOf, run.id), batch);
     } catch (e) {
       await releaseRun(this.prisma, run);
       throw e;
@@ -401,6 +410,21 @@ export class BulkImportService {
     return templateDto(row);
   }
 
+  /** The photos a run asked for: pending, stored, and those that couldn't be fetched. */
+  async images(businessId: string, runId: string): Promise<ImportImagesStatusDto> {
+    const run = await this.prisma.importRun.findFirst({
+      where: { id: runId, businessId },
+      select: { id: true },
+    });
+    if (!run) {
+      throw new NotFoundException({
+        code: 'IMPORT_RUN_NOT_FOUND',
+        message: 'That import is not on this business.',
+      });
+    }
+    return this.imageTasks.status(businessId, runId);
+  }
+
   async deleteTemplate(businessId: string, id: string): Promise<void> {
     const out = await this.prisma.importMappingTemplate.deleteMany({
       where: { id, businessId },
@@ -422,6 +446,7 @@ function rowDto(o: RowOutcome): ImportRowDto {
     label: o.label,
     ...(o.changes?.length && { changes: o.changes }),
     issues: o.issues,
+    ...(o.warnings?.length && { warnings: o.warnings }),
   };
 }
 

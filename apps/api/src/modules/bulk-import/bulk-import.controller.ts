@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
   Req,
@@ -30,6 +31,7 @@ import {
   ImportBatchResponseDto,
   ImportDryRunResponseDto,
   ImportEntityQueryDto,
+  ImportImagesStatusDto,
   ImportInspectFormDto,
   ImportInspectResponseDto,
   ImportRunFormDto,
@@ -143,6 +145,16 @@ export class BulkImportController {
     @Req() req: ImportRequest,
   ): Promise<ImportBatchResponseDto> {
     return this.imports.applyBatch(this.caller(businessId, session, req, body.entity), file, body);
+  }
+
+  /** The photos a run is fetching (the Done step polls until none is pending). */
+  @Get('runs/:runId/images')
+  @ApiOkResponse({ type: ImportImagesStatusDto })
+  images(
+    @Param('businessId') businessId: string,
+    @Param('runId', new ParseUUIDPipe()) runId: string,
+  ): Promise<ImportImagesStatusDto> {
+    return this.imports.images(businessId, runId);
   }
 
   /** The Luna template for a kind of import (XLSX). */

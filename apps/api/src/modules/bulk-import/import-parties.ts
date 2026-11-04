@@ -1,4 +1,4 @@
-import { supplierCodeKey } from '@ocopus/domain';
+import { isValidGstin, supplierCodeKey } from '@ocopus/domain';
 import { resolveCustomerPhone } from 'src/lib/crypto';
 import {
   flagDuplicates,
@@ -17,7 +17,6 @@ import type { RowOutcome } from './import-items';
  * draft, never anywhere else.
  */
 
-const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const PIN = /^[1-9][0-9]{5}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -54,7 +53,7 @@ function contactIssues(r: ImportRecord): RowIssue[] {
     issues.push({ code: 'email_invalid', field: 'email' });
   }
   const gstin = text(r, 'gstin')?.toUpperCase();
-  if (gstin && !GSTIN.test(gstin)) {
+  if (gstin && !isValidGstin(gstin)) {
     issues.push({ code: 'gstin_invalid', field: 'gstin' });
   }
   const pin = text(r, 'pincode');

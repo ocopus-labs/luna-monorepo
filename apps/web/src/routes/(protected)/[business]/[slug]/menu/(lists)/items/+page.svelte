@@ -532,6 +532,13 @@
       {/if}
     {/snippet}
     {#snippet actions()}
+      {#if access.editItems}
+        <!-- RX-16: the outlet's spreadsheet import, on products. -->
+        <Button variant="outline" href="{catalog.tenant}/settings/import?kind=items">
+          <Icon name="upload" size={16} />
+          {m.import_products_button()}
+        </Button>
+      {/if}
       {#if access.editItems && !noCategories}
         {@const categoryId = filterValue('categoryId')}
         <Button

@@ -62,6 +62,8 @@ export type RowIssueCode =
   | 'code_conflict'
   | 'brand_managed'
   | 'invalid'
+  | 'image_url_invalid'
+  | 'image_url_too_many'
   | 'write_failed';
 
 export interface RowIssue {
@@ -132,6 +134,9 @@ function readField(
     }
     case 'phone':
     case 'email':
+      return s;
+    case 'urls':
+      // Split and checked by the item planner (bad URLs are warnings).
       return s;
     case 'text':
       return s.length > TEXT_MAX

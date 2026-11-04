@@ -84,6 +84,7 @@ export const TENANT_MODELS = new Set<string>([
   // RX-16: spreadsheet import runs and saved column mappings per outlet.
   'ImportRun',
   'ImportMappingTemplate',
+  'ImportImageTask',
 ]);
 
 /** Operations whose `where` clause can be safely scoped by injecting businessId. */

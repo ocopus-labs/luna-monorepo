@@ -104,6 +104,7 @@ model Business {
   ledgerOpening           LedgerOpening?
   importRuns              ImportRun[]
   importMappingTemplates  ImportMappingTemplate[]
+  importImageTasks        ImportImageTask[]
   ledgerPeriodCloses      LedgerPeriodClose[]
   customerOpeningBalances CustomerOpeningBalance[]
   returnCreditRedemptions ReturnCreditRedemption[]
@@ -7532,7 +7533,8 @@ model ImportRun {
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   finishedAt   DateTime? @map("finished_at") @db.Timestamptz(3)
 
-  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business   Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  imageTasks ImportImageTask[]
 
   @@index([businessId, createdAt(sort: Desc)])
   @@index([businessId, entity, fileHash])
@@ -7556,4 +7558,41 @@ model ImportMappingTemplate {
 
   @@unique([businessId, entity, name])
   @@map("import_mapping_templates")
+}
+
+/// RX-16: a catalog item's photo from the image URL column of an item
+/// import, fetched after the rows commit by the `import-images` job (SSRF
+/// guarded) and stored through the media pipeline. One row per item and URL
+/// list, so the same URLs again never fetch or upload twice. Product data
+/// only (URLs, the item's name, the sheet row): no person's data.
+model ImportImageTask {
+  id         String    @id @default(uuid())
+  businessId String    @map("business_id")
+  /// The latest run that asked for it (the Done summary reads by run).
+  runId      String?   @map("run_id")
+  itemId     String    @map("item_id")
+  /// The sheet row that named the URLs (the style's first row with one).
+  line       Int
+  /// The item's name, for the "images that couldn't be fetched" file.
+  label      String
+  /// Tried in order; the first that fetches becomes the item's photo.
+  urls       String[]
+  /// sha-256 (hex) of the URL list: the idempotency key with the item.
+  urlHash    String    @map("url_hash")
+  /// pending | done | failed (CHECK).
+  status     String    @default("pending")
+  errorCode  String?   @map("error_code")
+  attempts   Int       @default(0)
+  /// The stored photo, once uploaded (a retry after it skips the fetch).
+  imageUrl   String?   @map("image_url")
+  createdBy  String    @map("created_by")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  run      ImportRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, itemId, urlHash])
+  @@index([businessId, runId, status])
+  @@map("import_image_tasks")
 }

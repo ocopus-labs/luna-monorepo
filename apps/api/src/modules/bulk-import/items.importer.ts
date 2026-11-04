@@ -28,6 +28,7 @@ import {
   checkItemRows,
   type ApplyItemsResult,
 } from './import-items';
+import { ImportImagesService } from './import-images.service';
 import type { ImportRecord } from './import-records';
 import type {
   EntityImporter,
@@ -62,7 +63,24 @@ export class ItemsImporter implements EntityImporter {
     private readonly reader: CatalogReader,
     private readonly availability: StockAvailabilityService,
     private readonly events: EventEmitter2,
+    private readonly images: ImportImagesService,
   ) {}
+
+  /** How many of the photos asked for aren't stored yet. */
+  private async newImages(businessId: string, result: ApplyItemsResult): Promise<number> {
+    if (!result.images.length) return 0;
+    const done = await this.prisma.importImageTask.findMany({
+      where: {
+        businessId,
+        status: 'done',
+        itemId: { in: result.images.map((i) => i.itemId) },
+      },
+      select: { itemId: true, urls: true },
+    });
+    const key = (itemId: string, urls: readonly string[]) => `${itemId} ${urls.join(' ')}`;
+    const have = new Set(done.map((d) => key(d.itemId, d.urls)));
+    return result.images.filter((i) => !have.has(key(i.itemId, i.urls))).length;
+  }
 
   prepare(records: ImportRecord[]): void {
     checkItemRows(records);
@@ -107,7 +125,10 @@ export class ItemsImporter implements EntityImporter {
     });
     return {
       outcomes: result.outcomes,
-      totals: { categoriesCreated: result.categoriesCreated },
+      totals: {
+        categoriesCreated: result.categoriesCreated,
+        images: await this.newImages(ctx.businessId, result),
+      },
       notices: this.notices(result, menu, facts.retail),
     };
   }
@@ -181,9 +202,18 @@ export class ItemsImporter implements EntityImporter {
     if (flags.enabled && out.stockChanges.length) {
       emitCatalogStockState(this.events, businessId, out.stockChanges);
     }
+    // After the rows commit: the photos are fetched in the background and
+    // never fail a row.
+    const pending = await this.images.upsertTasks(
+      businessId,
+      ctx.runId ?? null,
+      out.result.images,
+      ctx.actor.userId,
+    );
+    await this.images.enqueue(businessId, pending);
     return {
       outcomes: out.result.outcomes,
-      totals: { categoriesCreated: out.result.categoriesCreated },
+      totals: { categoriesCreated: out.result.categoriesCreated, images: pending.length },
       notices: this.notices(out.result, out.menu, facts.retail),
     };
   }

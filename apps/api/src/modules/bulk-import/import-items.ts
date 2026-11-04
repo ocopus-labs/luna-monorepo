@@ -1,4 +1,9 @@
-import type { ImportRowAction } from '@ocopus/domain';
+import {
+  IMPORT_LIMITS,
+  splitImageUrls,
+  type ImportRowAction,
+} from '@ocopus/domain';
+import { parseImageUrl } from 'src/lib/net';
 import {
   CATALOG_MAX_PRICE,
   VARIANT_LIMITS,
@@ -43,6 +48,17 @@ export interface RowOutcome {
   /** Fields that change (updates). */
   changes?: string[];
   issues: RowIssue[];
+  /** Problems that don't stop the row (an image URL that can't be used). */
+  warnings?: RowIssue[];
+}
+
+/** The photo URLs a style asks for, fetched after the rows commit. */
+export interface ItemImageRequest {
+  itemId: string;
+  /** The style's first row that names a usable URL. */
+  line: number;
+  label: string;
+  urls: string[];
 }
 
 export interface ApplyItemsOptions {
@@ -54,6 +70,7 @@ export interface ApplyItemsOptions {
 
 export interface ApplyItemsResult {
   outcomes: RowOutcome[];
+  images: ItemImageRequest[];
   /** Items created or changed (for the write scope and stock links). */
   touchedItemIds: string[];
   categoriesCreated: number;
@@ -152,8 +169,20 @@ const labelOf = (r: ImportRecord) =>
     .filter(Boolean)
     .join(' · ');
 
+/** The usable URLs of a row's image cell, and how many weren't. */
+function rowImageUrls(r: ImportRecord): { urls: string[]; bad: number } {
+  const all = splitImageUrls(text(r, 'imageUrl'));
+  const urls = all.filter(
+    // Syntax only (http/https, a host, no credentials); the fetch applies
+    // the address and port rules.
+    (u) => u.length <= IMPORT_LIMITS.maxUrlLength && parseImageUrl(u, () => true) !== null,
+  );
+  return { urls, bad: all.length - urls.length };
+}
+
 class StyleApplier {
   readonly outcomes: RowOutcome[] = [];
+  readonly images: ItemImageRequest[] = [];
   readonly touched = new Set<string>();
   categoriesCreated = 0;
   private codes: Map<string, CodeHolder>;
@@ -168,7 +197,54 @@ class StyleApplier {
   }
 
   private out(r: ImportRecord, o: Omit<RowOutcome, 'line' | 'label'>) {
-    this.outcomes.push({ line: r.line, label: labelOf(r), ...o });
+    const warnings: RowIssue[] = [];
+    if (o.action !== 'error') {
+      const { bad } = rowImageUrls(r);
+      if (bad) {
+        warnings.push({ code: 'image_url_invalid', field: 'imageUrl', params: { count: bad } });
+      }
+    }
+    this.outcomes.push({
+      line: r.line,
+      label: labelOf(r),
+      ...o,
+      ...(warnings.length && { warnings }),
+    });
+  }
+
+  /**
+   * The photo a style asks for: every usable URL of its rows that went
+   * through, in row order (the item holds one photo; the rest are fallbacks).
+   */
+  private noteImages(rows: readonly ImportRecord[], item: MenuItem) {
+    const ok = new Set(
+      this.outcomes.filter((o) => o.action !== 'error').map((o) => o.line),
+    );
+    const urls: string[] = [];
+    let line = 0;
+    for (const r of rows) {
+      if (!ok.has(r.line)) continue;
+      for (const u of rowImageUrls(r).urls) {
+        if (!line) line = r.line;
+        if (!urls.includes(u)) urls.push(u);
+      }
+    }
+    if (!urls.length) return;
+    if (urls.length > IMPORT_LIMITS.maxImageUrls) {
+      const at = this.outcomes.find((o) => o.line === line);
+      if (at) {
+        at.warnings = [
+          ...(at.warnings ?? []),
+          { code: 'image_url_too_many', field: 'imageUrl', params: { max: IMPORT_LIMITS.maxImageUrls } },
+        ];
+      }
+    }
+    this.images.push({
+      itemId: item.id,
+      line,
+      label: item.name,
+      urls: urls.slice(0, IMPORT_LIMITS.maxImageUrls),
+    });
   }
 
   private fail(r: ImportRecord, issues: RowIssue[]) {
@@ -346,7 +422,9 @@ class StyleApplier {
       if (found) changes.push(field);
     }
     if (found && !changes.length) {
-      return this.out(r, { action: 'skip', issues: [] });
+      this.out(r, { action: 'skip', issues: [] });
+      this.noteImages([r], item);
+      return;
     }
     this.commit(item, found);
     this.out(r, {
@@ -354,6 +432,7 @@ class StyleApplier {
       ...(found && { changes }),
       issues: [],
     });
+    this.noteImages([r], item);
   }
 
   /** Map our axis keys onto the item's own (by key or label). */
@@ -462,6 +541,7 @@ class StyleApplier {
         issues: [],
       });
     });
+    this.noteImages(g.rows, item);
   }
 
   /** Rows without a size or colour that name an existing variant by its code (a price list). */
@@ -487,6 +567,7 @@ class StyleApplier {
         issues: [],
       });
     }
+    this.noteImages(g.rows, item);
   }
 
   private variantByCode(item: MenuItem, r: ImportRecord): MenuItemVariant | undefined {
@@ -562,6 +643,7 @@ export function applyItemRows(
   a.apply(records);
   return {
     outcomes: a.outcomes,
+    images: a.images,
     touchedItemIds: [...a.touched],
     categoriesCreated: a.categoriesCreated,
   };

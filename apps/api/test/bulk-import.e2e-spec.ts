@@ -41,6 +41,10 @@ import { ItemsImporter } from 'src/modules/bulk-import/items.importer';
 import { StockImporter } from 'src/modules/bulk-import/stock.importer';
 import { SuppliersImporter } from 'src/modules/bulk-import/suppliers.importer';
 import { CustomersImporter } from 'src/modules/bulk-import/customers.importer';
+import { ImportImagesService } from 'src/modules/bulk-import/import-images.service';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { goldenServices } from './helpers/golden-services';
 import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
 import { deleteTestAuditRows } from './helpers/audit-maintenance';
 
@@ -120,6 +124,8 @@ d('RX-16 bulk import on pos_test', () => {
   const logged: string[] = [];
   let caller: ImportCaller;
   let other: ImportCaller;
+  let images: ImportImagesService;
+  const uploads: number[] = [];
 
   const mkBusiness = (id: string, tag: string) =>
     prisma.business.create({
@@ -200,15 +206,24 @@ d('RX-16 bulk import on pos_test', () => {
     await prisma.$connect();
     const emitter = { emit: () => true, emitAsync: () => Promise.resolve([]) } as never;
     const availability = new StockAvailabilityService(prisma);
+    // The media pipeline is stubbed (no Cloudinary here); the fetch is real.
+    const media = {
+      uploadImageTo: (file: { buffer: Buffer }) => {
+        uploads.push(file.buffer.length);
+        return Promise.resolve({ url: `https://res.cloudinary.test/catalog-images/${uploads.length}.png` });
+      },
+    };
+    images = new ImportImagesService(prisma, media as never, goldenServices(prisma).menu);
     svc = new BulkImportService(
       prisma,
-      new ItemsImporter(prisma, new CatalogRepository(prisma), new CatalogReader(prisma), availability, emitter),
+      new ItemsImporter(prisma, new CatalogRepository(prisma), new CatalogReader(prisma), availability, emitter, images),
       new StockImporter(prisma, availability, emitter),
       new SuppliersImporter(prisma, new SupplierService(prisma)),
       new CustomersImporter(
         new CustomerService(prisma, new CustomerConsentService(prisma)),
         new LedgerOpeningService(prisma),
       ),
+      images,
     );
     await prisma.user.create({ data: { id: ownerId, email: `rx16-${run}@example.test`, name: 'Owner' } });
     await mkBusiness(businessId, 'shop');
@@ -339,7 +354,7 @@ d('RX-16 bulk import on pos_test', () => {
   it('3. suppliers with opening payables, through SupplierService; again = skips', async () => {
     const file = csv([
       ['Party Name', 'Party Code', 'Mobile No', 'GSTIN', 'City', 'Credit Days', 'Closing Balance'],
-      ['Shree Textiles', 'SHREE', '9820012345', '27AAACS1234A1Z5', 'Mumbai', '30', '1,25,000.00 Cr'],
+      ['Shree Textiles', 'SHREE', '9820012345', '27AAACS1234A1Z2', 'Mumbai', '30', '1,25,000.00 Cr'],
       ['Om Garments', '', '', '', 'Surat', '', '4,500 Dr'],
       ['Bad GSTIN Co', '', '', 'NOTAGSTIN', '', '', ''],
     ]);
@@ -410,6 +425,68 @@ d('RX-16 bulk import on pos_test', () => {
       expect(haystack).not.toContain(p.replace(/\D/g, '').slice(-10));
     }
     expect(haystack).not.toContain('asha@example.test');
+  });
+
+  it('4b. image URLs: warnings for bad ones, fetched after commit, once per item and URL', async () => {
+    const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 7)]);
+    const server = http.createServer((req, res) => {
+      if (req.url === '/a.png') {
+        res.writeHead(200, { 'Content-Type': 'image/png' });
+        res.end(PNG);
+      } else {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end('<html>');
+      }
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const port = (server.address() as AddressInfo).port;
+    images.fetchOptions = {
+      resolve: (h) => (h === 'cdn.test' ? Promise.resolve(['127.0.0.1']) : Promise.resolve(['10.0.0.8'])),
+      allowAddress: (ip) => ip === '127.0.0.1',
+      allowPort: () => true,
+    };
+    try {
+      const head = ['Item Name', 'Sale Rate', 'Item Code', 'Image URL'];
+      const file = csv([
+        head,
+        ['Photo tee', '499', 'IMG-1', `http://cdn.test:${port}/a.png | not a url`],
+        ['Blocked tee', '499', 'IMG-2', `http://intranet.test:${port}/a.png`],
+        ['Html tee', '499', 'IMG-3', `http://cdn.test:${port}/page`],
+      ]);
+      const mapping = { name: 0, price: 1, sku: 2, imageUrl: 3 };
+      const dry = await svc.dryRun(caller, { buffer: file, originalname: 'img.csv' }, 'items', JSON.stringify(mapping));
+      expect(dry.totals.images).toBe(3);
+      expect(dry.rows.find((r) => r.line === 2)?.warnings).toEqual([
+        { code: 'image_url_invalid', field: 'imageUrl', params: { count: 1 } },
+      ]);
+      expect(await prisma.importImageTask.count({ where: { businessId } })).toBe(0);
+
+      const out = await svc.applyBatch(caller, { buffer: file, originalname: 'img.csv' }, { entity: 'items', mapping: JSON.stringify(mapping) });
+      expect(out.counts.create).toBe(3);
+      expect(out.totals.images).toBe(3);
+      const tasks = await prisma.importImageTask.findMany({ where: { businessId }, orderBy: { line: 'asc' } });
+      expect(tasks.map((t) => t.status)).toEqual(['pending', 'pending', 'pending']);
+      // The worker: the first stores the photo; the others fail without retry.
+      const results = [];
+      for (const t of tasks) results.push(await images.process({ taskId: t.id, businessId }, 3, 3));
+      expect(results).toEqual(['done', 'failed', 'failed']);
+      const status = await svc.images(businessId, out.runId);
+      expect(status).toMatchObject({ pending: 0, done: 1, failed: 2 });
+      expect(status.failedRows.map((f) => f.code)).toEqual(['blocked_address', 'wrong_type']);
+      const menu = await new CatalogReader(prisma).menu(businessId);
+      expect(menu.items.find((i) => i.sku === 'IMG-1')?.image).toBe('https://res.cloudinary.test/catalog-images/1.png');
+      expect(uploads).toEqual([PNG.length]);
+
+      // Again: the stored photo isn't fetched or uploaded twice; the failed ones are asked for again.
+      const again = await svc.applyBatch(caller, { buffer: file, originalname: 'img.csv' }, { entity: 'items', mapping: JSON.stringify(mapping) });
+      expect(again.totals.images).toBe(2);
+      expect(await prisma.importImageTask.count({ where: { businessId } })).toBe(3);
+      const done = await prisma.importImageTask.findFirstOrThrow({ where: { businessId, status: 'done' } });
+      expect(await images.process({ taskId: done.id, businessId }, 1, 3)).toBe('skip');
+      expect(uploads).toHaveLength(1);
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
   });
 
   it('5. templates are per business', async () => {

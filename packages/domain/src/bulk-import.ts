@@ -30,7 +30,9 @@ export type ImportFieldKind =
   | 'integer'
   | 'date'
   | 'phone'
-  | 'email';
+  | 'email'
+  /** One or more http(s) URLs, separated by `|` or `,`. */
+  | 'urls';
 
 export interface ImportFieldDef {
   key: string;
@@ -61,6 +63,10 @@ export const IMPORT_LIMITS = {
   maxPreviewRows: 300,
   /** Saved mapping templates per business and kind. */
   maxTemplates: 20,
+  /** Image URLs one item takes from a file (tried in order). */
+  maxImageUrls: 10,
+  /** Characters of one image URL. */
+  maxUrlLength: 2048,
 } as const;
 
 const f = (
@@ -116,6 +122,10 @@ export const IMPORT_FIELDS: Record<ImportEntity, readonly ImportFieldDef[]> = {
     f('description', 'text', 'Description', {
       luna: ['description'],
       vasy: ['remarks', 'description2'],
+    }),
+    f('imageUrl', 'urls', 'Image URL', {
+      luna: ['imageurl', 'image', 'imageurls', 'photo', 'photourl', 'imagelink'],
+      vasy: ['imageurl', 'image', 'imagepath', 'productimage', 'imagelink', 'photo', 'photourl'],
     }),
   ],
   stock: [
@@ -225,6 +235,7 @@ export const IMPORT_TEMPLATE_EXAMPLE: Record<ImportEntity, Record<string, string
     hsn: '6201',
     gstRate: '12',
     description: '',
+    imageUrl: 'https://example.com/photos/dj24-indigo.jpg',
   },
   stock: { sku: 'DJ24-M-IND', barcode: '', quantity: '12', unitCost: '1,150.00', value: '', outlet: '' },
   suppliers: {
@@ -233,7 +244,7 @@ export const IMPORT_TEMPLATE_EXAMPLE: Record<ImportEntity, Record<string, string
     contactPerson: 'Mahesh',
     phone: '9820012345',
     email: '',
-    gstin: '27AAACS1234A1Z5',
+    gstin: '27AAACS1234A1Z2',
     address: '12 Kalbadevi Road',
     city: 'Mumbai',
     pincode: '400002',
@@ -314,3 +325,17 @@ export type ImportRowAction = (typeof IMPORT_ROW_ACTIONS)[number];
 
 export const IMPORT_RUN_STATUSES = ['applying', 'paused', 'done'] as const;
 export type ImportRunStatus = (typeof IMPORT_RUN_STATUSES)[number];
+
+/**
+ * The image URLs of a cell: split on `|`, and on `,` where a new URL
+ * starts (a comma inside a URL stays). Trimmed, blanks dropped, duplicates
+ * dropped, in order.
+ */
+export function splitImageUrls(cell: string | null | undefined): string[] {
+  const parts = String(cell ?? '')
+    .split('|')
+    .flatMap((p) => p.split(/,(?=\s*https?:\/\/)/i))
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return [...new Set(parts)];
+}

@@ -19,6 +19,8 @@ export interface ImportContext {
   asOf: string;
   /** Whether the business has this feature switched on and granted. */
   featureOn: (slug: string) => boolean;
+  /** The run a batch belongs to (absent in a dry run). */
+  runId?: string;
 }
 
 export interface ImportTotals {
@@ -27,6 +29,8 @@ export interface ImportTotals {
   /** Σ opening balances the rows write (payables or receivables). */
   balance?: string;
   categoriesCreated?: number;
+  /** Item photos to fetch from the image URL column (new ones). */
+  images?: number;
 }
 
 export interface ImportResult {

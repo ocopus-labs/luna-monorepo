@@ -90,6 +90,9 @@ export function settingsAccess(context: BusinessContext, set: UiCapabilitySet): 
     // Guests' privacy requests (compliance PR-4): owners and managers, who
     // answer them with the customer export and erase.
     'privacy-requests': section('settings.privacyRequests.read', 'settings.privacyRequests.write'),
+    // RX-16: spreadsheet import (owners and managers; the API checks each
+    // kind's feature: catalog for products, inventory for stock and suppliers).
+    import: section('settings.import'),
     // RX-35: the brand this business belongs to (managers read; the owner
     // joins, changes HQ access, transfers or leaves).
     brand: section('settings.brand.read', 'settings.brand.write'),

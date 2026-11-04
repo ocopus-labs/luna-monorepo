@@ -29,7 +29,18 @@ const PNG_SIGNATURE = Buffer.from([
  * is the client's claim and is ignored: a renamed SVG or HTML file must not
  * be stored as an image.
  */
-export function sniffImageType(buffer: Buffer): AllowedImageType | null {
+export function sniffImageType(
+  buffer: Buffer,
+  opts: { avif?: boolean } = {},
+): AllowedImageType | 'image/avif' | null {
+  if (
+    opts.avif &&
+    buffer.length >= 12 &&
+    buffer.toString('ascii', 4, 8) === 'ftyp' &&
+    /^avi[fs]$/.test(buffer.toString('ascii', 8, 12))
+  ) {
+    return 'image/avif';
+  }
   if (
     buffer.length >= 3 &&
     buffer[0] === 0xff &&
@@ -74,21 +85,28 @@ export class MediaService {
   async uploadImageTo(
     file: UploadedImageFile | undefined,
     target: { folder: string; maxDimension: number },
+    /**
+     * RX-16: a photo the import fetched from a URL may be AVIF and up to
+     * 10 MB (Cloudinary resizes it to `maxDimension`). Uploads from a
+     * device keep the 5 MB JPEG/PNG/WebP rule.
+     */
+    opts: { maxBytes?: number; avif?: boolean } = {},
   ): Promise<{ url: string; width?: number; height?: number }> {
+    const maxBytes = opts.maxBytes ?? MAX_IMAGE_BYTES;
     if (!file?.buffer?.length) {
       throw new BadRequestException({
         code: 'IMAGE_REQUIRED',
         message: 'Attach the image as the multipart field "file".',
       });
     }
-    if (file.size > MAX_IMAGE_BYTES || file.buffer.length > MAX_IMAGE_BYTES) {
+    if (file.size > maxBytes || file.buffer.length > maxBytes) {
       throw new PayloadTooLargeException({
         code: 'IMAGE_TOO_LARGE',
-        message: 'Image too large. The maximum is 5 MB.',
-        details: { maxBytes: MAX_IMAGE_BYTES },
+        message: `Image too large. The maximum is ${Math.round(maxBytes / (1024 * 1024))} MB.`,
+        details: { maxBytes },
       });
     }
-    const type = sniffImageType(file.buffer);
+    const type = sniffImageType(file.buffer, { avif: opts.avif });
     if (!type) {
       throw new UnsupportedMediaTypeException({
         code: 'IMAGE_TYPE_NOT_ALLOWED',

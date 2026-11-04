@@ -24,6 +24,7 @@ export interface RunCounts {
   stockValue?: string;
   balance?: string;
   categoriesCreated?: number;
+  images?: number;
 }
 
 export const ZERO_COUNTS: RunCounts = { create: 0, update: 0, skip: 0, error: 0 };
@@ -44,9 +45,11 @@ export function addCounts(a: RunCounts, b: RunCounts & ImportTotals): RunCounts 
   const stockValue = addMoney(a.stockValue, b.stockValue);
   const balance = addMoney(a.balance, b.balance);
   const categories = (a.categoriesCreated ?? 0) + (b.categoriesCreated ?? 0);
+  const images = (a.images ?? 0) + (b.images ?? 0);
   if (stockValue !== undefined) out.stockValue = stockValue;
   if (balance !== undefined) out.balance = balance;
   if (categories) out.categoriesCreated = categories;
+  if (images) out.images = images;
   return out;
 }
 

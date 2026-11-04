@@ -122,6 +122,9 @@ export class ImportRowDto {
   changes?: string[];
   @ApiProperty({ type: [ImportRowIssueDto] })
   issues: ImportRowIssueDto[];
+  /** Problems that don't stop the row (an image URL that can't be used). */
+  @ApiProperty({ type: [ImportRowIssueDto], required: false })
+  warnings?: ImportRowIssueDto[];
 }
 
 /** An error row with its cells, for the "rows to fix" CSV (built on the device). */
@@ -145,6 +148,8 @@ export class ImportTotalsDto {
   /** Opening payables or receivables written (2 dp). */
   balance?: string;
   categoriesCreated?: number;
+  /** Item photos to fetch from the image URL column. */
+  images?: number;
 }
 
 export class ImportNoticeDto {
@@ -243,4 +248,22 @@ export class ImportBatchResponseDto {
   @ApiProperty({ type: [ImportNoticeDto] })
   notices: ImportNoticeDto[];
   tookMs: number;
+}
+
+export class ImportImageFailureDto {
+  /** The sheet row that named the URLs. */
+  line: number;
+  /** The item's name. */
+  label: string;
+  urls: string[];
+  /** Why: blocked_address, wrong_type, too_large, timeout, http_error, ... */
+  code: string;
+}
+
+export class ImportImagesStatusDto {
+  pending: number;
+  done: number;
+  failed: number;
+  @ApiProperty({ type: [ImportImageFailureDto] })
+  failedRows: ImportImageFailureDto[];
 }
