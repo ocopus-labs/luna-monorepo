@@ -1,0 +1,135 @@
+import { Prisma } from '@prisma/client';
+import {
+  buildEncryptedCustomerPii,
+  phoneIndexCandidates,
+} from 'src/lib/crypto';
+import type { PrismaService } from 'src/modules/prisma';
+
+/**
+ * RX-16: customers from a spreadsheet, on the encrypted path. Called only
+ * through `CustomerService.findIdsByPhone` / `importBatch`.
+ *
+ * - A phone is matched through the blind index (every candidate during a
+ *   key rotation), or the plaintext E.164 column when no key is set (dev),
+ *   exactly as a single create checks for a duplicate. Erased and merged
+ *   rows have no index, so they never match.
+ * - New rows are written with `buildEncryptedCustomerPii` (AES-256-GCM
+ *   ciphertext + blind index + last 4), in one `createMany` that skips a
+ *   phone another writer created meanwhile (`(business_id, phone_index)` is
+ *   unique), then re-read by index.
+ * - One audit row per batch, with counts only. Nothing is logged.
+ */
+
+export interface CustomerImportInput {
+  name: string;
+  /** E.164 (resolved by the caller with `resolveCustomerPhone`). */
+  phoneE164: string;
+  email?: string;
+  taxId?: string;
+  city?: string;
+  pincode?: string;
+}
+
+const LISTED = ['active', 'inactive'];
+
+type Db = Pick<PrismaService, 'customer'> | Prisma.TransactionClient;
+
+/** E.164 → live customer id, for those of `phones` that exist in the business. */
+export async function customerIdsByPhone(
+  db: Db,
+  businessId: string,
+  phones: readonly string[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!phones.length) return out;
+  const byIndex = new Map<string, string>();
+  for (const p of phones) {
+    for (const idx of phoneIndexCandidates(p)) byIndex.set(idx, p);
+  }
+  const where: Prisma.CustomerWhereInput = byIndex.size
+    ? { phoneIndex: { in: [...byIndex.keys()] } }
+    : { phone: { in: [...phones] } };
+  const rows = await db.customer.findMany({
+    where: { businessId, status: { in: LISTED }, ...where },
+    select: { id: true, phone: true, phoneIndex: true },
+  });
+  for (const r of rows) {
+    const phone = byIndex.size
+      ? r.phoneIndex
+        ? byIndex.get(r.phoneIndex)
+        : undefined
+      : (r.phone ?? undefined);
+    if (phone && !out.has(phone)) out.set(phone, r.id);
+  }
+  return out;
+}
+
+/**
+ * Create the customers whose phone isn't in the business yet; returns
+ * E.164 → id for every input row (created or already there).
+ */
+export async function importCustomers(
+  prisma: PrismaService,
+  businessId: string,
+  rows: readonly CustomerImportInput[],
+  actor: { userId: string; ipAddress?: string; userAgent?: string },
+): Promise<{ ids: Map<string, string>; created: number }> {
+  return prisma.$transaction(async (tx) => {
+    const phones = [...new Set(rows.map((r) => r.phoneE164))];
+    const before = await customerIdsByPhone(tx, businessId, phones);
+    const fresh = rows.filter(
+      (r, i) =>
+        !before.has(r.phoneE164) &&
+        rows.findIndex((o) => o.phoneE164 === r.phoneE164) === i,
+    );
+    let created = 0;
+    if (fresh.length) {
+      const made = await tx.customer.createMany({
+        data: fresh.map(
+          (r) =>
+            ({
+              businessId,
+              name: r.name,
+              tags: [],
+              createdBy: actor.userId,
+              ...buildEncryptedCustomerPii({
+                phone: r.phoneE164,
+                ...(r.email && { email: r.email }),
+                ...(r.taxId && { taxId: r.taxId }),
+                ...((r.city || r.pincode) && {
+                  address: {
+                    ...(r.city && { city: r.city }),
+                    ...(r.pincode && { pincode: r.pincode }),
+                  },
+                }),
+              }),
+            }) as Prisma.CustomerCreateManyInput,
+        ),
+        skipDuplicates: true,
+      });
+      created = made.count;
+    }
+    const ids = created
+      ? await customerIdsByPhone(tx, businessId, phones)
+      : before;
+    if (created || rows.length) {
+      await tx.auditLog.create({
+        data: {
+          businessId,
+          userId: actor.userId,
+          action: 'customer.import',
+          resource: 'customer',
+          resourceId: businessId,
+          details: {
+            rows: rows.length,
+            created,
+            existing: rows.length - created,
+          } as object,
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+        },
+      });
+    }
+    return { ids, created };
+  });
+}

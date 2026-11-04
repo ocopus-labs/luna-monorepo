@@ -1,0 +1,453 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access -- real-DB test: raw rows */
+// RX-16 acceptance (retail-erp-plan §6 lane C), against a REAL database
+// (pos_test), through the real catalog, inventory, supplier, customer and
+// books services:
+//
+// 1. Items (XLSX with title rows, Indian amounts, blank rows): the dry run
+//    plans every row and writes nothing (row counts of every table it could
+//    touch are unchanged); apply in batches of 500 with progress; a batch
+//    out of step is a 409; the same file again is all skips (SKU/barcode).
+//    Variants get their stock items (retail + inventory on).
+// 2. Opening stock (CSV): the posted value equals the file total; one
+//    `stock_movement` books unit per batch; the same file again is skips.
+// 3. Suppliers with opening payables: created through SupplierService
+//    (outbox `supplier_opening`); again = skips.
+// 4. Customers with receivables: on the encrypted path (ciphertext + blind
+//    index), the balances on the opening balances draft; again = skips
+//    (blind index). No phone number in audit rows, import runs or logs.
+// 5. Tenant isolation: another business can't continue this run.
+// 6. Timings (20k rows: dry run and apply) when RX16_BENCH=1.
+//
+// Opt-in, and it refuses any database but pos_test:
+//
+//   DATABASE_URL=<pos_test url> pnpm --filter api exec jest \
+//     --config ./test/jest-e2e.json test/bulk-import.e2e-spec.ts --forceExit
+import { randomBytes, randomUUID } from 'crypto';
+
+process.env.FIELD_ENCRYPTION_KEY ??= randomBytes(32).toString('hex');
+process.env.BLIND_INDEX_KEY ??= randomBytes(32).toString('hex');
+
+import { ConflictException, Logger, NotFoundException } from '@nestjs/common';
+import ExcelJS from 'exceljs';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { CatalogReader, CatalogRepository } from 'src/modules/catalog';
+import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
+import { SupplierService } from 'src/modules/purchase-order/supplier.service';
+import { CustomerService } from 'src/modules/customer/customer.service';
+import { CustomerConsentService } from 'src/modules/customer/customer-consent.service';
+import { LedgerOpeningService } from 'src/modules/ledger/ledger-opening.service';
+import { BulkImportService, type ImportCaller } from 'src/modules/bulk-import/bulk-import.service';
+import { ItemsImporter } from 'src/modules/bulk-import/items.importer';
+import { StockImporter } from 'src/modules/bulk-import/stock.importer';
+import { SuppliersImporter } from 'src/modules/bulk-import/suppliers.importer';
+import { CustomersImporter } from 'src/modules/bulk-import/customers.importer';
+import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
+import { deleteTestAuditRows } from './helpers/audit-maintenance';
+
+const url = process.env.DATABASE_URL ?? '';
+const enabled = /\/pos_test(\?|$)/.test(url);
+const d = enabled ? describe : describe.skip;
+const bench = process.env.RX16_BENCH === '1';
+
+const ITEM_HEAD = ['Design No', 'Item Name', 'Group', 'Size', 'Color', 'Item Code', 'Barcode', 'Sale Rate', 'MRP', 'HSN Code', 'GST %'];
+const ITEM_MAP = { styleCode: 0, name: 1, category: 2, size: 3, colour: 4, sku: 5, barcode: 6, price: 7, mrp: 8, hsn: 9, gstRate: 10 };
+const SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL'];
+const COLOURS = ['Indigo', 'Black'];
+
+/** GS1 check digit for a 12-digit body. */
+function ean13(body: string): string {
+  const sum = [...body].reduce((s, d, i) => s + Number(d) * (i % 2 === 0 ? 1 : 3), 0);
+  return body + String((10 - (sum % 10)) % 10);
+}
+
+/** `styles` styles × 12 variants as Vasy-style rows. */
+function itemRows(styles: number, tag: string): (string | number)[][] {
+  const rows: (string | number)[][] = [];
+  for (let s = 0; s < styles; s++) {
+    for (const colour of COLOURS) {
+      for (const size of SIZES) {
+        const n = rows.length;
+        rows.push([
+          `${tag}-${s}`,
+          `Style ${s}`,
+          s % 2 ? 'Jackets' : 'Shirts',
+          size,
+          colour,
+          `${tag}${s}-${colour.slice(0, 3).toUpperCase()}-${size}`,
+          ean13(`89${String(n).padStart(10, '0')}`),
+          n % 3 === 0 ? '1,299.50' : 1299.5,
+          '₹ 1,499',
+          '6205',
+          '12%',
+        ]);
+      }
+    }
+  }
+  return rows;
+}
+
+async function xlsx(head: string[], rows: (string | number)[][]): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Items');
+  ws.addRow(['Trendz Fashions Pvt Ltd']);
+  ws.mergeCells(1, 1, 1, head.length);
+  ws.addRow(['Item list as on 31-10-2026']);
+  ws.addRow([]);
+  ws.addRow(head);
+  rows.forEach((r, i) => {
+    ws.addRow(r);
+    if (i === 3) ws.addRow([]);
+  });
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+const csv = (rows: (string | number)[][]) =>
+  Buffer.from(
+    '﻿' +
+      rows
+        .map((r) => r.map((c) => (/[",\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : String(c))).join(','))
+        .join('\r\n'),
+  );
+
+d('RX-16 bulk import on pos_test', () => {
+  let prisma: PrismaService;
+  let svc: BulkImportService;
+  const run = randomUUID().slice(0, 8);
+  const ownerId = randomUUID();
+  const businessId = randomUUID();
+  const otherId = randomUUID();
+  const perf: Record<string, number | string> = {};
+  const logged: string[] = [];
+  let caller: ImportCaller;
+  let other: ImportCaller;
+
+  const mkBusiness = (id: string, tag: string) =>
+    prisma.business.create({
+      data: {
+        id,
+        name: `RX16 ${tag} ${run}`,
+        slug: `rx16-${tag}-${run}`,
+        type: 'retail',
+        timezone: 'Asia/Kolkata',
+        currency: 'INR',
+        ownerId,
+        address: { country: 'IN', state: 'Maharashtra', city: 'Pune' },
+        contact: {},
+        businessInfo: {},
+        enabledFeatures: ['pos', 'orders', 'menu', 'inventory', 'customers', 'accounting-ledgers'],
+        settings: { inventory: { deductFromSales: true } },
+      },
+    });
+
+  const counts = async (id: string) => {
+    const [catalogItems, inventory, stockTx, suppliers, customers, audit, runs, outbox, head] =
+      await Promise.all([
+        prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) n FROM catalog_items ci JOIN catalogs c ON c.id = ci.catalog_id WHERE c.business_id = ${id}`,
+        prisma.inventoryItem.count({ where: { businessId: id } }),
+        prisma.stockTransaction.count({ where: { businessId: id } }),
+        prisma.supplier.count({ where: { businessId: id } }),
+        prisma.customer.count({ where: { businessId: id } }),
+        prisma.auditLog.count({ where: { businessId: id } }),
+        prisma.importRun.count({ where: { businessId: id } }),
+        prisma.accountingOutbox.count({ where: { businessId: id } }),
+        prisma.catalogHead.findUnique({ where: { businessId: id }, select: { revision: true } }),
+      ]);
+    return {
+      catalogItems: Number(catalogItems[0].n),
+      inventory,
+      stockTx,
+      suppliers,
+      customers,
+      audit,
+      runs,
+      outbox,
+      revision: head?.revision ?? 0,
+    };
+  };
+
+  /** Apply a whole file, batch by batch, as the web stepper does. */
+  const applyAll = async (
+    who: ImportCaller,
+    file: Buffer,
+    name: string,
+    entity: 'items' | 'stock' | 'suppliers' | 'customers',
+    mapping: Record<string, number>,
+  ) => {
+    let runId: string | undefined;
+    let from = 0;
+    let last;
+    const progress: number[] = [];
+    do {
+      last = await svc.applyBatch(who, { buffer: file, originalname: name }, { entity, mapping: JSON.stringify(mapping), runId, from });
+      runId = last.runId;
+      from = last.nextRow;
+      progress.push(last.nextRow);
+    } while (last.status !== 'done');
+    return { last, progress };
+  };
+
+  beforeAll(async () => {
+    Logger.overrideLogger(['error']);
+    for (const level of ['log', 'warn', 'error', 'debug', 'verbose'] as const) {
+      jest.spyOn(Logger.prototype, level).mockImplementation((...args: unknown[]) => {
+        logged.push(args.map(String).join(' '));
+      });
+      jest.spyOn(console, level === 'verbose' ? 'log' : level).mockImplementation((...args: unknown[]) => {
+        logged.push(args.map(String).join(' '));
+      });
+    }
+    prisma = new PrismaService();
+    await prisma.$connect();
+    const emitter = { emit: () => true, emitAsync: () => Promise.resolve([]) } as never;
+    const availability = new StockAvailabilityService(prisma);
+    svc = new BulkImportService(
+      prisma,
+      new ItemsImporter(prisma, new CatalogRepository(prisma), new CatalogReader(prisma), availability, emitter),
+      new StockImporter(prisma, availability, emitter),
+      new SuppliersImporter(prisma, new SupplierService(prisma)),
+      new CustomersImporter(
+        new CustomerService(prisma, new CustomerConsentService(prisma)),
+        new LedgerOpeningService(prisma),
+      ),
+    );
+    await prisma.user.create({ data: { id: ownerId, email: `rx16-${run}@example.test`, name: 'Owner' } });
+    await mkBusiness(businessId, 'shop');
+    await mkBusiness(otherId, 'other');
+    const actor = { userId: ownerId, name: 'Owner', role: 'restaurant_owner' };
+    caller = { businessId, actor, featureOn: () => true };
+    other = { businessId: otherId, actor, featureOn: () => true };
+  });
+
+  afterAll(async () => {
+    if (!prisma) return;
+    process.stdout.write(`RX-16 perf: ${JSON.stringify(perf)}\n`);
+    jest.restoreAllMocks();
+    await deleteTestAuditRows(prisma, [businessId, otherId]);
+    await purgeBusinesses(prisma, [businessId, otherId]);
+    await prisma.user.deleteMany({ where: { id: ownerId } });
+    expect(await rowsLeft(prisma, [businessId, otherId])).toEqual({});
+    await prisma.$disconnect();
+  });
+
+  const STYLES = 110; // 1,320 rows: three batches.
+  let itemsFile: Buffer;
+
+  it('1. items: dry run writes nothing; apply in batches; the same file again is all skips', async () => {
+    itemsFile = await xlsx(ITEM_HEAD, itemRows(STYLES, 'TZ'));
+    const inspect = await svc.inspect(caller, { buffer: itemsFile, originalname: 'items.xlsx' }, 'items', 'vasy');
+    expect(inspect.headerLine).toBe(4);
+    expect(inspect.totalRows).toBe(STYLES * 12);
+    expect(inspect.mapping).toEqual(ITEM_MAP);
+    expect(inspect.missing).toEqual([]);
+
+    const before = await counts(businessId);
+    const t0 = Date.now();
+    const dry = await svc.dryRun(caller, { buffer: itemsFile, originalname: 'items.xlsx' }, 'items', JSON.stringify(ITEM_MAP));
+    perf.itemsDryRun1320Ms = Date.now() - t0;
+    expect(dry.counts).toEqual({ create: STYLES * 12, update: 0, skip: 0, error: 0 });
+    expect(dry.totals.categoriesCreated).toBe(2);
+    expect(await counts(businessId)).toEqual(before);
+
+    const t1 = Date.now();
+    const { last, progress } = await applyAll(caller, itemsFile, 'items.xlsx', 'items', ITEM_MAP);
+    perf.itemsApply1320Ms = Date.now() - t1;
+    expect(progress).toEqual([500, 1000, 1320]);
+    expect(last.runCounts).toEqual({ create: 1320, update: 0, skip: 0, error: 0 });
+    const after = await counts(businessId);
+    expect(after.catalogItems).toBe(STYLES);
+    // Retail + inventory on: every variant has its own stock item.
+    expect(after.inventory).toBe(STYLES * 12);
+    const menu = await new CatalogReader(prisma).menu(businessId);
+    const style0 = menu.items.find((i) => i.styleCode === 'TZ-0')!;
+    expect(style0).toMatchObject({ price: 1299.5, mrp: 1499, taxCode: '6205', customTaxRate: 12 });
+    expect(style0.variants).toHaveLength(12);
+    expect(style0.variants![0].barcodeFormat).toBe('EAN13');
+
+    const again = await applyAll(caller, itemsFile, 'items.xlsx', 'items', ITEM_MAP);
+    expect(again.last.runCounts).toEqual({ create: 0, update: 0, skip: 1320, error: 0 });
+    const afterAgain = await counts(businessId);
+    expect(afterAgain.catalogItems).toBe(after.catalogItems);
+    expect(afterAgain.inventory).toBe(after.inventory);
+    expect(afterAgain.revision).toBe(after.revision);
+  });
+
+  it('1b. a batch out of step is a 409; a changed file is refused', async () => {
+    const first = await svc.applyBatch(caller, { buffer: itemsFile, originalname: 'items.xlsx' }, { entity: 'items', mapping: JSON.stringify(ITEM_MAP) });
+    await expect(
+      svc.applyBatch(caller, { buffer: itemsFile, originalname: 'items.xlsx' }, { entity: 'items', mapping: JSON.stringify(ITEM_MAP), runId: first.runId, from: 0 }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    const changed = await xlsx(ITEM_HEAD, itemRows(STYLES, 'TZ').slice(1));
+    await expect(
+      svc.applyBatch(caller, { buffer: changed, originalname: 'items.xlsx' }, { entity: 'items', mapping: JSON.stringify(ITEM_MAP), runId: first.runId, from: 500 }),
+    ).rejects.toMatchObject({ response: { code: 'IMPORT_FILE_CHANGED' } });
+    // The same file is offered to continue.
+    const inspect = await svc.inspect(caller, { buffer: itemsFile, originalname: 'items.xlsx' }, 'items');
+    expect(inspect.resume).toMatchObject({ runId: first.runId, nextRow: 500 });
+    // Another business can't continue it.
+    await expect(
+      svc.applyBatch(other, { buffer: itemsFile, originalname: 'items.xlsx' }, { entity: 'items', mapping: JSON.stringify(ITEM_MAP), runId: first.runId, from: 500 }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('2. opening stock: value posted equals the file total; one books unit per batch; again = skips', async () => {
+    const rows: (string | number)[][] = [['Item Code', 'Barcode', 'Closing Stock', 'Purchase Rate', 'Branch']];
+    let expected = 0;
+    itemRows(STYLES, 'TZ').forEach((r, i) => {
+      const qty = (i % 7) + 1;
+      const cost = 650.25 + (i % 5);
+      expected += Math.round(qty * cost * 100) / 100;
+      rows.push([i % 2 ? r[5] : '', i % 2 ? '' : r[6], qty, i % 3 ? `₹ ${cost.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : cost, i === 5 ? 'Andheri' : '']);
+    });
+    const file = csv(rows);
+    const mapping = { sku: 0, barcode: 1, quantity: 2, unitCost: 3, outlet: 4 };
+    const before = await counts(businessId);
+    const dry = await svc.dryRun(caller, { buffer: file, originalname: 'stock.csv' }, 'stock', JSON.stringify(mapping));
+    expect(await counts(businessId)).toEqual(before);
+    // Row 5 is another branch's: skipped, not counted.
+    const otherOutlet = rows[6] as (string | number)[];
+    const skipped = Math.round(Number(otherOutlet[2]) * Number(String(otherOutlet[3]).replace(/[₹,\s]/g, '')) * 100) / 100;
+    const fileTotal = (expected - skipped).toFixed(2);
+    expect(dry.counts).toEqual({ create: 1319, update: 0, skip: 1, error: 0 });
+    expect(dry.totals.stockValue).toBe(fileTotal);
+
+    const { last } = await applyAll(caller, file, 'stock.csv', 'stock', mapping);
+    expect(last.runTotals.stockValue).toBe(fileTotal);
+    const posted = await prisma.stockTransaction.aggregate({
+      where: { businessId, sourceType: 'import' },
+      _sum: { value: true },
+      _count: true,
+    });
+    expect(posted._count).toBe(1319);
+    expect(posted._sum.value!.toFixed(2)).toBe(fileTotal);
+    const units = await prisma.accountingOutbox.findMany({
+      where: { businessId, docType: 'stock_movement' },
+      select: { docId: true },
+    });
+    const batches = await prisma.stockTransaction.findMany({
+      where: { businessId, sourceType: 'import' },
+      distinct: ['sourceId'],
+      select: { sourceId: true },
+    });
+    expect(batches).toHaveLength(3);
+    expect(new Set(units.map((u) => u.docId))).toEqual(new Set(batches.map((b) => b.sourceId)));
+
+    const again = await applyAll(caller, file, 'stock.csv', 'stock', mapping);
+    expect(again.last.runCounts).toEqual({ create: 0, update: 0, skip: 1320, error: 0 });
+    expect(await prisma.stockTransaction.count({ where: { businessId, sourceType: 'import' } })).toBe(1319);
+  });
+
+  it('3. suppliers with opening payables, through SupplierService; again = skips', async () => {
+    const file = csv([
+      ['Party Name', 'Party Code', 'Mobile No', 'GSTIN', 'City', 'Credit Days', 'Closing Balance'],
+      ['Shree Textiles', 'SHREE', '9820012345', '27AAACS1234A1Z5', 'Mumbai', '30', '1,25,000.00 Cr'],
+      ['Om Garments', '', '', '', 'Surat', '', '4,500 Dr'],
+      ['Bad GSTIN Co', '', '', 'NOTAGSTIN', '', '', ''],
+    ]);
+    const mapping = { name: 0, code: 1, phone: 2, gstin: 3, city: 4, creditDays: 5, openingBalance: 6 };
+    const dry = await svc.dryRun(caller, { buffer: file, originalname: 's.csv' }, 'suppliers', JSON.stringify(mapping), '2026-11-01');
+    expect(dry.counts).toEqual({ create: 2, update: 0, skip: 0, error: 1 });
+    expect(dry.errors[0]).toMatchObject({ line: 4, issues: [{ code: 'gstin_invalid', field: 'gstin' }] });
+    expect(dry.totals.balance).toBe('120500.00');
+    let runId: string | undefined;
+    const out = await svc.applyBatch(caller, { buffer: file, originalname: 's.csv' }, { entity: 'suppliers', mapping: JSON.stringify(mapping), asOf: '2026-11-01', runId });
+    runId = out.runId;
+    expect(out.counts).toEqual({ create: 2, update: 0, skip: 0, error: 1 });
+    const shree = await prisma.supplier.findFirstOrThrow({ where: { businessId, code: 'SHREE' } });
+    expect(shree.openingBalance!.toFixed(2)).toBe('125000.00');
+    const om = await prisma.supplier.findFirstOrThrow({ where: { businessId, name: 'Om Garments' } });
+    expect(om.openingBalance!.toFixed(2)).toBe('-4500.00');
+    const opening = await prisma.accountingOutbox.count({ where: { businessId, docType: 'supplier_opening' } });
+    expect(opening).toBe(2);
+    const again = await svc.applyBatch(caller, { buffer: file, originalname: 's.csv' }, { entity: 'suppliers', mapping: JSON.stringify(mapping), asOf: '2026-11-01' });
+    expect(again.counts).toEqual({ create: 0, update: 0, skip: 2, error: 1 });
+    expect(runId).toBeTruthy();
+  });
+
+  const PHONES = ['9876543210', '98765 43211', '+91 98765 43212'];
+
+  it('4. customers: encrypted path, balances on the opening draft, again = skips, no PII leaks', async () => {
+    const file = csv([
+      ['Customer Name', 'Mobile', 'Email', 'Closing Balance'],
+      ['Asha Patil', PHONES[0], 'asha@example.test', '4,500.00 Dr'],
+      ['Ravi Kumar', PHONES[1], '', ''],
+      ['Meera Shah', PHONES[2], '', '1,200'],
+      ['No Phone', '', '', ''],
+      ['Advance Payer', '9876543213', '', '300 Cr'],
+    ]);
+    const mapping = { name: 0, phone: 1, email: 2, openingBalance: 3 };
+    const before = await counts(businessId);
+    const dry = await svc.dryRun(caller, { buffer: file, originalname: 'c.csv' }, 'customers', JSON.stringify(mapping), '2026-11-01');
+    expect(await counts(businessId)).toEqual(before);
+    expect(dry.counts).toEqual({ create: 3, update: 0, skip: 0, error: 2 });
+    expect(dry.totals.balance).toBe('5700.00');
+    expect(dry.notices).toEqual([{ code: 'balances_to_draft', goLiveDate: '2026-11-01' }]);
+    // Rows report a name, never a phone.
+    expect(JSON.stringify(dry.rows)).not.toMatch(/98765/);
+
+    const out = await svc.applyBatch(caller, { buffer: file, originalname: 'c.csv' }, { entity: 'customers', mapping: JSON.stringify(mapping), asOf: '2026-11-01' });
+    expect(out.counts).toEqual({ create: 3, update: 0, skip: 0, error: 2 });
+    const rows = await prisma.$queryRaw<{ phone: string; phone_index: string | null; email: string | null }[]>`
+      SELECT phone, phone_index, email FROM customers WHERE business_id = ${businessId} ORDER BY name`;
+    expect(rows).toHaveLength(3);
+    for (const r of rows) {
+      expect(r.phone).not.toMatch(/9876543/);
+      expect(r.phone_index).toBeTruthy();
+    }
+    expect(rows.some((r) => r.email && r.email.includes('asha'))).toBe(false);
+    const draft = await prisma.ledgerOpening.findUniqueOrThrow({ where: { businessId } });
+    expect(draft.status).toBe('draft');
+    expect((draft.debtors as Array<{ amount: string }>).map((x) => x.amount).sort()).toEqual(['1200.00', '4500.00']);
+
+    const again = await svc.applyBatch(caller, { buffer: file, originalname: 'c.csv' }, { entity: 'customers', mapping: JSON.stringify(mapping), asOf: '2026-11-01' });
+    expect(again.counts).toEqual({ create: 0, update: 0, skip: 3, error: 2 });
+    expect(await prisma.customer.count({ where: { businessId } })).toBe(3);
+
+    // No phone (any form) in audit rows, import runs or anything logged.
+    const audit = await prisma.auditLog.findMany({ where: { businessId }, select: { details: true } });
+    const runs = await prisma.importRun.findMany({ where: { businessId } });
+    const haystack = JSON.stringify([audit, runs, logged]);
+    for (const p of [...PHONES, '9876543213']) {
+      expect(haystack).not.toContain(p.replace(/\D/g, '').slice(-10));
+    }
+    expect(haystack).not.toContain('asha@example.test');
+  });
+
+  it('5. templates are per business', async () => {
+    await svc.saveTemplate(businessId, ownerId, { entity: 'items', name: 'Vasy items', mapping: { name: 'Item Name', sku: 'Item Code' } });
+    expect(await svc.templates(businessId, 'items')).toEqual([
+      expect.objectContaining({ name: 'Vasy items', mapping: { name: 'itemname', sku: 'itemcode' } }),
+    ]);
+    expect(await svc.templates(otherId, 'items')).toEqual([]);
+    const [t] = await svc.templates(businessId, 'items');
+    await expect(svc.deleteTemplate(otherId, t.id)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  (bench ? it : it.skip)(
+    '6. 20k rows: dry run and apply in batches (timings)',
+    async () => {
+      const styles = 1667; // 20,004 rows
+      const file = await xlsx(ITEM_HEAD, itemRows(styles, 'BX'));
+      perf.bench20kFileBytes = file.length;
+      const t0 = Date.now();
+      const dry = await svc.dryRun(other, { buffer: file, originalname: 'big.xlsx' }, 'items', JSON.stringify(ITEM_MAP));
+      perf.bench20kDryRunMs = Date.now() - t0;
+      expect(dry.counts.create).toBe(styles * 12);
+      const t1 = Date.now();
+      const { last, progress } = await applyAll(other, file, 'big.xlsx', 'items', ITEM_MAP);
+      perf.bench20kApplyMs = Date.now() - t1;
+      perf.bench20kBatches = progress.length;
+      expect(last.runCounts.create).toBe(styles * 12);
+      const stockRows: (string | number)[][] = [['Item Code', 'Closing Stock', 'Purchase Rate']];
+      itemRows(styles, 'BX').forEach((r, i) => stockRows.push([r[5], (i % 9) + 1, '725.50']));
+      const stockFile = csv(stockRows);
+      const t2 = Date.now();
+      const sdry = await svc.dryRun(other, { buffer: stockFile, originalname: 'big.csv' }, 'stock', JSON.stringify({ sku: 0, quantity: 1, unitCost: 2 }));
+      perf.bench20kStockDryRunMs = Date.now() - t2;
+      const t3 = Date.now();
+      const s = await applyAll(other, stockFile, 'big.csv', 'stock', { sku: 0, quantity: 1, unitCost: 2 });
+      perf.bench20kStockApplyMs = Date.now() - t3;
+      expect(s.last.runTotals.stockValue).toBe(sdry.totals.stockValue);
+    },
+    30 * 60_000,
+  );
+});

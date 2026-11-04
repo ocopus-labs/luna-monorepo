@@ -19,6 +19,6 @@ import { LedgerService } from './ledger.service';
     LedgerOpeningService,
     PeriodCloseService,
   ],
-  exports: [LedgerService, LedgerProjectorService],
+  exports: [LedgerService, LedgerProjectorService, LedgerOpeningService],
 })
 export class LedgerModule {}

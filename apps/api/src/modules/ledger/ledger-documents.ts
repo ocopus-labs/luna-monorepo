@@ -203,14 +203,16 @@ export async function desiredForDocument(
       return projectStockCount({ id: c.id, label: `#${c.number}`, rows }, ctx);
     }
     case 'stock_movement': {
-      // A manual row (doc id = its id) or a production batch (its rows
-      // share the batch id as source id).
+      // A manual row (doc id = its id), a production batch or an import
+      // batch (RX-16: opening stock; their rows share the batch id as
+      // source id).
       const rows = await tx.stockTransaction.findMany({
         where: {
           businessId,
           OR: [
             { id: unit.id },
             { sourceType: 'production', sourceId: unit.id },
+            { sourceType: 'import', sourceId: unit.id },
           ],
         },
         orderBy: [{ performedAt: 'asc' }, { id: 'asc' }],

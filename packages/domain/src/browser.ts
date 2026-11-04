@@ -75,6 +75,7 @@ export * from './service-requests';
 export * from './daily-summary';
 export * from './einvoice-deadline';
 export * from './einvoice-irp';
+export * from './bulk-import';
 export * from './eway-bill';
 export * from './gstr2b';
 export * from './devices';

@@ -75,6 +75,8 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   journalLines journal_lines [not null]
   ledgerPeriodLock ledger_period_locks
   ledgerOpening ledger_openings
+  importRuns import_runs [not null]
+  importMappingTemplates import_mapping_templates [not null]
   ledgerPeriodCloses ledger_period_closes [not null]
   customerOpeningBalances customer_opening_balances [not null]
   returnCreditRedemptions return_credit_redemptions [not null]
@@ -5959,6 +5961,50 @@ sealed (`sealText`) and cleared a year after collection
 shared models stay untouched; drift allowlist).'
 }
 
+Table import_runs {
+  id String [pk]
+  businessId String [not null]
+  entity String [not null, note: 'items | stock | suppliers | customers (CHECK).']
+  fileHash String [not null, note: 'sha-256 (hex) of the file bytes and the mapping it was applied with.']
+  mapping Json [not null, note: 'Column index per field key.']
+  options Json [not null, default: '{}', note: 'Non-PII options (go-live date of opening balances).']
+  totalRows Int [not null]
+  nextRow Int [not null, default: 0]
+  status String [not null, default: 'paused', note: 'applying | paused | done (CHECK).']
+  claimedUntil DateTime [note: 'While a batch writes: another batch is refused until then.']
+  counts Json [not null, default: '{}', note: '{created, updated, skipped, errors, stockValue?, balance?}.']
+  createdBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  finishedAt DateTime
+  business businesses [not null]
+
+  Note: 'RX-16: one spreadsheet import being applied in batches (Settings ›
+Import). Counts, the mapping and the file\'s hash only: never the file,
+its cells or an error row (customer phones never reach this table). The
+client re-sends the file with each batch; `next_row` is where the next
+batch starts, so a run is resumed by uploading the same file again.'
+}
+
+Table import_mapping_templates {
+  id String [pk]
+  businessId String [not null]
+  entity String [not null]
+  name String [not null]
+  mapping Json [not null, note: 'Field key → normalised header (`importHeaderKey`).']
+  createdBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  business businesses [not null]
+
+  indexes {
+    (businessId, entity, name) [unique]
+  }
+
+  Note: 'RX-16: a saved column mapping (field key → header text) for one kind of
+import, so the next file from the same system maps itself.'
+}
+
 Enum UserRole {
   OWNER
   MANAGER
@@ -6679,3 +6725,7 @@ Ref: gift_vouchers.businessId > businesses.id [delete: Cascade]
 Ref: gift_voucher_entries.(businessId, voucherId) > gift_vouchers.(businessId, id) [delete: Cascade]
 
 Ref: gift_voucher_entries.businessId > businesses.id [delete: Cascade]
+
+Ref: import_runs.businessId > businesses.id [delete: Cascade]
+
+Ref: import_mapping_templates.businessId > businesses.id [delete: Cascade]

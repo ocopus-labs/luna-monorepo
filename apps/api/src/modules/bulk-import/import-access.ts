@@ -1,0 +1,53 @@
+import { ForbiddenException } from '@nestjs/common';
+import {
+  featureGranted,
+  featureSwitchedOn,
+  getFeatureBySlug,
+  type FeatureTier,
+  type ImportEntity,
+} from '@ocopus/domain';
+
+/**
+ * RX-16: one route serves every kind of import, so the feature a kind
+ * needs is checked here rather than with `@RequireBusinessFeature`, with
+ * the same rule `FeatureAccessGuard` applies (switched on and granted by
+ * the plan; any of the slugs). Items need the catalog (`menu` or
+ * `services`), opening stock and suppliers the `inventory` feature their
+ * own pages are gated by; customers are ungated like Customers.
+ */
+export const IMPORT_FEATURES: Record<ImportEntity, readonly string[]> = {
+  items: ['menu', 'services'],
+  stock: ['inventory'],
+  suppliers: ['inventory'],
+  customers: [],
+};
+
+export interface BusinessFeatureState {
+  enabledFeatures?: string[];
+  tier?: FeatureTier;
+  grants?: string[];
+}
+
+/** Whether `slug` is switched on and in the plan for this business. */
+export function featureOnFor(state: BusinessFeatureState | undefined) {
+  const enabled = state?.enabledFeatures ?? [];
+  return (slug: string): boolean =>
+    (!!getFeatureBySlug(slug)?.planOnly || featureSwitchedOn(slug, enabled)) &&
+    featureGranted(state?.tier ?? 'FREE', slug, enabled, state?.grants ?? []);
+}
+
+export function assertImportFeature(
+  entity: ImportEntity,
+  featureOn: (slug: string) => boolean,
+): void {
+  const needed = IMPORT_FEATURES[entity];
+  if (!needed.length || needed.some(featureOn)) return;
+  throw new ForbiddenException({
+    code: 'IMPORT_FEATURE_OFF',
+    message:
+      entity === 'items'
+        ? 'Turn on the catalog in Settings › Features to import products.'
+        : 'Turn on Inventory in Settings › Features to import stock or suppliers.',
+    details: { feature: needed[0] },
+  });
+}

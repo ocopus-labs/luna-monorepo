@@ -1,5 +1,6 @@
 export { CustomerModule } from './customer.module';
 export { CustomerService } from './customer.service';
+export type { CustomerImportInput } from './customer-import';
 export { CustomerController } from './customer.controller';
 export { SegmentService } from './segmentation/segment.service';
 export { SegmentController } from './segmentation/segment.controller';
