@@ -10,7 +10,6 @@ import {
 import type { ServerResponse } from 'http';
 import {
   streamText,
-  generateText,
   stepCountIs,
   convertToModelMessages,
   createUIMessageStream,
@@ -48,11 +47,14 @@ import { ASSISTANT_TURN_TOKEN_CEILING } from '@ocopus/domain';
 import { endedByCeiling, turnTokens, turnTooLargeParts } from './turn-ceiling';
 import { buildSystemPrompt, isDestructiveTool } from './system-prompt';
 import { resolveToolApprovalSecret } from './tool-approval-secret';
-import { selectTools } from './tool-selection';
+import { routeTools, MAX_ROUTED_TOOLS } from './tool-groups';
+import { compactHistory, userTexts } from './history-compaction';
+import { titleFrom, todayIn } from './assistant-text';
 import {
   buildRouterTools,
   resolveEffectiveToolName,
   resolveEffectiveToolInput,
+  ROUTER_INVOKE_TOOL,
   ROUTER_SEARCH_TOOL,
 } from './tool-router';
 import {
@@ -77,12 +79,16 @@ import { planRegeneration } from './regeneration';
 const MAX_STEPS = 12;
 
 /**
- * How many tools to pass directly, before the router covers the rest.
- *
- * Deliberately well under provider caps: tool-choice accuracy falls off as the
- * list grows, so a focused core set plus search beats a maximal list.
+ * Ceiling on one answer's length. An owner's answer is a few sentences or a
+ * short table; this stops a confused model writing pages at our cost.
  */
-const DIRECT_TOOL_LIMIT = 48;
+const MAX_OUTPUT_TOKENS = 1500;
+
+/**
+ * Time limits per turn. A step is one model call plus the tools it ran; a
+ * stream that goes quiet for `chunkMs` mid-answer is treated as dropped.
+ */
+const TURN_TIMEOUT = { totalMs: 180_000, stepMs: 90_000, chunkMs: 45_000 };
 
 /**
  * Models tried per turn before giving up: the chosen one and two fallbacks.
@@ -95,9 +101,6 @@ const MAX_MODEL_CANDIDATES = 3;
  * in-turn fallback. The SDK default of two doubled a rate-limited wait.
  */
 const MODEL_MAX_RETRIES = 1;
-
-/** Ceiling on the auto-generated title, in tokens. Titles are one short line. */
-const TITLE_MAX_TOKENS = 24;
 
 /**
  * Applied to every model this service runs. See `stripAssistantReasoning` for
@@ -242,27 +245,6 @@ export class AgentChatService {
       req.providerSlug,
     );
 
-    // Two-tier tool exposure, decided before the reservation so nothing
-    // between it and the first provider call can fail unreleased. The highest-value tools go directly (models
-    // pick those more reliably and it costs no extra round trip); everything
-    // else stays reachable through the router. Two slots are reserved for
-    // the router tools themselves.
-    const directLimit = Math.min(maxTools - 2, DIRECT_TOOL_LIMIT);
-    const selection = selectTools(surface.tools, directLimit);
-    const directNames = new Set(Object.keys(selection.tools));
-
-    const tools: ToolSet = {
-      ...selection.tools,
-      ...buildRouterTools({ allTools: surface.tools, directNames }),
-    };
-
-    if (selection.dropped.length) {
-      this.logger.log(
-        `Tool routing for ${answered.providerSlug}: ${selection.total} available, ` +
-          `${directNames.size} passed directly, ${selection.dropped.length} reachable via ${ROUTER_SEARCH_TOOL}.`,
-      );
-    }
-
     // BE-AI-05: one message is reserved for a user turn (a send, a
     // regeneration, an edit-and-resend) before anything is persisted or the
     // model runs, so concurrent sends cannot overshoot and a refused turn
@@ -327,12 +309,20 @@ export class AgentChatService {
     };
     res.on('close', abortOnDisconnect);
 
-    const modelMessages = await convertToModelMessages(uiMessages).catch(
-      (err: unknown) => {
-        res.off('close', abortOnDisconnect);
-        return releaseOnFailure(err);
-      },
+    const turn = this.turnTools(
+      surface.tools,
+      uiMessages,
+      maxTools,
+      req.sessionId,
     );
+    const modelMessages = await convertToModelMessages(
+      compactHistory(uiMessages).messages,
+      // The tools' `toModelOutput` also shapes results replayed from history.
+      { tools: turn.tools },
+    ).catch((err: unknown) => {
+      res.off('close', abortOnDisconnect);
+      return releaseOnFailure(err);
+    });
 
     // BE-AI-01: claim the answered approvals as late as possible — after every
     // step above that can still throw — and before the SDK can run anything.
@@ -376,8 +366,11 @@ export class AgentChatService {
           model,
           instructions: buildSystemPrompt(context),
           messages: modelMessages,
-          tools,
+          tools: turn.tools,
+          activeTools: turn.activeTools,
           abortSignal: abort.signal,
+          timeout: TURN_TIMEOUT,
+          maxOutputTokens: MAX_OUTPUT_TOKENS,
           maxRetries: MODEL_MAX_RETRIES,
           stopWhen: [
             stepCountIs(MAX_STEPS),
@@ -405,12 +398,6 @@ export class AgentChatService {
           },
           onToolExecutionEnd: ({ toolCall, toolExecutionMs }) => {
             durations.set(toolCall.toolCallId, toolExecutionMs);
-          },
-          onFinish: ({ totalUsage }) => {
-            usage = {
-              promptTokens: totalUsage?.inputTokens ?? 0,
-              completionTokens: totalUsage?.outputTokens ?? 0,
-            };
           },
           onEnd: () => {
             res.off('close', abortOnDisconnect);
@@ -451,6 +438,7 @@ export class AgentChatService {
           writer.write({ type: 'error', errorText });
         }
         if (finish) writer.write(finish);
+        usage = await usageOf(result);
       },
       // Awaited, so the response does not close until the turn and its
       // tool-call rows are stored: an approval answered the instant the stream
@@ -486,7 +474,7 @@ export class AgentChatService {
     });
 
     this.logger.log(
-      `Chat stream started: business=${req.businessId} session=${req.sessionId} provider=${answered.providerSlug} model=${answered.modelId} tools=${surface.toolCount}`,
+      `Chat stream started: business=${req.businessId} session=${req.sessionId} provider=${answered.providerSlug} model=${answered.modelId} tools=${turn.activeTools.length}/${surface.toolCount}`,
     );
 
     void pipeUIMessageStreamToResponse({
@@ -850,11 +838,11 @@ export class AgentChatService {
   }
 
   /**
-   * Name the thread from its first exchange.
+   * Name the thread from its first question.
    *
-   * Runs after the response has been streamed, so its latency is invisible, and
-   * it never throws — an untitled session renders as "New conversation", which
-   * is a far smaller problem than a failed request.
+   * Runs after the response has been streamed, and never throws — an
+   * untitled session renders as "New conversation", which is a far smaller
+   * problem than a failed request.
    */
   private async maybeAutoTitle(
     sessionId: string,
@@ -879,34 +867,50 @@ export class AgentChatService {
 
     if (!firstUserText) return;
 
+    // Built from the question itself rather than by a second model call:
+    // one fewer provider request per conversation (free tiers cap requests
+    // per day) and nothing else leaves for a provider.
     try {
-      const { model } = await this.resolveModel(
-        await this.settings.usableProviders(businessId),
-      );
-      const { text, usage } = await generateText({
-        model,
-        instructions:
-          'You write short titles for saved conversations. Reply with the title only: ' +
-          'at most six words, no quotes, no trailing punctuation, no preamble. ' +
-          'Write it in the language the message is written in.',
-        prompt: `Title this conversation, which begins:\n\n${firstUserText.slice(0, 500)}`,
-        maxOutputTokens: TITLE_MAX_TOKENS,
-      });
-      await this.sessions.applyAutoTitle(sessionId, text);
-      // Metered as tokens with no message (BE-AI-05): the operator never
-      // asked for it, so it does not use the allowance.
-      await this.usage.recordTokens({
-        businessId,
-        userId,
-        promptTokens: usage?.inputTokens ?? 0,
-        completionTokens: usage?.outputTokens ?? 0,
-      });
+      await this.sessions.applyAutoTitle(sessionId, titleFrom(firstUserText));
     } catch (err) {
-      // Metadata only: a provider's error text can quote the prompt.
       this.logger.warn(
         `Auto-title skipped for session ${sessionId}: ${describeError(err)}`,
       );
     }
+  }
+
+  /**
+   * The tools this turn is sent (`routeTools`): the whole surface stays in
+   * `tools` so any of them can run through `invoke_tool` and replayed
+   * results are shaped by their own `toModelOutput`; `activeTools` is what
+   * the provider actually sees, capped at `MAX_ROUTED_TOOLS`.
+   */
+  private turnTools(
+    surfaceTools: ToolSet,
+    messages: readonly UIMessage[],
+    maxTools: number,
+    sessionId: string,
+  ): { tools: ToolSet; activeTools: string[] } {
+    const routed = routeTools(
+      Object.keys(surfaceTools),
+      userTexts(messages),
+      Math.min(MAX_ROUTED_TOOLS, maxTools) - 2,
+    );
+    const tools: ToolSet = {
+      ...surfaceTools,
+      ...buildRouterTools({
+        allTools: surfaceTools,
+        directNames: new Set(routed.names),
+      }),
+    };
+    this.logger.log(
+      `Tool routing on session ${sessionId}: ${routed.names.length} of ${Object.keys(surfaceTools).length} sent ` +
+        `(${routed.groups.join(',')}, from ${routed.source}); the rest via ${ROUTER_SEARCH_TOOL}.`,
+    );
+    return {
+      tools,
+      activeTools: [...routed.names, ROUTER_SEARCH_TOOL, ROUTER_INVOKE_TOOL],
+    };
   }
 
   /**
@@ -1045,7 +1049,24 @@ export class AgentChatService {
       timezone: restaurant?.timezone ?? 'UTC',
       userName: user?.name || user?.email || 'the operator',
       userRole: membership.role,
+      today: todayIn(restaurant?.timezone ?? 'UTC'),
     };
+  }
+}
+
+/** Whole-turn token usage once the stream has drained; zeros when unknown. */
+async function usageOf(result: {
+  totalUsage: PromiseLike<{ inputTokens?: number; outputTokens?: number }>;
+}): Promise<{ promptTokens: number; completionTokens: number }> {
+  try {
+    const total = await result.totalUsage;
+    return {
+      promptTokens: total?.inputTokens ?? 0,
+      completionTokens: total?.outputTokens ?? 0,
+    };
+  } catch {
+    // A failed turn has no usage to report.
+    return { promptTokens: 0, completionTokens: 0 };
   }
 }
 
