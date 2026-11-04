@@ -9,30 +9,21 @@ import { noun } from '@ocopus/i18n/nouns';
  * the person's language here.
  */
 
+const KIND_DESCRIPTION: Record<ImportEntity, () => string> = {
+  items: m.import_kind_items_desc,
+  stock: m.import_kind_stock_desc,
+  suppliers: m.import_kind_suppliers_desc,
+  customers: m.import_kind_customers_desc,
+};
+
 export function kindLabel(entity: ImportEntity, vertical: Vertical): string {
-  switch (entity) {
-    case 'items':
-      return noun('catalogItems', vertical);
-    case 'stock':
-      return m.import_kind_stock();
-    case 'suppliers':
-      return m.import_kind_suppliers();
-    case 'customers':
-      return m.import_kind_customers();
-  }
+  if (entity === 'items') return noun('catalogItems', vertical);
+  if (entity === 'stock') return m.import_kind_stock();
+  return entity === 'suppliers' ? m.import_kind_suppliers() : m.import_kind_customers();
 }
 
 export function kindDescription(entity: ImportEntity): string {
-  switch (entity) {
-    case 'items':
-      return m.import_kind_items_desc();
-    case 'stock':
-      return m.import_kind_stock_desc();
-    case 'suppliers':
-      return m.import_kind_suppliers_desc();
-    case 'customers':
-      return m.import_kind_customers_desc();
-  }
+  return KIND_DESCRIPTION[entity]();
 }
 
 const FIELD_LABELS: Record<string, () => string> = {
@@ -89,100 +80,65 @@ export function resultLabel(action: ImportRowAction): string {
 
 const param = (issue: ImportIssue, key: string) => String(issue.params?.[key] ?? '');
 
+/** What each row problem says; `f` is the field's own name. */
+type IssueWords = (f: string, issue: ImportIssue) => string;
+
+const ISSUE_TEXT: Record<string, IssueWords> = {
+  required: (field) => m.import_issue_required({ field }),
+  number_invalid: (field) => m.import_issue_number_invalid({ field }),
+  number_too_large: (field, i) =>
+    m.import_issue_number_too_large({
+      field,
+      max: Number(param(i, 'max')).toLocaleString('en-IN'),
+    }),
+  percent_invalid: (field) => m.import_issue_percent_invalid({ field }),
+  integer_invalid: (field) => m.import_issue_integer_invalid({ field }),
+  date_invalid: (field) => m.import_issue_date_invalid({ field }),
+  scientific_code: (field) => m.import_issue_scientific_code({ field }),
+  too_long: (field, i) => m.import_issue_too_long({ field, max: param(i, 'max') }),
+  negative: (field) => m.import_issue_negative({ field }),
+  barcode_check_digit: () => m.import_issue_barcode_check_digit(),
+  price_above_mrp: () => m.import_issue_price_above_mrp(),
+  duplicate_in_file: (field, i) =>
+    m.import_issue_duplicate_in_file({ field, line: param(i, 'line') }),
+  axis_missing: (field) => m.import_issue_axis_missing({ field: field.toLowerCase() }),
+  axis_mismatch: () => m.import_issue_axis_mismatch(),
+  variant_limit: (_, i) => m.import_issue_variant_limit({ max: param(i, 'max') }),
+  code_taken: (field, i) =>
+    m.import_issue_code_taken({ field, product: param(i, 'product') }),
+  codes_split: () => m.import_issue_codes_split(),
+  combo_item: () => m.import_issue_combo_item(),
+  brand_item: () => m.import_issue_brand_item(),
+  phone_invalid: () => m.import_issue_phone_invalid(),
+  email_invalid: () => m.import_issue_email_invalid(),
+  gstin_invalid: () => m.import_issue_gstin_invalid(),
+  pincode_invalid: () => m.import_issue_pincode_invalid(),
+  stock_item_missing: (field) => m.import_issue_stock_item_missing({ field }),
+  stock_item_unusable: () => m.import_issue_stock_item_unusable(),
+  opening_exists: () => m.import_issue_opening_exists(),
+  other_outlet: (_, i) => m.import_issue_other_outlet({ outlet: param(i, 'outlet') }),
+  qty_not_positive: () => m.import_issue_qty_not_positive(),
+  cost_missing: () => m.import_issue_cost_missing(),
+  value_mismatch: () => m.import_issue_value_mismatch(),
+  balance_side: () => m.import_issue_balance_side(),
+  opening_locked: () => m.import_issue_opening_locked(),
+  opening_posted: () => m.import_issue_opening_posted(),
+  opening_too_many: () => m.import_issue_opening_too_many(),
+  books_off: () => m.import_issue_books_off(),
+  name_taken: () => m.import_issue_name_taken(),
+  code_conflict: () => m.import_issue_code_conflict(),
+  brand_managed: () => m.import_issue_brand_managed(),
+  invalid: (field) => m.import_issue_invalid({ field }),
+  write_failed: () => m.import_issue_write_failed(),
+  image_url_invalid: (_, i) => m.import_issue_image_url_invalid({ count: param(i, 'count') }),
+  image_url_too_many: (_, i) => m.import_issue_image_url_too_many({ max: param(i, 'max') }),
+};
+
 /** One problem of a row, in words (with the field's own name). */
 export function issueText(entity: ImportEntity, issue: ImportIssue): string {
   const field = issue.field ? fieldLabel(entity, issue.field) : '';
-  switch (issue.code) {
-    case 'required':
-      return m.import_issue_required({ field });
-    case 'number_invalid':
-      return m.import_issue_number_invalid({ field });
-    case 'number_too_large':
-      return m.import_issue_number_too_large({
-        field,
-        max: Number(param(issue, 'max')).toLocaleString('en-IN'),
-      });
-    case 'percent_invalid':
-      return m.import_issue_percent_invalid({ field });
-    case 'integer_invalid':
-      return m.import_issue_integer_invalid({ field });
-    case 'date_invalid':
-      return m.import_issue_date_invalid({ field });
-    case 'scientific_code':
-      return m.import_issue_scientific_code({ field });
-    case 'too_long':
-      return m.import_issue_too_long({ field, max: param(issue, 'max') });
-    case 'negative':
-      return m.import_issue_negative({ field });
-    case 'barcode_check_digit':
-      return m.import_issue_barcode_check_digit();
-    case 'price_above_mrp':
-      return m.import_issue_price_above_mrp();
-    case 'duplicate_in_file':
-      return m.import_issue_duplicate_in_file({ field, line: param(issue, 'line') });
-    case 'axis_missing':
-      return m.import_issue_axis_missing({ field: field.toLowerCase() });
-    case 'axis_mismatch':
-      return m.import_issue_axis_mismatch();
-    case 'variant_limit':
-      return m.import_issue_variant_limit({ max: param(issue, 'max') });
-    case 'code_taken':
-      return m.import_issue_code_taken({ field, product: param(issue, 'product') });
-    case 'codes_split':
-      return m.import_issue_codes_split();
-    case 'combo_item':
-      return m.import_issue_combo_item();
-    case 'brand_item':
-      return m.import_issue_brand_item();
-    case 'phone_invalid':
-      return m.import_issue_phone_invalid();
-    case 'email_invalid':
-      return m.import_issue_email_invalid();
-    case 'gstin_invalid':
-      return m.import_issue_gstin_invalid();
-    case 'pincode_invalid':
-      return m.import_issue_pincode_invalid();
-    case 'stock_item_missing':
-      return m.import_issue_stock_item_missing({ field });
-    case 'stock_item_unusable':
-      return m.import_issue_stock_item_unusable();
-    case 'opening_exists':
-      return m.import_issue_opening_exists();
-    case 'other_outlet':
-      return m.import_issue_other_outlet({ outlet: param(issue, 'outlet') });
-    case 'qty_not_positive':
-      return m.import_issue_qty_not_positive();
-    case 'cost_missing':
-      return m.import_issue_cost_missing();
-    case 'value_mismatch':
-      return m.import_issue_value_mismatch();
-    case 'balance_side':
-      return m.import_issue_balance_side();
-    case 'opening_locked':
-      return m.import_issue_opening_locked();
-    case 'opening_posted':
-      return m.import_issue_opening_posted();
-    case 'opening_too_many':
-      return m.import_issue_opening_too_many();
-    case 'books_off':
-      return m.import_issue_books_off();
-    case 'name_taken':
-      return m.import_issue_name_taken();
-    case 'code_conflict':
-      return m.import_issue_code_conflict();
-    case 'brand_managed':
-      return m.import_issue_brand_managed();
-    case 'invalid':
-      return m.import_issue_invalid({ field });
-    case 'write_failed':
-      return m.import_issue_write_failed();
-    case 'image_url_invalid':
-      return m.import_issue_image_url_invalid({ count: param(issue, 'count') });
-    case 'image_url_too_many':
-      return m.import_issue_image_url_too_many({ max: param(issue, 'max') });
-    default:
-      return m.import_issue_unknown();
-  }
+  const words = ISSUE_TEXT[issue.code];
+  return words ? words(field, issue) : m.import_issue_unknown();
 }
 
 /** What a row does or did, in one line (its warnings after). */
