@@ -10,7 +10,6 @@ export * from './agent-consent.service';
 export * from './regeneration';
 export * from './agent-history';
 export * from './system-prompt';
-export * from './tool-selection';
 export * from './tool-approval-secret';
 export * from './dto';
 export * from './agent-allowance.service';

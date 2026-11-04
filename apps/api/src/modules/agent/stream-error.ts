@@ -47,7 +47,7 @@ const INVALID_TOOL_CALL_ERRORS = new Set([
  * the fallback middleware), possibly under the SDK's `RetryError` after its
  * one retry. Matched by name: this module stays import-free.
  */
-function isModelUnavailable(error: unknown): boolean {
+export function isModelUnavailable(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   if (error.name === 'ModelUnavailableError') return true;
   const last = (error as Error & { lastError?: unknown }).lastError;
@@ -72,4 +72,17 @@ export function streamErrorText(error: unknown): string {
     code: 'PROVIDER_ERROR',
     message: STREAM_ERROR_MESSAGE,
   });
+}
+
+/** Persisted with a turn every model refused, so a reopened thread says why. */
+export function modelUnavailablePart(): {
+  type: 'data-turn-error';
+  id: string;
+  data: { code: string; message: string };
+} {
+  return {
+    type: 'data-turn-error',
+    id: 'model-unavailable',
+    data: { code: 'MODEL_UNAVAILABLE', message: MODEL_UNAVAILABLE_MESSAGE },
+  };
 }

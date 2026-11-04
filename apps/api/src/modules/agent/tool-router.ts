@@ -7,6 +7,7 @@ import {
   ROUTER_SEARCH_TOOL,
   type RoutableToolSet,
 } from './tool-router.core';
+import { toModelJson } from './tool-output-compact';
 
 /**
  * Two-tier tool routing — SDK wiring only; the logic lives in
@@ -44,9 +45,8 @@ export function buildRouterTools({
   return {
     [ROUTER_SEARCH_TOOL]: tool({
       description:
-        `Search the full catalogue of ${total} business tools by keyword when no directly-available tool fits. ` +
-        `Returns tool names, descriptions and input schemas. ` +
-        `Follow up with ${ROUTER_INVOKE_TOOL} to actually run one.`,
+        `Find one of the other ${total} business tools when none you can see fits. ` +
+        `Returns names, descriptions and input schemas; run one with ${ROUTER_INVOKE_TOOL}.`,
       inputSchema: z.object({
         query: z
           .string()
@@ -57,12 +57,12 @@ export function buildRouterTools({
           .number()
           .int()
           .min(1)
-          .max(25)
+          .max(10)
           .optional()
-          .describe('Maximum results to return (default 8)'),
+          .describe('Maximum results to return (default 5)'),
       }),
       execute: ({ query, limit }) =>
-        searchTools(routable, directNames, query, limit ?? 8),
+        searchTools(routable, directNames, query, limit ?? 5),
     }),
 
     [ROUTER_INVOKE_TOOL]: tool({
@@ -78,6 +78,7 @@ export function buildRouterTools({
       }),
       execute: ({ name, arguments: args }, options) =>
         invokeTool(routable, name, args, options),
+      toModelOutput: ({ output }) => toModelJson(output),
     }),
   };
 }
