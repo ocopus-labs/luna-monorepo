@@ -53,15 +53,18 @@
 
   function placeMarker(at: LatLng) {
     if (!map || !gl) return;
-    if (!marker) {
-      marker = new gl.Marker({ element: pinElement(), anchor: 'bottom', draggable: !readonly });
-      marker.on('dragend', () => {
-        const p = marker!.getLngLat();
-        onPick({ lat: p.lat, lng: p.lng });
-      });
-      marker.addTo(map);
+    if (marker) {
+      marker.setLngLat([at.lng, at.lat]);
+      return;
     }
-    marker.setLngLat([at.lng, at.lat]);
+    // A marker needs its position before it joins the map.
+    const next = new gl.Marker({ element: pinElement(), anchor: 'bottom', draggable: !readonly });
+    next.setLngLat([at.lng, at.lat]).addTo(map);
+    next.on('dragend', () => {
+      const p = next.getLngLat();
+      onPick({ lat: p.lat, lng: p.lng });
+    });
+    marker = next;
   }
 
   function ready(next: MapboxMap, engine: MapboxModule) {

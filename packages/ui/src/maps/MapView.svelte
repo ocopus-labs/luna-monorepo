@@ -196,13 +196,14 @@
     };
   });
 
-  // A new centre from outside (a search result, "Use my location"): move there.
+  // A new centre or a closer zoom from outside (a pin, "Use my location"): move there.
   $effect(() => {
     const at = center;
     const z = zoom;
     untrack(() => {
       if (!map || phase !== 'ready') return;
-      if (shown && Math.abs(shown.lat - at.lat) < 1e-7 && Math.abs(shown.lng - at.lng) < 1e-7) return;
+      const same = shown && Math.abs(shown.lat - at.lat) < 1e-7 && Math.abs(shown.lng - at.lng) < 1e-7;
+      if (same && map.getZoom() >= z) return;
       shown = at;
       moveMap(map, at, Math.max(map.getZoom(), z));
     });
