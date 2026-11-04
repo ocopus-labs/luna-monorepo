@@ -433,7 +433,11 @@ export class AgentChatService {
           approvalPending,
           aborted: abort.signal.aborted,
         });
-        if (ended) this.logCeiling(req.sessionId);
+        if (ended) {
+          this.logger.log(
+            `Turn on session ${req.sessionId} reached the ${ASSISTANT_TURN_TOKEN_CEILING}-token ceiling.`,
+          );
+        }
         for (const part of closingParts({ ended, unavailable })) {
           writer.write(part);
         }
@@ -493,12 +497,6 @@ export class AgentChatService {
         });
       },
     });
-  }
-
-  private logCeiling(sessionId: string): void {
-    this.logger.log(
-      `Turn on session ${sessionId} reached the ${ASSISTANT_TURN_TOKEN_CEILING}-token ceiling.`,
-    );
   }
 
   /**
