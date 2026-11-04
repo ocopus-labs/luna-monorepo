@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1100,
+  "routeCount": 1102,
   "routes": [
     {
       "method": "GET",
@@ -6346,6 +6346,69 @@
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/catalog/product-suggestion",
+      "routePath": "/business/:businessId/catalog/product-suggestion",
+      "controller": "ProductSuggestionController",
+      "handler": "suggest",
+      "file": "src/modules/product-suggestion/product-suggestion.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "menu",
+        "services"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/catalog/product-suggestion/photo",
+      "routePath": "/business/:businessId/catalog/product-suggestion/photo",
+      "controller": "ProductSuggestionController",
+      "handler": "copyPhoto",
+      "file": "src/modules/product-suggestion/product-suggestion.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "menu",
+        "services"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "long": {
+          "ttl": 60000,
+          "limit": 10
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },

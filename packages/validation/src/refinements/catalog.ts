@@ -211,6 +211,8 @@ export function menuItemDraftSchema(options: { minorDigits?: number; itemId?: st
         'Enter minutes from 0 to 1440.',
       ),
       image: z.url({ protocol: /^https$/, message: 'Upload the image again.' }).nullable(),
+      /** Who to credit for a photo from a public product database; absent = not edited here. */
+      imageCredit: z.string().trim().max(200).nullable().optional(),
       taxCode: z
         .string()
         .trim()

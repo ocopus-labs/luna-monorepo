@@ -151,6 +151,7 @@ export * from './privacy/requests';
 export * from './catalog/model';
 export * from './catalog/requests';
 export * from './catalog/api';
+export * from './catalog/product-suggestion';
 export * from './catalog/brand-overrides';
 export * from './inventory/api';
 export * from './inventory/quantity';

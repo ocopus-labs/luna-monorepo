@@ -634,6 +634,9 @@ model CatalogItem {
   description     String?
   translations    Json?
   image           String?
+  /// Who to credit for a photo copied from a public product database
+  /// ("Open Food Facts contributors, CC BY-SA"); NULL = our own photo.
+  imageCredit     String?   @map("image_credit")
   price           Decimal   @db.Decimal(14, 4)
   mrp             Decimal?  @db.Decimal(14, 4)
   /// NULL = available (as in the JSON today).

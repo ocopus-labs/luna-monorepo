@@ -79,3 +79,10 @@ Assets bundled into the apps that carry attribution requirements.
 - **Authors:** Ze-Zheng Wu (zxing-wasm); Axel Waggershauser and the zxing-cpp contributors (zxing-cpp, a C++ port of ZXing by the ZXing authors).
 - **License:** zxing-wasm: MIT. zxing-cpp: [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). Neither is modified.
 - **Where we credit it:** this file, `docs/DEPENDENCIES.md` and the in-app credits page (`/credits`).
+
+## Open Food Facts, Open Beauty Facts, Open Products Facts (product details on scan)
+
+- **What:** when a new product is started from a scanned barcode, the API asks these public databases for its name, brand, size, category and photo (`apps/api/src/modules/product-suggestion`). Only the barcode is sent. Nothing is bundled; a photo the person keeps is copied into our storage and its credit saved on the item (`catalog_items.image_credit`).
+- **Author:** the Open Food Facts contributors (Open Food Facts, a French non-profit).
+- **License:** the database under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/), product photos under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+- **Where we credit it:** this file, the in-app credits page (`/credits`), "Suggested from Open Food Facts" in the item editor and "Photo: Open Food Facts contributors, CC BY-SA" under a copied photo.

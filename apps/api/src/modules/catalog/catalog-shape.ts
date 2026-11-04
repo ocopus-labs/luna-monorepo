@@ -89,6 +89,8 @@ export interface ItemRow {
   description?: string;
   translations?: unknown;
   image?: string;
+  /** Who to credit for a photo from a public product database. */
+  imageCredit?: string;
   price: string;
   mrp?: string;
   isAvailable?: boolean;
@@ -418,6 +420,7 @@ const ITEM_KEYS = new Set([
   'translations',
   'price',
   'image',
+  'imageCredit',
   'categoryId',
   'isAvailable',
   'isVegetarian',
@@ -919,6 +922,7 @@ export function explodeMenu(
       description: r.text('description'),
       translations: r.json('translations'),
       image: r.text('image'),
+      imageCredit: r.text('imageCredit'),
       price: r.decimal('price') ?? '0',
       mrp: r.decimal('mrp'),
       isAvailable: r.bool('isAvailable'),
@@ -1949,6 +1953,7 @@ export function assembleMenu(
         translations: i.translations,
         price: money(o?.price ?? i.price),
         image: i.image,
+        imageCredit: i.imageCredit,
         categoryId: i.categoryId === NO_CATEGORY_ID ? undefined : i.categoryId,
         isAvailable: o?.isAvailable ?? i.isAvailable,
         isVegetarian: f?.isVegetarian,

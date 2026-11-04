@@ -23326,5 +23326,14 @@
   "catalog_photo_zoom_in": "झूम इन",
   "catalog_photo_zoom_out": "झूम आउट",
   "catalog_photo_crop_failed": "हा फोटो उघडला नाही. पुन्हा घ्या, किंवा JPEG, PNG किंवा WebP अपलोड करा.",
-  "catalog_photo_use": "हा फोटो वापरा"
+  "catalog_photo_use": "हा फोटो वापरा",
+  "catalog_suggest_looking": "हा बारकोड शोधत आहोत…",
+  "catalog_suggest_found_title": "{source} कडून सुचवलेले: सेव्ह करण्यापूर्वी तपासा",
+  "catalog_suggest_found_body": "ज्या रिकाम्या फील्डचे तपशील मिळाले ते आम्ही भरले. तुम्ही सेव्ह करेपर्यंत काहीही सेव्ह होत नाही.",
+  "catalog_suggest_clear": "सूचना काढा",
+  "catalog_suggest_none": "या बारकोडचे तपशील मिळाले नाहीत. खाली भरा.",
+  "catalog_suggest_failed": "आत्ता हा बारकोड शोधता आला नाही. खाली तपशील भरा.",
+  "catalog_suggest_photo_failed": "सुचवलेला फोटो कॉपी करता आला नाही. तो काढा किंवा पुन्हा सेव्ह करा.",
+  "catalog_photo_credit": "फोटो: {credit}",
+  "pwa_credits_products": "उत्पादन तपशील"
 }

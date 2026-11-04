@@ -511,6 +511,8 @@ Table catalog_items {
   description String
   translations Json
   image String
+  imageCredit String [note: 'Who to credit for a photo copied from a public product database
+("Open Food Facts contributors, CC BY-SA"); NULL = our own photo.']
   price Decimal [not null]
   mrp Decimal
   isAvailable Boolean [note: 'NULL = available (as in the JSON today).']

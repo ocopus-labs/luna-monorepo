@@ -108,3 +108,4 @@ export type * from './capabilities';
 export type * from './can';
 export type * from './nav-capabilities';
 export type * from './ui-capabilities';
+export * from './product-suggestion';

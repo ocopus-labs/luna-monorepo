@@ -97,3 +97,4 @@ export * from './onboarding-capabilities';
 export * from './ui-capabilities';
 export * from './ui-capability-set';
 export * from './ids';
+export * from './product-suggestion';

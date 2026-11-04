@@ -72,6 +72,8 @@ export interface CatalogItem {
   readonly translations?: MenuTextTranslations;
   readonly price: string;
   readonly image: string | null;
+  /** Who to credit for the photo ("Open Food Facts contributors, CC BY-SA"); null = our own. */
+  readonly imageCredit?: string | null;
   readonly categoryId: string;
   readonly isAvailable: boolean;
   /** `true` veg, `false` non-veg, `null` not marked. */
@@ -254,6 +256,7 @@ export function parseCatalogItem(raw: unknown): CatalogItem {
     ...textTranslations(r.translations),
     price: moneyFromApi(r.price) ?? '0.00',
     image: strOrNull(r.image),
+    imageCredit: strOrNull(r.imageCredit),
     categoryId: str(r.categoryId),
     isAvailable: bool(r.isAvailable, true),
     isVegetarian: typeof r.isVegetarian === 'boolean' ? r.isVegetarian : null,

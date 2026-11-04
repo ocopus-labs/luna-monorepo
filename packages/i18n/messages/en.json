@@ -23410,5 +23410,14 @@
   "catalog_photo_zoom_in": "Zoom in",
   "catalog_photo_zoom_out": "Zoom out",
   "catalog_photo_crop_failed": "This photo couldn't be opened. Take it again, or upload a JPEG, PNG or WebP.",
-  "catalog_photo_use": "Use photo"
+  "catalog_photo_use": "Use photo",
+  "catalog_suggest_looking": "Looking up this barcode…",
+  "catalog_suggest_found_title": "Suggested from {source}: check before saving",
+  "catalog_suggest_found_body": "We filled in the empty fields we found details for. Nothing is saved until you save.",
+  "catalog_suggest_clear": "Clear suggestion",
+  "catalog_suggest_none": "No details found for this barcode. Fill them in below.",
+  "catalog_suggest_failed": "Couldn't look up this barcode just now. Fill in the details below.",
+  "catalog_suggest_photo_failed": "The suggested photo couldn't be copied. Remove it or try saving again.",
+  "catalog_photo_credit": "Photo: {credit}",
+  "pwa_credits_products": "Product details"
 }

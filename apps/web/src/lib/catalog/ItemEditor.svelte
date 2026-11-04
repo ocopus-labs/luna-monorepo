@@ -1,8 +1,12 @@
 <script lang="ts">
   import { browser } from '$app/environment';
+  import { onMount } from 'svelte';
   import {
+    canSuggestProduct,
     catalogKeys,
     conflictVersion,
+    copySuggestedPhoto,
+    fetchProductSuggestion,
     createItemBody,
     droppedFields,
     fetchCatalogItems,
@@ -59,6 +63,15 @@
   import ScanInput from '$lib/scan/ScanInput.svelte';
   import CodeOwnerNote from './CodeOwnerNote.svelte';
   import { codeTakenField, findCodeOwner, otherOwner, type CodeOwner } from './scan-to-add';
+  import ProductSuggestionNote from './ProductSuggestionNote.svelte';
+  import {
+    applySuggestion,
+    clearSuggestion,
+    creditLine,
+    keepsSuggestedPhoto,
+    type AppliedSuggestion,
+    type SuggestionState,
+  } from './product-suggestion';
 
   /**
    * The item editor (PRD 08 §5.3), one page for create and edit: settings-style
@@ -243,6 +256,50 @@
     }
     return !barcodeOwner;
   }
+  // ── Scan product suggestion: details for an unknown barcode ────────────
+  // A new item started from a scan (or with a barcode scanned in while the
+  // name is still empty) asks the public product databases through our
+  // API. Only empty fields are filled; nothing is saved; Clear undoes it.
+  let suggestion = $state<SuggestionState>({ kind: 'idle' });
+  let applied = $state.raw<AppliedSuggestion | null>(null);
+  let suggestedFor = '';
+  async function suggestFor(raw: string) {
+    const code = raw.trim();
+    if (item || brand || readOnly || code === suggestedFor || !canSuggestProduct(code)) return;
+    if (d.name.trim()) return;
+    suggestedFor = code;
+    suggestion = { kind: 'loading' };
+    try {
+      const found = await queryClient.fetchQuery({
+        queryKey: catalogKeys.productSuggestion(catalog.businessId, code),
+        queryFn: () => fetchProductSuggestion(client, catalog.businessId, code),
+        staleTime: Infinity,
+      });
+      // The barcode changed while it was looked up: this answer is for another code.
+      if (d.barcode.trim() !== code) {
+        suggestion = { kind: 'idle' };
+        return;
+      }
+      if (!found) {
+        suggestion = { kind: 'none' };
+        return;
+      }
+      applied = applySuggestion(d, code, found, categories);
+      suggestion = { kind: 'found', source: found.sourceName };
+    } catch {
+      suggestion = { kind: 'failed' };
+    }
+  }
+  function clearSuggested() {
+    if (applied) clearSuggestion(d, applied);
+    applied = null;
+    suggestion = { kind: 'idle' };
+  }
+  const suggestedPhoto = $derived(keepsSuggestedPhoto(d, applied));
+  onMount(() => {
+    if (scannedBarcode) void suggestFor(scannedBarcode);
+  });
+
   /** Scan to add: the scanned code moves to the first generated variant. */
   const scannedOnStyle = $derived(
     !item && !!scannedBarcode && d.barcode.trim() === scannedBarcode.trim(),
@@ -364,6 +421,18 @@
     }
     form.busy = true;
     try {
+      // The suggested photo is copied into our storage only now, when the
+      // item is saved with it (the API fetches it from the source).
+      if (applied && keepsSuggestedPhoto(d, applied)) {
+        try {
+          const copied = await copySuggestedPhoto(client, catalog.businessId, applied.code);
+          d.image = copied.url;
+          d.imageCredit = copied.credit;
+        } catch {
+          form.formError = m.catalog_suggest_photo_failed();
+          return;
+        }
+      }
       const draft = form.snapshot();
       if (item) {
         const patch = withExpectedVersion(
@@ -516,6 +585,9 @@
     <ConflictAlert busy={form.busy} onReload={() => void reloadLatest()} onKeep={keepMyEdit} />
   {/if}
   <div class="empty:hidden"><FormAlert message={form.formError} /></div>
+  {#if suggestion.kind !== 'idle'}
+    <ProductSuggestionNote status={suggestion} disabled={form.busy} onClear={clearSuggested} />
+  {/if}
 
   <fieldset disabled={readOnly || form.busy} class="contents">
     <SettingsGroup
@@ -606,6 +678,11 @@
       <div class="flex flex-col gap-5">
         <ImageField
           bind:value={d.image}
+          bind:credit={
+            () =>
+              suggestedPhoto && applied ? creditLine(applied.suggestion) : (d.imageCredit ?? null),
+            (v) => (d.imageCredit = v)
+          }
           name={d.name}
           disabled={readOnly}
           onBusy={(b) => (uploading = b)}
@@ -976,7 +1053,10 @@
               bind:value={() => d.barcode, (v) => ((d.barcode = v), (barcodeOwner = null))}
               disabled={readOnly}
               scanLabel={m.catalog_scan_barcode_of({ field: m.catalog_barcode() })}
-              onCommit={() => void checkBarcode()}
+              onCommit={(code) =>
+                void checkBarcode().then((free) => {
+                  if (free) void suggestFor(code);
+                })}
             />
             {#if barcodeOwner}
               <CodeOwnerNote owner={barcodeOwner} base={catalog.base} />

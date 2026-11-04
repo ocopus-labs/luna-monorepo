@@ -109,6 +109,7 @@ export function emptyItemDraft(categoryId = ''): MenuItemDraft {
     kitchen: 'inherit',
     preparationTime: '',
     image: null,
+    imageCredit: null,
     taxCode: '',
     taxCategory: '',
     customTaxRate: '',
@@ -143,6 +144,7 @@ export function itemDraft(
     kitchen: kitchenOverrideOf(item.requiresKitchen),
     preparationTime: item.preparationTime === null ? '' : String(item.preparationTime),
     image: item.image,
+    imageCredit: item.imageCredit ?? null,
     taxCode: item.taxCode ?? '',
     taxCategory: item.taxCategory ?? '',
     customTaxRate: item.customTaxRate === null ? '' : String(item.customTaxRate),
@@ -273,6 +275,9 @@ function fields(draft: MenuItemDraft, options: { modifierGroups: boolean }) {
     preparationTime:
       draft.preparationTime.trim() === '' ? undefined : Number(draft.preparationTime),
     image: draft.image ?? undefined,
+    // Scan product suggestion: the photo's credit travels with the photo.
+    imageCredit:
+      draft.imageCredit === undefined ? undefined : draft.imageCredit?.trim() || undefined,
     taxCode: draft.taxCode.trim() || undefined,
     taxCategory: draft.taxCategory.trim() || undefined,
     customTaxRate: draft.customTaxRate.trim() === '' ? undefined : Number(draft.customTaxRate),

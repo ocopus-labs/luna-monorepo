@@ -99,6 +99,7 @@ import { PaymentCredentialsModule } from './modules/payment-credentials';
 import { CustomerAuthModule } from './modules/customer-auth';
 import { AccountModule } from './modules/account';
 import { MediaModule } from './modules/media';
+import { ProductSuggestionModule } from './modules/product-suggestion';
 import { CapabilitiesModule } from './modules/capabilities';
 import { SyncStateModule } from './modules/sync-state';
 import { TelemetryModule } from './modules/telemetry';
@@ -238,6 +239,7 @@ import { importsForPacks, type PackName } from './app-packs';
     CustomerAuthModule,
     AccountModule,
     MediaModule,
+    ProductSuggestionModule,
   ],
   controllers: [AppController],
   providers: [

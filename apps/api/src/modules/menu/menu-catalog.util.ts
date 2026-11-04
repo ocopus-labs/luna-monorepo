@@ -40,11 +40,32 @@ export const ITEM_PLAIN_FIELDS = [
 /** The fields resolved by the service rather than copied. */
 export const ITEM_RESOLVED_FIELDS = [
   'image',
+  'imageCredit',
   'modifiers',
   'modifierGroupIds',
   'comboComponents',
   'ingredients',
 ] as const satisfies ReadonlyArray<keyof MenuItem>;
+
+/**
+ * The photo credit follows its photo: a new photo takes the credit sent
+ * with it (none = our own photo, so an old credit is cleared), a removed
+ * photo drops it, and with the photo untouched an explicit credit (or
+ * `null`) applies. A credit without any photo is never kept.
+ */
+export function applyImageCredit(
+  item: MenuItem,
+  dto: { imageCredit?: string | null },
+  image: string | null | undefined,
+): void {
+  const credit = dto.imageCredit?.trim() || null;
+  if (image === null) delete item.imageCredit;
+  else if (image !== undefined || dto.imageCredit !== undefined) {
+    if (credit) item.imageCredit = credit.slice(0, 200);
+    else delete item.imageCredit;
+  }
+  if (!item.image) delete item.imageCredit;
+}
 
 /**
  * Copy `fields` from a DTO diff onto `target`: an absent key is left alone, a

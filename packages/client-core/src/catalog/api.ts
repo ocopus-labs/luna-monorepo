@@ -74,6 +74,9 @@ export const catalogKeys = {
   posLayout: (businessId: string) => ['biz', businessId, 'catalog', 'pos-layout'] as const,
   /** The full menu POS and the storefront read (PRD 03, 06). */
   menu: (businessId: string) => ['biz', businessId, 'menu'] as const,
+  /** Scan product suggestion for a code (outside `all`: a catalog write doesn't refetch it). */
+  productSuggestion: (businessId: string, code: string) =>
+    ['biz', businessId, 'product-suggestion', code] as const,
 };
 
 /**

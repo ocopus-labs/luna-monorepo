@@ -73,6 +73,8 @@ export interface MenuItem {
   translations?: MenuTextTranslations;
   price: number;
   image?: string;
+  /** Who to credit for a photo from a public product database. */
+  imageCredit?: string;
   categoryId: string;
   isAvailable: boolean;
   isVegetarian?: boolean;
