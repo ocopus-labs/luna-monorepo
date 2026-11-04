@@ -11,14 +11,23 @@ import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
  * first-render chunk (`scripts/check-lazy-vendors.mjs` fails the build
  * otherwise).
  */
-export const ZXING_FORMATS = ['EAN13', 'EAN8', 'UPCA', 'UPCE', 'Code128', 'Code39', 'QRCode'] as const;
+export const ZXING_FORMATS = [
+  'EAN13',
+  'EAN8',
+  'UPCA',
+  'UPCE',
+  'Code128',
+  'Code39',
+  'QRCode',
+] as const;
 
 let ready: Promise<unknown> | null = null;
 
 function prepare(): Promise<unknown> {
   ready ??= prepareZXingModule({
     overrides: {
-      locateFile: (path: string, prefix: string) => (path.endsWith('.wasm') ? wasmUrl : prefix + path),
+      locateFile: (path: string, prefix: string) =>
+        path.endsWith('.wasm') ? wasmUrl : prefix + path,
     },
     fireImmediately: true,
   }).catch((e: unknown) => {

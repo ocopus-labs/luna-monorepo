@@ -101,4 +101,9 @@ describe('OtpInput, RadioGroup, Select, Combobox, Textarea, Switch, TimeInput, S
     await user.upload(input, new File(['name,price'], 'menu.csv', { type: 'text/csv' }));
     expect(screen.getByTestId('file')).toHaveTextContent('menu.csv');
   });
+
+  it('FileButton can ask for the back camera (a phone or tablet opens it directly)', () => {
+    render(ControlsHarness);
+    expect(screen.getByLabelText('Take photo')).toHaveAttribute('capture', 'environment');
+  });
 });

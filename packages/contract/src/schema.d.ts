@@ -23266,6 +23266,12 @@ export interface components {
             barcode: "internal" | "none";
             /** @description The item `version` the editor loaded (409 when it moved). */
             expectedVersion?: number;
+            /**
+             * @description A code scanned off the product: the first new variant (in matrix order)
+             *     carries it instead of an internal one. Must be unused in the catalog
+             *     (409 `VARIANT_GEN_CODE_CLASH`).
+             */
+            firstBarcode?: string | null;
             /** @description Each new variant's MRP; absent, `null` or 0 = the item's. */
             mrp?: number | null;
             /** @description Each new variant's price; absent/`null` = the item's. */

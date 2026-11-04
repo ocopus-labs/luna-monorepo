@@ -338,7 +338,8 @@
     "openDrawer": true,
     "canEnableFeature": true,
     "returns": false,
-    "returnLimit": null
+    "returnLimit": null,
+    "addProducts": true
   },
   "stock": false,
   "orders": {

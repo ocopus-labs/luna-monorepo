@@ -15,7 +15,7 @@
  * fails if no chunk carries it (the guard would then prove nothing).
  *
  * RX-19: the same for the camera scan's wasm decoder (zxing-wasm, loaded by
- * `$lib/pos/scan/camera-scan.ts` only when the native BarcodeDetector is
+ * `$lib/scan/camera-scan.ts` only when the native BarcodeDetector is
  * missing): never in a first-render chunk (the till included), and present
  * as a lazy chunk.
  */
@@ -112,7 +112,7 @@ const zxing = existsSync(chunksDir)
     )
   : [];
 if (!zxing.length) {
-  console.error('lazy-vendors: no camera scan decoder chunk in this build ($lib/pos/scan/zxing-reader.ts)');
+  console.error('lazy-vendors: no camera scan decoder chunk in this build ($lib/scan/zxing-reader.ts)');
   process.exit(1);
 }
 console.log(

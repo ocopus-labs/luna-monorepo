@@ -54,6 +54,7 @@
   import CatalogTabs from '$lib/catalog/CatalogTabs.svelte';
   import { applyItems } from '$lib/catalog/cache';
   import ItemThumb from '$lib/catalog/ItemThumb.svelte';
+  import ScanToAdd from '$lib/catalog/ScanToAdd.svelte';
   import { priceRangeText, stockText } from '$lib/catalog/list-figures';
   import VegMark from '$lib/catalog/VegMark.svelte';
   import { businessVertical } from '$lib/i18n/vertical';
@@ -540,6 +541,7 @@
         </Button>
       {/if}
       {#if access.editItems && !noCategories}
+        <ScanToAdd {catalog} />
         {@const categoryId = filterValue('categoryId')}
         <Button
           href="{catalog.base}/items/new{typeof categoryId === 'string' && categoryId

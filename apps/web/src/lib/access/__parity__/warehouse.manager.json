@@ -296,7 +296,8 @@
     "openDrawer": false,
     "canEnableFeature": false,
     "returns": false,
-    "returnLimit": null
+    "returnLimit": null,
+    "addProducts": true
   },
   "stock": true,
   "orders": {

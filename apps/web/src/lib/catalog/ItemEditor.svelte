@@ -8,7 +8,6 @@
     fetchCatalogItems,
     formatMoney,
     isCatalogVersionConflict,
-    lookupBarcode,
     toPresentedError,
     updateItemPatch,
     withExpectedVersion,
@@ -57,6 +56,9 @@
   import VariantGenerator from './VariantGenerator.svelte';
   import { catalogVertical } from './vertical';
   import { styleFromName } from './variant-matrix';
+  import ScanInput from '$lib/scan/ScanInput.svelte';
+  import CodeOwnerNote from './CodeOwnerNote.svelte';
+  import { codeTakenField, findCodeOwner, otherOwner, type CodeOwner } from './scan-to-add';
 
   /**
    * The item editor (PRD 08 §5.3), one page for create and edit: settings-style
@@ -91,6 +93,17 @@
     host?: CatalogHost;
     /** After an edit saved cleanly (UI-4b: the outlet's edit page goes back to the product page). */
     onSaved?: (item: CatalogItem) => void;
+    /**
+     * Scan to add: the code the new item was started from. With sizes and
+     * colours it goes on the first variant made (the default one), not on
+     * the style.
+     */
+    scannedBarcode?: string | null;
+    /**
+     * Scan to add: a new item saved cleanly. The page takes over (toast and
+     * where to go: the next scan, the till); absent = open its edit page.
+     */
+    onCreated?: (item: CatalogItem) => void | Promise<void>;
   }
 
   let {
@@ -106,6 +119,8 @@
     knownItemIds = null,
     host,
     onSaved,
+    scannedBarcode = null,
+    onCreated,
   }: Props = $props();
 
   const client = browserStaffClient();
@@ -204,20 +219,34 @@
   });
 
   // ── Barcode (CAT-FR-19): warn on a duplicate before saving ─────────────
+  // Any item or variant barcode or SKU of the business counts (the unified
+  // scan lookup); the brand catalog has no lookup, the server refuses there.
+  let barcodeOwner = $state<CodeOwner | null>(null);
+  let checkedCode = '';
   async function checkBarcode(): Promise<boolean> {
     const code = d.barcode.trim();
-    if (brand || !code || code === (item?.barcode ?? '')) return true;
-    try {
-      const owner = await lookupBarcode(client, catalog.businessId, code);
-      if (owner && owner.id !== item?.id) {
-        form.setServerError('barcode', m.catalog_item_barcode_used({ name: owner.name }));
-        return false;
-      }
-    } catch {
-      // The lookup is a courtesy; the server still enforces uniqueness (CAT-33).
+    if (brand || !code || code === (item?.barcode ?? '')) {
+      barcodeOwner = null;
+      return true;
     }
-    return true;
+    if (code !== checkedCode) {
+      checkedCode = code;
+      try {
+        barcodeOwner = otherOwner(
+          await findCodeOwner(client, catalog.businessId, code),
+          item?.id ?? null,
+        );
+      } catch {
+        // The lookup is a courtesy; the server still enforces uniqueness (CAT-33).
+        barcodeOwner = null;
+      }
+    }
+    return !barcodeOwner;
   }
+  /** Scan to add: the scanned code moves to the first generated variant. */
+  const scannedOnStyle = $derived(
+    !item && !!scannedBarcode && d.barcode.trim() === scannedBarcode.trim(),
+  );
 
   // ── Combo picker: paged, server-searched when the API can ──────────────
   let comboQuery = $state('');
@@ -328,6 +357,9 @@
     }
     if (!(await checkBarcode())) {
       form.validate(formRef);
+      formRef
+        ?.querySelector<HTMLElement>('[data-field="barcode"]')
+        ?.scrollIntoView({ block: 'center' });
       return;
     }
     form.busy = true;
@@ -371,7 +403,16 @@
         // made with its sizes and colours gets one from its name if none was
         // typed (the field shows it once saved).
         const style = variantBody && !draft.styleCode?.trim() ? styleFromName(draft.name) : '';
-        const body = createItemBody(style ? { ...draft, styleCode: style } : draft, flags);
+        // Scan to add: the scanned code belongs to the default variant.
+        const firstBarcode = variantBody && scannedOnStyle ? draft.barcode.trim() : null;
+        const body = createItemBody(
+          {
+            ...draft,
+            ...(style && { styleCode: style }),
+            ...(firstBarcode && { barcode: '' }),
+          },
+          flags,
+        );
         const saved = await h.createItem(body);
         if (!brand) track('menu_item_created');
         await h.settle([saved]);
@@ -386,6 +427,7 @@
           try {
             const made = await h.generateVariants(saved.id, {
               ...variantBody,
+              ...(firstBarcode && { firstBarcode }),
               ...(saved.version !== undefined && { expectedVersion: saved.version }),
             });
             await h.settle([made.item]);
@@ -402,6 +444,10 @@
         ]
           .join('&')
           .replace(/^(?=.)/, '?');
+        if (!lost.length && !recipeError && !variantError && onCreated) {
+          await onCreated(saved);
+          return;
+        }
         if (!lost.length && !recipeError && !variantError)
           toast.success(m.catalog_item_added_toast({ name: saved.name }));
         await goto(`${h.editHref(saved.id)}${query}`, { replaceState: true });
@@ -412,10 +458,9 @@
         return;
       }
       const presented = toPresentedError(failure);
-      if (presented.status === 409 && /^SKU /.test(presented.message)) {
-        form.setServerError('sku', presented.message);
-      } else if (presented.status === 409 && /barcode/i.test(presented.message)) {
-        form.setServerError('barcode', presented.message);
+      const taken = codeTakenField(presented, d.sku ?? null);
+      if (taken) {
+        form.setServerError(taken, presented.message);
       } else {
         form.formError = presented.message;
       }
@@ -921,20 +966,24 @@
               {#if errors.preparationTime}<Field.Error>{errors.preparationTime}</Field.Error>{/if}
             </Field.Root>
           {/if}
-          <Field.Root invalid={!!errors.barcode} data-field="barcode">
+          <Field.Root invalid={!!errors.barcode || !!barcodeOwner} data-field="barcode">
             <Field.Label
               >{m.catalog_barcode()}
               <span class="font-normal text-muted-foreground">{m.catalog_optional()}</span
               ></Field.Label
             >
-            <Input
-              bind:value={d.barcode}
-              maxlength={100}
-              autocomplete="off"
-              class="tabular-nums"
-              onblur={() => void checkBarcode()}
+            <ScanInput
+              bind:value={() => d.barcode, (v) => ((d.barcode = v), (barcodeOwner = null))}
+              disabled={readOnly}
+              scanLabel={m.catalog_scan_barcode_of({ field: m.catalog_barcode() })}
+              onCommit={() => void checkBarcode()}
             />
-            {#if errors.barcode}<Field.Error>{errors.barcode}</Field.Error>{/if}
+            {#if barcodeOwner}
+              <CodeOwnerNote owner={barcodeOwner} base={catalog.base} />
+            {:else if errors.barcode}<Field.Error>{errors.barcode}</Field.Error>{/if}
+            {#if showMatrix && scannedOnStyle}
+              <Field.Description>{m.catalog_scan_first_variant_note()}</Field.Description>
+            {/if}
           </Field.Root>
           {#if showRetailCodes}
             <!-- RX-13: the item's own SKU and the style code its variants share. -->

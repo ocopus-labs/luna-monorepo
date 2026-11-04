@@ -65,6 +65,7 @@ export const ICON_REGISTRY = {
   drag: 'hamburger-menu',
   edit: 'pen-2',
   barcode: 'code-scan',
+  camera: 'camera',
   filter: 'filter',
   tag: 'tag',
   percent: 'tag-price',

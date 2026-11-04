@@ -81,5 +81,6 @@ export function posAccess(context: BusinessContext, set: UiCapabilitySet): PosAc
     canEnableFeature: allowed('business.features.enable'),
     returns: layout.returnsOnTill && ret.allowed,
     returnLimit: ret.limit,
+    addProducts: allowed('catalog.items.create'),
   };
 }
