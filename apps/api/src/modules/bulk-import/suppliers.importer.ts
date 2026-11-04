@@ -43,6 +43,21 @@ const REFUSAL_OF: Record<string, RowIssueCode> = {
   TAX_REGISTRATION_INVALID: 'gstin_invalid',
 };
 
+interface RefusalBody {
+  code?: string;
+  details?: { field?: string };
+}
+
+const isClientError = (e: unknown): e is HttpException =>
+  e instanceof HttpException && e.getStatus() < 500;
+
+/** A refused supplier write as the row's problem (the field the file names). */
+function refusalIssue(body: RefusalBody): RowIssue {
+  const code = REFUSAL_OF[body.code ?? ''] ?? 'write_failed';
+  const field = fieldOf(body.details?.field);
+  return field ? { code, field } : { code };
+}
+
 /**
  * RX-16 suppliers and their opening payables. Every write is
  * `SupplierService.create` / `update` (validated here with the same DTOs
@@ -234,13 +249,8 @@ export class SuppliersImporter implements EntityImporter {
   }
 
   private refusal(e: unknown): RowIssue {
-    if (!(e instanceof HttpException) || e.getStatus() >= 500) throw e;
-    const body = e.getResponse() as {
-      code?: string;
-      details?: { field?: string };
-    };
-    const code = (body?.code && REFUSAL_OF[body.code]) || 'write_failed';
-    const field = fieldOf(body?.details?.field);
-    return { code, ...(field && { field }) };
+    if (!isClientError(e)) throw e;
+    const body = e.getResponse() as RefusalBody;
+    return refusalIssue(body ?? {});
   }
 }

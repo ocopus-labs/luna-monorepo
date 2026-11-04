@@ -61,6 +61,40 @@ const ENQUEUE_TIMEOUT_MS = 3_000;
 const hashOf = (urls: readonly string[]) =>
   createHash('sha256').update(urls.join('\n')).digest('hex');
 
+type ImageTaskRow = NonNullable<
+  Awaited<ReturnType<PrismaService['importImageTask']['findFirst']>>
+>;
+
+/** The error a job reports when no URL fetched (see `fetchAndStore`). */
+function bestFetchError(errors: readonly ImageFetchError[]): ImageFetchError {
+  return (
+    errors.find((e) => e.retryable) ??
+    errors.find((e) => e.code !== 'url_invalid') ??
+    errors.at(-1) ??
+    new ImageFetchError('url_invalid', false)
+  );
+}
+
+/** An upload or item refusal by status: whether a retry could help. */
+const HTTP_FAILURES: Record<number, { code: string; retryable: boolean }> = {
+  404: { code: 'item_gone', retryable: false },
+  413: { code: 'too_large', retryable: false },
+  415: { code: 'wrong_type', retryable: false },
+};
+
+function failureOf(e: unknown): { code: string; retryable: boolean } {
+  if (e instanceof ImageFetchError) {
+    return { code: e.code, retryable: e.retryable };
+  }
+  if (!(e instanceof HttpException)) {
+    return { code: 'upload_failed', retryable: true };
+  }
+  const status = e.getStatus();
+  return (
+    HTTP_FAILURES[status] ?? { code: 'upload_failed', retryable: status >= 500 }
+  );
+}
+
 @Injectable()
 export class ImportImagesService {
   private readonly logger = new Logger(ImportImagesService.name);
@@ -192,78 +226,85 @@ export class ImportImagesService {
     attempt: number,
     maxAttempts: number,
   ): Promise<'done' | 'failed' | 'skip'> {
+    const task = await this.claim(job);
+    if (!task) return 'skip';
+    try {
+      await this.storeAndSet(task);
+      return 'done';
+    } catch (e) {
+      return this.failed(task, e, attempt >= maxAttempts);
+    }
+  }
+
+  /** The pending task, its attempt counted; null when there is nothing to do. */
+  private async claim(job: ImportImageJob): Promise<ImageTaskRow | null> {
     const task = await this.prisma.importImageTask.findFirst({
       where: { id: job.taskId, businessId: job.businessId },
     });
-    if (!task || task.status !== 'pending') return 'skip';
+    if (task?.status !== 'pending') return null;
     await this.prisma.importImageTask.updateMany({
       where: { id: task.id, businessId: task.businessId },
       data: { attempts: { increment: 1 } },
     });
-    const last = attempt >= maxAttempts;
-    try {
-      const imageUrl = task.imageUrl ?? (await this.fetchAndStore(task.urls));
-      if (!task.imageUrl) {
-        await this.prisma.importImageTask.updateMany({
-          where: { id: task.id, businessId: task.businessId },
-          data: { imageUrl },
-        });
-      }
-      await this.menu.updateItem(
-        task.businessId,
-        task.itemId,
-        { image: imageUrl },
-        task.createdBy,
-      );
-      await this.finish(task, 'done', null);
-      return 'done';
-    } catch (e) {
-      const { code, retryable } = this.failure(e);
-      if (retryable && !last) throw new Error(`retry: ${code}`, { cause: e });
-      await this.finish(task, 'failed', code);
-      if (!retryable && !last) throw new UnrecoverableError(code);
-      return 'failed';
-    }
+    return task;
   }
 
-  /** The first URL that fetches, stored through the catalog image pipeline. */
+  /** Fetch and store (unless a retry already stored it), then set the photo. */
+  private async storeAndSet(task: ImageTaskRow): Promise<void> {
+    const imageUrl = task.imageUrl ?? (await this.fetchAndStore(task.urls));
+    if (!task.imageUrl) {
+      await this.prisma.importImageTask.updateMany({
+        where: { id: task.id, businessId: task.businessId },
+        data: { imageUrl },
+      });
+    }
+    await this.menu.updateItem(
+      task.businessId,
+      task.itemId,
+      { image: imageUrl },
+      task.createdBy,
+    );
+    await this.finish(task, 'done', null);
+  }
+
+  private async failed(
+    task: ImageTaskRow,
+    e: unknown,
+    last: boolean,
+  ): Promise<'failed'> {
+    const { code, retryable } = failureOf(e);
+    if (retryable && !last) throw new Error(`retry: ${code}`, { cause: e });
+    await this.finish(task, 'failed', code);
+    if (!retryable && !last) throw new UnrecoverableError(code);
+    return 'failed';
+  }
+
+  private async fetchOne(url: string): Promise<string> {
+    const img = await safeFetchImage(url, this.fetchOptions);
+    const stored = await this.media.uploadImageTo(
+      { buffer: img.buffer, size: img.buffer.length, mimetype: img.type },
+      IMAGE_PURPOSE_CONFIG.catalog,
+      { maxBytes: IMAGE_FETCH_LIMITS.maxBytes, avif: true },
+    );
+    return stored.url;
+  }
+
+  /**
+   * The first URL that fetches, stored through the catalog image pipeline.
+   * A store (upload) failure is thrown as it is; when no URL fetches, the
+   * error that may work later wins over one that never will.
+   */
   private async fetchAndStore(urls: readonly string[]): Promise<string> {
-    let firstError: unknown = new ImageFetchError('url_invalid', false);
-    let retryable: unknown = null;
+    const errors: ImageFetchError[] = [];
     for (const url of urls) {
       try {
-        const img = await safeFetchImage(url, this.fetchOptions);
-        const stored = await this.media.uploadImageTo(
-          { buffer: img.buffer, size: img.buffer.length, mimetype: img.type },
-          IMAGE_PURPOSE_CONFIG.catalog,
-          { maxBytes: IMAGE_FETCH_LIMITS.maxBytes, avif: true },
-        );
-        return stored.url;
+        return await this.fetchOne(url);
       } catch (e) {
-        if (e instanceof ImageFetchError && e.retryable) retryable ??= e;
-        else if (!(e instanceof ImageFetchError)) throw e;
-        if (
-          firstError instanceof ImageFetchError &&
-          firstError.code === 'url_invalid'
-        )
-          firstError = e;
+        if (!(e instanceof ImageFetchError)) throw e;
+        errors.push(e);
       }
     }
-    // A fallback that may work later wins over one that never will.
-    throw retryable ?? firstError;
-  }
-
-  private failure(e: unknown): { code: string; retryable: boolean } {
-    if (e instanceof ImageFetchError)
-      return { code: e.code, retryable: e.retryable };
-    if (e instanceof HttpException) {
-      const status = e.getStatus();
-      if (status === 404) return { code: 'item_gone', retryable: false };
-      if (status === 415) return { code: 'wrong_type', retryable: false };
-      if (status === 413) return { code: 'too_large', retryable: false };
-      return { code: 'upload_failed', retryable: status >= 500 };
-    }
-    return { code: 'upload_failed', retryable: true };
+    throw bestFetchError(errors);
   }
 
   private async finish(

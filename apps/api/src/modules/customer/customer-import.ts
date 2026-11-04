@@ -35,6 +35,31 @@ const LISTED = ['active', 'inactive'];
 
 type Db = Pick<PrismaService, 'customer'> | Prisma.TransactionClient;
 
+/** Every blind index a stored row may hold → the phone it stands for. */
+function indexToPhone(phones: readonly string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const p of phones) {
+    for (const idx of phoneIndexCandidates(p)) out.set(idx, p);
+  }
+  return out;
+}
+
+interface PhoneRow {
+  id: string;
+  phone: string | null;
+  phoneIndex: string | null;
+}
+
+/**
+ * How a row's phone is read back: through its blind index when keyed, the
+ * plaintext E.164 column with no key (dev). Never by comparing ciphertext.
+ */
+function phoneReader(byIndex: ReadonlyMap<string, string>) {
+  if (!byIndex.size) return (r: PhoneRow) => r.phone ?? undefined;
+  return (r: PhoneRow) =>
+    r.phoneIndex ? byIndex.get(r.phoneIndex) : undefined;
+}
+
 /** E.164 → live customer id, for those of `phones` that exist in the business. */
 export async function customerIdsByPhone(
   db: Db,
@@ -43,10 +68,7 @@ export async function customerIdsByPhone(
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   if (!phones.length) return out;
-  const byIndex = new Map<string, string>();
-  for (const p of phones) {
-    for (const idx of phoneIndexCandidates(p)) byIndex.set(idx, p);
-  }
+  const byIndex = indexToPhone(phones);
   const where: Prisma.CustomerWhereInput = byIndex.size
     ? { phoneIndex: { in: [...byIndex.keys()] } }
     : { phone: { in: [...phones] } };
@@ -54,12 +76,9 @@ export async function customerIdsByPhone(
     where: { businessId, status: { in: LISTED }, ...where },
     select: { id: true, phone: true, phoneIndex: true },
   });
+  const phoneOf = phoneReader(byIndex);
   for (const r of rows) {
-    const phone = byIndex.size
-      ? r.phoneIndex
-        ? byIndex.get(r.phoneIndex)
-        : undefined
-      : (r.phone ?? undefined);
+    const phone = phoneOf(r);
     if (phone && !out.has(phone)) out.set(phone, r.id);
   }
   return out;

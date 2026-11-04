@@ -7,7 +7,9 @@ import {
   planCustomerRows,
   prepareCustomerRows,
   type CustomerLookups,
+  type CustomerPlan,
 } from './import-parties';
+import type { RowOutcome } from './import-items';
 import type { ImportRecord, RowIssue } from './import-records';
 import type {
   EntityImporter,
@@ -15,6 +17,37 @@ import type {
   ImportNotice,
   ImportResult,
 } from './importer';
+
+interface Debtor {
+  line: number;
+  customerId: string;
+  amount: number;
+}
+
+/** A balance whose customer was merged or erased meanwhile. */
+const BALANCE_LOST: RowIssue = { code: 'write_failed', field: 'openingBalance' };
+
+/**
+ * The balances with their customer ids; a customer that can't be found
+ * reports its row (never silently drops off the draft).
+ */
+function debtorsOf(
+  balances: CustomerPlan['balances'],
+  idOf: (phone: string) => string | undefined,
+): { debtors: Debtor[]; lost: number[] } {
+  const debtors: Debtor[] = [];
+  const lost: number[] = [];
+  for (const b of balances) {
+    const customerId = idOf(b.phoneE164);
+    if (customerId) debtors.push({ line: b.line, customerId, amount: b.amount });
+    else lost.push(b.line);
+  }
+  return { debtors, lost };
+}
+
+function withRefusal(o: RowOutcome, issue: RowIssue | undefined): RowOutcome {
+  return issue ? { ...o, action: 'error', issues: [issue], changes: undefined } : o;
+}
 
 /** Phones looked up per query (each expands to its blind-index candidates). */
 const CHUNK = 2_000;
@@ -99,62 +132,48 @@ export class CustomersImporter implements EntityImporter {
   ): Promise<ImportResult> {
     const { lookups, goLiveDate } = await this.lookups(ctx, records);
     const plan = planCustomerRows(records, lookups);
-    const { ids } = plan.creates.length
-      ? await this.customers.importBatch(
-          ctx.businessId,
-          plan.creates,
-          ctx.actor,
-        )
-      : { ids: new Map<string, string>() };
-    const idOf = (phone: string) =>
-      ids.get(phone) ?? lookups.existing.get(phone);
-    const all = plan.balances.map((b) => ({
-      line: b.line,
-      customerId: idOf(b.phoneE164),
-      amount: b.amount,
-    }));
-    // A customer merged or erased meanwhile: its balance reports the row,
-    // never silently drops off.
-    const lost = new Set(all.filter((d) => !d.customerId).map((d) => d.line));
-    const debtors = all.filter(
-      (d): d is { line: number; customerId: string; amount: number } =>
-        !!d.customerId,
+    const ids = await this.createNew(ctx, plan.creates);
+    const { debtors, lost } = debtorsOf(plan.balances, (phone) =>
+      ids.get(phone) ?? lookups.existing.get(phone),
     );
-    let failed: RowIssue | null = null;
-    try {
-      await this.opening.importDebtors(
-        ctx.businessId,
-        debtors,
-        goLiveDate,
-        ctx.actor,
-      );
-    } catch (e) {
-      if (!(e instanceof HttpException) || e.getStatus() >= 500) throw e;
-      const body = e.getResponse() as { details?: { reason?: string } };
-      failed = {
-        code:
-          body?.details?.reason === 'posted'
-            ? 'opening_posted'
-            : 'write_failed',
-        field: 'openingBalance',
-      };
-    }
-    const failedLines = new Set(failed ? debtors.map((d) => d.line) : []);
+    const failed = await this.putOnDraft(ctx, { debtors, goLiveDate });
+    const refused = new Map<number, RowIssue>();
+    for (const line of lost) refused.set(line, BALANCE_LOST);
+    if (failed) for (const d of debtors) refused.set(d.line, failed);
     const balance = failed
       ? new Prisma.Decimal(0)
-      : debtors.reduce((s, d) => s.add(d.amount), new Prisma.Decimal(0));
-    const lostIssue: RowIssue = { code: 'write_failed', field: 'openingBalance' };
+      : debtors.reduce((sum, d) => sum.add(d.amount), new Prisma.Decimal(0));
     return {
       // The customer is created either way; only the balance row reports a refused draft.
-      outcomes: plan.outcomes.map((o) =>
-        failedLines.has(o.line)
-          ? { ...o, action: 'error', issues: [failed], changes: undefined }
-          : lost.has(o.line)
-            ? { ...o, action: 'error', issues: [lostIssue], changes: undefined }
-            : o,
-      ),
+      outcomes: plan.outcomes.map((o) => withRefusal(o, refused.get(o.line))),
       totals: { balance: balance.toFixed(2) },
       notices: this.notices(failed ? 0 : debtors.length, goLiveDate),
     };
+  }
+
+  /** The batch's new customers, on the encrypted path; E.164 → id. */
+  private async createNew(
+    ctx: ImportContext,
+    creates: CustomerPlan['creates'],
+  ): Promise<Map<string, string>> {
+    if (!creates.length) return new Map();
+    const { ids } = await this.customers.importBatch(ctx.businessId, creates, ctx.actor);
+    return ids;
+  }
+
+  /** The balances onto the opening draft; the refusal as a row problem, if any. */
+  private async putOnDraft(
+    ctx: ImportContext,
+    w: { debtors: Debtor[]; goLiveDate: string },
+  ): Promise<RowIssue | null> {
+    try {
+      await this.opening.importDebtors(ctx.businessId, w.debtors, w.goLiveDate, ctx.actor);
+      return null;
+    } catch (e) {
+      if (!(e instanceof HttpException) || e.getStatus() >= 500) throw e;
+      const body = e.getResponse() as { details?: { reason?: string } };
+      const posted = body?.details?.reason === 'posted';
+      return { code: posted ? 'opening_posted' : 'write_failed', field: 'openingBalance' };
+    }
   }
 }

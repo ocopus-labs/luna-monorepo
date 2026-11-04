@@ -47,6 +47,7 @@ import {
 } from './import-access';
 import { ImportFileInterceptor } from './import-file.interceptor';
 import { importTemplateWorkbook } from './import-template-file';
+import { ImportTemplatesService } from './import-templates.service';
 import {
   BulkImportService,
   type ImportCaller,
@@ -76,7 +77,10 @@ type ImportRequest = Request & {
 @Controller('business/:businessId/imports')
 @BusinessRoles(...IMPORTERS)
 export class BulkImportController {
-  constructor(private readonly imports: BulkImportService) {}
+  constructor(
+    private readonly imports: BulkImportService,
+    private readonly templateStore: ImportTemplatesService,
+  ) {}
 
   private caller(
     businessId: string,
@@ -117,9 +121,7 @@ export class BulkImportController {
   ): Promise<ImportInspectResponseDto> {
     return this.imports.inspect(
       this.caller(businessId, session, req, body.entity),
-      file,
-      body.entity,
-      body.preset,
+      { file, entity: body.entity, preset: body.preset },
     );
   }
 
@@ -140,10 +142,7 @@ export class BulkImportController {
   ): Promise<ImportDryRunResponseDto> {
     return this.imports.dryRun(
       this.caller(businessId, session, req, body.entity),
-      file,
-      body.entity,
-      body.mapping,
-      body.asOf,
+      { file, entity: body.entity, mapping: body.mapping, asOf: body.asOf },
     );
   }
 
@@ -165,8 +164,7 @@ export class BulkImportController {
     assertImportWritable(req.businessUser?.business);
     return this.imports.applyBatch(
       this.caller(businessId, session, req, body.entity),
-      file,
-      body,
+      { ...body, file },
     );
   }
 
@@ -177,7 +175,7 @@ export class BulkImportController {
     @Param('businessId') businessId: string,
     @Param('runId', new ParseUUIDPipe()) runId: string,
   ): Promise<ImportImagesStatusDto> {
-    return this.imports.images(businessId, runId);
+    return this.imports.images({ businessId, runId });
   }
 
   /** The Luna template for a kind of import (XLSX). */
@@ -207,7 +205,7 @@ export class BulkImportController {
     @Query() query: ImportEntityQueryDto,
   ): Promise<ImportTemplatesResponseDto> {
     return {
-      templates: await this.imports.templates(businessId, query.entity),
+      templates: await this.templateStore.list({ businessId, entity: query.entity }),
     };
   }
 
@@ -220,7 +218,7 @@ export class BulkImportController {
     @Body() body: SaveImportTemplateDto,
     @Session() session: UserSession,
   ): Promise<ImportTemplateDto> {
-    return this.imports.saveTemplate(businessId, session.user.id, body);
+    return this.templateStore.save({ ...body, businessId, userId: session.user.id });
   }
 
   @Delete('templates/:templateId')
@@ -229,6 +227,6 @@ export class BulkImportController {
     @Param('businessId') businessId: string,
     @Param('templateId', new ParseUUIDPipe()) templateId: string,
   ): Promise<void> {
-    await this.imports.deleteTemplate(businessId, templateId);
+    await this.templateStore.remove({ businessId, id: templateId });
   }
 }

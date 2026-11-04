@@ -11,6 +11,7 @@ import { BulkImportController } from './bulk-import.controller';
 import { BulkImportService } from './bulk-import.service';
 import { CustomersImporter } from './customers.importer';
 import { ImportImagesProcessor } from './import-images.processor';
+import { ImportTemplatesService } from './import-templates.service';
 import {
   IMPORT_IMAGES_QUEUE,
   IMPORT_IMAGE_JOB_OPTIONS,
@@ -43,6 +44,7 @@ import { SuppliersImporter } from './suppliers.importer';
     SuppliersImporter,
     CustomersImporter,
     ImportImagesService,
+    ImportTemplatesService,
     ImportImagesProcessor,
   ],
 })

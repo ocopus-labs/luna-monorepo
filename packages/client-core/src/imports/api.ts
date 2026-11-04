@@ -70,17 +70,25 @@ function form(file: File, fields: Record<string, string | number | undefined>): 
   return f;
 }
 
+/** A file of one kind (and, for inspect, the system it came from). */
+export interface ImportUpload {
+  file: File;
+  entity: ImportEntity;
+  preset?: ImportPreset;
+}
+
 export async function inspectImport(
   client: PolicyClient,
   businessId: string,
-  file: File,
-  entity: ImportEntity,
-  preset: ImportPreset = 'luna',
+  upload: ImportUpload,
 ): Promise<ImportInspect> {
   return unwrap(
     client.api.POST('/api/v1/business/{businessId}/imports/inspect', {
       params: { path: { businessId } },
-      body: form(file, { entity, preset }) as unknown as Schema<'ImportInspectFormDto'>,
+      body: form(upload.file, {
+        entity: upload.entity,
+        preset: upload.preset ?? 'luna',
+      }) as unknown as Schema<'ImportInspectFormDto'>,
       bodySerializer: (body) => body as unknown as FormData,
     }),
   );
@@ -93,6 +101,22 @@ export interface ImportRequest {
   asOf?: string;
 }
 
+export interface ImportBatchRequest extends ImportRequest {
+  runId?: string;
+  from: number;
+}
+
+/** The multipart fields of a dry run or a batch. */
+function runFields(req: ImportRequest & Partial<ImportBatchRequest>) {
+  return {
+    entity: req.entity,
+    mapping: JSON.stringify(req.mapping),
+    asOf: req.asOf,
+    runId: req.runId,
+    from: req.from,
+  };
+}
+
 export async function dryRunImport(
   client: PolicyClient,
   businessId: string,
@@ -102,11 +126,7 @@ export async function dryRunImport(
   return unwrap(
     client.api.POST('/api/v1/business/{businessId}/imports/dry-run', {
       params: { path: { businessId } },
-      body: form(file, {
-        entity: req.entity,
-        mapping: JSON.stringify(req.mapping),
-        asOf: req.asOf,
-      }) as unknown as Schema<'ImportRunFormDto'>,
+      body: form(file, runFields(req)) as unknown as Schema<'ImportRunFormDto'>,
       bodySerializer: (body) => body as unknown as FormData,
     }),
   );
@@ -116,18 +136,13 @@ export async function applyImportBatch(
   client: PolicyClient,
   businessId: string,
   file: File,
-  req: ImportRequest & { runId?: string; from: number },
+  req: ImportBatchRequest,
 ): Promise<ImportBatch> {
+  const path = { businessId };
   return unwrap(
     client.api.POST('/api/v1/business/{businessId}/imports/apply', {
-      params: { path: { businessId } },
-      body: form(file, {
-        entity: req.entity,
-        mapping: JSON.stringify(req.mapping),
-        asOf: req.asOf,
-        runId: req.runId,
-        from: req.from,
-      }) as unknown as Schema<'ImportApplyFormDto'>,
+      params: { path },
+      body: form(file, runFields(req)) as unknown as Schema<'ImportApplyFormDto'>,
       bodySerializer: (body) => body as unknown as FormData,
     }),
   );
@@ -257,55 +272,88 @@ export interface ImportProgress {
   notices: ImportNotice[];
 }
 
+export interface RunImportOptions {
+  from?: number;
+  runId?: string;
+  onProgress: (p: ImportProgress) => void;
+  signal?: AbortSignal;
+  /** The server's next row from an `IMPORT_OUT_OF_STEP` error, else null. */
+  nextRowOf?: (error: unknown) => number | null;
+}
+
+/** Progress so far: this batch on top of the rows and notices already seen. */
+function progressOf(
+  batch: ImportBatch,
+  errors: ImportErrorRow[],
+  notices: Map<string, ImportNotice>,
+): ImportProgress {
+  errors.push(...batch.errors);
+  for (const n of batch.notices) notices.set(n.code, n);
+  return {
+    runId: batch.runId,
+    nextRow: batch.nextRow,
+    totalRows: batch.totalRows,
+    runCounts: batch.runCounts,
+    runTotals: batch.runTotals,
+    errors,
+    notices: [...notices.values()],
+  };
+}
+
 /**
  * Apply a whole file batch by batch from `from` (0, or where a run stopped),
  * reporting progress after each batch. A 409 `IMPORT_OUT_OF_STEP` (another
- * tab, or a retry after a lost response) continues from the server's
+ * tab, or a retry after a lost response) continues once from the server's
+ * `nextRow`. `signal` stops between batches; the run is then resumable.
+ */
+/** Where to retry after a failed batch: the server's next row, once per batch. */
+function retryFrom(e: unknown, opts: RunImportOptions, cursor: Cursor): number {
+  const next = cursor.retried || !cursor.runId ? null : (opts.nextRowOf?.(e) ?? null);
+  if (next === null) throw e;
+  return next;
+}
+
+interface Cursor {
+  from: number;
+  runId: string | undefined;
+  retried: boolean;
+}
+
+async function nextBatch(
+  apply: (from: number, runId: string | undefined) => Promise<ImportBatch>,
+  opts: RunImportOptions,
+  cursor: Cursor,
+): Promise<ImportBatch | null> {
+  try {
+    return await apply(cursor.from, cursor.runId);
+  } catch (e) {
+    cursor.from = retryFrom(e, opts, cursor);
+    cursor.retried = true;
+    return null;
+  }
+}
+
+/**
+ * Apply a whole file batch by batch from `from` (0, or where a run stopped),
+ * reporting progress after each batch. A 409 `IMPORT_OUT_OF_STEP` (another
+ * tab, or a retry after a lost response) continues once from the server's
  * `nextRow`. `signal` stops between batches; the run is then resumable.
  */
 export async function runImport(
   apply: (from: number, runId: string | undefined) => Promise<ImportBatch>,
-  opts: {
-    from?: number;
-    runId?: string;
-    onProgress: (p: ImportProgress) => void;
-    signal?: AbortSignal;
-    nextRowOf?: (error: unknown) => number | null;
-  },
+  opts: RunImportOptions,
 ): Promise<ImportProgress> {
-  let from = opts.from ?? 0;
-  let runId = opts.runId;
+  const cursor: Cursor = { from: opts.from ?? 0, runId: opts.runId, retried: false };
   const errors: ImportErrorRow[] = [];
   const notices = new Map<string, ImportNotice>();
   let last: ImportProgress | null = null;
-  let retried = false;
-  for (;;) {
-    if (opts.signal?.aborted && last) return last;
-    let batch: ImportBatch;
-    try {
-      batch = await apply(from, runId);
-      retried = false;
-    } catch (e) {
-      const next = opts.nextRowOf?.(e) ?? null;
-      if (next === null || retried || !runId) throw e;
-      retried = true;
-      from = next;
-      continue;
-    }
-    runId = batch.runId;
-    from = batch.nextRow;
-    errors.push(...batch.errors);
-    for (const n of batch.notices) notices.set(n.code, n);
-    last = {
-      runId: batch.runId,
-      nextRow: batch.nextRow,
-      totalRows: batch.totalRows,
-      runCounts: batch.runCounts,
-      runTotals: batch.runTotals,
-      errors,
-      notices: [...notices.values()],
-    };
+  while (!last || !opts.signal?.aborted) {
+    const batch = await nextBatch(apply, opts, cursor);
+    if (!batch) continue;
+    Object.assign(cursor, { from: batch.nextRow, runId: batch.runId, retried: false });
+    last = progressOf(batch, errors, notices);
     opts.onProgress(last);
-    if (batch.status === 'done') return last;
+    if (batch.status === 'done') break;
   }
+  return last;
 }

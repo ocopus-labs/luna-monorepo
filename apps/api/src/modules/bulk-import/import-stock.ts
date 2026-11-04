@@ -88,37 +88,57 @@ export function stockCodes(records: readonly ImportRecord[]) {
   return { skus: [...skus], barcodes: [...barcodes] };
 }
 
-function rowIssues(r: ImportRecord): RowIssue[] {
-  const issues = [...r.issues];
-  if (!text(r, 'sku') && !text(r, 'barcode')) {
-    issues.push({ code: 'required', field: 'sku' });
-  }
+type RowCheck = (r: ImportRecord) => RowIssue | RowIssue[] | null;
+
+const isPositive = (n: number | null) => n !== null && n > 0;
+
+const noCode: RowCheck = (r) =>
+  text(r, 'sku') || text(r, 'barcode')
+    ? null
+    : { code: 'required', field: 'sku' };
+
+const qtyNotPositive: RowCheck = (r) => {
   const qty = num(r, 'quantity');
-  if (qty !== null && qty <= 0) {
-    issues.push({ code: 'qty_not_positive', field: 'quantity' });
-  }
-  const cost = num(r, 'unitCost');
-  const value = num(r, 'value');
-  const costCellBad = r.issues.some(
+  return qty === null || qty > 0
+    ? null
+    : { code: 'qty_not_positive', field: 'quantity' };
+};
+
+/** No cost and no value (unless the cell was there but unreadable: reported already). */
+const costMissing: RowCheck = (r) => {
+  const given = num(r, 'unitCost') !== null || num(r, 'value') !== null;
+  const reported = r.issues.some(
     (i) => i.field === 'unitCost' || i.field === 'value',
   );
-  if (cost === null && value === null && !costCellBad) {
-    issues.push({ code: 'cost_missing', field: 'unitCost' });
-  }
-  for (const [field, v] of [
-    ['unitCost', cost],
-    ['value', value],
-  ] as const) {
-    if (v !== null && v < 0) issues.push({ code: 'negative', field });
-  }
-  // Both given: they must agree to the paisa (the cost is what posts).
-  if (cost !== null && value !== null && qty !== null && qty > 0) {
-    const diff = dec(cost).mul(qty).sub(value).abs();
-    if (diff.gt('0.01')) {
-      issues.push({ code: 'value_mismatch', field: 'value' });
-    }
-  }
-  return issues;
+  return given || reported ? null : { code: 'cost_missing', field: 'unitCost' };
+};
+
+const negatives: RowCheck = (r) =>
+  (['unitCost', 'value'] as const)
+    .filter((field) => (num(r, field) ?? 0) < 0)
+    .map((field): RowIssue => ({ code: 'negative', field }));
+
+/** Both given: they must agree to the paisa (the cost is what posts). */
+const valueMismatch: RowCheck = (r) => {
+  const cost = num(r, 'unitCost');
+  const value = num(r, 'value');
+  const qty = num(r, 'quantity');
+  const both = [cost, value].every((v) => v !== null);
+  if (!both || !isPositive(qty)) return null;
+  const diff = dec(cost).mul(qty).sub(value).abs();
+  return diff.gt('0.01') ? { code: 'value_mismatch', field: 'value' } : null;
+};
+
+const ROW_CHECKS: readonly RowCheck[] = [
+  noCode,
+  qtyNotPositive,
+  costMissing,
+  negatives,
+  valueMismatch,
+];
+
+function rowIssues(r: ImportRecord): RowIssue[] {
+  return [...r.issues, ...ROW_CHECKS.flatMap((check) => check(r) ?? [])];
 }
 
 /** Whole-file checks: an item named twice. */
@@ -126,94 +146,126 @@ export function prepareStockRows(records: readonly ImportRecord[]): void {
   flagDuplicates(records, (r) => text(r, 'sku') ?? text(r, 'barcode'), 'sku');
 }
 
+/** The posting of one row that names a usable item. */
+function movementOf(r: ImportRecord, item: StockItemRow): PlannedMovement {
+  const factor = factorOf(item);
+  const qtyBase = dec(num(r, 'quantity')).mul(factor);
+  const cost = num(r, 'unitCost');
+  const unitCostBase = roundCost(
+    cost !== null ? dec(cost).div(factor) : dec(num(r, 'value')).div(qtyBase),
+  );
+  return {
+    line: r.line,
+    inventoryItemId: item.id,
+    qtyBase,
+    unitCostBase,
+    value: movementValue(qtyBase, unitCostBase),
+  };
+}
+
+class StockPlanner {
+  readonly outcomes: RowOutcome[] = [];
+  readonly movements: PlannedMovement[] = [];
+  private total = dec(0);
+  private readonly bySku = new Map<string, StockItemRow>();
+  private readonly byBarcode = new Map<string, StockItemRow>();
+  private readonly seen = new Map<string, number>();
+
+  constructor(private readonly lookups: StockLookups) {
+    for (const i of lookups.items) {
+      if (i.sku) this.bySku.set(i.sku.toLowerCase(), i);
+      if (i.barcode) this.byBarcode.set(i.barcode, i);
+    }
+  }
+
+  get value() {
+    return roundMoney(this.total);
+  }
+
+  private itemOf(r: ImportRecord): StockItemRow | undefined {
+    const sku = text(r, 'sku');
+    const barcode = text(r, 'barcode');
+    return (
+      (sku ? this.bySku.get(sku.toLowerCase()) : undefined) ??
+      (barcode ? this.byBarcode.get(barcode) : undefined)
+    );
+  }
+
+  /** Why a row that passed its own checks still can't post. */
+  private itemIssue(
+    r: ImportRecord,
+    item: StockItemRow | undefined,
+  ): RowIssue | null {
+    if (!item) {
+      return {
+        code: 'stock_item_missing',
+        field: text(r, 'sku') ? 'sku' : 'barcode',
+      };
+    }
+    if (!item.isActive) return { code: 'stock_item_unusable', field: 'sku' };
+    const first = this.seen.get(item.id);
+    return first === undefined
+      ? null
+      : { code: 'duplicate_in_file', field: 'sku', params: { line: first } };
+  }
+
+  private otherOutlet(r: ImportRecord): string | null {
+    const outlet = text(r, 'outlet');
+    return outlet && !this.lookups.outletNames.has(outlet.toLowerCase())
+      ? outlet
+      : null;
+  }
+
+  plan(r: ImportRecord): void {
+    const label = text(r, 'sku') ?? text(r, 'barcode') ?? '';
+    const outlet = this.otherOutlet(r);
+    if (outlet) {
+      this.push(r, label, 'skip', [
+        { code: 'other_outlet', field: 'outlet', params: { outlet } },
+      ]);
+      return;
+    }
+    const issues = rowIssues(r);
+    const item = this.itemOf(r);
+    const itemIssue = issues.length ? null : this.itemIssue(r, item);
+    if (itemIssue) issues.push(itemIssue);
+    if (issues.length || !item) {
+      this.push(r, label, 'error', issues);
+      return;
+    }
+    this.seen.set(item.id, r.line);
+    if (this.lookups.opened.has(item.id)) {
+      this.push(r, item.name, 'skip', [{ code: 'opening_exists' }]);
+      return;
+    }
+    const m = movementOf(r, item);
+    this.total = this.total.add(m.value);
+    this.movements.push(m);
+    this.push(r, item.name, 'create', []);
+  }
+
+  private push(
+    r: ImportRecord,
+    label: string,
+    action: RowOutcome['action'],
+    issues: RowIssue[],
+  ) {
+    this.outcomes.push({ line: r.line, label, action, issues });
+  }
+}
+
 /** Plan opening stock rows against the outlet's stock items. Pure. */
 export function planStockRows(
   records: readonly ImportRecord[],
   lookups: StockLookups,
 ): StockPlan {
-  const bySku = new Map<string, StockItemRow>();
-  const byBarcode = new Map<string, StockItemRow>();
-  for (const i of lookups.items) {
-    if (i.sku) bySku.set(i.sku.toLowerCase(), i);
-    if (i.barcode) byBarcode.set(i.barcode, i);
-  }
-  const outcomes: RowOutcome[] = [];
-  const movements: PlannedMovement[] = [];
-  const seenItems = new Map<string, number>();
-  let total = dec(0);
-  for (const r of records) {
-    const label = text(r, 'sku') ?? text(r, 'barcode') ?? '';
-    const outlet = text(r, 'outlet');
-    if (outlet && !lookups.outletNames.has(outlet.toLowerCase())) {
-      outcomes.push({
-        line: r.line,
-        label,
-        action: 'skip',
-        issues: [{ code: 'other_outlet', field: 'outlet', params: { outlet } }],
-      });
-      continue;
-    }
-    const issues = rowIssues(r);
-    const sku = text(r, 'sku');
-    const barcode = text(r, 'barcode');
-    const item =
-      (sku ? bySku.get(sku.toLowerCase()) : undefined) ??
-      (barcode ? byBarcode.get(barcode) : undefined);
-    if (!issues.length && !item) {
-      issues.push({
-        code: 'stock_item_missing',
-        field: sku ? 'sku' : 'barcode',
-      });
-    }
-    if (!issues.length && item && !item.isActive) {
-      issues.push({ code: 'stock_item_unusable', field: 'sku' });
-    }
-    if (!issues.length && item && seenItems.has(item.id)) {
-      issues.push({
-        code: 'duplicate_in_file',
-        field: 'sku',
-        params: { line: seenItems.get(item.id) },
-      });
-    }
-    if (issues.length || !item) {
-      outcomes.push({ line: r.line, label, action: 'error', issues });
-      continue;
-    }
-    seenItems.set(item.id, r.line);
-    const rowLabel = item.name;
-    if (lookups.opened.has(item.id)) {
-      outcomes.push({
-        line: r.line,
-        label: rowLabel,
-        action: 'skip',
-        issues: [{ code: 'opening_exists' }],
-      });
-      continue;
-    }
-    const qty = num(r, 'quantity');
-    const factor = factorOf(item);
-    const qtyBase = dec(qty).mul(factor);
-    const cost = num(r, 'unitCost');
-    const unitCostBase = roundCost(
-      cost !== null ? dec(cost).div(factor) : dec(num(r, 'value')).div(qtyBase),
-    );
-    const value = movementValue(qtyBase, unitCostBase);
-    total = total.add(value);
-    movements.push({
-      line: r.line,
-      inventoryItemId: item.id,
-      qtyBase,
-      unitCostBase,
-      value,
-    });
-    outcomes.push({
-      line: r.line,
-      label: rowLabel,
-      action: 'create',
-      issues: [],
-    });
-  }
-  return { outcomes, movements, value: roundMoney(total) };
+  const planner = new StockPlanner(lookups);
+  for (const r of records) planner.plan(r);
+  return {
+    outcomes: planner.outcomes,
+    movements: planner.movements,
+    value: planner.value,
+  };
 }
 
 /** The movements of a plan for `postMovements` (one source id for the batch). */

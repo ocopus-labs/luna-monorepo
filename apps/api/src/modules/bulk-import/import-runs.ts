@@ -95,30 +95,41 @@ const outOfStep = (nextRow: number) =>
     details: { nextRow },
   });
 
-/** Create the run (first batch) or claim it (a later one). */
-export async function claimRun(
+/** The run this batch continues: same kind, file, size and mapping. */
+function sameFile(run: ImportRun, c: ClaimInput): boolean {
+  const facts: Array<[unknown, unknown]> = [
+    [run.entity, c.entity],
+    [run.fileHash, c.fileHash],
+    [run.totalRows, c.totalRows],
+    [mappingKey(run.mapping as ImportMapping), mappingKey(c.mapping)],
+  ];
+  return facts.every(([a, b]) => a === b);
+}
+
+function startRun(prisma: PrismaService, c: ClaimInput, until: Date) {
+  if (c.from !== 0) throw outOfStep(0);
+  return prisma.importRun.create({
+    data: {
+      businessId: c.businessId,
+      entity: c.entity,
+      fileHash: c.fileHash,
+      mapping: c.mapping as object,
+      options: c.options as object,
+      totalRows: c.totalRows,
+      status: 'applying',
+      claimedUntil: until,
+      createdBy: c.userId,
+    },
+  });
+}
+
+async function runToContinue(
   prisma: PrismaService,
   c: ClaimInput,
+  runId: string,
 ): Promise<ImportRun> {
-  const until = new Date(Date.now() + CLAIM_MS);
-  if (!c.runId) {
-    if (c.from !== 0) throw outOfStep(0);
-    return prisma.importRun.create({
-      data: {
-        businessId: c.businessId,
-        entity: c.entity,
-        fileHash: c.fileHash,
-        mapping: c.mapping as object,
-        options: c.options as object,
-        totalRows: c.totalRows,
-        status: 'applying',
-        claimedUntil: until,
-        createdBy: c.userId,
-      },
-    });
-  }
   const run = await prisma.importRun.findFirst({
-    where: { id: c.runId, businessId: c.businessId },
+    where: { id: runId, businessId: c.businessId },
   });
   if (!run) {
     throw new NotFoundException({
@@ -126,18 +137,24 @@ export async function claimRun(
       message: 'That import isn’t on this business.',
     });
   }
-  if (
-    run.entity !== c.entity ||
-    run.fileHash !== c.fileHash ||
-    run.totalRows !== c.totalRows ||
-    mappingKey(run.mapping as ImportMapping) !== mappingKey(c.mapping)
-  ) {
+  if (!sameFile(run, c)) {
     throw new ConflictException({
       code: 'IMPORT_FILE_CHANGED',
       message:
         'This isn’t the file or the column mapping this import started with. Start a new import.',
     });
   }
+  return run;
+}
+
+/** Create the run (first batch) or claim it (a later one). */
+export async function claimRun(
+  prisma: PrismaService,
+  c: ClaimInput,
+): Promise<ImportRun> {
+  const until = new Date(Date.now() + CLAIM_MS);
+  if (!c.runId) return startRun(prisma, c, until);
+  const run = await runToContinue(prisma, c, c.runId);
   const claimed = await prisma.importRun.updateMany({
     where: {
       id: run.id,

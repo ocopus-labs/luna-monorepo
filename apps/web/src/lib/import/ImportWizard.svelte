@@ -139,7 +139,7 @@
     error = null;
     busy = true;
     try {
-      inspect = await inspectImport(ws.client, ws.businessId, f, entity, preset);
+      inspect = await inspectImport(ws.client, ws.businessId, { file: f, entity, preset });
       mapping = { ...inspect.mapping };
       templateId = '';
     } catch (e) {

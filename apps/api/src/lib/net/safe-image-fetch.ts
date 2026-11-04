@@ -1,7 +1,16 @@
 import { lookup as dnsLookup } from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
-import { BlockList, isIP } from 'node:net';
+import { isIP } from 'node:net';
+import {
+  FETCHABLE_IMAGE_TYPES,
+  sniffFetchedImage,
+  type FetchableImageType,
+} from './image-sniff';
+import { isPublicAddress } from './ip-policy';
+
+export { FETCHABLE_IMAGE_TYPES, sniffFetchedImage, type FetchableImageType };
+export { isPublicAddress };
 
 /**
  * Fetching an image from a URL someone typed into a spreadsheet (RX-16),
@@ -10,16 +19,15 @@ import { BlockList, isIP } from 'node:net';
  * - only `http:` / `https:`, no credentials in the URL, default or 80/443
  *   ports only;
  * - the host is resolved **once per hop** and every address it resolves to
- *   must be public (no private, loopback, link-local, CGNAT, multicast,
- *   reserved or IPv4-mapped private IPv6); the connection then goes to that
- *   exact address (the `Host` header and TLS SNI keep the name), so a DNS
- *   answer that changes between the check and the connect (rebinding) can't
- *   reach anything the check didn't see;
+ *   must be public (`ip-policy.ts`); the connection then goes to that exact
+ *   address (the `Host` header and TLS SNI keep the name), so a DNS answer
+ *   that changes between the check and the connect (rebinding) can't reach
+ *   anything the check didn't see;
  * - redirects are followed by hand, at most 3, each re-checked like the first;
  * - a 10 s budget for the whole fetch, a 10 MB cap (from `Content-Length` and
  *   while streaming);
  * - the `Content-Type` must be JPEG, PNG, WebP or AVIF **and** the leading
- *   bytes must say the same family.
+ *   bytes must say the same family (`image-sniff.ts`).
  *
  * Failures are `ImageFetchError` with a code; `retryable` tells a job
  * whether trying again could help (a timeout, a 5xx) or not (a blocked
@@ -31,14 +39,6 @@ export const IMAGE_FETCH_LIMITS = {
   maxBytes: 10 * 1024 * 1024,
   maxRedirects: 3,
 } as const;
-
-export const FETCHABLE_IMAGE_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/avif',
-] as const;
-export type FetchableImageType = (typeof FETCHABLE_IMAGE_TYPES)[number];
 
 export type ImageFetchErrorCode =
   | 'url_invalid'
@@ -66,55 +66,6 @@ export class ImageFetchError extends Error {
   }
 }
 
-// Two lists: a BlockList also matches IPv4 against IPv4-mapped IPv6 rules.
-const BLOCKED_V4 = new BlockList();
-const BLOCKED_V6 = new BlockList();
-for (const [net, prefix] of [
-  ['0.0.0.0', 8],
-  ['10.0.0.0', 8],
-  ['100.64.0.0', 10],
-  ['127.0.0.0', 8],
-  ['169.254.0.0', 16],
-  ['172.16.0.0', 12],
-  ['192.0.0.0', 24],
-  ['192.0.2.0', 24],
-  ['192.88.99.0', 24],
-  ['192.168.0.0', 16],
-  ['198.18.0.0', 15],
-  ['198.51.100.0', 24],
-  ['203.0.113.0', 24],
-  ['224.0.0.0', 4],
-  ['240.0.0.0', 4],
-] as const) {
-  BLOCKED_V4.addSubnet(net, prefix, 'ipv4');
-}
-for (const [net, prefix] of [
-  ['::', 128],
-  ['::1', 128],
-  ['::ffff:0:0', 96],
-  ['64:ff9b::', 96],
-  ['100::', 64],
-  ['2001:db8::', 32],
-  ['fc00::', 7],
-  ['fe80::', 10],
-  ['ff00::', 8],
-] as const) {
-  BLOCKED_V6.addSubnet(net, prefix, 'ipv6');
-}
-
-/** True for an address on the public internet. */
-export function isPublicAddress(ip: string): boolean {
-  const family = isIP(ip);
-  if (family === 4) return !BLOCKED_V4.check(ip, 'ipv4');
-  if (family !== 6) return false;
-  const lower = ip.toLowerCase();
-  // IPv4-mapped IPv6 in dotted form: judge the IPv4 inside (the hex form
-  // is blocked outright below).
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(lower);
-  if (mapped) return isPublicAddress(mapped[1]);
-  return !BLOCKED_V6.check(lower, 'ipv6');
-}
-
 export interface SafeFetchOptions {
   timeoutMs?: number;
   maxBytes?: number;
@@ -127,7 +78,7 @@ export interface SafeFetchOptions {
   allowPort?: (port: string) => boolean;
 }
 
-const defaultPort = (port: string) => port === '80' || port === '443';
+type Policy = Required<SafeFetchOptions>;
 
 export interface FetchedImage {
   buffer: Buffer;
@@ -136,73 +87,65 @@ export interface FetchedImage {
   finalUrl: string;
 }
 
+const WEB_PORTS = new Set(['80', '443']);
+const WEB_PROTOCOLS = new Set(['http:', 'https:']);
+const defaultPort = (port: string) => WEB_PORTS.has(port);
+
 const defaultResolve = async (host: string) =>
   (await dnsLookup(host, { all: true, verbatim: true })).map((a) => a.address);
 
-/** The image family of the leading bytes. */
-export function sniffFetchedImage(b: Buffer): FetchableImageType | null {
-  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff)
-    return 'image/jpeg';
-  if (
-    b.length >= 8 &&
-    b
-      .subarray(0, 8)
-      .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-  ) {
-    return 'image/png';
-  }
-  if (
-    b.length >= 12 &&
-    b.toString('ascii', 0, 4) === 'RIFF' &&
-    b.toString('ascii', 8, 12) === 'WEBP'
-  ) {
-    return 'image/webp';
-  }
-  if (
-    b.length >= 12 &&
-    b.toString('ascii', 4, 8) === 'ftyp' &&
-    /^avi[fs]$/.test(b.toString('ascii', 8, 12))
-  ) {
-    return 'image/avif';
-  }
-  return null;
+function policyOf(options: SafeFetchOptions): Policy {
+  return {
+    timeoutMs: options.timeoutMs ?? IMAGE_FETCH_LIMITS.timeoutMs,
+    maxBytes: options.maxBytes ?? IMAGE_FETCH_LIMITS.maxBytes,
+    maxRedirects: options.maxRedirects ?? IMAGE_FETCH_LIMITS.maxRedirects,
+    resolve: options.resolve ?? defaultResolve,
+    allowAddress: options.allowAddress ?? isPublicAddress,
+    allowPort: options.allowPort ?? defaultPort,
+  };
 }
+
+function toUrl(raw: string): URL | null {
+  try {
+    return new URL(raw.trim());
+  } catch {
+    return null;
+  }
+}
+
+/** A URL that names a user and password is never followed. */
+const hasCredentials = (url: URL) => !!(url.username || url.password);
 
 /** A URL a person may give us, or null (syntax and scheme only; no lookup). */
 export function parseImageUrl(
   raw: string,
   allowPort: (port: string) => boolean = defaultPort,
 ): URL | null {
-  let url: URL;
-  try {
-    url = new URL(raw.trim());
-  } catch {
-    return null;
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-  if (url.username || url.password || !url.hostname) return null;
+  const url = toUrl(raw);
+  if (!url || !WEB_PROTOCOLS.has(url.protocol)) return null;
+  if (hasCredentials(url) || !url.hostname) return null;
   if (url.port && !allowPort(url.port)) return null;
   return url;
 }
 
-async function pinnedAddress(
-  url: URL,
-  opts: Required<Pick<SafeFetchOptions, 'resolve' | 'allowAddress'>>,
-) {
+async function addressesOf(url: URL, policy: Policy): Promise<string[]> {
   const host = url.hostname.replace(/^\[|\]$/g, '');
-  let addresses: string[];
-  if (isIP(host)) addresses = [host];
-  else {
-    try {
-      addresses = await opts.resolve(host);
-    } catch {
-      throw new ImageFetchError('dns_failed');
-    }
+  if (isIP(host)) return [host];
+  try {
+    return await policy.resolve(host);
+  } catch {
+    throw new ImageFetchError('dns_failed');
   }
-  // Every answer must be allowed: a mixed answer is how rebinding hides.
+}
+
+/** The one address this hop connects to; every answer must be allowed. */
+async function pinnedAddress(url: URL, policy: Policy): Promise<string> {
+  const addresses = await addressesOf(url, policy);
+  // A mixed answer (one public, one private) is how rebinding hides.
   if (!addresses.length) throw new ImageFetchError('dns_failed');
-  if (addresses.some((a) => !opts.allowAddress(a)))
+  if (!addresses.every(policy.allowAddress)) {
     throw new ImageFetchError('blocked_address');
+  }
   return addresses[0];
 }
 
@@ -214,15 +157,47 @@ interface Hop {
   body: NodeJS.ReadableStream & { destroy: (e?: Error) => void };
 }
 
-function request(url: URL, address: string, signal: AbortSignal): Promise<Hop> {
-  const lib = url.protocol === 'https:' ? https : http;
+/** The media type of a `Content-Type` header, lower case (`image/jpg` → jpeg). */
+function mediaTypeOf(header: unknown): string {
+  const type = String(header ?? '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  return type === 'image/jpg' ? 'image/jpeg' : type;
+}
+
+function hopOf(res: http.IncomingMessage): Hop {
+  const len = Number(res.headers['content-length']);
+  return {
+    status: res.statusCode ?? 0,
+    location: res.headers.location,
+    contentType: mediaTypeOf(res.headers['content-type']),
+    contentLength: Number.isFinite(len) ? len : null,
+    body: res,
+  };
+}
+
+function requestError(e: unknown, signal: AbortSignal): ImageFetchError {
+  if (signal.aborted) return new ImageFetchError('timeout');
+  return e instanceof ImageFetchError ? e : new ImageFetchError('network');
+}
+
+const isHttps = (url: URL) => url.protocol === 'https:';
+
+/** GET `target.url` from `target.address` (the pinned one), keeping the name. */
+function request(
+  target: { url: URL; address: string },
+  signal: AbortSignal,
+): Promise<Hop> {
+  const { url, address } = target;
+  const lib = isHttps(url) ? https : http;
   return new Promise((resolve, reject) => {
     const req = lib.request(
       {
         protocol: url.protocol,
         host: address,
         family: isIP(address),
-        port: url.port || (url.protocol === 'https:' ? 443 : 80),
+        port: url.port || (isHttps(url) ? 443 : 80),
         path: `${url.pathname}${url.search}`,
         method: 'GET',
         headers: {
@@ -233,56 +208,85 @@ function request(url: URL, address: string, signal: AbortSignal): Promise<Hop> {
         servername: isIP(url.hostname) ? undefined : url.hostname,
         signal,
       },
-      (res) => {
-        const len = Number(res.headers['content-length']);
-        resolve({
-          status: res.statusCode ?? 0,
-          location: res.headers.location,
-          contentType: String(res.headers['content-type'] ?? '')
-            .split(';')[0]
-            .trim()
-            .toLowerCase()
-            .replace(/^image\/jpg$/, 'image/jpeg'),
-          contentLength: Number.isFinite(len) ? len : null,
-          body: res,
-        });
-      },
+      (res) => resolve(hopOf(res)),
     );
-    req.on('error', (e) =>
-      reject(
-        signal.aborted
-          ? new ImageFetchError('timeout')
-          : e instanceof ImageFetchError
-            ? e
-            : new ImageFetchError('network'),
-      ),
-    );
+    req.on('error', (e) => reject(requestError(e, signal)));
     req.end();
   });
 }
 
 function readCapped(
-  body: Hop['body'],
-  maxBytes: number,
-  signal: AbortSignal,
+  hop: Hop,
+  limits: { maxBytes: number; signal: AbortSignal },
 ): Promise<Buffer> {
+  const { body } = hop;
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
     body.on('data', (c: Buffer) => {
       size += c.length;
-      if (size > maxBytes) {
-        body.destroy();
-        reject(new ImageFetchError('too_large'));
-        return;
-      }
-      chunks.push(c);
+      if (size <= limits.maxBytes) return void chunks.push(c);
+      body.destroy();
+      reject(new ImageFetchError('too_large'));
     });
     body.on('end', () => resolve(Buffer.concat(chunks)));
     body.on('error', () =>
-      reject(new ImageFetchError(signal.aborted ? 'timeout' : 'network')),
+      reject(
+        new ImageFetchError(limits.signal.aborted ? 'timeout' : 'network'),
+      ),
     );
   });
+}
+
+const isRedirect = (hop: Hop) =>
+  hop.status >= 300 && hop.status < 400 && !!hop.location;
+
+/** The next URL of a redirect hop, re-checked like the first. */
+function redirectTarget(hop: Hop, from: URL, policy: Policy): URL {
+  const next = parseImageUrl(
+    new URL(hop.location ?? '', from).toString(),
+    policy.allowPort,
+  );
+  if (!next) throw new ImageFetchError('url_invalid');
+  return next;
+}
+
+const isImageType = (type: string) =>
+  (FETCHABLE_IMAGE_TYPES as readonly string[]).includes(type);
+
+/** Why a final (non-redirect) hop can't be an image, or null. */
+function refusalOf(hop: Hop, maxBytes: number): ImageFetchError | null {
+  if (hop.status < 200 || hop.status >= 300) {
+    return new ImageFetchError(
+      'http_error',
+      hop.status >= 500 || hop.status === 429,
+    );
+  }
+  if (!isImageType(hop.contentType)) return new ImageFetchError('wrong_type');
+  if ((hop.contentLength ?? 0) > maxBytes) {
+    return new ImageFetchError('too_large');
+  }
+  return null;
+}
+
+/** Follow redirects (each hop pinned and checked) to the image's response. */
+async function finalHop(
+  start: URL,
+  policy: Policy,
+  signal: AbortSignal,
+): Promise<{ hop: Hop; url: URL }> {
+  let url = start;
+  for (let redirects = 0; ; redirects++) {
+    if (signal.aborted) throw new ImageFetchError('timeout');
+    const address = await pinnedAddress(url, policy);
+    const hop = await request({ url, address }, signal);
+    if (!isRedirect(hop)) return { hop, url };
+    hop.body.destroy();
+    if (redirects >= policy.maxRedirects) {
+      throw new ImageFetchError('too_many_redirects');
+    }
+    url = redirectTarget(hop, url, policy);
+  }
 }
 
 /** Fetch one image under every rule above. */
@@ -290,54 +294,18 @@ export async function safeFetchImage(
   raw: string,
   options: SafeFetchOptions = {},
 ): Promise<FetchedImage> {
-  const opts = {
-    timeoutMs: options.timeoutMs ?? IMAGE_FETCH_LIMITS.timeoutMs,
-    maxBytes: options.maxBytes ?? IMAGE_FETCH_LIMITS.maxBytes,
-    maxRedirects: options.maxRedirects ?? IMAGE_FETCH_LIMITS.maxRedirects,
-    resolve: options.resolve ?? defaultResolve,
-    allowAddress: options.allowAddress ?? isPublicAddress,
-    allowPort: options.allowPort ?? defaultPort,
-  };
-  let url = parseImageUrl(raw, opts.allowPort);
-  if (!url) throw new ImageFetchError('url_invalid');
-  const signal = AbortSignal.timeout(opts.timeoutMs);
-  for (let hop = 0; ; hop++) {
-    if (signal.aborted) throw new ImageFetchError('timeout');
-    const address = await pinnedAddress(url, opts);
-    const res = await request(url, address, signal);
-    if (res.status >= 300 && res.status < 400 && res.location) {
-      res.body.destroy();
-      if (hop >= opts.maxRedirects)
-        throw new ImageFetchError('too_many_redirects');
-      const next = parseImageUrl(
-        new URL(res.location, url).toString(),
-        opts.allowPort,
-      );
-      if (!next) throw new ImageFetchError('url_invalid');
-      url = next;
-      continue;
-    }
-    if (res.status < 200 || res.status >= 300) {
-      res.body.destroy();
-      throw new ImageFetchError(
-        'http_error',
-        res.status >= 500 || res.status === 429,
-      );
-    }
-    if (
-      !(FETCHABLE_IMAGE_TYPES as readonly string[]).includes(res.contentType)
-    ) {
-      res.body.destroy();
-      throw new ImageFetchError('wrong_type');
-    }
-    if (res.contentLength !== null && res.contentLength > opts.maxBytes) {
-      res.body.destroy();
-      throw new ImageFetchError('too_large');
-    }
-    const buffer = await readCapped(res.body, opts.maxBytes, signal);
-    const type = sniffFetchedImage(buffer);
-    if (!type || type !== res.contentType)
-      throw new ImageFetchError('wrong_type');
-    return { buffer, type, finalUrl: url.toString() };
+  const policy = policyOf(options);
+  const start = parseImageUrl(raw, policy.allowPort);
+  if (!start) throw new ImageFetchError('url_invalid');
+  const signal = AbortSignal.timeout(policy.timeoutMs);
+  const { hop, url } = await finalHop(start, policy, signal);
+  const refused = refusalOf(hop, policy.maxBytes);
+  if (refused) {
+    hop.body.destroy();
+    throw refused;
   }
+  const buffer = await readCapped(hop, { maxBytes: policy.maxBytes, signal });
+  const type = sniffFetchedImage(buffer);
+  if (type !== hop.contentType) throw new ImageFetchError('wrong_type');
+  return { buffer, type, finalUrl: url.toString() };
 }

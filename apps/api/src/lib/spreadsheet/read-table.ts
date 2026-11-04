@@ -1,5 +1,9 @@
 import ExcelJS from 'exceljs';
+import { cellText } from './cell-text';
+import { parseDelimited } from './delimited';
 import { xlsxWithinLimits } from './xlsx-guard';
+
+export { cellText, parseDelimited };
 
 /**
  * RX-16: an uploaded XLSX or CSV as rows of text cells. Pure apart from
@@ -59,87 +63,36 @@ export function looksLikeXlsx(buffer: Buffer): boolean {
   return buffer.length > 3 && buffer[0] === 0x50 && buffer[1] === 0x4b;
 }
 
+const OTHER_SHEET_FORMATS = /\.(xls|xlsb|ods|numbers)$/i;
+
+function hasBinaryBytes(buffer: Buffer): boolean {
+  return buffer.subarray(0, 4096).includes(0);
+}
+
 export async function readTable(
   buffer: Buffer,
   fileName: string,
   opts: ReadTableOptions,
 ): Promise<SheetTable> {
   if (looksLikeXlsx(buffer)) return readXlsx(buffer, opts);
-  if (/\.(xls|xlsb|ods|numbers)$/i.test(fileName) || hasBinaryBytes(buffer)) {
+  if (OTHER_SHEET_FORMATS.test(fileName) || hasBinaryBytes(buffer)) {
     throw new SheetUnreadable('not_spreadsheet');
   }
-  return tableFrom(
-    parseDelimited(buffer.toString('utf8')).map((cells, i) => ({
-      line: i + 1,
-      cells,
-    })),
-    opts,
-  );
-}
-
-function hasBinaryBytes(buffer: Buffer): boolean {
-  const n = Math.min(buffer.length, 4096);
-  for (let i = 0; i < n; i++) if (buffer[i] === 0) return true;
-  return false;
-}
-
-/** The delimiter of the first lines: the one that splits them most evenly. */
-function guessDelimiter(text: string): string {
-  const head = text.split(/\r?\n/, 5).filter((l) => l.trim() !== '');
-  let best = ',';
-  let bestScore = 0;
-  for (const d of [',', ';', '\t']) {
-    const counts = head.map((l) => l.split(d).length - 1);
-    const min = Math.min(...counts);
-    if (min > bestScore) {
-      best = d;
-      bestScore = min;
-    }
-  }
-  return best;
-}
-
-/** RFC 4180 delimited text (quoted fields, doubled quotes, CRLF or LF). Blank lines are kept as empty rows. */
-export function parseDelimited(input: string, delimiter?: string): string[][] {
-  const s = input.replace(/^\uFEFF/, '');
-  const d = delimiter ?? guessDelimiter(s);
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = '';
-  let quoted = false;
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (quoted) {
-      if (c !== '"') field += c;
-      else if (s[i + 1] === '"') {
-        field += '"';
-        i++;
-      } else quoted = false;
-      continue;
-    }
-    if (c === '"' && field === '') quoted = true;
-    else if (c === d) {
-      row.push(field);
-      field = '';
-    } else if (c === '\n' || c === '\r') {
-      if (c === '\r' && s[i + 1] === '\n') i++;
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = '';
-    } else field += c;
-  }
-  if (field !== '' || row.length) {
-    row.push(field);
-    rows.push(row);
-  }
-  return rows;
+  const lines = parseDelimited(buffer.toString('utf8')).map((cells, i) => ({
+    line: i + 1,
+    cells,
+  }));
+  return tableFrom(lines, opts);
 }
 
 const isBlank = (cells: readonly string[]) =>
   cells.every((c) => c.trim() === '');
 
-function tableFrom(lines: SheetRow[], opts: ReadTableOptions): SheetTable {
+/** The best-scoring of the first non-blank rows; null when none scores. */
+function pickHeader(
+  lines: readonly SheetRow[],
+  opts: ReadTableOptions,
+): SheetRow | null {
   const candidates = lines
     .filter((r) => !isBlank(r.cells))
     .slice(0, opts.headerScanRows);
@@ -147,62 +100,39 @@ function tableFrom(lines: SheetRow[], opts: ReadTableOptions): SheetTable {
   let bestScore = 0;
   for (const r of candidates) {
     const score = opts.scoreHeader(r.cells.map((c) => c.trim()));
-    if (score > bestScore) {
-      header = r;
-      bestScore = score;
-    }
+    if (score > bestScore) [header, bestScore] = [r, score];
   }
+  return header;
+}
+
+/** The non-blank rows under the header, one cell per header column. */
+function dataRows(
+  lines: readonly SheetRow[],
+  header: SheetRow,
+  maxRows: number,
+): SheetRow[] {
+  const width = header.cells.length;
+  const body = lines.filter((r) => r.line > header.line && !isBlank(r.cells));
+  if (body.length > maxRows) throw new SheetTooManyRows(maxRows);
+  return body.map((r) => ({
+    line: r.line,
+    cells: Array.from({ length: width }, (_, i) => (r.cells[i] ?? '').trim()),
+  }));
+}
+
+function tableFrom(lines: SheetRow[], opts: ReadTableOptions): SheetTable {
+  const header = pickHeader(lines, opts);
   if (!header) throw new SheetUnreadable('no_header');
-  const headers = header.cells.map((c) => c.trim());
-  const rows: SheetRow[] = [];
-  for (const r of lines) {
-    if (r.line <= header.line || isBlank(r.cells)) continue;
-    if (rows.length >= opts.maxRows) throw new SheetTooManyRows(opts.maxRows);
-    rows.push({
-      line: r.line,
-      cells: headers.map((_, i) => (r.cells[i] ?? '').trim()),
-    });
-  }
+  const rows = dataRows(lines, header, opts.maxRows);
   if (!rows.length) throw new SheetUnreadable('no_rows');
-  return { headers, headerLine: header.line, rows };
+  return {
+    headers: header.cells.map((c) => c.trim()),
+    headerLine: header.line,
+    rows,
+  };
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-
-/** One ExcelJS cell value as text. */
-export function cellText(value: unknown, numFmt?: string): string {
-  if (value === null || value === undefined) return '';
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime())
-      ? ''
-      : `${value.getUTCFullYear()}-${pad(value.getUTCMonth() + 1)}-${pad(value.getUTCDate())}`;
-  }
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) return '';
-    const n = numFmt?.includes('%') ? value * 100 : value;
-    // Drop float noise (0.1 + 0.2) without rounding real decimals away.
-    return String(Number(n.toPrecision(15)));
-  }
-  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
-  if (typeof value === 'object') {
-    const o = value as Record<string, unknown>;
-    if ('result' in o) return cellText(o.result, numFmt);
-    if ('richText' in o && Array.isArray(o.richText)) {
-      return (o.richText as Array<{ text?: string }>)
-        .map((p) => p.text ?? '')
-        .join('');
-    }
-    if ('text' in o) return cellText(o.text, numFmt);
-    if ('error' in o) return '';
-    return '';
-  }
-  return typeof value === 'string' ? value : `${value as number}`;
-}
-
-async function readXlsx(
-  buffer: Buffer,
-  opts: ReadTableOptions,
-): Promise<SheetTable> {
+async function loadWorkbook(buffer: Buffer): Promise<ExcelJS.Workbook> {
   if (!xlsxWithinLimits(buffer)) throw new SheetUnreadable('too_big');
   const wb = new ExcelJS.Workbook();
   try {
@@ -210,36 +140,65 @@ async function readXlsx(
   } catch {
     throw new SheetUnreadable('not_spreadsheet');
   }
-  let firstError: unknown = new SheetUnreadable('no_header');
-  for (const ws of wb.worksheets) {
-    const lines: SheetRow[] = [];
-    let tooMany = false;
-    ws.eachRow({ includeEmpty: false }, (r) => {
-      // Never hold more than the cap (+ the header scan) in memory.
-      if (lines.length > opts.maxRows + opts.headerScanRows) {
-        tooMany = true;
-        return;
-      }
-      const cells: string[] = [];
-      r.eachCell({ includeEmpty: true }, (cell, col) => {
-        cells[col - 1] = cellText(cell.value, cell.numFmt);
-      });
-      lines.push({ line: r.number, cells: Array.from(cells, (c) => c ?? '') });
-    });
-    try {
-      const table = tableFrom(lines, opts);
-      if (tooMany) throw new SheetTooManyRows(opts.maxRows);
-      return table;
-    } catch (e) {
-      if (e instanceof SheetTooManyRows) throw e;
-      if (!(e instanceof SheetUnreadable)) throw e;
-      if (
-        firstError instanceof SheetUnreadable &&
-        firstError.reason === 'no_header'
-      ) {
-        firstError = e;
-      }
-    }
+  return wb;
+}
+
+function rowCells(r: ExcelJS.Row): string[] {
+  const cells: string[] = [];
+  r.eachCell({ includeEmpty: true }, (cell, col) => {
+    cells[col - 1] = cellText(cell.value, cell.numFmt);
+  });
+  return Array.from(cells, (c) => c ?? '');
+}
+
+/** A worksheet's rows as text, never holding more than the cap (+ the header scan). */
+function sheetLines(
+  ws: ExcelJS.Worksheet,
+  opts: ReadTableOptions,
+): { lines: SheetRow[]; tooMany: boolean } {
+  const lines: SheetRow[] = [];
+  const cap = opts.maxRows + opts.headerScanRows;
+  let tooMany = false;
+  ws.eachRow({ includeEmpty: false }, (r) => {
+    if (lines.length > cap) tooMany = true;
+    else lines.push({ line: r.number, cells: rowCells(r) });
+  });
+  return { lines, tooMany };
+}
+
+/** One worksheet as a table, or why it isn't one (too many rows always throws). */
+function sheetTable(
+  ws: ExcelJS.Worksheet,
+  opts: ReadTableOptions,
+): SheetTable | SheetUnreadable {
+  const { lines, tooMany } = sheetLines(ws, opts);
+  try {
+    const table = tableFrom(lines, opts);
+    if (tooMany) throw new SheetTooManyRows(opts.maxRows);
+    return table;
+  } catch (e) {
+    if (e instanceof SheetUnreadable) return e;
+    throw e;
   }
-  throw firstError;
+}
+
+/**
+ * The first worksheet that is a table. None: the first reason other than
+ * "no header" (a sheet with a header but no rows says so), else "no header".
+ */
+async function readXlsx(
+  buffer: Buffer,
+  opts: ReadTableOptions,
+): Promise<SheetTable> {
+  const wb = await loadWorkbook(buffer);
+  const reasons: SheetUnreadable[] = [];
+  for (const ws of wb.worksheets) {
+    const out = sheetTable(ws, opts);
+    if (!(out instanceof SheetUnreadable)) return out;
+    reasons.push(out);
+  }
+  throw (
+    reasons.find((e) => e.reason !== 'no_header') ??
+    new SheetUnreadable('no_header')
+  );
 }

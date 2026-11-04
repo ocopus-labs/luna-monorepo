@@ -109,6 +109,70 @@ function roundTo(value: string, dp: number): number {
     .toNumber();
 }
 
+/** One cell being read: its trimmed text and how to report a problem. */
+interface Cell {
+  s: string;
+  kind: ImportFieldDef['kind'];
+  bad: (code: RowIssueCode, params?: RowIssue['params']) => FieldValue;
+  side: (side: 'dr' | 'cr') => void;
+}
+
+const inRange = (n: number | null, max: number) =>
+  n !== null && n >= 0 && n <= max;
+
+function readNumber(c: Cell): FieldValue {
+  const a = parseAmount(c.s);
+  if (!a) return c.bad('number_invalid');
+  if (a.side) c.side(a.side);
+  const rule = NUMBER_RULES[c.kind as keyof typeof NUMBER_RULES];
+  const n = roundTo(a.value, rule.dp);
+  return Math.abs(n) > rule.max
+    ? c.bad('number_too_large', { max: rule.max })
+    : n;
+}
+
+function readPercent(c: Cell): FieldValue {
+  const p = parsePercent(c.s);
+  return inRange(p, 100) ? p : c.bad('percent_invalid');
+}
+
+function readInteger(c: Cell): FieldValue {
+  const n = parseInteger(c.s);
+  return inRange(n, Number.MAX_SAFE_INTEGER) ? n : c.bad('integer_invalid');
+}
+
+function readCode(c: Cell): FieldValue {
+  if (isScientificCode(c.s)) return c.bad('scientific_code');
+  const code = parseCode(c.s);
+  return (code?.length ?? 0) > CODE_MAX
+    ? c.bad('too_long', { max: CODE_MAX })
+    : code;
+}
+
+function readText(c: Cell): FieldValue {
+  return c.s.length > TEXT_MAX
+    ? c.bad('too_long', { max: TEXT_MAX })
+    : c.s.replace(/\s+/g, ' ');
+}
+
+/**
+ * How each kind is read. Phones, emails and image URLs are kept as typed:
+ * the planners check them (a bad URL is only a warning).
+ */
+const READERS: Record<ImportFieldDef['kind'], (c: Cell) => FieldValue> = {
+  money: readNumber,
+  cost: readNumber,
+  quantity: readNumber,
+  percent: readPercent,
+  integer: readInteger,
+  date: (c) => parseDateKey(c.s) ?? c.bad('date_invalid'),
+  code: readCode,
+  phone: (c) => c.s,
+  email: (c) => c.s,
+  urls: (c) => c.s,
+  text: readText,
+};
+
 function readField(
   def: ImportFieldDef,
   raw: string,
@@ -116,50 +180,24 @@ function readField(
 ): FieldValue {
   const s = raw.trim();
   if (!s) return null;
-  const bad = (code: RowIssueCode, params?: RowIssue['params']): FieldValue => {
-    rec.issues.push({ code, field: def.key, ...(params && { params }) });
-    return null;
-  };
-  switch (def.kind) {
-    case 'money':
-    case 'cost':
-    case 'quantity': {
-      const a = parseAmount(s);
-      if (!a) return bad('number_invalid');
-      if (a.side) rec.sides[def.key] = a.side;
-      const rule = NUMBER_RULES[def.kind];
-      const n = roundTo(a.value, rule.dp);
-      return Math.abs(n) > rule.max
-        ? bad('number_too_large', { max: rule.max })
-        : n;
-    }
-    case 'percent': {
-      const p = parsePercent(s);
-      return p === null || p < 0 || p > 100 ? bad('percent_invalid') : p;
-    }
-    case 'integer': {
-      const n = parseInteger(s);
-      return n === null || n < 0 ? bad('integer_invalid') : n;
-    }
-    case 'date':
-      return parseDateKey(s) ?? bad('date_invalid');
-    case 'code': {
-      if (isScientificCode(s)) return bad('scientific_code');
-      const c = parseCode(s);
-      return c && c.length > CODE_MAX ? bad('too_long', { max: CODE_MAX }) : c;
-    }
-    case 'phone':
-    case 'email':
-      return s;
-    case 'urls':
-      // Split and checked by the item planner (bad URLs are warnings).
-      return s;
-    case 'text':
-      return s.length > TEXT_MAX
-        ? bad('too_long', { max: TEXT_MAX })
-        : s.replace(/\s+/g, ' ');
-  }
+  return READERS[def.kind]({
+    s,
+    kind: def.kind,
+    bad: (code, params) => {
+      rec.issues.push({ code, field: def.key, ...(params && { params }) });
+      return null;
+    },
+    side: (side) => {
+      rec.sides[def.key] = side;
+    },
+  });
 }
+
+/** A required field left blank (and not already reported unreadable). */
+const blankRequired = (def: ImportFieldDef, rec: ImportRecord) =>
+  def.required &&
+  rec.v[def.key] === null &&
+  !rec.issues.some((i) => i.field === def.key);
 
 /** The rows of a sheet as records of `entity` (required fields checked). */
 export function readRecords(
@@ -174,11 +212,7 @@ export function readRecords(
       const col = mapping[def.key];
       const raw = col === undefined ? '' : (row.cells[col] ?? '');
       rec.v[def.key] = readField(def, raw, rec);
-      if (
-        def.required &&
-        rec.v[def.key] === null &&
-        !rec.issues.some((i) => i.field === def.key)
-      ) {
+      if (blankRequired(def, rec)) {
         rec.issues.push({ code: 'required', field: def.key });
       }
     }

@@ -13,6 +13,62 @@ export interface ParsedAmount {
 const CURRENCY = /^(?:₹|rs\.?|inr)\s*/i;
 const SIDE = /\s*\b(dr|cr)\.?$/i;
 
+/** An amount cell being read: what is left of the text, its sign and side. */
+interface Reading {
+  s: string;
+  negative: boolean;
+  side: ParsedAmount['side'];
+}
+
+const flip = (a: Reading, s: string): Reading => ({
+  ...a,
+  negative: !a.negative,
+  s,
+});
+
+/** `12,345.00 Dr` → side `dr`. */
+function takeSide(a: Reading): Reading {
+  const m = SIDE.exec(a.s);
+  if (!m) return a;
+  const side = m[1].toLowerCase() as 'dr' | 'cr';
+  return { ...a, side, s: a.s.slice(0, m.index).trim() };
+}
+
+/** `(500)` is negative. */
+function takeParentheses(a: Reading): Reading {
+  return /^\(.*\)$/.test(a.s) ? flip(a, a.s.slice(1, -1).trim()) : a;
+}
+
+/** `-500` or `500-`. */
+function takeSign(a: Reading): Reading {
+  if (a.s.startsWith('-')) return flip(a, a.s.slice(1).trim());
+  return a.s.endsWith('-') ? flip(a, a.s.slice(0, -1).trim()) : a;
+}
+
+/** `₹ -1,23,456` → `-123456` → negative `123456`. */
+function stripCurrency(a: Reading): Reading {
+  const s = a.s.replace(CURRENCY, '').replace(/[\s,\u00a0]/g, '');
+  return s.startsWith('-') ? flip(a, s.slice(1)) : { ...a, s };
+}
+
+const NUMBER = /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+const ZERO = /^0(?:\.0*)?$/;
+
+/** Excel's `1.2E+3` as a plain decimal (6 dp at most). */
+function fromScientific(s: string): string | null {
+  const n = Number(s);
+  return Number.isFinite(n) ? n.toFixed(6).replace(/\.?0+$/, '') : null;
+}
+
+/** Digits as a canonical decimal string (`007` → `7`, `.5` → `0.5`), or null. */
+function canonical(s: string): string | null {
+  if (!NUMBER.test(s)) return null;
+  const plain = /e/i.test(s) ? fromScientific(s) : s;
+  if (plain === null) return null;
+  const value = plain.replace(/^0+(?=\d)/, '').replace(/\.$/, '');
+  return value.startsWith('.') ? `0${value}` : value;
+}
+
 /**
  * `1,23,456.50`, `₹ 1,23,456.50`, `Rs. 2,499`, `123456.5`, `(500)`,
  * `-500`, `500-`, `12,345.00 Dr`, `4,500 Cr`, Excel's `1.2E+3`. Commas are
@@ -22,42 +78,14 @@ const SIDE = /\s*\b(dr|cr)\.?$/i;
 export function parseAmount(
   raw: string | null | undefined,
 ): ParsedAmount | null {
-  let s = (raw ?? '').trim();
+  const s = (raw ?? '').trim();
   if (!s) return null;
-  let side: ParsedAmount['side'] = null;
-  const sideMatch = SIDE.exec(s);
-  if (sideMatch) {
-    side = sideMatch[1].toLowerCase() as 'dr' | 'cr';
-    s = s.slice(0, sideMatch.index).trim();
-  }
-  let negative = false;
-  if (/^\(.*\)$/.test(s)) {
-    negative = true;
-    s = s.slice(1, -1).trim();
-  }
-  if (s.startsWith('-')) {
-    negative = !negative;
-    s = s.slice(1).trim();
-  } else if (s.endsWith('-')) {
-    negative = !negative;
-    s = s.slice(0, -1).trim();
-  }
-  s = s.replace(CURRENCY, '').replace(/[\s,\u00a0]/g, '');
-  if (s.startsWith('-')) {
-    negative = !negative;
-    s = s.slice(1);
-  }
-  if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(s)) return null;
-  let value = s;
-  if (/e/i.test(s)) {
-    const n = Number(s);
-    if (!Number.isFinite(n)) return null;
-    value = n.toFixed(6).replace(/\.?0+$/, '');
-  }
-  value = value.replace(/^0+(?=\d)/, '').replace(/\.$/, '');
-  if (value.startsWith('.')) value = `0${value}`;
-  const zero = /^0(?:\.0*)?$/.test(value);
-  return { value: negative && !zero ? `-${value}` : value, side };
+  const start: Reading = { s, negative: false, side: null };
+  const a = stripCurrency(takeSign(takeParentheses(takeSide(start))));
+  const value = canonical(a.s);
+  if (value === null) return null;
+  const signed = a.negative && !ZERO.test(value) ? `-${value}` : value;
+  return { value: signed, side: a.side };
 }
 
 /** A percentage: `12`, `12%`, `12.5 %`. */
@@ -92,11 +120,16 @@ const MONTHS: Record<string, number> = {
   dec: 12,
 };
 
+const within = (n: number, lo: number, hi: number) => n >= lo && n <= hi;
+const daysIn = (y: number, m: number) =>
+  new Date(Date.UTC(y, m, 0)).getUTCDate();
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
 function dateKey(y: number, m: number, d: number): string | null {
-  if (y < 1900 || y > 2200 || m < 1 || m > 12 || d < 1) return null;
-  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  if (d > days) return null;
-  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  if (!within(y, 1900, 2200)) return null;
+  if (!within(m, 1, 12)) return null;
+  if (!within(d, 1, daysIn(y, m))) return null;
+  return `${y}-${pad2(m)}-${pad2(d)}`;
 }
 
 /**

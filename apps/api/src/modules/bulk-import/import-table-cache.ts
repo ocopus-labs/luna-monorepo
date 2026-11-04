@@ -30,23 +30,31 @@ export class ImportTableCache {
   ): Promise<SheetTable> {
     const key = `${entity}:${hash}`;
     const t = this.now();
-    // Expired entries go on every read, not only when the cache is full: a
-    // parsed customer sheet never outlives its ten minutes.
+    this.dropExpired(t);
+    // Anything still here is fresh (expired entries just went).
+    const hit = this.entries.get(key);
+    const table = hit ? hit.table : await parse();
+    // Re-inserted: the newest entry is the last to go.
+    this.entries.delete(key);
+    this.entries.set(key, { table, at: t });
+    this.dropOldest();
+    return table;
+  }
+
+  /**
+   * Expired entries go on every read, not only when the cache is full: a
+   * parsed customer sheet never outlives its ten minutes.
+   */
+  private dropExpired(t: number): void {
     for (const [k, e] of this.entries) {
       if (t - e.at >= TTL_MS) this.entries.delete(k);
     }
-    const hit = this.entries.get(key);
-    if (hit && t - hit.at < TTL_MS) {
-      this.entries.delete(key);
-      this.entries.set(key, { table: hit.table, at: t });
-      return hit.table;
-    }
-    const table = await parse();
-    this.entries.set(key, { table, at: t });
-    for (const k of this.entries.keys()) {
-      if (this.entries.size <= MAX_ENTRIES) break;
+  }
+
+  private dropOldest(): void {
+    const extra = this.entries.size - MAX_ENTRIES;
+    for (const k of [...this.entries.keys()].slice(0, Math.max(0, extra))) {
       this.entries.delete(k);
     }
-    return table;
   }
 }

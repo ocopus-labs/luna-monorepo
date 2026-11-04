@@ -40,6 +40,46 @@ import type {
 /** A batch writes up to 500 rows of catalog plus their stock links. */
 const ITEMS_TX = { timeout: 60_000, maxWait: 10_000 } as const;
 
+type StockChanges = Awaited<ReturnType<StockAvailabilityService['recompute']>>;
+
+/** One batch of item rows and what its write needs to know. */
+interface ItemsBatch {
+  ctx: ImportContext;
+  records: readonly ImportRecord[];
+  facts: BusinessFacts;
+  /** Retail with stock on: new variants get their own stock items. */
+  link: boolean;
+  lowThreshold: number;
+}
+
+interface ItemsWrite {
+  result: ApplyItemsResult;
+  menu: MenuData;
+  revision: number;
+  written: boolean;
+  stockChanges: StockChanges;
+}
+
+/** The batch's audit row: counts only. */
+function auditRow(b: ItemsBatch, applied: ApplyItemsResult) {
+  const count = (action: string) => applied.outcomes.filter((o) => o.action === action).length;
+  return {
+    businessId: b.ctx.businessId,
+    userId: b.ctx.actor.userId,
+    action: 'catalog.import',
+    resource: 'menu_item',
+    resourceId: b.ctx.businessId,
+    details: {
+      rows: b.records.length,
+      created: count('create'),
+      updated: count('update'),
+      categoriesCreated: applied.categoriesCreated,
+    } as object,
+    ipAddress: b.ctx.actor.ipAddress,
+    userAgent: b.ctx.actor.userAgent,
+  };
+}
+
 interface BusinessFacts {
   requiresKitchen: boolean;
   retail: boolean;
@@ -151,85 +191,20 @@ export class ItemsImporter implements EntityImporter {
     const { businessId } = ctx;
     const facts = await this.facts(businessId);
     const flags = await loadInventoryFlags(this.prisma, businessId);
-    const link = facts.retail && flags.enabled;
-    let out: {
-      result: ApplyItemsResult;
-      menu: MenuData;
-      revision: number;
-      written: boolean;
-      stockChanges: Awaited<ReturnType<StockAvailabilityService['recompute']>>;
+    const batch: ItemsBatch = {
+      ctx,
+      records,
+      facts,
+      link: facts.retail && flags.enabled,
+      lowThreshold: flags.settings.lowPortionThreshold,
     };
+    let out: ItemsWrite;
     try {
-      out = await this.prisma.$transaction(async (tx) => {
-        let result: ApplyItemsResult | null = null;
-        const write = await this.catalog.writeInExistingTx(
-          tx,
-          businessId,
-          (draft) => {
-            result = applyItemRows(draft, records, {
-              newId: uuidv4,
-              now: new Date().toISOString(),
-              requiresKitchen: facts.requiresKitchen,
-            });
-            return result.touchedItemIds.length ? result : NO_CATALOG_CHANGE;
-          },
-        );
-        const applied: ApplyItemsResult | null = result;
-        if (!applied) throw new Error('catalog mutation did not run');
-        const touched = write.menu.items.filter((i) =>
-          applied.touchedItemIds.includes(i.id),
-        );
-        const stockChanges = link
-          ? await this.linkStock(
-              tx,
-              businessId,
-              touched,
-              write.menu,
-              ctx.actor.userId,
-              flags.settings.lowPortionThreshold,
-            )
-          : [];
-        await tx.auditLog.create({
-          data: {
-            businessId,
-            userId: ctx.actor.userId,
-            action: 'catalog.import',
-            resource: 'menu_item',
-            resourceId: businessId,
-            details: {
-              rows: records.length,
-              created: applied.outcomes.filter((o) => o.action === 'create')
-                .length,
-              updated: applied.outcomes.filter((o) => o.action === 'update')
-                .length,
-              categoriesCreated: applied.categoriesCreated,
-            } as object,
-            ipAddress: ctx.actor.ipAddress,
-            userAgent: ctx.actor.userAgent,
-          },
-        });
-        return {
-          result: applied,
-          menu: write.menu,
-          revision: write.revision,
-          written: write.written,
-          stockChanges,
-        };
-      }, ITEMS_TX);
+      out = await this.prisma.$transaction((tx) => this.writeInTx(tx, batch), ITEMS_TX);
     } catch (e) {
       throw catalogWriteError(e);
     }
-    if (out.written) {
-      emitCatalogChanged(
-        this.events,
-        businessId,
-        out.revision,
-        catalogScopesForSections(['categories', 'items']),
-      );
-    }
-    if (flags.enabled && out.stockChanges.length) {
-      emitCatalogStockState(this.events, businessId, out.stockChanges);
-    }
+    this.announce(businessId, out, flags.enabled);
     // After the rows commit: the photos are fetched in the background and
     // never fail a row.
     const pending = await this.images.upsertTasks(
@@ -241,34 +216,70 @@ export class ItemsImporter implements EntityImporter {
     await this.images.enqueue(businessId, pending);
     return {
       outcomes: out.result.outcomes,
-      totals: {
-        categoriesCreated: out.result.categoriesCreated,
-        images: pending.length,
-      },
+      totals: { categoriesCreated: out.result.categoriesCreated, images: pending.length },
       notices: this.notices(out.result, out.menu, facts.retail),
     };
   }
 
+  /** The catalog write, the stock links and the audit row, in one transaction. */
+  private async writeInTx(tx: Prisma.TransactionClient, b: ItemsBatch): Promise<ItemsWrite> {
+    const { businessId } = b.ctx;
+    let result: ApplyItemsResult | null = null;
+    const write = await this.catalog.writeInExistingTx(tx, businessId, (draft) => {
+      result = applyItemRows(draft, b.records, {
+        newId: uuidv4,
+        now: new Date().toISOString(),
+        requiresKitchen: b.facts.requiresKitchen,
+      });
+      return result.touchedItemIds.length ? result : NO_CATALOG_CHANGE;
+    });
+    const applied: ApplyItemsResult | null = result;
+    if (!applied) throw new Error('catalog mutation did not run');
+    const touched = write.menu.items.filter((i) => applied.touchedItemIds.includes(i.id));
+    const stockChanges = b.link
+      ? await this.linkStock(tx, { batch: b, items: touched, menu: write.menu })
+      : [];
+    await tx.auditLog.create({ data: auditRow(b, applied) });
+    return {
+      result: applied,
+      menu: write.menu,
+      revision: write.revision,
+      written: write.written,
+      stockChanges,
+    };
+  }
+
+  /** `catalog:changed` and the stock state, after commit. */
+  private announce(businessId: string, out: ItemsWrite, inventoryOn: boolean): void {
+    if (out.written) {
+      emitCatalogChanged(
+        this.events,
+        businessId,
+        out.revision,
+        catalogScopesForSections(['categories', 'items']),
+      );
+    }
+    if (inventoryOn && out.stockChanges.length) {
+      emitCatalogStockState(this.events, businessId, out.stockChanges);
+    }
+  }
+
   private async linkStock(
     tx: Prisma.TransactionClient,
-    businessId: string,
-    items: readonly MenuItem[],
-    menu: MenuData,
-    userId: string,
-    lowThreshold: number,
-  ) {
-    const targets = items
+    w: { batch: ItemsBatch; items: readonly MenuItem[]; menu: MenuData },
+  ): Promise<StockChanges> {
+    const { businessId, actor } = w.batch.ctx;
+    const targets = w.items
       .filter((i) => i.variants?.length)
       .map((item) => ({
         item,
         variants: item.variants ?? [],
-        category:
-          menu.categories.find((c) => c.id === item.categoryId)?.name ?? '',
+        category: w.menu.categories.find((c) => c.id === item.categoryId)?.name ?? '',
       }));
     if (!targets.length) return [];
     // `skip`: a SKU an archived or non-retail stock item holds leaves that
     // variant unlinked rather than failing the batch.
-    const linked = await linkVariantStockInTx(tx, businessId, targets, userId, {
+    const linked = await linkVariantStockInTx(tx, businessId, targets, actor.userId, {
       unusable: 'skip',
     });
     if (!linked.linked) return [];
@@ -276,7 +287,7 @@ export class ItemsImporter implements EntityImporter {
       tx,
       businessId,
       { menuItemIds: linked.menuItemIds },
-      lowThreshold,
+      w.batch.lowThreshold,
     );
   }
 }

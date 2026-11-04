@@ -25,6 +25,21 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const lower = (s: string | null | undefined) =>
   (s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 
+const outcome = (
+  r: ImportRecord,
+  label: string,
+  action: RowOutcome['action'],
+  more: Partial<RowOutcome> = {},
+): RowOutcome => ({ line: r.line, label, action, issues: [], ...more });
+
+/** The side a Dr/Cr column names (`Dr`, `Dr.`, `debit`, `Cr`, `credit`). */
+function sideWord(cell: string | null): 'dr' | 'cr' | null {
+  const word = lower(cell).replace(/\.$/, '');
+  if (word.startsWith('dr') || word === 'debit') return 'dr';
+  if (word.startsWith('cr') || word === 'credit') return 'cr';
+  return null;
+}
+
 /**
  * The signed opening: `Dr`/`Cr` from the amount cell or the Dr/Cr column.
  * `owedSide` is the side on which the balance is owed in the business's
@@ -37,37 +52,44 @@ export function signedBalance(
 ): number | null {
   const amount = num(r, 'openingBalance');
   if (amount === null) return null;
-  const sideText = lower(text(r, 'balanceSide')).replace(/\.$/, '');
-  const side =
-    r.sides.openingBalance ??
-    (sideText.startsWith('dr') || sideText === 'debit'
-      ? 'dr'
-      : sideText.startsWith('cr') || sideText === 'credit'
-        ? 'cr'
-        : null);
+  const side = r.sides.openingBalance ?? sideWord(text(r, 'balanceSide'));
   return side && side !== owedSide ? -amount : amount;
 }
 
+/** Contact cells that are given but wrong (the forms' own rules). */
+const CONTACT_CHECKS: ReadonlyArray<{
+  field: string;
+  wrong: (v: string) => boolean;
+  issue: RowIssue;
+}> = [
+  {
+    field: 'email',
+    wrong: (v) => !EMAIL.test(v),
+    issue: { code: 'email_invalid', field: 'email' },
+  },
+  {
+    field: 'gstin',
+    wrong: (v) => !isValidGstin(v.toUpperCase()),
+    issue: { code: 'gstin_invalid', field: 'gstin' },
+  },
+  {
+    field: 'pincode',
+    wrong: (v) => !PIN.test(v),
+    issue: { code: 'pincode_invalid', field: 'pincode' },
+  },
+  {
+    // The customer and supplier forms keep a city to 100 characters.
+    field: 'city',
+    wrong: (v) => v.length > CITY_MAX,
+    issue: { code: 'too_long', field: 'city', params: { max: CITY_MAX } },
+  },
+];
+
 function contactIssues(r: ImportRecord): RowIssue[] {
-  const issues: RowIssue[] = [];
-  const email = text(r, 'email');
-  if (email && !EMAIL.test(email)) {
-    issues.push({ code: 'email_invalid', field: 'email' });
-  }
-  const gstin = text(r, 'gstin')?.toUpperCase();
-  if (gstin && !isValidGstin(gstin)) {
-    issues.push({ code: 'gstin_invalid', field: 'gstin' });
-  }
-  const pin = text(r, 'pincode');
-  if (pin && !PIN.test(pin)) {
-    issues.push({ code: 'pincode_invalid', field: 'pincode' });
-  }
-  // The customer and supplier forms keep a city to 100 characters.
-  const city = text(r, 'city');
-  if (city && city.length > CITY_MAX) {
-    issues.push({ code: 'too_long', field: 'city', params: { max: CITY_MAX } });
-  }
-  return issues;
+  return CONTACT_CHECKS.filter((c) => {
+    const v = text(r, c.field);
+    return v !== null && c.wrong(v);
+  }).map((c) => c.issue);
 }
 
 // ── Suppliers ──────────────────────────────────────────────────────────
@@ -124,23 +146,33 @@ export interface SupplierPlan {
 
 const codeKey = supplierCodeKey;
 
+type Optional = Exclude<
+  keyof SupplierFields,
+  'name' | 'openingBalance' | 'openingBalanceOn'
+>;
+
+/** How each optional supplier field is read off a row. */
+const SUPPLIER_READS: ReadonlyArray<[Optional, (r: ImportRecord) => unknown]> =
+  [
+    ['code', (r) => codeKey(text(r, 'code'))],
+    ['contactPerson', (r) => text(r, 'contactPerson')],
+    ['phone', (r) => text(r, 'phone')],
+    ['email', (r) => text(r, 'email')?.toLowerCase()],
+    ['taxId', (r) => text(r, 'gstin')?.toUpperCase()],
+    ['address', (r) => text(r, 'address')],
+    ['city', (r) => text(r, 'city')],
+    ['pincode', (r) => text(r, 'pincode')],
+    ['creditDays', (r) => num(r, 'creditDays')],
+  ];
+
+const given = (v: unknown) => v !== null && v !== undefined && v !== '';
+
 function supplierFields(r: ImportRecord, asOf: string): SupplierFields {
   const out: SupplierFields = { name: text(r, 'name').replace(/\s+/g, ' ') };
-  const put = <K extends keyof SupplierFields>(
-    k: K,
-    v: SupplierFields[K] | null,
-  ) => {
-    if (v !== null && v !== undefined && v !== '') out[k] = v;
-  };
-  put('code', codeKey(text(r, 'code')) ?? undefined);
-  put('contactPerson', text(r, 'contactPerson'));
-  put('phone', text(r, 'phone'));
-  put('email', text(r, 'email')?.toLowerCase() ?? null);
-  put('taxId', text(r, 'gstin')?.toUpperCase() ?? null);
-  put('address', text(r, 'address'));
-  put('city', text(r, 'city'));
-  put('pincode', text(r, 'pincode'));
-  put('creditDays', num(r, 'creditDays'));
+  for (const [key, read] of SUPPLIER_READS) {
+    const v = read(r);
+    if (given(v)) (out as unknown as Record<string, unknown>)[key] = v;
+  }
   const balance = signedBalance(r, 'cr');
   if (balance !== null) {
     out.openingBalance = balance;
@@ -149,50 +181,66 @@ function supplierFields(r: ImportRecord, asOf: string): SupplierFields {
   return out;
 }
 
-const SUPPLIER_COMPARE: Array<[keyof SupplierFields, keyof ExistingSupplier]> =
-  [
-    ['code', 'code'],
-    ['contactPerson', 'contactPerson'],
-    ['email', 'email'],
-    ['taxId', 'taxId'],
-    ['address', 'address'],
-    ['city', 'city'],
-    ['pincode', 'pincode'],
-    ['creditDays', 'creditDays'],
-  ];
+const SUPPLIER_COMPARE: ReadonlyArray<
+  keyof SupplierFields & keyof ExistingSupplier
+> = [
+  'code',
+  'contactPerson',
+  'email',
+  'taxId',
+  'address',
+  'city',
+  'pincode',
+  'creditDays',
+];
 
 const digits = (s: string | null | undefined) =>
   (s ?? '').replace(/\D/g, '').slice(-10);
 
-/** What a row changes on an existing supplier (field keys of the file). */
-function supplierChanges(
-  want: SupplierFields,
-  have: ExistingSupplier,
-): { patch: Partial<SupplierFields>; changes: string[] } {
-  const patch: Partial<SupplierFields> = {};
-  const changes: string[] = [];
-  for (const [k, h] of SUPPLIER_COMPARE) {
+interface Diff {
+  patch: Partial<SupplierFields>;
+  changes: string[];
+}
+
+function plainChanges(want: SupplierFields, have: ExistingSupplier, d: Diff) {
+  for (const k of SUPPLIER_COMPARE) {
     const v = want[k];
-    if (v === undefined) continue;
-    if (String(v) === String(have[h] ?? '')) continue;
-    (patch as Record<string, unknown>)[k] = v;
-    changes.push(k === 'taxId' ? 'gstin' : k);
+    if (v === undefined || String(v) === String(have[k] ?? '')) continue;
+    (d.patch as Record<string, unknown>)[k] = v;
+    d.changes.push(k === 'taxId' ? 'gstin' : k);
   }
-  if (want.phone !== undefined && digits(want.phone) !== digits(have.phone)) {
-    patch.phone = want.phone;
-    changes.push('phone');
-  }
-  if (
-    want.openingBalance !== undefined &&
-    (Number(have.openingBalance) !== want.openingBalance ||
-      (want.openingBalance !== 0 &&
-        have.openingBalanceOn !== want.openingBalanceOn))
-  ) {
-    patch.openingBalance = want.openingBalance;
-    patch.openingBalanceOn = want.openingBalanceOn;
-    changes.push('openingBalance');
-  }
-  return { patch, changes };
+}
+
+function phoneChange(want: SupplierFields, have: ExistingSupplier, d: Diff) {
+  if (want.phone === undefined || digits(want.phone) === digits(have.phone))
+    return;
+  d.patch.phone = want.phone;
+  d.changes.push('phone');
+}
+
+/** The opening moves when its amount does, or a non-zero one's date does. */
+function openingMoves(want: SupplierFields, have: ExistingSupplier): boolean {
+  if (want.openingBalance === undefined) return false;
+  if (Number(have.openingBalance) !== want.openingBalance) return true;
+  return (
+    want.openingBalance !== 0 && have.openingBalanceOn !== want.openingBalanceOn
+  );
+}
+
+function openingChange(want: SupplierFields, have: ExistingSupplier, d: Diff) {
+  if (!openingMoves(want, have)) return;
+  d.patch.openingBalance = want.openingBalance;
+  d.patch.openingBalanceOn = want.openingBalanceOn;
+  d.changes.push('openingBalance');
+}
+
+/** What a row changes on an existing supplier (field keys of the file). */
+function supplierChanges(want: SupplierFields, have: ExistingSupplier): Diff {
+  const d: Diff = { patch: {}, changes: [] };
+  plainChanges(want, have, d);
+  phoneChange(want, have, d);
+  openingChange(want, have, d);
+  return d;
 }
 
 /** Whole-file checks: a supplier named twice. */
@@ -201,63 +249,93 @@ export function prepareSupplierRows(records: readonly ImportRecord[]): void {
   flagDuplicates(records, (r) => codeKey(text(r, 'code')), 'code');
 }
 
+class SupplierPlanner {
+  readonly outcomes: RowOutcome[] = [];
+  readonly steps: SupplierStep[] = [];
+  private total = new Prisma.Decimal(0);
+  private readonly byCode: Map<string, ExistingSupplier>;
+  private readonly byName: Map<string, ExistingSupplier>;
+
+  constructor(
+    existing: readonly ExistingSupplier[],
+    private readonly asOf: string,
+  ) {
+    this.byCode = new Map(
+      existing.filter((s) => s.code).map((s) => [s.code, s]),
+    );
+    this.byName = new Map(existing.map((s) => [s.nameKey, s]));
+  }
+
+  get balance() {
+    return this.total.toFixed(2);
+  }
+
+  private find(want: SupplierFields) {
+    const byCode = want.code ? this.byCode.get(want.code) : undefined;
+    return byCode ?? this.byName.get(lower(want.name));
+  }
+
+  plan(r: ImportRecord): void {
+    const label = text(r, 'name') ?? '';
+    const issues = [...r.issues, ...contactIssues(r)];
+    if (issues.length) {
+      this.outcomes.push(outcome(r, label, 'error', { issues }));
+      return;
+    }
+    const want = supplierFields(r, this.asOf);
+    const have = this.find(want);
+    if (!have) {
+      this.write({ line: r.line, fields: want }, want.openingBalance);
+      this.outcomes.push(outcome(r, label, 'create'));
+      return;
+    }
+    this.planUpdate(r, label, want, have);
+  }
+
+  private planUpdate(
+    r: ImportRecord,
+    label: string,
+    want: SupplierFields,
+    have: ExistingSupplier,
+  ) {
+    const { patch, changes } = supplierChanges(want, have);
+    if (!changes.length) {
+      this.outcomes.push(outcome(r, label, 'skip'));
+      return;
+    }
+    if (changes.includes('openingBalance') && have.openingLocked) {
+      const issues: RowIssue[] = [
+        { code: 'opening_locked', field: 'openingBalance' },
+      ];
+      this.outcomes.push(outcome(r, label, 'error', { issues }));
+      return;
+    }
+    this.write(
+      { line: r.line, supplierId: have.id, fields: patch },
+      patch.openingBalance,
+    );
+    this.outcomes.push(outcome(r, label, 'update', { changes }));
+  }
+
+  private write(step: SupplierStep, opening: number | undefined) {
+    this.steps.push(step);
+    this.total = this.total.add(opening ?? 0);
+  }
+}
+
 /** Plan supplier rows against the outlet's suppliers (matched by code, then name). */
 export function planSupplierRows(
   records: readonly ImportRecord[],
   existing: readonly ExistingSupplier[],
   asOf: string,
 ): SupplierPlan {
-  const byCode = new Map(
-    existing.filter((s) => s.code).map((s) => [s.code, s]),
-  );
-  const byName = new Map(existing.map((s) => [s.nameKey, s]));
-  const outcomes: RowOutcome[] = [];
-  const steps: SupplierStep[] = [];
-  let balance = new Prisma.Decimal(0);
-  for (const r of records) {
-    const label = text(r, 'name') ?? '';
-    const issues = [...r.issues, ...contactIssues(r)];
-    if (issues.length) {
-      outcomes.push({ line: r.line, label, action: 'error', issues });
-      continue;
-    }
-    const want = supplierFields(r, asOf);
-    const have =
-      (want.code ? byCode.get(want.code) : undefined) ??
-      byName.get(lower(want.name));
-    if (!have) {
-      steps.push({ line: r.line, fields: want });
-      balance = balance.add(want.openingBalance ?? 0);
-      outcomes.push({ line: r.line, label, action: 'create', issues: [] });
-      continue;
-    }
-    const { patch, changes } = supplierChanges(want, have);
-    if (!changes.length) {
-      outcomes.push({ line: r.line, label, action: 'skip', issues: [] });
-      continue;
-    }
-    if (changes.includes('openingBalance') && have.openingLocked) {
-      outcomes.push({
-        line: r.line,
-        label,
-        action: 'error',
-        issues: [{ code: 'opening_locked', field: 'openingBalance' }],
-      });
-      continue;
-    }
-    steps.push({ line: r.line, supplierId: have.id, fields: patch });
-    if (patch.openingBalance !== undefined) {
-      balance = balance.add(patch.openingBalance);
-    }
-    outcomes.push({
-      line: r.line,
-      label,
-      action: 'update',
-      changes,
-      issues: [],
-    });
-  }
-  return { outcomes, steps, balance: balance.toFixed(2) };
+  const planner = new SupplierPlanner(existing, asOf);
+  for (const r of records) planner.plan(r);
+  return {
+    outcomes: planner.outcomes,
+    steps: planner.steps,
+    balance: planner.balance,
+  };
 }
 
 // ── Customers ──────────────────────────────────────────────────────────
@@ -303,6 +381,109 @@ export function prepareCustomerRows(records: readonly ImportRecord[]): void {
   flagDuplicates(records, customerPhoneOf, 'phone');
 }
 
+/** The optional contact fields a new customer takes from its row. */
+const CUSTOMER_READS: ReadonlyArray<
+  [
+    keyof Omit<CustomerImportRow, 'line' | 'name' | 'phoneE164'>,
+    (r: ImportRecord) => string | undefined,
+  ]
+> = [
+  ['email', (r) => text(r, 'email')?.toLowerCase()],
+  ['taxId', (r) => text(r, 'gstin')?.toUpperCase()],
+  ['city', (r) => text(r, 'city') ?? undefined],
+  ['pincode', (r) => text(r, 'pincode') ?? undefined],
+];
+
+function newCustomer(
+  r: ImportRecord,
+  label: string,
+  e164: string,
+): CustomerImportRow {
+  const row: CustomerImportRow = {
+    line: r.line,
+    name: label.replace(/\s+/g, ' '),
+    phoneE164: e164,
+  };
+  for (const [key, read] of CUSTOMER_READS) {
+    const v = read(r);
+    if (v) row[key] = v;
+  }
+  return row;
+}
+
+class CustomerPlanner {
+  readonly outcomes: RowOutcome[] = [];
+  readonly creates: CustomerImportRow[] = [];
+  readonly balances: CustomerPlan['balances'] = [];
+  private total = new Prisma.Decimal(0);
+
+  constructor(private readonly lookups: CustomerLookups) {}
+
+  get balance() {
+    return this.total.toFixed(2);
+  }
+
+  /** The balance's own problem: an advance (Cr), or balances can't be taken. */
+  private balanceIssue(amount: number | null): RowIssue | null {
+    if (amount !== null && amount < 0) {
+      return { code: 'balance_side', field: 'openingBalance' };
+    }
+    const blocked = amount ? this.lookups.balancesBlocked : null;
+    return blocked ? { code: blocked, field: 'openingBalance' } : null;
+  }
+
+  private issuesOf(
+    r: ImportRecord,
+    e164: string | null,
+    amount: number | null,
+  ) {
+    const issues = [...r.issues, ...contactIssues(r)];
+    if (text(r, 'phone') && !e164) {
+      issues.push({ code: 'phone_invalid', field: 'phone' });
+    }
+    const balance = this.balanceIssue(amount);
+    if (balance) issues.push(balance);
+    return issues;
+  }
+
+  /**
+   * Whether the row moves the customer's draft opening: a new amount owed,
+   * or 0 for a customer on the draft (a corrected file clears it).
+   */
+  private balanceMoves(id: string | undefined, amount: number | null): boolean {
+    const onDraft = id ? this.lookups.draftOpenings.get(id) : undefined;
+    if (amount === 0) return onDraft !== undefined;
+    return amount !== null && amount > 0 && onDraft !== amount;
+  }
+
+  plan(r: ImportRecord): void {
+    const label = text(r, 'name') ?? '';
+    const e164 = customerPhoneOf(r);
+    const amount = signedBalance(r, 'dr');
+    const issues = this.issuesOf(r, e164, amount);
+    if (issues.length || !e164) {
+      this.outcomes.push(outcome(r, label, 'error', { issues }));
+      return;
+    }
+    const id = this.lookups.existing.get(e164);
+    const moves = this.balanceMoves(id, amount);
+    if (moves) {
+      this.balances.push({ line: r.line, phoneE164: e164, amount });
+      this.total = this.total.add(amount);
+    }
+    if (!id) {
+      this.creates.push(newCustomer(r, label, e164));
+      this.outcomes.push(outcome(r, label, 'create'));
+      return;
+    }
+    this.outcomes.push(
+      moves
+        ? outcome(r, label, 'update', { changes: ['openingBalance'] })
+        : outcome(r, label, 'skip'),
+    );
+  }
+}
+
 /**
  * Plan customer rows. Phones are resolved to E.164 here and only travel on
  * as values for the encrypted writer; a row's label is the name alone.
@@ -311,64 +492,12 @@ export function planCustomerRows(
   records: readonly ImportRecord[],
   lookups: CustomerLookups,
 ): CustomerPlan {
-  const e164Of = new Map<ImportRecord, string | null>();
-  for (const r of records) e164Of.set(r, customerPhoneOf(r));
-  const outcomes: RowOutcome[] = [];
-  const creates: CustomerImportRow[] = [];
-  const balances: CustomerPlan['balances'] = [];
-  let balance = new Prisma.Decimal(0);
-  for (const r of records) {
-    const label = text(r, 'name') ?? '';
-    const issues = [...r.issues, ...contactIssues(r)];
-    const e164 = e164Of.get(r);
-    if (text(r, 'phone') && !e164) {
-      issues.push({ code: 'phone_invalid', field: 'phone' });
-    }
-    const amount = signedBalance(r, 'dr');
-    if (amount !== null && amount < 0) {
-      issues.push({ code: 'balance_side', field: 'openingBalance' });
-    } else if (amount && lookups.balancesBlocked) {
-      issues.push({ code: lookups.balancesBlocked, field: 'openingBalance' });
-    }
-    if (issues.length || !e164) {
-      outcomes.push({ line: r.line, label, action: 'error', issues });
-      continue;
-    }
-    const id = lookups.existing.get(e164);
-    const onDraft = id ? lookups.draftOpenings.get(id) : undefined;
-    const owes = amount !== null && amount > 0;
-    // A balance of 0 for a customer on the draft clears it (a corrected file).
-    const clears = amount === 0 && onDraft !== undefined;
-    const balanceChanges = (owes && onDraft !== amount) || clears;
-    if (balanceChanges) {
-      balances.push({ line: r.line, phoneE164: e164, amount });
-      balance = balance.add(amount);
-    }
-    if (!id) {
-      const row: CustomerImportRow = {
-        line: r.line,
-        name: label.replace(/\s+/g, ' '),
-        phoneE164: e164,
-      };
-      const email = text(r, 'email')?.toLowerCase();
-      const taxId = text(r, 'gstin')?.toUpperCase();
-      if (email) row.email = email;
-      if (taxId) row.taxId = taxId;
-      if (text(r, 'city')) row.city = text(r, 'city')!;
-      if (text(r, 'pincode')) row.pincode = text(r, 'pincode')!;
-      creates.push(row);
-      outcomes.push({ line: r.line, label, action: 'create', issues: [] });
-    } else if (balanceChanges) {
-      outcomes.push({
-        line: r.line,
-        label,
-        action: 'update',
-        changes: ['openingBalance'],
-        issues: [],
-      });
-    } else {
-      outcomes.push({ line: r.line, label, action: 'skip', issues: [] });
-    }
-  }
-  return { outcomes, creates, balances, balance: balance.toFixed(2) };
+  const planner = new CustomerPlanner(lookups);
+  for (const r of records) planner.plan(r);
+  return {
+    outcomes: planner.outcomes,
+    creates: planner.creates,
+    balances: planner.balances,
+    balance: planner.balance,
+  };
 }

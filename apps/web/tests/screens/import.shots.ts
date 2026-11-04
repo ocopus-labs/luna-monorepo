@@ -39,6 +39,31 @@ function ean13(body: string): string {
   return body + String((10 - (sum % 10)) % 10);
 }
 
+const NAMES = ['Denim jacket', 'Oxford shirt', 'Linen kurta', 'Chino trousers', 'Polo tee', 'Hoodie', 'Cargo shorts', 'Henley tee'];
+const GROUPS = ['Jackets', 'Shirts', 'Ethnic', 'Trousers', 'T-shirts', 'Winterwear', 'Shorts', 'T-shirts'];
+const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2 });
+
+/** One Vasy row; rows 7, 30 and 55 carry a problem to fix. */
+function itemRow(n: number, c: { s: number; colour: string; size: string }): (string | number)[] {
+  const price = 799 + (c.s % 8) * 200;
+  const good = ean13(`89012${String(n).padStart(7, '0')}`);
+  const barcode = n === 7 ? good.slice(0, 12) + String((Number(good[12]) + 1) % 10) : good;
+  const rate = n === 30 ? money(price + 900) : money(price);
+  return [
+    `TZ-${c.s}`,
+    `${NAMES[c.s % 8]} ${c.s + 1}`,
+    GROUPS[c.s % 8] ?? '',
+    n === 55 ? '' : c.size,
+    c.colour,
+    `TZ${c.s}-${c.colour.slice(0, 3).toUpperCase()}-${c.size}`,
+    barcode,
+    rate,
+    `₹ ${(price + 200).toLocaleString('en-IN')}`,
+    '6205',
+    '12%',
+  ];
+}
+
 /** 100 styles × 12 variants of a Vasy item list, with a few rows to fix. */
 async function vasyItems(): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
@@ -48,25 +73,12 @@ async function vasyItems(): Promise<Buffer> {
   ws.addRow(['Item list as on 31-10-2026 · Andheri']);
   ws.addRow([]);
   ws.addRow(['Design No', 'Item Name', 'Group', 'Size', 'Color', 'Item Code', 'Barcode', 'Sale Rate', 'MRP', 'HSN Code', 'GST %']);
-  const names = ['Denim jacket', 'Oxford shirt', 'Linen kurta', 'Chino trousers', 'Polo tee', 'Hoodie', 'Cargo shorts', 'Henley tee'];
-  const groups = ['Jackets', 'Shirts', 'Ethnic', 'Trousers', 'T-shirts', 'Winterwear', 'Shorts', 'T-shirts'];
-  let n = 0;
-  for (let s = 0; s < 100; s++) {
-    for (const colour of ['Indigo', 'Black']) {
-      for (const size of ['S', 'M', 'L', 'XL', 'XXL', '3XL']) {
-        const price = 799 + (s % 8) * 200;
-        const code = `TZ${s}-${colour.slice(0, 3).toUpperCase()}-${size}`;
-        let barcode = ean13(`89012${String(n).padStart(7, '0')}`);
-        let rate: string | number = price.toLocaleString('en-IN', { minimumFractionDigits: 2 });
-        let sizeCell = size;
-        if (n === 7) barcode = barcode.slice(0, 12) + String((Number(barcode[12]) + 1) % 10);
-        if (n === 30) rate = (price + 900).toLocaleString('en-IN');
-        if (n === 55) sizeCell = '';
-        ws.addRow([`TZ-${s}`, `${names[s % 8]} ${s + 1}`, groups[s % 8], sizeCell, colour, code, barcode, rate, `₹ ${(price + 200).toLocaleString('en-IN')}`, '6205', '12%']);
-        n++;
-      }
-    }
-  }
+  const combos = Array.from({ length: 100 }, (_, s) => s).flatMap((s) =>
+    ['Indigo', 'Black'].flatMap((colour) =>
+      ['S', 'M', 'L', 'XL', 'XXL', '3XL'].map((size) => ({ s, colour, size })),
+    ),
+  );
+  combos.forEach((c, n) => ws.addRow(itemRow(n, c)));
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 

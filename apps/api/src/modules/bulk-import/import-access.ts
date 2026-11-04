@@ -55,27 +55,36 @@ export function assertImportWritable(state?: BusinessFeatureState): void {
   });
 }
 
+const FEATURE_OFF_MESSAGE: Record<ImportEntity, string> = {
+  items: 'Turn on the catalog in Settings › Features to import products.',
+  stock:
+    'Turn on Inventory in Settings › Features to import stock or suppliers.',
+  suppliers:
+    'Turn on Inventory in Settings › Features to import stock or suppliers.',
+  customers: '',
+};
+
+/** RX-08: a warehouse sells nothing, so it has no customers to import. */
+function assertSells(entity: ImportEntity, state?: BusinessFeatureState): void {
+  if (entity !== 'customers' || !isWarehouse(state?.businessKind)) return;
+  throw new ConflictException({
+    code: 'WAREHOUSE_NO_SALES',
+    message:
+      "This business is a warehouse, so it doesn't sell. Import customers at a store.",
+  });
+}
+
 export function assertImportFeature(
   entity: ImportEntity,
   featureOn: (slug: string) => boolean,
   state?: BusinessFeatureState,
 ): void {
-  // RX-08: a warehouse sells nothing, so it has no customers to import.
-  if (entity === 'customers' && isWarehouse(state?.businessKind)) {
-    throw new ConflictException({
-      code: 'WAREHOUSE_NO_SALES',
-      message:
-        "This business is a warehouse, so it doesn't sell. Import customers at a store.",
-    });
-  }
+  assertSells(entity, state);
   const needed = IMPORT_FEATURES[entity];
   if (!needed.length || needed.some(featureOn)) return;
   throw new ForbiddenException({
     code: 'IMPORT_FEATURE_OFF',
-    message:
-      entity === 'items'
-        ? 'Turn on the catalog in Settings › Features to import products.'
-        : 'Turn on Inventory in Settings › Features to import stock or suppliers.',
+    message: FEATURE_OFF_MESSAGE[entity],
     details: { feature: needed[0] },
   });
 }
