@@ -122,6 +122,15 @@ const STATES: Readonly<Record<string, StateBuilder>> = {
   NOTHING_TO_REGENERATE: messageGone,
   NO_PROVIDER: providerDown,
   PROVIDER_ERROR: providerDown,
+  // Every enabled model refused before answering (data policy, key,
+  // credits). Repeats on every try, so no Retry button: that is what turned
+  // a 404 into a regenerate loop (2026-11-04).
+  MODEL_UNAVAILABLE: () => ({
+    kind: 'error',
+    title: m.ai_u4_model_title(),
+    body: m.ai_u4_model_body(),
+    icon: 'unreachable',
+  }),
   // The server's kill switch (compliance PR-1): never name the setting.
   ASSISTANT_NOT_AVAILABLE: () => ({
     kind: 'blocked',

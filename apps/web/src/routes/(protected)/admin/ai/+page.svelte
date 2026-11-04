@@ -5,6 +5,7 @@
     fetchAiModels,
     fetchAiProviders,
     formatDateTime,
+    setAiModelDefault,
     setAiModelEnabled,
     setAiProviderEnabled,
     syncAiModels,
@@ -48,7 +49,8 @@
    * the variable only in the footnote, for the engineer who sets it. Every
    * change is audited and followed by an uncached re-read, so a
    * default-model side effect shows at once. Newly synced OpenRouter models
-   * arrive switched on (AI-11), which the sync copy says.
+   * arrive switched off (BE-AI-10). A model the assistant can't use (no
+   * zero-data-retention endpoint, or a recent failure) says why in its row.
    */
   const env = publicEnv();
   const client = browserStaffClient();
@@ -125,13 +127,28 @@
     }
   }
 
+  async function makeDefault(m: AiModel) {
+    busy = { ...busy, [m.id]: true };
+    try {
+      await setAiModelDefault(client, m.id);
+      toast.success(`${m.label} is now the default`);
+    } catch (error) {
+      toast.error(`Couldn’t make ${m.label} the default`, {
+        description: toPresentedError(error).message,
+      });
+    } finally {
+      busy = { ...busy, [m.id]: false };
+      await reread();
+    }
+  }
+
   let syncing = $state(false);
   async function sync() {
     syncing = true;
     try {
       const r = await syncAiModels(client);
       toast.success('Models synced', {
-        description: `${count(r.openrouter.synced)} free OpenRouter models, ${count(r.total)} in the catalog. New ones are switched on.`,
+        description: `${count(r.openrouter.synced)} OpenRouter models that can use tools, ${count(r.total)} in the catalog. New ones stay off until you switch them on.`,
       });
     } catch (error) {
       toast.error('Couldn’t sync models', { description: toPresentedError(error).message });
@@ -247,11 +264,27 @@
         header: 'Kind',
         value: (m) => m.modality.charAt(0).toUpperCase() + m.modality.slice(1),
         sub: (m) =>
-          [m.isFree ? 'Free' : null, m.supportsTools ? null : 'No tools']
+          [m.isFree ? 'Free' : 'Paid', m.supportsTools ? null : 'No tools']
             .filter(Boolean)
             .join(' · ') || null,
         def: { size: 140 },
       }),
+      {
+        id: 'issue',
+        header: 'Status',
+        enableSorting: false,
+        size: 300,
+        meta: { label: 'Status' },
+        // Exceptions only: why the assistant is skipping this model.
+        cell: ({ row }) => {
+          const m = row.original;
+          return renderComponent(Cell, {
+            value: m.issue ? (m.enabled ? 'Not used' : 'Can’t be used') : null,
+            sub: m.issue ? shortError(m.issue) : null,
+            tone: m.issue ? (m.enabled ? 'destructive' : 'warning') : 'default',
+          });
+        },
+      } satisfies ColumnDef<AiModel>,
       textColumn<AiModel>({
         id: 'contextWindow',
         header: 'Context',
@@ -270,6 +303,13 @@
         meta: { label: 'On' },
         cell: ({ row }) => renderSnippet(modelSwitch, row.original),
       } satisfies ColumnDef<AiModel>,
+      actionsColumn<AiModel>({
+        label: (m) => m.label,
+        actions: (m) =>
+          m.enabled && !m.isDefault && m.supportsTools && m.modality === 'text'
+            ? [{ label: 'Make default', icon: 'check' as const, onSelect: () => void makeDefault(m) }]
+            : [],
+      }),
     ],
   });
 </script>
@@ -352,7 +392,7 @@
   <Section
     title="Models"
     count={models.data ? modelRows.length : null}
-    description="Sync pulls OpenRouter’s free models that can use tools. New ones are switched on; ones no longer free are switched off."
+    description="Sync pulls OpenRouter’s models that can use tools: free ones, and paid ones with a zero-data-retention endpoint. New ones stay off; ones gone or no longer free are switched off. The default is tried first, then the next one on."
   >
     {#snippet actions()}
       <Button variant="outline" loading={syncing} onclick={sync}>
@@ -373,7 +413,7 @@
         <PageEmpty
           kind="first-run"
           title="No models yet"
-          description="Sync to fetch OpenRouter’s free models. The assistant needs at least one model that’s on."
+          description="Sync to fetch OpenRouter’s models. The assistant needs at least one model that’s on."
           action={{ label: 'Sync models', icon: 'refresh', onclick: sync }}
         />
       {/snippet}

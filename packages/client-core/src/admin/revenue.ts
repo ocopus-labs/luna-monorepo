@@ -319,6 +319,13 @@ export async function setAiModelEnabled(
   );
 }
 
+/** Make a switched-on model its provider's default (the one tried first). */
+export async function setAiModelDefault(client: PolicyClient, id: string): Promise<void> {
+  await unwrap(
+    client.api.POST('/api/v1/admin/ai/models/{id}/default', { params: { path: { id } } }),
+  );
+}
+
 export function syncAiModels(client: PolicyClient): Promise<AiModelSync> {
   return unwrap(client.api.POST('/api/v1/admin/ai/models/sync'));
 }

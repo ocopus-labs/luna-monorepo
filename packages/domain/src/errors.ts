@@ -2533,6 +2533,24 @@ export const ERROR_CODES = {
     description:
       "The AI provider failed mid-answer (stream error part only; the partial turn is saved).",
   },
+  MODEL_UNAVAILABLE: {
+    httpStatus: null,
+    area: "assistant",
+    description:
+      "Every enabled AI model refused the request before answering (data policy, key, credits, rate limit); stream error part only, the question is saved. Admin › AI shows each model's reason.",
+  },
+  MODEL_NOT_ZDR: {
+    httpStatus: 400,
+    area: "assistant",
+    description:
+      "Admin › AI: the model has no zero-data-retention endpoint on OpenRouter, so it can't be switched on (compliance PR-1 routing).",
+  },
+  MODEL_NOT_DEFAULTABLE: {
+    httpStatus: 400,
+    area: "assistant",
+    description:
+      "Admin › AI: only a switched-on, tool-capable text model can be a provider's default.",
+  },
   INVALID_FEEDBACK_TARGET: {
     httpStatus: 400,
     area: "assistant",

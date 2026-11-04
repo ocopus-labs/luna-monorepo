@@ -54,6 +54,11 @@ export class AiModule implements OnModuleInit {
       await this.providers.syncRegistry();
       await this.catalog.seedStaticModels();
       await this.warnFreeTierInProduction();
+      // OpenRouter's zero-data-retention list, so the first chat turn already
+      // skips models it can't serve. Not awaited: boot never waits on it.
+      if (!isFakeAiActive() && process.env.NODE_ENV !== 'test') {
+        void this.catalog.refreshZdr();
+      }
     } catch (err) {
       // Never block boot on this — the POS must start even if AI config is
       // broken or the DB is mid-migration.

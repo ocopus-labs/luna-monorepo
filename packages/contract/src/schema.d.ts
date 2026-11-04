@@ -284,8 +284,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Re-seed static catalogs and re-pull OpenRouter's free tool-capable list.
-         *     New models arrive enabled (AI-11); models no longer free are disabled.
+         * Re-seed static catalogs and re-pull OpenRouter's tool-capable list (free,
+         *     plus paid models with a zero-data-retention endpoint). New models arrive
+         *     disabled (BE-AI-10); models gone or no longer free are switched off.
          */
         post: operations["AiAdminController_syncModels"];
         delete?: never;
@@ -308,6 +309,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["AiAdminController_setModelEnabled"];
+        trace?: never;
+    };
+    "/api/v1/admin/ai/models/{id}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a switched-on model its provider's default (tried first). */
+        post: operations["AiAdminController_setModelDefault"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/ai/providers": {
@@ -17271,6 +17289,11 @@ export interface components {
             id: string;
             isDefault: boolean;
             isFree: boolean;
+            /**
+             * @description Why the assistant is not using this model right now (no
+             *     zero-data-retention endpoint, or a recent failure), or null.
+             */
+            issue: string | null;
             label: string;
             /** @description text | transcription | speech */
             modality: string;
@@ -36855,6 +36878,27 @@ export interface operations {
                 "application/json": components["schemas"]["SetEnabledDto"];
             };
         };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModelMutationDto"];
+                };
+            };
+        };
+    };
+    AiAdminController_setModelDefault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {

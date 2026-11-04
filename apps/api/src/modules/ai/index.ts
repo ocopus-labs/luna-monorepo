@@ -6,3 +6,4 @@ export * from './provider-registry';
 export * from './prompt-compat';
 export * from './dto';
 export { FAKE_PROVIDER_SLUG } from './testing/fake-provider';
+export * from './model-fallback';

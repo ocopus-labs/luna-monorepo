@@ -4877,6 +4877,11 @@
           "isFree": {
             "type": "boolean"
           },
+          "issue": {
+            "description": "Why the assistant is not using this model right now (no\nzero-data-retention endpoint, or a recent failure), or null.",
+            "nullable": true,
+            "type": "string"
+          },
           "label": {
             "type": "string"
           },
@@ -4910,7 +4915,8 @@
           "enabled",
           "isDefault",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "issue"
         ],
         "type": "object"
       },
@@ -69401,7 +69407,7 @@
             "description": ""
           }
         },
-        "summary": "Re-seed static catalogs and re-pull OpenRouter's free tool-capable list.\nNew models arrive enabled (AI-11); models no longer free are disabled.",
+        "summary": "Re-seed static catalogs and re-pull OpenRouter's tool-capable list (free,\nplus paid models with a zero-data-retention endpoint). New models arrive\ndisabled (BE-AI-10); models gone or no longer free are switched off.",
         "tags": [
           "AiAdmin"
         ]
@@ -69442,6 +69448,37 @@
             "description": ""
           }
         },
+        "tags": [
+          "AiAdmin"
+        ]
+      }
+    },
+    "/api/v1/admin/ai/models/{id}/default": {
+      "post": {
+        "operationId": "AiAdminController_setModelDefault",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiModelMutationDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Make a switched-on model its provider's default (tried first).",
         "tags": [
           "AiAdmin"
         ]

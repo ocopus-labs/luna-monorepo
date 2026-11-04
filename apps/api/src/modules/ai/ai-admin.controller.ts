@@ -149,9 +149,26 @@ export class AiAdminController {
     return { model };
   }
 
+  /** Make a switched-on model its provider's default (tried first). */
+  @Post('models/:id/default')
+  @ApiOkResponse({ type: AiModelMutationDto })
+  async setModelDefault(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<AiModelMutationDto> {
+    const model = await this.catalog.setDefault(id);
+    await this.audit(session, req, 'admin.ai.model_default', 'ai_model', id, {
+      isDefault: true,
+      modelId: model.modelId,
+    });
+    return { model };
+  }
+
   /**
-   * Re-seed static catalogs and re-pull OpenRouter's free tool-capable list.
-   * New models arrive enabled (AI-11); models no longer free are disabled.
+   * Re-seed static catalogs and re-pull OpenRouter's tool-capable list (free,
+   * plus paid models with a zero-data-retention endpoint). New models arrive
+   * disabled (BE-AI-10); models gone or no longer free are switched off.
    */
   @Post('models/sync')
   @Throttle({ default: { limit: 3, ttl: 60_000 } })

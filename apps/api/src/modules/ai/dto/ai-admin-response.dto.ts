@@ -55,6 +55,11 @@ export class AiModelDto {
   isDefault: boolean;
   createdAt: Date;
   updatedAt: Date;
+  /**
+   * Why the assistant is not using this model right now (no
+   * zero-data-retention endpoint, or a recent failure), or null.
+   */
+  issue: string | null;
 }
 
 export class AiModelListDto {

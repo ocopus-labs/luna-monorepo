@@ -152,16 +152,16 @@ export const AI_PROVIDERS: AiProviderDefinition[] = [
   },
   {
     slug: 'openrouter',
-    label: 'OpenRouter (free tier)',
+    label: 'OpenRouter',
     envVar: 'OPENROUTER_API_KEY',
     modalities: ['text'],
     fallbackOrder: 30,
     maxTools: 120,
     keyUrl: 'https://openrouter.ai/keys',
     notes:
-      'Last rung. Free models only (:free suffix). Globally capped at 20 req/min and 50 req/day per account until $10 lifetime credits are purchased (then 1000/day) — not viable as a primary provider.',
-    // Synced live from https://openrouter.ai/api/v1/models, filtered to
-    // pricing.prompt === '0' && supported_parameters.includes('tools').
+      'Every request is routed to zero-data-retention endpoints only, so models without one (stealth/preview models) are refused. Free models are capped at 20 req/min and 50 req/day per account until $10 of credits are bought (then 1000/day); paid ZDR models need credits.',
+    // Synced live from https://openrouter.ai/api/v1/models: tool-capable
+    // models that are free, or paid with an endpoint in /endpoints/zdr.
     seedModels: [
       {
         modelId: 'openrouter/free',
