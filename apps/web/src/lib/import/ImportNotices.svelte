@@ -25,5 +25,11 @@
     </Alert>
   {:else if n.code === 'plain_items_no_stock'}
     <Alert tone="info" role="none">{m.import_notice_plain_items()}</Alert>
+  {:else if n.code === 'stock_dated'}
+    <Alert tone="info" role="none">
+      {m.import_notice_stock_dated({ date: n.goLiveDate ? formatDayKey(n.goLiveDate) : '' })}
+    </Alert>
+  {:else if n.code === 'stock_after_opening'}
+    <Alert tone="warning" role="none">{m.import_notice_stock_after_opening()}</Alert>
   {/if}
 {/each}

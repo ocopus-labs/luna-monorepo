@@ -608,6 +608,11 @@
         "reason": "business_blocked",
         "write": false
       },
+      "import": {
+        "read": false,
+        "reason": "business_blocked",
+        "write": false
+      },
       "brand": {
         "read": false,
         "reason": "business_blocked",

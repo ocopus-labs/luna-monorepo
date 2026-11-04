@@ -8,6 +8,7 @@ import {
   loadInventoryFlags,
   postMovements,
 } from 'src/modules/inventory';
+import { LedgerOpeningService, endOfDayExclusive } from 'src/modules/ledger';
 import { PrismaService } from 'src/modules/prisma';
 import {
   openingKey,
@@ -20,7 +21,12 @@ import {
   type StockLookups,
 } from './import-stock';
 import type { ImportRecord } from './import-records';
-import type { EntityImporter, ImportContext, ImportResult } from './importer';
+import type {
+  EntityImporter,
+  ImportContext,
+  ImportNotice,
+  ImportResult,
+} from './importer';
 
 type Db = PrismaService | Prisma.TransactionClient;
 
@@ -45,16 +51,56 @@ export class StockImporter implements EntityImporter {
     private readonly prisma: PrismaService,
     private readonly availability: StockAvailabilityService,
     private readonly events: EventEmitter2,
+    private readonly opening: LedgerOpeningService,
   ) {}
+
+  /**
+   * When opening stock is dated: on the opening balances' go-live day while
+   * they are a draft (the last second of that day, so the books count it
+   * in the stock the wizard moves into equity), otherwise now. A posted
+   * opening means this stock arrives after go-live: an adjustment today.
+   */
+  private async dating(
+    businessId: string,
+  ): Promise<{ at?: Date; notice: ImportNotice | null }> {
+    const target = await this.opening.importTarget(businessId);
+    if (target.status === 'posted') {
+      return { notice: { code: 'stock_after_opening' } };
+    }
+    if (target.status !== 'draft' || !target.goLiveDate) {
+      return { notice: null };
+    }
+    const biz = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { timezone: true },
+    });
+    const end = endOfDayExclusive(
+      target.goLiveDate,
+      biz?.timezone || 'Asia/Kolkata',
+    );
+    const at = new Date(Math.min(end.getTime() - 1000, Date.now()));
+    return {
+      at,
+      notice: { code: 'stock_dated', goLiveDate: target.goLiveDate },
+    };
+  }
 
   prepare(records: ImportRecord[]): void {
     prepareStockRows(records);
   }
 
-  private async lookups(db: Db, businessId: string, records: readonly ImportRecord[]): Promise<StockLookups> {
+  private async lookups(
+    db: Db,
+    businessId: string,
+    records: readonly ImportRecord[],
+  ): Promise<StockLookups> {
     const codes = stockCodes(records);
     const items: StockItemRow[] = [];
-    for (let i = 0; i < Math.max(codes.skus.length, codes.barcodes.length); i += CHUNK) {
+    for (
+      let i = 0;
+      i < Math.max(codes.skus.length, codes.barcodes.length);
+      i += CHUNK
+    ) {
       items.push(
         ...(await db.$queryRaw<StockItemRow[]>(
           stockItemsSql(businessId, {
@@ -79,31 +125,53 @@ export class StockImporter implements EntityImporter {
       select: { name: true, slug: true },
     });
     const outletNames = new Set(
-      [biz?.name, biz?.slug].filter((s): s is string => !!s).map((s) => s.trim().toLowerCase()),
+      [biz?.name, biz?.slug]
+        .filter((s): s is string => !!s)
+        .map((s) => s.trim().toLowerCase()),
     );
     return { items: unique, opened, outletNames };
   }
 
-  async dryRun(ctx: ImportContext, records: readonly ImportRecord[]): Promise<ImportResult> {
-    const plan = planStockRows(records, await this.lookups(this.prisma, ctx.businessId, records));
+  async dryRun(
+    ctx: ImportContext,
+    records: readonly ImportRecord[],
+  ): Promise<ImportResult> {
+    const plan = planStockRows(
+      records,
+      await this.lookups(this.prisma, ctx.businessId, records),
+    );
+    const { notice } = await this.dating(ctx.businessId);
     return {
       outcomes: plan.outcomes,
       totals: { stockValue: plan.value.toFixed(2) },
-      notices: [],
+      notices: notice ? [notice] : [],
     };
   }
 
-  async apply(ctx: ImportContext, records: readonly ImportRecord[], batchId: string): Promise<ImportResult> {
+  async apply(
+    ctx: ImportContext,
+    records: readonly ImportRecord[],
+    batchId: string,
+  ): Promise<ImportResult> {
     const { businessId } = ctx;
     const flags = await loadInventoryFlags(this.prisma, businessId);
+    const dating = await this.dating(businessId);
     const out = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`bulk-import:stock:${businessId}`}))`;
-      const plan = planStockRows(records, await this.lookups(tx, businessId, records));
+      const plan = planStockRows(
+        records,
+        await this.lookups(tx, businessId, records),
+      );
       if (!plan.movements.length) return { plan, posted: dec(0), changes: [] };
       const posted = await postMovements(
         tx,
         businessId,
-        openingMovements(plan, batchId, { userId: ctx.actor.userId, name: ctx.actor.name }),
+        openingMovements(
+          plan,
+          batchId,
+          { userId: ctx.actor.userId, name: ctx.actor.name },
+          dating.at,
+        ),
       );
       const value = roundMoney(posted.reduce((s, m) => s.add(m.value), dec(0)));
       await tx.auditLog.create({
@@ -133,7 +201,7 @@ export class StockImporter implements EntityImporter {
       outcomes: out.plan.outcomes,
       // What the stock ledger took (equals the plan's value: same rounding).
       totals: { stockValue: out.posted.toFixed(2) },
-      notices: [],
+      notices: dating.notice ? [dating.notice] : [],
     };
   }
 }

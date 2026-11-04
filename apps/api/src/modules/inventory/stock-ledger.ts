@@ -84,6 +84,11 @@ export interface MovementInput {
   approvedById?: string | null;
   performedById?: string | null;
   performedBy: string;
+  /**
+   * RX-16: when the movement happened, if not now (opening stock is dated
+   * on the opening balances' go-live day so the books count it there).
+   */
+  performedAt?: Date;
   idempotencyKey?: string | null;
   /** Refuse (422 STOCK_WOULD_GO_NEGATIVE) instead of going below zero. */
   floorAtZero?: boolean;
@@ -253,6 +258,7 @@ export async function postMovements(
         approvedById: m.approvedById ?? null,
         performedById: m.performedById ?? null,
         idempotencyKey: m.idempotencyKey ?? null,
+        ...(m.performedAt && { performedAt: m.performedAt }),
       },
       select: { id: true },
     });

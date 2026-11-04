@@ -101,7 +101,7 @@ function guessDelimiter(text: string): string {
 
 /** RFC 4180 delimited text (quoted fields, doubled quotes, CRLF or LF). Blank lines are kept as empty rows. */
 export function parseDelimited(input: string, delimiter?: string): string[][] {
-  const s = input.replace(/^﻿/, '');
+  const s = input.replace(/^\uFEFF/, '');
   const d = delimiter ?? guessDelimiter(s);
   const rows: string[][] = [];
   let row: string[] = [];
@@ -136,10 +136,13 @@ export function parseDelimited(input: string, delimiter?: string): string[][] {
   return rows;
 }
 
-const isBlank = (cells: readonly string[]) => cells.every((c) => c.trim() === '');
+const isBlank = (cells: readonly string[]) =>
+  cells.every((c) => c.trim() === '');
 
 function tableFrom(lines: SheetRow[], opts: ReadTableOptions): SheetTable {
-  const candidates = lines.filter((r) => !isBlank(r.cells)).slice(0, opts.headerScanRows);
+  const candidates = lines
+    .filter((r) => !isBlank(r.cells))
+    .slice(0, opts.headerScanRows);
   let header: SheetRow | null = null;
   let bestScore = 0;
   for (const r of candidates) {
@@ -185,16 +188,21 @@ export function cellText(value: unknown, numFmt?: string): string {
     const o = value as Record<string, unknown>;
     if ('result' in o) return cellText(o.result, numFmt);
     if ('richText' in o && Array.isArray(o.richText)) {
-      return (o.richText as Array<{ text?: string }>).map((p) => p.text ?? '').join('');
+      return (o.richText as Array<{ text?: string }>)
+        .map((p) => p.text ?? '')
+        .join('');
     }
     if ('text' in o) return cellText(o.text, numFmt);
     if ('error' in o) return '';
     return '';
   }
-  return String(value);
+  return typeof value === 'string' ? value : `${value as number}`;
 }
 
-async function readXlsx(buffer: Buffer, opts: ReadTableOptions): Promise<SheetTable> {
+async function readXlsx(
+  buffer: Buffer,
+  opts: ReadTableOptions,
+): Promise<SheetTable> {
   if (!xlsxWithinLimits(buffer)) throw new SheetUnreadable('too_big');
   const wb = new ExcelJS.Workbook();
   try {
@@ -225,7 +233,10 @@ async function readXlsx(buffer: Buffer, opts: ReadTableOptions): Promise<SheetTa
     } catch (e) {
       if (e instanceof SheetTooManyRows) throw e;
       if (!(e instanceof SheetUnreadable)) throw e;
-      if (firstError instanceof SheetUnreadable && firstError.reason === 'no_header') {
+      if (
+        firstError instanceof SheetUnreadable &&
+        firstError.reason === 'no_header'
+      ) {
         firstError = e;
       }
     }

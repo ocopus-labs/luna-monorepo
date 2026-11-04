@@ -1051,6 +1051,11 @@
         "reason": null,
         "write": true
       },
+      "import": {
+        "read": true,
+        "reason": null,
+        "write": true
+      },
       "brand": {
         "read": true,
         "reason": null,

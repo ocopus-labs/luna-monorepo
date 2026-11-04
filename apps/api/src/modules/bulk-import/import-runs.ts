@@ -27,7 +27,12 @@ export interface RunCounts {
   images?: number;
 }
 
-export const ZERO_COUNTS: RunCounts = { create: 0, update: 0, skip: 0, error: 0 };
+export const ZERO_COUNTS: RunCounts = {
+  create: 0,
+  update: 0,
+  skip: 0,
+  error: 0,
+};
 
 const addMoney = (a?: string, b?: string) =>
   a === undefined && b === undefined
@@ -35,7 +40,10 @@ const addMoney = (a?: string, b?: string) =>
     : new Prisma.Decimal(a ?? 0).add(b ?? 0).toFixed(2);
 
 /** Counts and totals of two batches together. */
-export function addCounts(a: RunCounts, b: RunCounts & ImportTotals): RunCounts {
+export function addCounts(
+  a: RunCounts,
+  b: RunCounts & ImportTotals,
+): RunCounts {
   const out: RunCounts = {
     create: a.create + b.create,
     update: a.update + b.update,
@@ -55,7 +63,11 @@ export function addCounts(a: RunCounts, b: RunCounts & ImportTotals): RunCounts 
 
 /** The mapping in a stable form (key order), for the "same mapping" check. */
 export function mappingKey(mapping: ImportMapping): string {
-  return JSON.stringify(Object.keys(mapping).sort().map((k) => [k, mapping[k]]));
+  return JSON.stringify(
+    Object.keys(mapping)
+      .sort()
+      .map((k) => [k, mapping[k]]),
+  );
 }
 
 export function countsOf(raw: unknown): RunCounts {
@@ -84,7 +96,10 @@ const outOfStep = (nextRow: number) =>
   });
 
 /** Create the run (first batch) or claim it (a later one). */
-export async function claimRun(prisma: PrismaService, c: ClaimInput): Promise<ImportRun> {
+export async function claimRun(
+  prisma: PrismaService,
+  c: ClaimInput,
+): Promise<ImportRun> {
   const until = new Date(Date.now() + CLAIM_MS);
   if (!c.runId) {
     if (c.from !== 0) throw outOfStep(0);
@@ -155,11 +170,19 @@ export async function advanceRun(
       ...(done && { finishedAt: new Date() }),
     },
   });
-  return { ...run, nextRow, counts: counts as object, status: done ? 'done' : 'paused' };
+  return {
+    ...run,
+    nextRow,
+    counts: counts as object,
+    status: done ? 'done' : 'paused',
+  };
 }
 
 /** Release a claim after a batch failed (nothing advanced). */
-export async function releaseRun(prisma: PrismaService, run: ImportRun): Promise<void> {
+export async function releaseRun(
+  prisma: PrismaService,
+  run: ImportRun,
+): Promise<void> {
   await prisma.importRun.updateMany({
     where: { id: run.id, businessId: run.businessId, status: 'applying' },
     data: { status: 'paused', claimedUntil: null },
@@ -174,7 +197,13 @@ export function resumableRun(
   fileHash: string,
 ): Promise<ImportRun | null> {
   return prisma.importRun.findFirst({
-    where: { businessId, entity, fileHash, status: { not: 'done' }, nextRow: { gt: 0 } },
+    where: {
+      businessId,
+      entity,
+      fileHash,
+      status: { not: 'done' },
+      nextRow: { gt: 0 },
+    },
     orderBy: { createdAt: 'desc' },
   });
 }

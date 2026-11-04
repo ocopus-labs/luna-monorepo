@@ -29,7 +29,13 @@ function fakePrisma(tasks: Task[]) {
     importImageTask: {
       findFirst: ({ where }: { where: { id: string; businessId: string } }) =>
         Promise.resolve(match(where) ?? null),
-      updateMany: ({ where, data }: { where: { id: string; businessId: string }; data: Record<string, unknown> }) => {
+      updateMany: ({
+        where,
+        data,
+      }: {
+        where: { id: string; businessId: string };
+        data: Record<string, unknown>;
+      }) => {
         const t = match(where);
         if (!t) return Promise.resolve({ count: 0 });
         for (const [k, v] of Object.entries(data)) {
@@ -66,7 +72,8 @@ describe('ImportImagesService.process (RX-16 image job retries)', () => {
   afterAll(() => new Promise<void>((r) => server.close(() => r())));
   beforeEach(() => (hits = 0));
 
-  const u = (path: string, host = 'cdn.test') => `http://${host}:${port}${path}`;
+  const u = (path: string, host = 'cdn.test') =>
+    `http://${host}:${port}${path}`;
   const task = (over: Partial<Task> = {}): Task => ({
     id: 't1',
     businessId: 'b1',
@@ -82,12 +89,21 @@ describe('ImportImagesService.process (RX-16 image job retries)', () => {
 
   function setup(tasks: Task[], upload?: jest.Mock) {
     const media = {
-      uploadImageTo: upload ?? jest.fn().mockResolvedValue({ url: 'https://res.cloudinary.test/x.png' }),
+      uploadImageTo:
+        upload ??
+        jest
+          .fn()
+          .mockResolvedValue({ url: 'https://res.cloudinary.test/x.png' }),
     };
     const menu = { updateItem: jest.fn().mockResolvedValue({}) };
-    const svc = new ImportImagesService(fakePrisma(tasks) as never, media as never, menu as never);
+    const svc = new ImportImagesService(
+      fakePrisma(tasks) as never,
+      media as never,
+      menu as never,
+    );
     svc.fetchOptions = {
-      resolve: (h) => Promise.resolve(h === 'cdn.test' ? ['127.0.0.1'] : ['192.168.0.10']),
+      resolve: (h) =>
+        Promise.resolve(h === 'cdn.test' ? ['127.0.0.1'] : ['192.168.0.10']),
       allowAddress: (ip) => ip === '127.0.0.1',
       allowPort: () => true,
       timeoutMs: 2_000,
@@ -98,33 +114,58 @@ describe('ImportImagesService.process (RX-16 image job retries)', () => {
   it('stores the photo and sets it on the item once', async () => {
     const t = task();
     const { svc, media, menu } = setup([t]);
-    expect(await svc.process({ taskId: 't1', businessId: 'b1' }, 1, 3)).toBe('done');
-    expect(t).toMatchObject({ status: 'done', imageUrl: 'https://res.cloudinary.test/x.png', attempts: 1 });
+    expect(await svc.process({ taskId: 't1', businessId: 'b1' }, 1, 3)).toBe(
+      'done',
+    );
+    expect(t).toMatchObject({
+      status: 'done',
+      imageUrl: 'https://res.cloudinary.test/x.png',
+      attempts: 1,
+    });
     expect(media.uploadImageTo).toHaveBeenCalledWith(
       expect.objectContaining({ mimetype: 'image/png' }),
       expect.objectContaining({ folder: 'catalog-images' }),
       { maxBytes: 10 * 1024 * 1024, avif: true },
     );
-    expect(menu.updateItem).toHaveBeenCalledWith('b1', 'i1', { image: 'https://res.cloudinary.test/x.png' }, 'u1');
+    expect(menu.updateItem).toHaveBeenCalledWith(
+      'b1',
+      'i1',
+      { image: 'https://res.cloudinary.test/x.png' },
+      'u1',
+    );
     // A duplicate or late job is a no-op.
-    expect(await svc.process({ taskId: 't1', businessId: 'b1' }, 1, 3)).toBe('skip');
+    expect(await svc.process({ taskId: 't1', businessId: 'b1' }, 1, 3)).toBe(
+      'skip',
+    );
     expect(media.uploadImageTo).toHaveBeenCalledTimes(1);
   });
 
   it('a 5xx is retried, then fails on the last attempt without failing anything else', async () => {
     const t = task({ urls: [u('/down')] });
     const { svc } = setup([t]);
-    await expect(svc.process({ taskId: 't1', businessId: 'b1' }, 1, 3)).rejects.toThrow('retry: http_error');
+    await expect(
+      svc.process({ taskId: 't1', businessId: 'b1' }, 1, 3),
+    ).rejects.toThrow('retry: http_error');
     expect(t.status).toBe('pending');
-    await expect(svc.process({ taskId: 't1', businessId: 'b1' }, 2, 3)).rejects.toThrow('retry');
-    expect(await svc.process({ taskId: 't1', businessId: 'b1' }, 3, 3)).toBe('failed');
-    expect(t).toMatchObject({ status: 'failed', errorCode: 'http_error', attempts: 3 });
+    await expect(
+      svc.process({ taskId: 't1', businessId: 'b1' }, 2, 3),
+    ).rejects.toThrow('retry');
+    expect(await svc.process({ taskId: 't1', businessId: 'b1' }, 3, 3)).toBe(
+      'failed',
+    );
+    expect(t).toMatchObject({
+      status: 'failed',
+      errorCode: 'http_error',
+      attempts: 3,
+    });
   });
 
   it('a blocked address is not retried (UnrecoverableError) and records why', async () => {
     const t = task({ urls: [u('/ok.png', 'internal.test')] });
     const { svc, media } = setup([t]);
-    await expect(svc.process({ taskId: 't1', businessId: 'b1' }, 1, 3)).rejects.toBeInstanceOf(UnrecoverableError);
+    await expect(
+      svc.process({ taskId: 't1', businessId: 'b1' }, 1, 3),
+    ).rejects.toBeInstanceOf(UnrecoverableError);
     expect(t).toMatchObject({ status: 'failed', errorCode: 'blocked_address' });
     expect(hits).toBe(0);
     expect(media.uploadImageTo).not.toHaveBeenCalled();
@@ -134,19 +175,30 @@ describe('ImportImagesService.process (RX-16 image job retries)', () => {
     const t = task({ urls: [u('/missing.png'), u('/ok.png')] });
     const upload = jest
       .fn()
-      .mockRejectedValueOnce(new ServiceUnavailableException('image service down'))
+      .mockRejectedValueOnce(
+        new ServiceUnavailableException('image service down'),
+      )
       .mockResolvedValue({ url: 'https://res.cloudinary.test/y.png' });
     const { svc, menu } = setup([t], upload);
-    await expect(svc.process({ taskId: 't1', businessId: 'b1' }, 1, 3)).rejects.toThrow('retry: upload_failed');
-    expect(await svc.process({ taskId: 't1', businessId: 'b1' }, 2, 3)).toBe('done');
+    await expect(
+      svc.process({ taskId: 't1', businessId: 'b1' }, 1, 3),
+    ).rejects.toThrow('retry: upload_failed');
+    expect(await svc.process({ taskId: 't1', businessId: 'b1' }, 2, 3)).toBe(
+      'done',
+    );
     expect(t.imageUrl).toBe('https://res.cloudinary.test/y.png');
     expect(menu.updateItem).toHaveBeenCalledTimes(1);
 
     // Stored but the item write failed: the retry only sets the photo.
-    const t2 = task({ id: 't2', imageUrl: 'https://res.cloudinary.test/z.png' });
+    const t2 = task({
+      id: 't2',
+      imageUrl: 'https://res.cloudinary.test/z.png',
+    });
     const s2 = setup([t2]);
     hits = 0;
-    expect(await s2.svc.process({ taskId: 't2', businessId: 'b1' }, 2, 3)).toBe('done');
+    expect(await s2.svc.process({ taskId: 't2', businessId: 'b1' }, 2, 3)).toBe(
+      'done',
+    );
     expect(hits).toBe(0);
     expect(s2.media.uploadImageTo).not.toHaveBeenCalled();
   });
@@ -154,7 +206,9 @@ describe('ImportImagesService.process (RX-16 image job retries)', () => {
   it('a task of another business is never touched', async () => {
     const t = task({ businessId: 'b2' });
     const { svc, media } = setup([t]);
-    expect(await svc.process({ taskId: 't1', businessId: 'b1' }, 1, 3)).toBe('skip');
+    expect(await svc.process({ taskId: 't1', businessId: 'b1' }, 1, 3)).toBe(
+      'skip',
+    );
     expect(media.uploadImageTo).not.toHaveBeenCalled();
     expect(t.status).toBe('pending');
   });

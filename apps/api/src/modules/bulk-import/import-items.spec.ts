@@ -2,8 +2,19 @@ import type { MenuData, MenuItem } from 'src/modules/menu';
 import { applyItemRows, checkItemRows } from './import-items';
 import { readRecords, validGtin } from './import-records';
 
-const HEAD = ['Design No', 'Item Name', 'Category', 'Size', 'Color', 'SKU', 'Barcode', 'Sale Rate', 'MRP', 'HSN', 'GST %'];
-const MAP = { styleCode: 0, name: 1, category: 2, size: 3, colour: 4, sku: 5, barcode: 6, price: 7, mrp: 8, hsn: 9, gstRate: 10 };
+const MAP = {
+  styleCode: 0,
+  name: 1,
+  category: 2,
+  size: 3,
+  colour: 4,
+  sku: 5,
+  barcode: 6,
+  price: 7,
+  mrp: 8,
+  hsn: 9,
+  gstRate: 10,
+};
 
 function recs(rows: string[][]) {
   const r = readRecords(
@@ -16,14 +27,58 @@ function recs(rows: string[][]) {
 }
 
 let seq = 0;
-const opts = () => ({ newId: () => `id-${++seq}`, now: '2026-11-04T00:00:00.000Z', requiresKitchen: false });
+const opts = () => ({
+  newId: () => `id-${++seq}`,
+  now: '2026-11-04T00:00:00.000Z',
+  requiresKitchen: false,
+});
 
-const emptyMenu = (): MenuData => ({ categories: [], items: [], modifierGroups: [] });
+const emptyMenu = (): MenuData => ({
+  categories: [],
+  items: [],
+  modifierGroups: [],
+});
 
 const JACKET = [
-  ['DJ-24', 'Denim jacket', 'Jackets', 'M', 'Indigo', 'DJ24-M', '8901234567890', '2,499', '2,999', '6201', '12'],
-  ['DJ-24', 'Denim jacket', 'Jackets', 'L', 'Indigo', 'DJ24-L', '', '2,599', '2,999', '6201', '12'],
-  ['BELT-1', 'Leather belt', 'Accessories', '', '', 'BELT1', '', '799', '', '4203', '18'],
+  [
+    'DJ-24',
+    'Denim jacket',
+    'Jackets',
+    'M',
+    'Indigo',
+    'DJ24-M',
+    '8901234567890',
+    '2,499',
+    '2,999',
+    '6201',
+    '12',
+  ],
+  [
+    'DJ-24',
+    'Denim jacket',
+    'Jackets',
+    'L',
+    'Indigo',
+    'DJ24-L',
+    '',
+    '2,599',
+    '2,999',
+    '6201',
+    '12',
+  ],
+  [
+    'BELT-1',
+    'Leather belt',
+    'Accessories',
+    '',
+    '',
+    'BELT1',
+    '',
+    '799',
+    '',
+    '4203',
+    '18',
+  ],
 ];
 
 describe('applyItemRows (RX-16)', () => {
@@ -32,22 +87,41 @@ describe('applyItemRows (RX-16)', () => {
   it('creates styles with variants, plain items and categories', () => {
     const menu = emptyMenu();
     const out = applyItemRows(menu, recs(JACKET), opts());
-    expect(out.outcomes.map((o) => o.action)).toEqual(['create', 'create', 'create']);
+    expect(out.outcomes.map((o) => o.action)).toEqual([
+      'create',
+      'create',
+      'create',
+    ]);
     expect(out.categoriesCreated).toBe(2);
     expect(menu.items).toHaveLength(2);
-    const jacket = menu.items.find((i) => i.styleCode === 'DJ-24')!;
-    expect(jacket).toMatchObject({ name: 'Denim jacket', price: 2499, mrp: 2999, taxCode: '6201', customTaxRate: 12 });
+    const jacket = menu.items.find((i) => i.styleCode === 'DJ-24');
+    expect(jacket).toMatchObject({
+      name: 'Denim jacket',
+      price: 2499,
+      mrp: 2999,
+      taxCode: '6201',
+      customTaxRate: 12,
+    });
     expect(jacket.variantAxes).toEqual([
       { key: 'size', label: 'Size' },
       { key: 'colour', label: 'Colour' },
     ]);
     expect(jacket.variants).toEqual([
-      expect.objectContaining({ values: { size: 'M', colour: 'Indigo' }, sku: 'DJ24-M', barcode: '8901234567890', barcodeFormat: 'EAN13' }),
-      expect.objectContaining({ values: { size: 'L', colour: 'Indigo' }, sku: 'DJ24-L', price: 2599 }),
+      expect.objectContaining({
+        values: { size: 'M', colour: 'Indigo' },
+        sku: 'DJ24-M',
+        barcode: '8901234567890',
+        barcodeFormat: 'EAN13',
+      }),
+      expect.objectContaining({
+        values: { size: 'L', colour: 'Indigo' },
+        sku: 'DJ24-L',
+        price: 2599,
+      }),
     ]);
     // Variant price equal to the item's is inherited, not copied.
-    expect(jacket.variants![0].price).toBeUndefined();
-    const belt = menu.items.find((i) => i.name === 'Leather belt')!;
+    expect(jacket.variants[0].price).toBeUndefined();
+    const belt = menu.items.find((i) => i.name === 'Leather belt');
     expect(belt).toMatchObject({ sku: 'BELT1', price: 799, customTaxRate: 18 });
     expect(belt.variants).toBeUndefined();
   });
@@ -57,7 +131,11 @@ describe('applyItemRows (RX-16)', () => {
     applyItemRows(menu, recs(JACKET), opts());
     const before = JSON.stringify(menu);
     const again = applyItemRows(menu, recs(JACKET), opts());
-    expect(again.outcomes.map((o) => o.action)).toEqual(['skip', 'skip', 'skip']);
+    expect(again.outcomes.map((o) => o.action)).toEqual([
+      'skip',
+      'skip',
+      'skip',
+    ]);
     expect(again.touchedItemIds).toEqual([]);
     expect(JSON.stringify(menu)).toBe(before);
   });
@@ -68,8 +146,32 @@ describe('applyItemRows (RX-16)', () => {
     const next = applyItemRows(
       menu,
       recs([
-        ['DJ-24', 'Denim jacket', 'Jackets', 'L', 'Indigo', 'DJ24-L', '', '2,699', '2,999', '6201', '12'],
-        ['DJ-24', 'Denim jacket', 'Jackets', 'XL', 'Indigo', 'DJ24-XL', '', '2,699', '2,999', '6201', '12'],
+        [
+          'DJ-24',
+          'Denim jacket',
+          'Jackets',
+          'L',
+          'Indigo',
+          'DJ24-L',
+          '',
+          '2,699',
+          '2,999',
+          '6201',
+          '12',
+        ],
+        [
+          'DJ-24',
+          'Denim jacket',
+          'Jackets',
+          'XL',
+          'Indigo',
+          'DJ24-XL',
+          '',
+          '2,699',
+          '2,999',
+          '6201',
+          '12',
+        ],
       ]),
       opts(),
     );
@@ -77,28 +179,66 @@ describe('applyItemRows (RX-16)', () => {
       expect.objectContaining({ action: 'update', changes: ['price'] }),
       expect.objectContaining({ action: 'create' }),
     ]);
-    const jacket = menu.items.find((i) => i.styleCode === 'DJ-24')!;
+    const jacket = menu.items.find((i) => i.styleCode === 'DJ-24');
     expect(jacket.variants).toHaveLength(3);
-    expect(jacket.variants![1].price).toBe(2699);
+    expect(jacket.variants[1].price).toBe(2699);
   });
 
   it('a price list by SKU only (no size column) updates the variant', () => {
     const menu = emptyMenu();
     applyItemRows(menu, recs(JACKET), opts());
-    const r = readRecords('items', [{ line: 2, cells: ['Denim jacket', 'DJ24-M', '2,299'] }], { name: 0, sku: 1, price: 2 });
+    const r = readRecords(
+      'items',
+      [{ line: 2, cells: ['Denim jacket', 'DJ24-M', '2,299'] }],
+      { name: 0, sku: 1, price: 2 },
+    );
     const out = applyItemRows(menu, r, opts());
-    expect(out.outcomes[0]).toMatchObject({ action: 'update', changes: ['price'] });
-    expect(menu.items.find((i) => i.styleCode === 'DJ-24')!.variants![0].price).toBe(2299);
+    expect(out.outcomes[0]).toMatchObject({
+      action: 'update',
+      changes: ['price'],
+    });
+    expect(
+      menu.items.find((i) => i.styleCode === 'DJ-24').variants[0].price,
+    ).toBe(2299);
   });
 
   it('row errors: wrong check digit, price over MRP, duplicate SKU, missing size, code held elsewhere', () => {
     const menu = emptyMenu();
-    menu.categories.push({ id: 'c1', name: 'Shirts', sortOrder: 1, isActive: true, createdAt: '', updatedAt: '' });
-    menu.items.push({ id: 'other', name: 'Oxford shirt', price: 999, categoryId: 'c1', isAvailable: true, sortOrder: 1, sku: 'TAKEN', createdAt: '', updatedAt: '' } as MenuItem);
+    menu.categories.push({
+      id: 'c1',
+      name: 'Shirts',
+      sortOrder: 1,
+      isActive: true,
+      createdAt: '',
+      updatedAt: '',
+    });
+    menu.items.push({
+      id: 'other',
+      name: 'Oxford shirt',
+      price: 999,
+      categoryId: 'c1',
+      isAvailable: true,
+      sortOrder: 1,
+      sku: 'TAKEN',
+      createdAt: '',
+      updatedAt: '',
+    } as MenuItem);
     const out = applyItemRows(
       menu,
       recs([
-        ['A', 'Tee', 'Tees', 'M', 'Red', 'A-M', '8901234567891', '499', '', '', ''],
+        [
+          'A',
+          'Tee',
+          'Tees',
+          'M',
+          'Red',
+          'A-M',
+          '8901234567891',
+          '499',
+          '',
+          '',
+          '',
+        ],
         ['B', 'Polo', 'Tees', 'M', 'Red', 'B-M', '', '999', '899', '', ''],
         ['C', 'Cap', 'Caps', 'S', 'Red', 'C-S', '', '199', '', '', ''],
         ['C', 'Cap', 'Caps', 'M', 'Red', 'C-S', '', '199', '', '', ''],
@@ -113,19 +253,46 @@ describe('applyItemRows (RX-16)', () => {
     expect(by[2].issues[0].code).toBe('barcode_check_digit');
     expect(by[3].issues[0].code).toBe('price_above_mrp');
     expect(by[4].action).toBe('create');
-    expect(by[5].issues[0]).toEqual({ code: 'duplicate_in_file', field: 'sku', params: { line: 4 } });
+    expect(by[5].issues[0]).toEqual({
+      code: 'duplicate_in_file',
+      field: 'sku',
+      params: { line: 4 },
+    });
     expect(by[6].action).toBe('create');
     expect(by[7].issues[0]).toEqual({ code: 'axis_missing', field: 'size' });
-    expect(by[8].issues[0]).toEqual({ code: 'code_taken', field: 'sku', params: { product: 'Oxford shirt' } });
+    expect(by[8].issues[0]).toEqual({
+      code: 'code_taken',
+      field: 'sku',
+      params: { product: 'Oxford shirt' },
+    });
     expect(by[9].issues[0]).toEqual({ code: 'number_invalid', field: 'price' });
     // No issue ever carries a cell's value.
-    expect(JSON.stringify(out.outcomes.flatMap((o) => o.issues))).not.toMatch(/TAKEN|8901234567891/);
+    expect(JSON.stringify(out.outcomes.flatMap((o) => o.issues))).not.toMatch(
+      /TAKEN|8901234567891/,
+    );
   });
 
   it('refuses a new style without a price, and a combo', () => {
     const menu = emptyMenu();
-    menu.categories.push({ id: 'c1', name: 'Combos', sortOrder: 1, isActive: true, createdAt: '', updatedAt: '' });
-    menu.items.push({ id: 'combo', name: 'Gift box', price: 999, categoryId: 'c1', isAvailable: true, sortOrder: 1, isCombo: true, createdAt: '', updatedAt: '' } as MenuItem);
+    menu.categories.push({
+      id: 'c1',
+      name: 'Combos',
+      sortOrder: 1,
+      isActive: true,
+      createdAt: '',
+      updatedAt: '',
+    });
+    menu.items.push({
+      id: 'combo',
+      name: 'Gift box',
+      price: 999,
+      categoryId: 'c1',
+      isAvailable: true,
+      sortOrder: 1,
+      isCombo: true,
+      createdAt: '',
+      updatedAt: '',
+    } as MenuItem);
     const out = applyItemRows(
       menu,
       recs([
@@ -135,7 +302,10 @@ describe('applyItemRows (RX-16)', () => {
       opts(),
     );
     expect(out.outcomes[0].issues[0].code).toBe('combo_item');
-    expect(out.outcomes[1].issues[0]).toEqual({ code: 'required', field: 'price' });
+    expect(out.outcomes[1].issues[0]).toEqual({
+      code: 'required',
+      field: 'price',
+    });
   });
 
   it('validGtin', () => {

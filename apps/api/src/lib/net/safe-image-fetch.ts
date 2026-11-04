@@ -32,7 +32,12 @@ export const IMAGE_FETCH_LIMITS = {
   maxRedirects: 3,
 } as const;
 
-export const FETCHABLE_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'] as const;
+export const FETCHABLE_IMAGE_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+] as const;
 export type FetchableImageType = (typeof FETCHABLE_IMAGE_TYPES)[number];
 
 export type ImageFetchErrorCode =
@@ -46,7 +51,11 @@ export type ImageFetchErrorCode =
   | 'wrong_type'
   | 'network';
 
-const RETRYABLE: ReadonlySet<ImageFetchErrorCode> = new Set(['timeout', 'network', 'dns_failed']);
+const RETRYABLE: ReadonlySet<ImageFetchErrorCode> = new Set([
+  'timeout',
+  'network',
+  'dns_failed',
+]);
 
 export class ImageFetchError extends Error {
   constructor(
@@ -132,14 +141,28 @@ const defaultResolve = async (host: string) =>
 
 /** The image family of the leading bytes. */
 export function sniffFetchedImage(b: Buffer): FetchableImageType | null {
-  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
-  if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff)
+    return 'image/jpeg';
+  if (
+    b.length >= 8 &&
+    b
+      .subarray(0, 8)
+      .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  ) {
     return 'image/png';
   }
-  if (b.length >= 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') {
+  if (
+    b.length >= 12 &&
+    b.toString('ascii', 0, 4) === 'RIFF' &&
+    b.toString('ascii', 8, 12) === 'WEBP'
+  ) {
     return 'image/webp';
   }
-  if (b.length >= 12 && b.toString('ascii', 4, 8) === 'ftyp' && /^avi[fs]$/.test(b.toString('ascii', 8, 12))) {
+  if (
+    b.length >= 12 &&
+    b.toString('ascii', 4, 8) === 'ftyp' &&
+    /^avi[fs]$/.test(b.toString('ascii', 8, 12))
+  ) {
     return 'image/avif';
   }
   return null;
@@ -162,7 +185,10 @@ export function parseImageUrl(
   return url;
 }
 
-async function pinnedAddress(url: URL, opts: Required<Pick<SafeFetchOptions, 'resolve' | 'allowAddress'>>) {
+async function pinnedAddress(
+  url: URL,
+  opts: Required<Pick<SafeFetchOptions, 'resolve' | 'allowAddress'>>,
+) {
   const host = url.hostname.replace(/^\[|\]$/g, '');
   let addresses: string[];
   if (isIP(host)) addresses = [host];
@@ -175,7 +201,8 @@ async function pinnedAddress(url: URL, opts: Required<Pick<SafeFetchOptions, 're
   }
   // Every answer must be allowed: a mixed answer is how rebinding hides.
   if (!addresses.length) throw new ImageFetchError('dns_failed');
-  if (addresses.some((a) => !opts.allowAddress(a))) throw new ImageFetchError('blocked_address');
+  if (addresses.some((a) => !opts.allowAddress(a)))
+    throw new ImageFetchError('blocked_address');
   return addresses[0];
 }
 
@@ -198,7 +225,11 @@ function request(url: URL, address: string, signal: AbortSignal): Promise<Hop> {
         port: url.port || (url.protocol === 'https:' ? 443 : 80),
         path: `${url.pathname}${url.search}`,
         method: 'GET',
-        headers: { Host: url.host, Accept: FETCHABLE_IMAGE_TYPES.join(', '), 'User-Agent': 'Luna-Import/1' },
+        headers: {
+          Host: url.host,
+          Accept: FETCHABLE_IMAGE_TYPES.join(', '),
+          'User-Agent': 'Luna-Import/1',
+        },
         servername: isIP(url.hostname) ? undefined : url.hostname,
         signal,
       },
@@ -218,13 +249,23 @@ function request(url: URL, address: string, signal: AbortSignal): Promise<Hop> {
       },
     );
     req.on('error', (e) =>
-      reject(signal.aborted ? new ImageFetchError('timeout') : e instanceof ImageFetchError ? e : new ImageFetchError('network')),
+      reject(
+        signal.aborted
+          ? new ImageFetchError('timeout')
+          : e instanceof ImageFetchError
+            ? e
+            : new ImageFetchError('network'),
+      ),
     );
     req.end();
   });
 }
 
-function readCapped(body: Hop['body'], maxBytes: number, signal: AbortSignal): Promise<Buffer> {
+function readCapped(
+  body: Hop['body'],
+  maxBytes: number,
+  signal: AbortSignal,
+): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -238,12 +279,17 @@ function readCapped(body: Hop['body'], maxBytes: number, signal: AbortSignal): P
       chunks.push(c);
     });
     body.on('end', () => resolve(Buffer.concat(chunks)));
-    body.on('error', () => reject(new ImageFetchError(signal.aborted ? 'timeout' : 'network')));
+    body.on('error', () =>
+      reject(new ImageFetchError(signal.aborted ? 'timeout' : 'network')),
+    );
   });
 }
 
 /** Fetch one image under every rule above. */
-export async function safeFetchImage(raw: string, options: SafeFetchOptions = {}): Promise<FetchedImage> {
+export async function safeFetchImage(
+  raw: string,
+  options: SafeFetchOptions = {},
+): Promise<FetchedImage> {
   const opts = {
     timeoutMs: options.timeoutMs ?? IMAGE_FETCH_LIMITS.timeoutMs,
     maxBytes: options.maxBytes ?? IMAGE_FETCH_LIMITS.maxBytes,
@@ -261,17 +307,26 @@ export async function safeFetchImage(raw: string, options: SafeFetchOptions = {}
     const res = await request(url, address, signal);
     if (res.status >= 300 && res.status < 400 && res.location) {
       res.body.destroy();
-      if (hop >= opts.maxRedirects) throw new ImageFetchError('too_many_redirects');
-      const next = parseImageUrl(new URL(res.location, url).toString(), opts.allowPort);
+      if (hop >= opts.maxRedirects)
+        throw new ImageFetchError('too_many_redirects');
+      const next = parseImageUrl(
+        new URL(res.location, url).toString(),
+        opts.allowPort,
+      );
       if (!next) throw new ImageFetchError('url_invalid');
       url = next;
       continue;
     }
     if (res.status < 200 || res.status >= 300) {
       res.body.destroy();
-      throw new ImageFetchError('http_error', res.status >= 500 || res.status === 429);
+      throw new ImageFetchError(
+        'http_error',
+        res.status >= 500 || res.status === 429,
+      );
     }
-    if (!(FETCHABLE_IMAGE_TYPES as readonly string[]).includes(res.contentType)) {
+    if (
+      !(FETCHABLE_IMAGE_TYPES as readonly string[]).includes(res.contentType)
+    ) {
       res.body.destroy();
       throw new ImageFetchError('wrong_type');
     }
@@ -281,7 +336,8 @@ export async function safeFetchImage(raw: string, options: SafeFetchOptions = {}
     }
     const buffer = await readCapped(res.body, opts.maxBytes, signal);
     const type = sniffFetchedImage(buffer);
-    if (!type || type !== res.contentType) throw new ImageFetchError('wrong_type');
+    if (!type || type !== res.contentType)
+      throw new ImageFetchError('wrong_type');
     return { buffer, type, finalUrl: url.toString() };
   }
 }

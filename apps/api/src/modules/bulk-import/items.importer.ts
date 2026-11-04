@@ -67,7 +67,10 @@ export class ItemsImporter implements EntityImporter {
   ) {}
 
   /** How many of the photos asked for aren't stored yet. */
-  private async newImages(businessId: string, result: ApplyItemsResult): Promise<number> {
+  private async newImages(
+    businessId: string,
+    result: ApplyItemsResult,
+  ): Promise<number> {
     if (!result.images.length) return 0;
     const done = await this.prisma.importImageTask.findMany({
       where: {
@@ -77,7 +80,8 @@ export class ItemsImporter implements EntityImporter {
       },
       select: { itemId: true, urls: true },
     });
-    const key = (itemId: string, urls: readonly string[]) => `${itemId} ${urls.join(' ')}`;
+    const key = (itemId: string, urls: readonly string[]) =>
+      `${itemId} ${urls.join(' ')}`;
     const have = new Set(done.map((d) => key(d.itemId, d.urls)));
     return result.images.filter((i) => !have.has(key(i.itemId, i.urls))).length;
   }
@@ -98,7 +102,11 @@ export class ItemsImporter implements EntityImporter {
     };
   }
 
-  private notices(result: ApplyItemsResult, menu: MenuData, retail: boolean): ImportNotice[] {
+  private notices(
+    result: ApplyItemsResult,
+    menu: MenuData,
+    retail: boolean,
+  ): ImportNotice[] {
     if (!retail) return [];
     const plain = result.touchedItemIds.some((id) => {
       const i = menu.items.find((m) => m.id === id);
@@ -107,7 +115,10 @@ export class ItemsImporter implements EntityImporter {
     return plain ? [{ code: 'plain_items_no_stock' }] : [];
   }
 
-  async dryRun(ctx: ImportContext, records: readonly ImportRecord[]): Promise<ImportResult> {
+  async dryRun(
+    ctx: ImportContext,
+    records: readonly ImportRecord[],
+  ): Promise<ImportResult> {
     const [facts, current] = await Promise.all([
       this.facts(ctx.businessId),
       this.reader.menu(ctx.businessId),
@@ -136,7 +147,6 @@ export class ItemsImporter implements EntityImporter {
   async apply(
     ctx: ImportContext,
     records: readonly ImportRecord[],
-    _batchId: string,
   ): Promise<ImportResult> {
     const { businessId } = ctx;
     const facts = await this.facts(businessId);
@@ -152,21 +162,32 @@ export class ItemsImporter implements EntityImporter {
     try {
       out = await this.prisma.$transaction(async (tx) => {
         let result: ApplyItemsResult | null = null;
-        const write = await this.catalog.writeInExistingTx(tx, businessId, (draft) => {
-          result = applyItemRows(draft, records, {
-            newId: uuidv4,
-            now: new Date().toISOString(),
-            requiresKitchen: facts.requiresKitchen,
-          });
-          return result.touchedItemIds.length ? result : NO_CATALOG_CHANGE;
-        });
-        const applied = result as ApplyItemsResult | null;
+        const write = await this.catalog.writeInExistingTx(
+          tx,
+          businessId,
+          (draft) => {
+            result = applyItemRows(draft, records, {
+              newId: uuidv4,
+              now: new Date().toISOString(),
+              requiresKitchen: facts.requiresKitchen,
+            });
+            return result.touchedItemIds.length ? result : NO_CATALOG_CHANGE;
+          },
+        );
+        const applied: ApplyItemsResult | null = result;
         if (!applied) throw new Error('catalog mutation did not run');
         const touched = write.menu.items.filter((i) =>
           applied.touchedItemIds.includes(i.id),
         );
         const stockChanges = link
-          ? await this.linkStock(tx, businessId, touched, write.menu, ctx.actor.userId, flags.settings.lowPortionThreshold)
+          ? await this.linkStock(
+              tx,
+              businessId,
+              touched,
+              write.menu,
+              ctx.actor.userId,
+              flags.settings.lowPortionThreshold,
+            )
           : [];
         await tx.auditLog.create({
           data: {
@@ -177,8 +198,10 @@ export class ItemsImporter implements EntityImporter {
             resourceId: businessId,
             details: {
               rows: records.length,
-              created: applied.outcomes.filter((o) => o.action === 'create').length,
-              updated: applied.outcomes.filter((o) => o.action === 'update').length,
+              created: applied.outcomes.filter((o) => o.action === 'create')
+                .length,
+              updated: applied.outcomes.filter((o) => o.action === 'update')
+                .length,
               categoriesCreated: applied.categoriesCreated,
             } as object,
             ipAddress: ctx.actor.ipAddress,
@@ -197,7 +220,12 @@ export class ItemsImporter implements EntityImporter {
       throw catalogWriteError(e);
     }
     if (out.written) {
-      emitCatalogChanged(this.events, businessId, out.revision, catalogScopesForSections(['categories', 'items']));
+      emitCatalogChanged(
+        this.events,
+        businessId,
+        out.revision,
+        catalogScopesForSections(['categories', 'items']),
+      );
     }
     if (flags.enabled && out.stockChanges.length) {
       emitCatalogStockState(this.events, businessId, out.stockChanges);
@@ -213,7 +241,10 @@ export class ItemsImporter implements EntityImporter {
     await this.images.enqueue(businessId, pending);
     return {
       outcomes: out.result.outcomes,
-      totals: { categoriesCreated: out.result.categoriesCreated, images: pending.length },
+      totals: {
+        categoriesCreated: out.result.categoriesCreated,
+        images: pending.length,
+      },
       notices: this.notices(out.result, out.menu, facts.retail),
     };
   }
@@ -231,7 +262,8 @@ export class ItemsImporter implements EntityImporter {
       .map((item) => ({
         item,
         variants: item.variants ?? [],
-        category: menu.categories.find((c) => c.id === item.categoryId)?.name ?? '',
+        category:
+          menu.categories.find((c) => c.id === item.categoryId)?.name ?? '',
       }));
     if (!targets.length) return [];
     // `skip`: a SKU an archived or non-retail stock item holds leaves that

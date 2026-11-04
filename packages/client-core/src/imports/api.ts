@@ -25,11 +25,41 @@ export type ImportIssue = Schema<'ImportRowIssueDto'>;
 export type ImportCounts = Schema<'ImportCountsDto'>;
 export type ImportTotals = Schema<'ImportTotalsDto'>;
 export type ImportNotice = Schema<'ImportNoticeDto'>;
+export type ImportImagesStatus = Schema<'ImportImagesStatusDto'>;
+export type ImportImageFailure = Schema<'ImportImageFailureDto'>;
 
 export const importKeys = {
   templates: (businessId: string, entity: ImportEntity) =>
     ['biz', businessId, 'imports', 'templates', entity] as const,
+  images: (businessId: string, runId: string) =>
+    ['biz', businessId, 'imports', 'runs', runId, 'images'] as const,
 } as const;
+
+/** The photos a run is fetching in the background (polled on the Done step). */
+export function fetchImportImages(
+  client: PolicyClient,
+  businessId: string,
+  runId: string,
+): Promise<ImportImagesStatus> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/imports/runs/{runId}/images', {
+      params: { path: { businessId, runId } },
+    }),
+  );
+}
+
+/** The photos that couldn't be fetched, as a file (row, product, URLs, why). */
+export function failedImagesCsv(
+  rows: readonly ImportImageFailure[],
+  describe: (code: string) => string,
+  labels: { row: string; product: string; urls: string; problem: string },
+): string {
+  const lines = [[labels.row, labels.product, labels.urls, labels.problem].map(csvCell).join(',')];
+  for (const r of rows) {
+    lines.push([String(r.line), r.label, r.urls.join(' | '), describe(r.code)].map(csvCell).join(','));
+  }
+  return `\uFEFF${lines.join('\r\n')}\r\n`;
+}
 
 function form(file: File, fields: Record<string, string | number | undefined>): FormData {
   const f = new FormData();
@@ -185,7 +215,14 @@ export function importFieldsOf(entity: ImportEntity) {
   return [...defs.filter((d) => d.required), ...defs.filter((d) => !d.required)];
 }
 
-const csvCell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+/**
+ * One CSV cell. A cell that a spreadsheet would run as a formula (`=`, `+`,
+ * `-`, `@`, unless it is a plain number like `-500`) gets a leading `'`.
+ */
+const csvCell = (raw: string) => {
+  const v = /^[=+\-@]/.test(raw) && !/^[+-]?\d[\d,.]*$/.test(raw) ? `'${raw}` : raw;
+  return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+};
 
 /**
  * The "rows to fix" file: the original columns plus the row number and the

@@ -99,9 +99,14 @@
         emphasis="lead"
         label={m.import_count_create()}
         value={countText(dry.counts.create)}
-        sub={dry.totals.categoriesCreated
-          ? m.import_categories_new({ count: countText(dry.totals.categoriesCreated) })
-          : null}
+        sub={[
+          dry.totals.categoriesCreated
+            ? m.import_categories_new({ count: countText(dry.totals.categoriesCreated) })
+            : null,
+          dry.totals.images ? m.import_images_queued({ count: countText(dry.totals.images) }) : null,
+        ]
+          .filter(Boolean)
+          .join(' · ') || null}
       />
     {/snippet}
     <Kpi label={m.import_count_update()} value={countText(dry.counts.update)} />

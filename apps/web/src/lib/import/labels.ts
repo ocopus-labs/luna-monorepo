@@ -61,6 +61,7 @@ const FIELD_LABELS: Record<string, () => string> = {
   city: m.import_field_city,
   pincode: m.import_field_pincode,
   creditDays: m.import_field_credit_days,
+  imageUrl: m.import_field_image_url,
   balanceSide: m.import_field_balance_side,
 };
 
@@ -96,6 +97,11 @@ export function issueText(entity: ImportEntity, issue: ImportIssue): string {
       return m.import_issue_required({ field });
     case 'number_invalid':
       return m.import_issue_number_invalid({ field });
+    case 'number_too_large':
+      return m.import_issue_number_too_large({
+        field,
+        max: Number(param(issue, 'max')).toLocaleString('en-IN'),
+      });
     case 'percent_invalid':
       return m.import_issue_percent_invalid({ field });
     case 'integer_invalid':
@@ -170,21 +176,52 @@ export function issueText(entity: ImportEntity, issue: ImportIssue): string {
       return m.import_issue_invalid({ field });
     case 'write_failed':
       return m.import_issue_write_failed();
+    case 'image_url_invalid':
+      return m.import_issue_image_url_invalid({ count: param(issue, 'count') });
+    case 'image_url_too_many':
+      return m.import_issue_image_url_too_many({ max: param(issue, 'max') });
     default:
       return m.import_issue_unknown();
   }
 }
 
-/** What a row does or did, in one line. */
+/** What a row does or did, in one line (its warnings after). */
 export function rowDetails(
   entity: ImportEntity,
-  row: { issues: readonly ImportIssue[]; changes?: readonly string[] | null },
+  row: {
+    issues: readonly ImportIssue[];
+    changes?: readonly string[] | null;
+    warnings?: readonly ImportIssue[] | null;
+  },
 ): string {
-  if (row.issues.length) return row.issues.map((i) => issueText(entity, i)).join(' ');
-  if (row.changes?.length) {
-    return m.import_changes({
-      fields: row.changes.map((c) => fieldLabel(entity, c).toLowerCase()).join(', '),
-    });
+  const parts: string[] = [];
+  if (row.issues.length) parts.push(...row.issues.map((i) => issueText(entity, i)));
+  else if (row.changes?.length) {
+    parts.push(
+      m.import_changes({
+        fields: row.changes.map((c) => fieldLabel(entity, c).toLowerCase()).join(', '),
+      }),
+    );
   }
-  return '';
+  parts.push(...(row.warnings ?? []).map((w) => issueText(entity, w)));
+  return parts.join(' ');
+}
+
+const IMAGE_ERRORS: Record<string, () => string> = {
+  url_invalid: m.import_image_error_url_invalid,
+  blocked_address: m.import_image_error_blocked_address,
+  dns_failed: m.import_image_error_dns_failed,
+  too_many_redirects: m.import_image_error_too_many_redirects,
+  timeout: m.import_image_error_timeout,
+  http_error: m.import_image_error_http_error,
+  too_large: m.import_image_error_too_large,
+  wrong_type: m.import_image_error_wrong_type,
+  network: m.import_image_error_network,
+  item_gone: m.import_image_error_item_gone,
+  upload_failed: m.import_image_error_upload_failed,
+};
+
+/** Why a photo couldn't be fetched, in words. */
+export function imageErrorText(code: string): string {
+  return (IMAGE_ERRORS[code] ?? m.import_image_error_network)();
 }

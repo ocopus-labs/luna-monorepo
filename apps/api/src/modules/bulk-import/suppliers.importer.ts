@@ -6,6 +6,8 @@ import {
   SupplierService,
   UpdateSupplierDto,
 } from 'src/modules/purchase-order';
+import { Prisma } from '@prisma/client';
+import { LedgerOpeningService } from 'src/modules/ledger';
 import { PrismaService } from 'src/modules/prisma';
 import {
   planSupplierRows,
@@ -19,7 +21,10 @@ import type { RowOutcome } from './import-items';
 import type { EntityImporter, ImportContext, ImportResult } from './importer';
 
 /** DTO property → the file's field key. */
-const FIELD_OF: Record<string, string> = { taxId: 'gstin', openingBalanceOn: 'openingBalance' };
+const FIELD_OF: Record<string, string> = {
+  taxId: 'gstin',
+  openingBalanceOn: 'openingBalance',
+};
 const fieldOf = (f: string | undefined) => (f ? (FIELD_OF[f] ?? f) : undefined);
 
 const ISSUE_OF: Record<string, RowIssueCode> = {
@@ -53,6 +58,7 @@ export class SuppliersImporter implements EntityImporter {
   constructor(
     private readonly prisma: PrismaService,
     private readonly suppliers: SupplierService,
+    private readonly opening: LedgerOpeningService,
   ) {}
 
   prepare(records: ImportRecord[]): void {
@@ -96,11 +102,15 @@ export class SuppliersImporter implements EntityImporter {
         distinct: ['supplierId'],
       }),
     ]);
-    const locked = new Set([...bills, ...returns, ...payments].map((r) => r.supplierId));
+    const locked = new Set(
+      [...bills, ...returns, ...payments].map((r) => r.supplierId),
+    );
     return rows.map((s) => ({
       ...s,
       openingBalance: (s.openingBalance ?? 0).toString(),
-      openingBalanceOn: s.openingBalanceOn ? s.openingBalanceOn.toISOString().slice(0, 10) : null,
+      openingBalanceOn: s.openingBalanceOn
+        ? s.openingBalanceOn.toISOString().slice(0, 10)
+        : null,
       openingLocked: locked.has(s.id),
     }));
   }
@@ -109,8 +119,14 @@ export class SuppliersImporter implements EntityImporter {
   private async checked(plan: SupplierPlan): Promise<Map<number, RowIssue[]>> {
     const out = new Map<number, RowIssue[]>();
     for (const step of plan.steps) {
-      const dto = plainToInstance(step.supplierId ? UpdateSupplierDto : CreateSupplierDto, step.fields);
-      const errors = await validate(dto, { whitelist: true, forbidUnknownValues: false });
+      const dto = plainToInstance(
+        step.supplierId ? UpdateSupplierDto : CreateSupplierDto,
+        step.fields,
+      );
+      const errors = await validate(dto, {
+        whitelist: true,
+        forbidUnknownValues: false,
+      });
       if (errors.length) {
         out.set(
           step.line,
@@ -124,41 +140,79 @@ export class SuppliersImporter implements EntityImporter {
     return out;
   }
 
+  /**
+   * Supplier openings are as on the opening balances' go-live day when
+   * there is one (debtors and creditors then open on the same day), else
+   * on the day picked in the wizard.
+   */
+  private async openingDay(ctx: ImportContext): Promise<string> {
+    const target = await this.opening.importTarget(ctx.businessId);
+    return target.goLiveDate ?? ctx.asOf;
+  }
+
   private async plan(ctx: ImportContext, records: readonly ImportRecord[]) {
-    const plan = planSupplierRows(records, await this.existing(ctx.businessId), ctx.asOf);
+    const asOf = await this.openingDay(ctx);
+    const plan = planSupplierRows(
+      records,
+      await this.existing(ctx.businessId),
+      ctx.asOf,
+    );
     const bad = await this.checked(plan);
     const outcomes = plan.outcomes.map((o): RowOutcome =>
-      bad.has(o.line) ? { ...o, action: 'error', issues: bad.get(o.line)!, changes: undefined } : o,
+      bad.has(o.line)
+        ? {
+            ...o,
+            action: 'error',
+            issues: bad.get(o.line),
+            changes: undefined,
+          }
+        : o,
     );
     const steps = plan.steps.filter((s) => !bad.has(s.line));
     return { plan, outcomes, steps };
   }
 
-  async dryRun(ctx: ImportContext, records: readonly ImportRecord[]): Promise<ImportResult> {
+  async dryRun(
+    ctx: ImportContext,
+    records: readonly ImportRecord[],
+  ): Promise<ImportResult> {
     const { plan, outcomes } = await this.plan(ctx, records);
-    return { outcomes, totals: { balance: plan.balance.toFixed(2) }, notices: [] };
+    return { outcomes, totals: { balance: plan.balance }, notices: [] };
   }
 
-  async apply(ctx: ImportContext, records: readonly ImportRecord[]): Promise<ImportResult> {
+  async apply(
+    ctx: ImportContext,
+    records: readonly ImportRecord[],
+  ): Promise<ImportResult> {
     const { outcomes, steps } = await this.plan(ctx, records);
     const actor = {
       userId: ctx.actor.userId,
       role: ctx.actor.role,
-      context: { ipAddress: ctx.actor.ipAddress, userAgent: ctx.actor.userAgent },
+      context: {
+        ipAddress: ctx.actor.ipAddress,
+        userAgent: ctx.actor.userAgent,
+      },
     };
     const refused = new Map<number, RowIssue>();
-    let balance = 0;
+    let balance = new Prisma.Decimal(0);
     for (const step of steps) {
       try {
         await this.write(ctx.businessId, step, actor);
-        balance += step.fields.openingBalance ?? 0;
+        balance = balance.add(step.fields.openingBalance ?? 0);
       } catch (e) {
         refused.set(step.line, this.refusal(e));
       }
     }
     return {
       outcomes: outcomes.map((o) =>
-        refused.has(o.line) ? { ...o, action: 'error', issues: [refused.get(o.line)!], changes: undefined } : o,
+        refused.has(o.line)
+          ? {
+              ...o,
+              action: 'error',
+              issues: [refused.get(o.line)],
+              changes: undefined,
+            }
+          : o,
       ),
       totals: { balance: balance.toFixed(2) },
       notices: [],
@@ -171,13 +225,20 @@ export class SuppliersImporter implements EntityImporter {
     actor: Parameters<SupplierService['create']>[2],
   ) {
     return step.supplierId
-      ? this.suppliers.update(businessId, step.supplierId, step.fields as UpdateSupplierDto, actor)
-      : this.suppliers.create(businessId, step.fields as CreateSupplierDto, actor);
+      ? this.suppliers.update(businessId, step.supplierId, step.fields, actor)
+      : this.suppliers.create(
+          businessId,
+          step.fields as CreateSupplierDto,
+          actor,
+        );
   }
 
   private refusal(e: unknown): RowIssue {
     if (!(e instanceof HttpException) || e.getStatus() >= 500) throw e;
-    const body = e.getResponse() as { code?: string; details?: { field?: string } };
+    const body = e.getResponse() as {
+      code?: string;
+      details?: { field?: string };
+    };
     const code = (body?.code && REFUSAL_OF[body.code]) || 'write_failed';
     const field = fieldOf(body?.details?.field);
     return { code, ...(field && { field }) };

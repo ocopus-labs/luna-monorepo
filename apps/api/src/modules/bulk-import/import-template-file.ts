@@ -12,7 +12,9 @@ import {
  * columns are text, so Excel keeps a barcode's digits instead of turning
  * them into 8.90123E+12.
  */
-export async function importTemplateWorkbook(entity: ImportEntity): Promise<Buffer> {
+export async function importTemplateWorkbook(
+  entity: ImportEntity,
+): Promise<Buffer> {
   const defs = IMPORT_FIELDS[entity];
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Luna';
@@ -24,7 +26,11 @@ export async function importTemplateWorkbook(entity: ImportEntity): Promise<Buff
     style: d.kind === 'code' || d.kind === 'phone' ? { numFmt: '@' } : {},
   }));
   ws.getRow(1).font = { bold: true };
-  ws.addRow(Object.fromEntries(defs.map((d) => [d.key, IMPORT_TEMPLATE_EXAMPLE[entity][d.key] ?? ''])));
+  ws.addRow(
+    Object.fromEntries(
+      defs.map((d) => [d.key, IMPORT_TEMPLATE_EXAMPLE[entity][d.key] ?? '']),
+    ),
+  );
   ws.views = [{ state: 'frozen', ySplit: 1 }];
   defs.forEach((d, i) => {
     if (d.required) ws.getRow(1).getCell(i + 1).note = 'Required';

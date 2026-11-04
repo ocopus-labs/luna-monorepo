@@ -161,6 +161,18 @@ export function checkItemRows(records: readonly ImportRecord[]): void {
   }
 }
 
+/** The price a variant (or the item) sells at is above its MRP (TAX-2). */
+function aboveMrp(
+  item: Pick<MenuItem, 'price' | 'mrp'>,
+  v: Pick<MenuItemVariant, 'price' | 'mrp'> = {},
+): boolean {
+  const price = v.price ?? item.price;
+  const mrp = v.mrp ?? item.mrp;
+  return !!mrp && mrp > 0 && price > mrp;
+}
+
+const ABOVE_MRP: RowIssue = { code: 'price_above_mrp', field: 'price' };
+
 const isIssue = (x: MenuItem | RowIssue | null): x is RowIssue =>
   !!x && !('id' in x);
 
@@ -175,7 +187,9 @@ function rowImageUrls(r: ImportRecord): { urls: string[]; bad: number } {
   const urls = all.filter(
     // Syntax only (http/https, a host, no credentials); the fetch applies
     // the address and port rules.
-    (u) => u.length <= IMPORT_LIMITS.maxUrlLength && parseImageUrl(u, () => true) !== null,
+    (u) =>
+      u.length <= IMPORT_LIMITS.maxUrlLength &&
+      parseImageUrl(u, () => true) !== null,
   );
   return { urls, bad: all.length - urls.length };
 }
@@ -201,7 +215,11 @@ class StyleApplier {
     if (o.action !== 'error') {
       const { bad } = rowImageUrls(r);
       if (bad) {
-        warnings.push({ code: 'image_url_invalid', field: 'imageUrl', params: { count: bad } });
+        warnings.push({
+          code: 'image_url_invalid',
+          field: 'imageUrl',
+          params: { count: bad },
+        });
       }
     }
     this.outcomes.push({
@@ -235,7 +253,11 @@ class StyleApplier {
       if (at) {
         at.warnings = [
           ...(at.warnings ?? []),
-          { code: 'image_url_too_many', field: 'imageUrl', params: { max: IMPORT_LIMITS.maxImageUrls } },
+          {
+            code: 'image_url_too_many',
+            field: 'imageUrl',
+            params: { max: IMPORT_LIMITS.maxImageUrls },
+          },
         ];
       }
     }
@@ -375,7 +397,7 @@ class StyleApplier {
     ) => {
       if (value === null || value === undefined) return;
       if (item[key] === value) return;
-      item[key] = value as MenuItem[K];
+      item[key] = value;
       if (!creating) changes.push(field);
     };
     set('price', num(r, 'price'));
@@ -421,6 +443,7 @@ class StyleApplier {
       if (field === 'barcode') item.barcodeFormat = barcodeFormatOf(c);
       if (found) changes.push(field);
     }
+    if (aboveMrp(item)) return this.fail(r, [ABOVE_MRP]);
     if (found && !changes.length) {
       this.out(r, { action: 'skip', issues: [] });
       this.noteImages([r], item);
@@ -485,16 +508,23 @@ class StyleApplier {
       : first;
     const itemChanges = this.itemFields(styleRow, item, !found);
     if (!found || !item.variants?.length) {
-      item.variantAxes = axes.map((a) => ({ key: keys[a.key], label: a.label }));
+      item.variantAxes = axes.map((a) => ({
+        key: keys[a.key],
+        label: a.label,
+      }));
     }
     const variants = item.variants ?? [];
     const combo = (values: Record<string, string>) =>
       JSON.stringify(axes.map((a) => lower(values[keys[a.key]])));
     const byCombo = new Map(variants.map((v) => [combo(v.values), v]));
-    const pending: Array<{ r: ImportRecord; action: ImportRowAction; changes: string[] }> = [];
+    const pending: Array<{
+      r: ImportRecord;
+      action: ImportRowAction;
+      changes: string[];
+    }> = [];
     for (const r of g.rows) {
       const values = Object.fromEntries(
-        axes.map((a) => [keys[a.key], text(r, a.key)!]),
+        axes.map((a) => [keys[a.key], text(r, a.key)]),
       );
       const existing =
         this.variantByCode(item, r) ?? byCombo.get(combo(values)) ?? null;
@@ -513,6 +543,10 @@ class StyleApplier {
         ? { ...existing }
         : { id: this.opts.newId(), values, sortOrder: variants.length };
       const changes = this.variantFields(r, item, v, !existing);
+      if (aboveMrp(item, v)) {
+        this.fail(r, [ABOVE_MRP]);
+        continue;
+      }
       if (existing) {
         variants[variants.indexOf(existing)] = v;
       } else {
@@ -556,7 +590,11 @@ class StyleApplier {
       }
       const v: MenuItemVariant = { ...existing };
       const changes = this.variantFields(r, item, v, false);
-      item.variants![item.variants!.indexOf(existing)] = v;
+      if (aboveMrp(item, v)) {
+        this.fail(r, [ABOVE_MRP]);
+        continue;
+      }
+      item.variants[item.variants.indexOf(existing)] = v;
       done.push({ r, changes });
     }
     if (done.some((d) => d.changes.length)) this.commit(item, found);
@@ -570,7 +608,10 @@ class StyleApplier {
     this.noteImages(g.rows, item);
   }
 
-  private variantByCode(item: MenuItem, r: ImportRecord): MenuItemVariant | undefined {
+  private variantByCode(
+    item: MenuItem,
+    r: ImportRecord,
+  ): MenuItemVariant | undefined {
     for (const c of [text(r, 'sku'), text(r, 'barcode')]) {
       const h = c ? this.codes.get(c.toLowerCase()) : undefined;
       if (h && h.item.id === item.id && h.variantId) {

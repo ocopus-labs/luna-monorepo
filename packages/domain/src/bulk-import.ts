@@ -25,6 +25,8 @@ export type ImportFieldKind =
   | 'text'
   | 'code'
   | 'money'
+  /** A unit cost: kept to 6 decimals, as the stock ledger costs. */
+  | 'cost'
   | 'quantity'
   | 'percent'
   | 'integer'
@@ -142,7 +144,7 @@ export const IMPORT_FIELDS: Record<ImportEntity, readonly ImportFieldDef[]> = {
       luna: ['quantity', 'qty', 'openingqty', 'onhand'],
       vasy: ['closingstock', 'closingqty', 'stockqty', 'qty', 'quantity', 'balanceqty', 'clqty'],
     }),
-    f('unitCost', 'money', 'Unit cost', {
+    f('unitCost', 'cost', 'Unit cost', {
       luna: ['unitcost', 'cost', 'costprice'],
       vasy: ['purchaserate', 'purrate', 'costrate', 'cost', 'landingcost', 'prate'],
     }),

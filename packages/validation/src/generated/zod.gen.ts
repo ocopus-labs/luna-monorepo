@@ -7507,6 +7507,20 @@ export const zImportCountsDto = z.object({
     update: z.number()
 });
 
+export const zImportImageFailureDto = z.object({
+    code: z.string(),
+    label: z.string(),
+    line: z.number(),
+    urls: z.array(z.string())
+});
+
+export const zImportImagesStatusDto = z.object({
+    done: z.number(),
+    failed: z.number(),
+    failedRows: z.array(zImportImageFailureDto),
+    pending: z.number()
+});
+
 export const zImportInspectFormDto = z.object({
     entity: z.enum([
         'items',
@@ -7522,7 +7536,8 @@ export const zImportNoticeDto = z.object({
     code: z.enum([
         'balances_to_draft',
         'plain_items_no_stock',
-        'stock_not_linked'
+        'stock_dated',
+        'stock_after_opening'
     ]),
     goLiveDate: z.string().optional()
 });
@@ -7559,7 +7574,8 @@ export const zImportRowDto = z.object({
     changes: z.array(z.string()).optional(),
     issues: z.array(zImportRowIssueDto),
     label: z.string(),
-    line: z.number()
+    line: z.number(),
+    warnings: z.array(zImportRowIssueDto).optional()
 });
 
 export const zImportRunFormDto = z.object({
@@ -7613,6 +7629,7 @@ export const zImportTemplatesResponseDto = z.object({
 export const zImportTotalsDto = z.object({
     balance: z.string().optional(),
     categoriesCreated: z.number().optional(),
+    images: z.number().optional(),
     stockValue: z.string().optional()
 });
 
@@ -22072,6 +22089,13 @@ export const zBulkImportControllerInspectPath = z.object({
 });
 
 export const zBulkImportControllerInspectResponse = zImportInspectResponseDto;
+
+export const zBulkImportControllerImagesPath = z.object({
+    businessId: z.string(),
+    runId: z.string()
+});
+
+export const zBulkImportControllerImagesResponse = zImportImagesStatusDto;
 
 export const zBulkImportControllerTemplateQuery = z.object({
     entity: z.enum([

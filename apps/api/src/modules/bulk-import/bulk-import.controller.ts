@@ -41,6 +41,7 @@ import {
 } from './dto/bulk-import.dto';
 import {
   assertImportFeature,
+  assertImportWritable,
   featureOnFor,
   type BusinessFeatureState,
 } from './import-access';
@@ -77,9 +78,15 @@ type ImportRequest = Request & {
 export class BulkImportController {
   constructor(private readonly imports: BulkImportService) {}
 
-  private caller(businessId: string, session: UserSession, req: ImportRequest, entity?: ImportRunFormDto['entity']): ImportCaller {
+  private caller(
+    businessId: string,
+    session: UserSession,
+    req: ImportRequest,
+    entity?: ImportRunFormDto['entity'],
+  ): ImportCaller {
     const featureOn = featureOnFor(req.businessUser?.business);
-    if (entity) assertImportFeature(entity, featureOn);
+    if (entity)
+      assertImportFeature(entity, featureOn, req.businessUser?.business);
     return {
       businessId,
       featureOn,
@@ -108,7 +115,12 @@ export class BulkImportController {
     @Session() session: UserSession,
     @Req() req: ImportRequest,
   ): Promise<ImportInspectResponseDto> {
-    return this.imports.inspect(this.caller(businessId, session, req, body.entity), file, body.entity, body.preset);
+    return this.imports.inspect(
+      this.caller(businessId, session, req, body.entity),
+      file,
+      body.entity,
+      body.preset,
+    );
   }
 
   /** Plan every row against the business: what will be created, updated, skipped. Writes nothing. */
@@ -126,7 +138,13 @@ export class BulkImportController {
     @Session() session: UserSession,
     @Req() req: ImportRequest,
   ): Promise<ImportDryRunResponseDto> {
-    return this.imports.dryRun(this.caller(businessId, session, req, body.entity), file, body.entity, body.mapping, body.asOf);
+    return this.imports.dryRun(
+      this.caller(businessId, session, req, body.entity),
+      file,
+      body.entity,
+      body.mapping,
+      body.asOf,
+    );
   }
 
   /** Write the next batch (500 rows) of a run; the first batch starts the run. */
@@ -144,7 +162,12 @@ export class BulkImportController {
     @Session() session: UserSession,
     @Req() req: ImportRequest,
   ): Promise<ImportBatchResponseDto> {
-    return this.imports.applyBatch(this.caller(businessId, session, req, body.entity), file, body);
+    assertImportWritable(req.businessUser?.business);
+    return this.imports.applyBatch(
+      this.caller(businessId, session, req, body.entity),
+      file,
+      body,
+    );
   }
 
   /** The photos a run is fetching (the Done step polls until none is pending). */
@@ -159,12 +182,18 @@ export class BulkImportController {
 
   /** The Luna template for a kind of import (XLSX). */
   @Get('template')
-  @ApiProduces('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  @ApiProduces(
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  )
   @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
-  async template(@Query() query: ImportEntityQueryDto, @Res() res: Response): Promise<void> {
+  async template(
+    @Query() query: ImportEntityQueryDto,
+    @Res() res: Response,
+  ): Promise<void> {
     const buffer = await importTemplateWorkbook(query.entity);
     res.set({
-      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Type':
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'Content-Disposition': `attachment; filename="luna-${query.entity}-template.xlsx"`,
       'Cache-Control': 'no-store',
     });
@@ -177,7 +206,9 @@ export class BulkImportController {
     @Param('businessId') businessId: string,
     @Query() query: ImportEntityQueryDto,
   ): Promise<ImportTemplatesResponseDto> {
-    return { templates: await this.imports.templates(businessId, query.entity) };
+    return {
+      templates: await this.imports.templates(businessId, query.entity),
+    };
   }
 
   /** Save (or replace, by name) a column mapping for the next file. */

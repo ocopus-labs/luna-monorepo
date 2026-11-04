@@ -198,7 +198,8 @@ export class LedgerOpeningService {
 
   /**
    * RX-16: put imported customer balances on the opening balances draft
-   * (each customer's amount replaced; the rest of the draft kept), under
+   * (each customer's amount replaced, an amount of 0 taking the customer
+   * off; the rest of the draft kept), under
    * the same lock and checks as a draft saved in the wizard. A new draft is
    * as on `asOf`; an existing one keeps its go-live date. The owner posts
    * it in Finance › Books › Opening balances, as with any draft.
@@ -217,7 +218,10 @@ export class LedgerOpeningService {
       const merged = new Map(
         this.debtorsOf(o?.debtors).map((d) => [d.customerId, num(d.amount)]),
       );
-      for (const d of debtors) merged.set(d.customerId, d.amount);
+      for (const d of debtors) {
+        if (d.amount > 0) merged.set(d.customerId, d.amount);
+        else merged.delete(d.customerId);
+      }
       const inputs = savedInputs(o);
       const f = this.validate(
         {

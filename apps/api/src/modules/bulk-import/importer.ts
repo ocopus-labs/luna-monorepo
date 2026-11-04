@@ -43,7 +43,8 @@ export interface ImportResult {
 export type ImportNotice =
   | { code: 'balances_to_draft'; goLiveDate: string }
   | { code: 'plain_items_no_stock' }
-  | { code: 'stock_not_linked' };
+  | { code: 'stock_dated'; goLiveDate: string }
+  | { code: 'stock_after_opening' };
 
 /**
  * One kind of import. `prepare` runs the whole-file checks (duplicates in
@@ -54,7 +55,10 @@ export type ImportNotice =
 export interface EntityImporter {
   readonly entity: ImportEntity;
   prepare(records: ImportRecord[]): void;
-  dryRun(ctx: ImportContext, records: readonly ImportRecord[]): Promise<ImportResult>;
+  dryRun(
+    ctx: ImportContext,
+    records: readonly ImportRecord[],
+  ): Promise<ImportResult>;
   apply(
     ctx: ImportContext,
     records: readonly ImportRecord[],

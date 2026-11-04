@@ -99,7 +99,10 @@ function rowIssues(r: ImportRecord): RowIssue[] {
   }
   const cost = num(r, 'unitCost');
   const value = num(r, 'value');
-  if (cost === null && value === null) {
+  const costCellBad = r.issues.some(
+    (i) => i.field === 'unitCost' || i.field === 'value',
+  );
+  if (cost === null && value === null && !costCellBad) {
     issues.push({ code: 'cost_missing', field: 'unitCost' });
   }
   for (const [field, v] of [
@@ -108,9 +111,12 @@ function rowIssues(r: ImportRecord): RowIssue[] {
   ] as const) {
     if (v !== null && v < 0) issues.push({ code: 'negative', field });
   }
+  // Both given: they must agree to the paisa (the cost is what posts).
   if (cost !== null && value !== null && qty !== null && qty > 0) {
-    const diff = Math.abs(cost * qty - value);
-    if (diff > 1) issues.push({ code: 'value_mismatch', field: 'value' });
+    const diff = dec(cost).mul(qty).sub(value).abs();
+    if (diff.gt('0.01')) {
+      issues.push({ code: 'value_mismatch', field: 'value' });
+    }
   }
   return issues;
 }
@@ -154,7 +160,10 @@ export function planStockRows(
       (sku ? bySku.get(sku.toLowerCase()) : undefined) ??
       (barcode ? byBarcode.get(barcode) : undefined);
     if (!issues.length && !item) {
-      issues.push({ code: 'stock_item_missing', field: sku ? 'sku' : 'barcode' });
+      issues.push({
+        code: 'stock_item_missing',
+        field: sku ? 'sku' : 'barcode',
+      });
     }
     if (!issues.length && item && !item.isActive) {
       issues.push({ code: 'stock_item_unusable', field: 'sku' });
@@ -163,7 +172,7 @@ export function planStockRows(
       issues.push({
         code: 'duplicate_in_file',
         field: 'sku',
-        params: { line: seenItems.get(item.id)! },
+        params: { line: seenItems.get(item.id) },
       });
     }
     if (issues.length || !item) {
@@ -181,17 +190,28 @@ export function planStockRows(
       });
       continue;
     }
-    const qty = num(r, 'quantity')!;
+    const qty = num(r, 'quantity');
     const factor = factorOf(item);
     const qtyBase = dec(qty).mul(factor);
     const cost = num(r, 'unitCost');
     const unitCostBase = roundCost(
-      cost !== null ? dec(cost).div(factor) : dec(num(r, 'value')!).div(qtyBase),
+      cost !== null ? dec(cost).div(factor) : dec(num(r, 'value')).div(qtyBase),
     );
     const value = movementValue(qtyBase, unitCostBase);
     total = total.add(value);
-    movements.push({ line: r.line, inventoryItemId: item.id, qtyBase, unitCostBase, value });
-    outcomes.push({ line: r.line, label: rowLabel, action: 'create', issues: [] });
+    movements.push({
+      line: r.line,
+      inventoryItemId: item.id,
+      qtyBase,
+      unitCostBase,
+      value,
+    });
+    outcomes.push({
+      line: r.line,
+      label: rowLabel,
+      action: 'create',
+      issues: [],
+    });
   }
   return { outcomes, movements, value: roundMoney(total) };
 }
@@ -201,8 +221,11 @@ export function openingMovements(
   plan: StockPlan,
   batchId: string,
   actor: { userId: string; name: string },
+  /** As on the opening balances' go-live day (absent: now). */
+  performedAt?: Date,
 ): MovementInput[] {
   return plan.movements.map((m) => ({
+    ...(performedAt && { performedAt }),
     inventoryItemId: m.inventoryItemId,
     kind: 'add',
     qtyBase: m.qtyBase,

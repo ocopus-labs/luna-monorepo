@@ -19,7 +19,9 @@ const SIDE = /\s*\b(dr|cr)\.?$/i;
  * dropped wherever they are (lakh or thousand grouping). A cell that is
  * a number already (an XLSX numeric cell) comes in as its JS string.
  */
-export function parseAmount(raw: string | null | undefined): ParsedAmount | null {
+export function parseAmount(
+  raw: string | null | undefined,
+): ParsedAmount | null {
   let s = (raw ?? '').trim();
   if (!s) return null;
   let side: ParsedAmount['side'] = null;
@@ -40,7 +42,7 @@ export function parseAmount(raw: string | null | undefined): ParsedAmount | null
     negative = !negative;
     s = s.slice(0, -1).trim();
   }
-  s = s.replace(CURRENCY, '').replace(/[\s, ]/g, '');
+  s = s.replace(CURRENCY, '').replace(/[\s,\u00a0]/g, '');
   if (s.startsWith('-')) {
     negative = !negative;
     s = s.slice(1);

@@ -49,7 +49,12 @@ import {
 } from './import-runs';
 import { ImportImagesService } from './import-images.service';
 import { ImportTableCache, fileHashOf } from './import-table-cache';
-import type { EntityImporter, ImportActor, ImportContext, ImportResult } from './importer';
+import type {
+  EntityImporter,
+  ImportActor,
+  ImportContext,
+  ImportResult,
+} from './importer';
 import { ItemsImporter } from './items.importer';
 import { StockImporter } from './stock.importer';
 import { SuppliersImporter } from './suppliers.importer';
@@ -67,7 +72,12 @@ export interface ImportCaller {
   featureOn: (slug: string) => boolean;
 }
 
-const ORDER: Record<RowOutcome['action'], number> = { error: 0, create: 1, update: 2, skip: 3 };
+const ORDER: Record<RowOutcome['action'], number> = {
+  error: 0,
+  create: 1,
+  update: 2,
+  skip: 3,
+};
 
 const unreadable = (reason: string) =>
   new BadRequestException({
@@ -150,7 +160,11 @@ export class BulkImportService {
   }
 
   /** The mapping a request sends, checked against the file and the kind. */
-  private mapping(entity: ImportEntity, raw: string, columns: number): ImportMapping {
+  private mapping(
+    entity: ImportEntity,
+    raw: string,
+    columns: number,
+  ): ImportMapping {
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
@@ -160,16 +174,26 @@ export class BulkImportService {
     const invalid = (details: Record<string, unknown>) =>
       new BadRequestException({
         code: 'IMPORT_MAPPING_INVALID',
-        message: 'The column mapping doesn’t fit this file. Map the columns again.',
+        message:
+          'The column mapping doesn’t fit this file. Map the columns again.',
         details,
       });
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw invalid({});
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+      throw invalid({});
     const known = new Set(IMPORT_FIELDS[entity].map((d) => d.key));
     const out: ImportMapping = {};
     const used = new Set<number>();
-    for (const [field, col] of Object.entries(parsed as Record<string, unknown>)) {
+    for (const [field, col] of Object.entries(
+      parsed as Record<string, unknown>,
+    )) {
       if (col === null || col === undefined) continue;
-      if (!known.has(field) || !Number.isInteger(col) || (col as number) < 0 || (col as number) >= columns || used.has(col as number)) {
+      if (
+        !known.has(field) ||
+        !Number.isInteger(col) ||
+        (col as number) < 0 ||
+        (col as number) >= columns ||
+        used.has(col as number)
+      ) {
         throw invalid({ field });
       }
       used.add(col as number);
@@ -191,7 +215,11 @@ export class BulkImportService {
     };
   }
 
-  private records(entity: ImportEntity, table: SheetTable, mapping: ImportMapping) {
+  private records(
+    entity: ImportEntity,
+    table: SheetTable,
+    mapping: ImportMapping,
+  ) {
     const records = readRecords(entity, table.rows, mapping);
     this.importers[entity].prepare(records);
     return records;
@@ -267,7 +295,11 @@ export class BulkImportService {
     };
   }
 
-  private context(caller: ImportCaller, asOf: string, runId?: string): ImportContext {
+  private context(
+    caller: ImportCaller,
+    asOf: string,
+    runId?: string,
+  ): ImportContext {
     return {
       businessId: caller.businessId,
       actor: caller.actor,
@@ -282,7 +314,13 @@ export class BulkImportService {
   async applyBatch(
     caller: ImportCaller,
     file: UploadedImportFile | undefined,
-    body: { entity: ImportEntity; mapping: string; asOf?: string; runId?: string; from?: number },
+    body: {
+      entity: ImportEntity;
+      mapping: string;
+      asOf?: string;
+      runId?: string;
+      from?: number;
+    },
   ): Promise<ImportBatchResponseDto> {
     const started = Date.now();
     const { entity } = body;
@@ -306,13 +344,20 @@ export class BulkImportService {
     const batch = records.slice(from, from + IMPORT_LIMITS.batchRows);
     let result: ImportResult;
     try {
-      result = await this.writeBatch(entity, this.context(caller, asOf, run.id), batch);
+      result = await this.writeBatch(
+        entity,
+        this.context(caller, asOf, run.id),
+        batch,
+      );
     } catch (e) {
       await releaseRun(this.prisma, run);
       throw e;
     }
     const counts = countOutcomes(result.outcomes);
-    const runCounts = addCounts(countsOf(run.counts), { ...counts, ...result.totals });
+    const runCounts = addCounts(countsOf(run.counts), {
+      ...counts,
+      ...result.totals,
+    });
     run = await advanceRun(this.prisma, run, from + batch.length, runCounts);
     const { create, update, skip, error, ...runTotals } = runCounts;
     return {
@@ -360,7 +405,10 @@ export class BulkImportService {
 
   // ── Templates ──────────────────────────────────────────────────────────
 
-  async templates(businessId: string, entity: ImportEntity): Promise<ImportTemplateDto[]> {
+  async templates(
+    businessId: string,
+    entity: ImportEntity,
+  ): Promise<ImportTemplateDto[]> {
     const rows = await this.prisma.importMappingTemplate.findMany({
       where: { businessId, entity },
       orderBy: { name: 'asc' },
@@ -371,12 +419,20 @@ export class BulkImportService {
   async saveTemplate(
     businessId: string,
     userId: string,
-    dto: { entity: ImportEntity; name: string; mapping: Record<string, string> },
+    dto: {
+      entity: ImportEntity;
+      name: string;
+      mapping: Record<string, string>;
+    },
   ): Promise<ImportTemplateDto> {
     const known = new Set(IMPORT_FIELDS[dto.entity].map((d) => d.key));
     const mapping: Record<string, string> = {};
     for (const [field, header] of Object.entries(dto.mapping ?? {})) {
-      if (!known.has(field) || typeof header !== 'string' || header.length > 120) {
+      if (
+        !known.has(field) ||
+        typeof header !== 'string' ||
+        header.length > 120
+      ) {
         throw new BadRequestException({
           code: 'IMPORT_MAPPING_INVALID',
           message: 'The column mapping names a field Luna doesn’t import.',
@@ -403,15 +459,26 @@ export class BulkImportService {
       }
     }
     const row = await this.prisma.importMappingTemplate.upsert({
-      where: { businessId_entity_name: { businessId, entity: dto.entity, name } },
-      create: { businessId, entity: dto.entity, name, mapping, createdBy: userId },
+      where: {
+        businessId_entity_name: { businessId, entity: dto.entity, name },
+      },
+      create: {
+        businessId,
+        entity: dto.entity,
+        name,
+        mapping,
+        createdBy: userId,
+      },
       update: { mapping },
     });
     return templateDto(row);
   }
 
   /** The photos a run asked for: pending, stored, and those that couldn't be fetched. */
-  async images(businessId: string, runId: string): Promise<ImportImagesStatusDto> {
+  async images(
+    businessId: string,
+    runId: string,
+  ): Promise<ImportImagesStatusDto> {
     const run = await this.prisma.importRun.findFirst({
       where: { id: runId, businessId },
       select: { id: true },
@@ -460,7 +527,11 @@ function errorRows(
   return outcomes
     .filter((o) => o.action === 'error')
     .slice(0, max)
-    .map((o) => ({ line: o.line, cells: byLine.get(o.line) ?? [], issues: o.issues }));
+    .map((o) => ({
+      line: o.line,
+      cells: byLine.get(o.line) ?? [],
+      issues: o.issues,
+    }));
 }
 
 function templateDto(row: {

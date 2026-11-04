@@ -5133,6 +5133,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/imports/runs/{runId}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The photos a run is fetching (the Done step polls until none is pending). */
+        get: operations["BulkImportController_images"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/imports/template": {
         parameters: {
             query?: never;
@@ -25194,6 +25211,21 @@ export interface components {
             issues: components["schemas"]["ImportRowIssueDto"][];
             line: number;
         };
+        ImportImageFailureDto: {
+            /** @description Why: blocked_address, wrong_type, too_large, timeout, http_error, ... */
+            code: string;
+            /** @description The item's name. */
+            label: string;
+            /** @description The sheet row that named the URLs. */
+            line: number;
+            urls: string[];
+        };
+        ImportImagesStatusDto: {
+            done: number;
+            failed: number;
+            failedRows: components["schemas"]["ImportImageFailureDto"][];
+            pending: number;
+        };
         ImportInspectFormDto: {
             /** @enum {string} */
             entity: "items" | "stock" | "suppliers" | "customers";
@@ -25223,7 +25255,7 @@ export interface components {
         };
         ImportNoticeDto: {
             /** @enum {string} */
-            code: "balances_to_draft" | "plain_items_no_stock" | "stock_not_linked";
+            code: "balances_to_draft" | "plain_items_no_stock" | "stock_dated" | "stock_after_opening";
             goLiveDate?: string;
         };
         ImportResumeDto: {
@@ -25244,6 +25276,8 @@ export interface components {
             label: string;
             /** @description The row's number in the file. */
             line: number;
+            /** @description Problems that don't stop the row (an image URL that can't be used). */
+            warnings?: components["schemas"]["ImportRowIssueDto"][];
         };
         ImportRowIssueDto: {
             /** @description What is wrong, as a code the screen words (`price_above_mrp`). */
@@ -25290,6 +25324,8 @@ export interface components {
             /** @description Opening payables or receivables written (2 dp). */
             balance?: string;
             categoriesCreated?: number;
+            /** @description Item photos to fetch from the image URL column. */
+            images?: number;
             /** @description Opening stock value (2 dp), in the business currency. */
             stockValue?: string;
         };
@@ -45036,6 +45072,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    BulkImportController_images: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportImagesStatusDto"];
+                };
             };
         };
     };

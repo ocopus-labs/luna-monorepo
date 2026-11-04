@@ -71,6 +71,7 @@ const LAYERS = {
   commerce: [
     'accounting',
     'alteration', // RX-49: tailoring tickets on sale lines (retail offers it)
+    'bulk-import', // RX-16: spreadsheet import of items, stock, suppliers, customers
     'analytics', // business reporting over orders/payments
     'cash-drawer',
     'catalog', // relational catalog rows + CatalogScope (CAT-1..)

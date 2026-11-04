@@ -381,6 +381,8 @@
             {error}
             currency={ws.currency}
             tenant={ws.tenant}
+            client={ws.client}
+            businessId={ws.businessId}
             onPause={() => stop?.abort()}
             onContinue={continueRun}
             onDownloadErrors={() => downloadErrors(progress?.errors ?? [])}

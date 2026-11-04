@@ -36,7 +36,10 @@ import { SupplierService } from 'src/modules/purchase-order/supplier.service';
 import { CustomerService } from 'src/modules/customer/customer.service';
 import { CustomerConsentService } from 'src/modules/customer/customer-consent.service';
 import { LedgerOpeningService } from 'src/modules/ledger/ledger-opening.service';
-import { BulkImportService, type ImportCaller } from 'src/modules/bulk-import/bulk-import.service';
+import {
+  BulkImportService,
+  type ImportCaller,
+} from 'src/modules/bulk-import/bulk-import.service';
 import { ItemsImporter } from 'src/modules/bulk-import/items.importer';
 import { StockImporter } from 'src/modules/bulk-import/stock.importer';
 import { SuppliersImporter } from 'src/modules/bulk-import/suppliers.importer';
@@ -46,6 +49,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { goldenServices } from './helpers/golden-services';
 import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
+import { LedgerProjector } from 'src/modules/ledger/ledger-projector';
 import { deleteTestAuditRows } from './helpers/audit-maintenance';
 
 const url = process.env.DATABASE_URL ?? '';
@@ -53,14 +57,41 @@ const enabled = /\/pos_test(\?|$)/.test(url);
 const d = enabled ? describe : describe.skip;
 const bench = process.env.RX16_BENCH === '1';
 
-const ITEM_HEAD = ['Design No', 'Item Name', 'Group', 'Size', 'Color', 'Item Code', 'Barcode', 'Sale Rate', 'MRP', 'HSN Code', 'GST %'];
-const ITEM_MAP = { styleCode: 0, name: 1, category: 2, size: 3, colour: 4, sku: 5, barcode: 6, price: 7, mrp: 8, hsn: 9, gstRate: 10 };
+const ITEM_HEAD = [
+  'Design No',
+  'Item Name',
+  'Group',
+  'Size',
+  'Color',
+  'Item Code',
+  'Barcode',
+  'Sale Rate',
+  'MRP',
+  'HSN Code',
+  'GST %',
+];
+const ITEM_MAP = {
+  styleCode: 0,
+  name: 1,
+  category: 2,
+  size: 3,
+  colour: 4,
+  sku: 5,
+  barcode: 6,
+  price: 7,
+  mrp: 8,
+  hsn: 9,
+  gstRate: 10,
+};
 const SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL'];
 const COLOURS = ['Indigo', 'Black'];
 
 /** GS1 check digit for a 12-digit body. */
 function ean13(body: string): string {
-  const sum = [...body].reduce((s, d, i) => s + Number(d) * (i % 2 === 0 ? 1 : 3), 0);
+  const sum = [...body].reduce(
+    (s, d, i) => s + Number(d) * (i % 2 === 0 ? 1 : 3),
+    0,
+  );
   return body + String((10 - (sum % 10)) % 10);
 }
 
@@ -90,7 +121,10 @@ function itemRows(styles: number, tag: string): (string | number)[][] {
   return rows;
 }
 
-async function xlsx(head: string[], rows: (string | number)[][]): Promise<Buffer> {
+async function xlsx(
+  head: string[],
+  rows: (string | number)[][],
+): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Items');
   ws.addRow(['Trendz Fashions Pvt Ltd']);
@@ -109,7 +143,15 @@ const csv = (rows: (string | number)[][]) =>
   Buffer.from(
     '﻿' +
       rows
-        .map((r) => r.map((c) => (/[",\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : String(c))).join(','))
+        .map((r) =>
+          r
+            .map((c) =>
+              /[",\n]/.test(String(c))
+                ? `"${String(c).replace(/"/g, '""')}"`
+                : String(c),
+            )
+            .join(','),
+        )
         .join('\r\n'),
   );
 
@@ -140,24 +182,45 @@ d('RX-16 bulk import on pos_test', () => {
         address: { country: 'IN', state: 'Maharashtra', city: 'Pune' },
         contact: {},
         businessInfo: {},
-        enabledFeatures: ['pos', 'orders', 'menu', 'inventory', 'customers', 'accounting-ledgers'],
+        enabledFeatures: [
+          'pos',
+          'orders',
+          'menu',
+          'inventory',
+          'customers',
+          'accounting-ledgers',
+        ],
         settings: { inventory: { deductFromSales: true } },
       },
     });
 
   const counts = async (id: string) => {
-    const [catalogItems, inventory, stockTx, suppliers, customers, audit, runs, outbox, head] =
-      await Promise.all([
-        prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) n FROM catalog_items ci JOIN catalogs c ON c.id = ci.catalog_id WHERE c.business_id = ${id}`,
-        prisma.inventoryItem.count({ where: { businessId: id } }),
-        prisma.stockTransaction.count({ where: { businessId: id } }),
-        prisma.supplier.count({ where: { businessId: id } }),
-        prisma.customer.count({ where: { businessId: id } }),
-        prisma.auditLog.count({ where: { businessId: id } }),
-        prisma.importRun.count({ where: { businessId: id } }),
-        prisma.accountingOutbox.count({ where: { businessId: id } }),
-        prisma.catalogHead.findUnique({ where: { businessId: id }, select: { revision: true } }),
-      ]);
+    const [
+      catalogItems,
+      inventory,
+      stockTx,
+      suppliers,
+      customers,
+      audit,
+      runs,
+      outbox,
+      head,
+    ] = await Promise.all([
+      prisma.$queryRaw<
+        { n: bigint }[]
+      >`SELECT count(*) n FROM catalog_items ci JOIN catalogs c ON c.id = ci.catalog_id WHERE c.business_id = ${id}`,
+      prisma.inventoryItem.count({ where: { businessId: id } }),
+      prisma.stockTransaction.count({ where: { businessId: id } }),
+      prisma.supplier.count({ where: { businessId: id } }),
+      prisma.customer.count({ where: { businessId: id } }),
+      prisma.auditLog.count({ where: { businessId: id } }),
+      prisma.importRun.count({ where: { businessId: id } }),
+      prisma.accountingOutbox.count({ where: { businessId: id } }),
+      prisma.catalogHead.findUnique({
+        where: { businessId: id },
+        select: { revision: true },
+      }),
+    ]);
     return {
       catalogItems: Number(catalogItems[0].n),
       inventory,
@@ -184,7 +247,11 @@ d('RX-16 bulk import on pos_test', () => {
     let last;
     const progress: number[] = [];
     do {
-      last = await svc.applyBatch(who, { buffer: file, originalname: name }, { entity, mapping: JSON.stringify(mapping), runId, from });
+      last = await svc.applyBatch(
+        who,
+        { buffer: file, originalname: name },
+        { entity, mapping: JSON.stringify(mapping), runId, from },
+      );
       runId = last.runId;
       from = last.nextRow;
       progress.push(last.nextRow);
@@ -195,37 +262,59 @@ d('RX-16 bulk import on pos_test', () => {
   beforeAll(async () => {
     Logger.overrideLogger(['error']);
     for (const level of ['log', 'warn', 'error', 'debug', 'verbose'] as const) {
-      jest.spyOn(Logger.prototype, level).mockImplementation((...args: unknown[]) => {
-        logged.push(args.map(String).join(' '));
-      });
-      jest.spyOn(console, level === 'verbose' ? 'log' : level).mockImplementation((...args: unknown[]) => {
-        logged.push(args.map(String).join(' '));
-      });
+      jest
+        .spyOn(Logger.prototype, level)
+        .mockImplementation((...args: unknown[]) => {
+          logged.push(args.map(String).join(' '));
+        });
+      jest
+        .spyOn(console, level === 'verbose' ? 'log' : level)
+        .mockImplementation((...args: unknown[]) => {
+          logged.push(args.map(String).join(' '));
+        });
     }
     prisma = new PrismaService();
     await prisma.$connect();
-    const emitter = { emit: () => true, emitAsync: () => Promise.resolve([]) } as never;
+    const emitter = {
+      emit: () => true,
+      emitAsync: () => Promise.resolve([]),
+    } as never;
     const availability = new StockAvailabilityService(prisma);
     // The media pipeline is stubbed (no Cloudinary here); the fetch is real.
     const media = {
       uploadImageTo: (file: { buffer: Buffer }) => {
         uploads.push(file.buffer.length);
-        return Promise.resolve({ url: `https://res.cloudinary.test/catalog-images/${uploads.length}.png` });
+        return Promise.resolve({
+          url: `https://res.cloudinary.test/catalog-images/${uploads.length}.png`,
+        });
       },
     };
-    images = new ImportImagesService(prisma, media as never, goldenServices(prisma).menu);
+    images = new ImportImagesService(
+      prisma,
+      media as never,
+      goldenServices(prisma).menu,
+    );
     svc = new BulkImportService(
       prisma,
-      new ItemsImporter(prisma, new CatalogRepository(prisma), new CatalogReader(prisma), availability, emitter, images),
-      new StockImporter(prisma, availability, emitter),
-      new SuppliersImporter(prisma, new SupplierService(prisma)),
+      new ItemsImporter(
+        prisma,
+        new CatalogRepository(prisma),
+        new CatalogReader(prisma),
+        availability,
+        emitter,
+        images,
+      ),
+      new StockImporter(prisma, availability, emitter, new LedgerOpeningService(prisma)),
+      new SuppliersImporter(prisma, new SupplierService(prisma), new LedgerOpeningService(prisma)),
       new CustomersImporter(
         new CustomerService(prisma, new CustomerConsentService(prisma)),
         new LedgerOpeningService(prisma),
       ),
       images,
     );
-    await prisma.user.create({ data: { id: ownerId, email: `rx16-${run}@example.test`, name: 'Owner' } });
+    await prisma.user.create({
+      data: { id: ownerId, email: `rx16-${run}@example.test`, name: 'Owner' },
+    });
     await mkBusiness(businessId, 'shop');
     await mkBusiness(otherId, 'other');
     const actor = { userId: ownerId, name: 'Owner', role: 'restaurant_owner' };
@@ -249,7 +338,12 @@ d('RX-16 bulk import on pos_test', () => {
 
   it('1. items: dry run writes nothing; apply in batches; the same file again is all skips', async () => {
     itemsFile = await xlsx(ITEM_HEAD, itemRows(STYLES, 'TZ'));
-    const inspect = await svc.inspect(caller, { buffer: itemsFile, originalname: 'items.xlsx' }, 'items', 'vasy');
+    const inspect = await svc.inspect(
+      caller,
+      { buffer: itemsFile, originalname: 'items.xlsx' },
+      'items',
+      'vasy',
+    );
     expect(inspect.headerLine).toBe(4);
     expect(inspect.totalRows).toBe(STYLES * 12);
     expect(inspect.mapping).toEqual(ITEM_MAP);
@@ -257,29 +351,66 @@ d('RX-16 bulk import on pos_test', () => {
 
     const before = await counts(businessId);
     const t0 = Date.now();
-    const dry = await svc.dryRun(caller, { buffer: itemsFile, originalname: 'items.xlsx' }, 'items', JSON.stringify(ITEM_MAP));
+    const dry = await svc.dryRun(
+      caller,
+      { buffer: itemsFile, originalname: 'items.xlsx' },
+      'items',
+      JSON.stringify(ITEM_MAP),
+    );
     perf.itemsDryRun1320Ms = Date.now() - t0;
-    expect(dry.counts).toEqual({ create: STYLES * 12, update: 0, skip: 0, error: 0 });
+    expect(dry.counts).toEqual({
+      create: STYLES * 12,
+      update: 0,
+      skip: 0,
+      error: 0,
+    });
     expect(dry.totals.categoriesCreated).toBe(2);
     expect(await counts(businessId)).toEqual(before);
 
     const t1 = Date.now();
-    const { last, progress } = await applyAll(caller, itemsFile, 'items.xlsx', 'items', ITEM_MAP);
+    const { last, progress } = await applyAll(
+      caller,
+      itemsFile,
+      'items.xlsx',
+      'items',
+      ITEM_MAP,
+    );
     perf.itemsApply1320Ms = Date.now() - t1;
     expect(progress).toEqual([500, 1000, 1320]);
-    expect(last.runCounts).toEqual({ create: 1320, update: 0, skip: 0, error: 0 });
+    expect(last.runCounts).toEqual({
+      create: 1320,
+      update: 0,
+      skip: 0,
+      error: 0,
+    });
     const after = await counts(businessId);
     expect(after.catalogItems).toBe(STYLES);
     // Retail + inventory on: every variant has its own stock item.
     expect(after.inventory).toBe(STYLES * 12);
     const menu = await new CatalogReader(prisma).menu(businessId);
     const style0 = menu.items.find((i) => i.styleCode === 'TZ-0')!;
-    expect(style0).toMatchObject({ price: 1299.5, mrp: 1499, taxCode: '6205', customTaxRate: 12 });
+    expect(style0).toMatchObject({
+      price: 1299.5,
+      mrp: 1499,
+      taxCode: '6205',
+      customTaxRate: 12,
+    });
     expect(style0.variants).toHaveLength(12);
     expect(style0.variants![0].barcodeFormat).toBe('EAN13');
 
-    const again = await applyAll(caller, itemsFile, 'items.xlsx', 'items', ITEM_MAP);
-    expect(again.last.runCounts).toEqual({ create: 0, update: 0, skip: 1320, error: 0 });
+    const again = await applyAll(
+      caller,
+      itemsFile,
+      'items.xlsx',
+      'items',
+      ITEM_MAP,
+    );
+    expect(again.last.runCounts).toEqual({
+      create: 0,
+      update: 0,
+      skip: 1320,
+      error: 0,
+    });
     const afterAgain = await counts(businessId);
     expect(afterAgain.catalogItems).toBe(after.catalogItems);
     expect(afterAgain.inventory).toBe(after.inventory);
@@ -287,45 +418,106 @@ d('RX-16 bulk import on pos_test', () => {
   });
 
   it('1b. a batch out of step is a 409; a changed file is refused', async () => {
-    const first = await svc.applyBatch(caller, { buffer: itemsFile, originalname: 'items.xlsx' }, { entity: 'items', mapping: JSON.stringify(ITEM_MAP) });
+    const first = await svc.applyBatch(
+      caller,
+      { buffer: itemsFile, originalname: 'items.xlsx' },
+      { entity: 'items', mapping: JSON.stringify(ITEM_MAP) },
+    );
     await expect(
-      svc.applyBatch(caller, { buffer: itemsFile, originalname: 'items.xlsx' }, { entity: 'items', mapping: JSON.stringify(ITEM_MAP), runId: first.runId, from: 0 }),
+      svc.applyBatch(
+        caller,
+        { buffer: itemsFile, originalname: 'items.xlsx' },
+        {
+          entity: 'items',
+          mapping: JSON.stringify(ITEM_MAP),
+          runId: first.runId,
+          from: 0,
+        },
+      ),
     ).rejects.toBeInstanceOf(ConflictException);
     const changed = await xlsx(ITEM_HEAD, itemRows(STYLES, 'TZ').slice(1));
     await expect(
-      svc.applyBatch(caller, { buffer: changed, originalname: 'items.xlsx' }, { entity: 'items', mapping: JSON.stringify(ITEM_MAP), runId: first.runId, from: 500 }),
+      svc.applyBatch(
+        caller,
+        { buffer: changed, originalname: 'items.xlsx' },
+        {
+          entity: 'items',
+          mapping: JSON.stringify(ITEM_MAP),
+          runId: first.runId,
+          from: 500,
+        },
+      ),
     ).rejects.toMatchObject({ response: { code: 'IMPORT_FILE_CHANGED' } });
     // The same file is offered to continue.
-    const inspect = await svc.inspect(caller, { buffer: itemsFile, originalname: 'items.xlsx' }, 'items');
+    const inspect = await svc.inspect(
+      caller,
+      { buffer: itemsFile, originalname: 'items.xlsx' },
+      'items',
+    );
     expect(inspect.resume).toMatchObject({ runId: first.runId, nextRow: 500 });
     // Another business can't continue it.
     await expect(
-      svc.applyBatch(other, { buffer: itemsFile, originalname: 'items.xlsx' }, { entity: 'items', mapping: JSON.stringify(ITEM_MAP), runId: first.runId, from: 500 }),
+      svc.applyBatch(
+        other,
+        { buffer: itemsFile, originalname: 'items.xlsx' },
+        {
+          entity: 'items',
+          mapping: JSON.stringify(ITEM_MAP),
+          runId: first.runId,
+          from: 500,
+        },
+      ),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('2. opening stock: value posted equals the file total; one books unit per batch; again = skips', async () => {
-    const rows: (string | number)[][] = [['Item Code', 'Barcode', 'Closing Stock', 'Purchase Rate', 'Branch']];
+    const rows: (string | number)[][] = [
+      ['Item Code', 'Barcode', 'Closing Stock', 'Purchase Rate', 'Branch'],
+    ];
     let expected = 0;
     itemRows(STYLES, 'TZ').forEach((r, i) => {
       const qty = (i % 7) + 1;
       const cost = 650.25 + (i % 5);
       expected += Math.round(qty * cost * 100) / 100;
-      rows.push([i % 2 ? r[5] : '', i % 2 ? '' : r[6], qty, i % 3 ? `₹ ${cost.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : cost, i === 5 ? 'Andheri' : '']);
+      rows.push([
+        i % 2 ? r[5] : '',
+        i % 2 ? '' : r[6],
+        qty,
+        i % 3
+          ? `₹ ${cost.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+          : cost,
+        i === 5 ? 'Andheri' : '',
+      ]);
     });
     const file = csv(rows);
     const mapping = { sku: 0, barcode: 1, quantity: 2, unitCost: 3, outlet: 4 };
     const before = await counts(businessId);
-    const dry = await svc.dryRun(caller, { buffer: file, originalname: 'stock.csv' }, 'stock', JSON.stringify(mapping));
+    const dry = await svc.dryRun(
+      caller,
+      { buffer: file, originalname: 'stock.csv' },
+      'stock',
+      JSON.stringify(mapping),
+    );
     expect(await counts(businessId)).toEqual(before);
     // Row 5 is another branch's: skipped, not counted.
     const otherOutlet = rows[6] as (string | number)[];
-    const skipped = Math.round(Number(otherOutlet[2]) * Number(String(otherOutlet[3]).replace(/[₹,\s]/g, '')) * 100) / 100;
+    const skipped =
+      Math.round(
+        Number(otherOutlet[2]) *
+          Number(String(otherOutlet[3]).replace(/[₹,\s]/g, '')) *
+          100,
+      ) / 100;
     const fileTotal = (expected - skipped).toFixed(2);
     expect(dry.counts).toEqual({ create: 1319, update: 0, skip: 1, error: 0 });
     expect(dry.totals.stockValue).toBe(fileTotal);
 
-    const { last } = await applyAll(caller, file, 'stock.csv', 'stock', mapping);
+    const { last } = await applyAll(
+      caller,
+      file,
+      'stock.csv',
+      'stock',
+      mapping,
+    );
     expect(last.runTotals.stockValue).toBe(fileTotal);
     const posted = await prisma.stockTransaction.aggregate({
       where: { businessId, sourceType: 'import' },
@@ -344,36 +536,118 @@ d('RX-16 bulk import on pos_test', () => {
       select: { sourceId: true },
     });
     expect(batches).toHaveLength(3);
-    expect(new Set(units.map((u) => u.docId))).toEqual(new Set(batches.map((b) => b.sourceId)));
+    expect(new Set(units.map((u) => u.docId))).toEqual(
+      new Set(batches.map((b) => b.sourceId)),
+    );
+
+    // The books: one stock entry per batch, and a rebuild changes nothing
+    // (an import row is never also projected on its own).
+    const projector = new LedgerProjector(prisma);
+    for (let i = 0; i < 5; i++) await projector.drain(500, { businessId });
+    const rebuild = await projector.rebuildBusiness(businessId);
+    expect({ posted: rebuild.posted, reversed: rebuild.reversed }).toEqual({ posted: 0, reversed: 0 });
+    const [books] = await prisma.$queryRaw<{ v: string | null }[]>`
+      SELECT (SUM(l.debit) - SUM(l.credit))::text AS v
+        FROM journal_lines l
+        JOIN journal_entries e ON e.id = l.entry_id AND e.business_id = ${businessId}
+        JOIN ledger_accounts a ON a.id = l.account_id
+       WHERE l.business_id = ${businessId} AND e.source_type = 'stock_movement'
+         AND a.code = 'inventory'`;
+    if (books.v !== null) expect(Number(books.v).toFixed(2)).toBe(fileTotal);
 
     const again = await applyAll(caller, file, 'stock.csv', 'stock', mapping);
-    expect(again.last.runCounts).toEqual({ create: 0, update: 0, skip: 1320, error: 0 });
-    expect(await prisma.stockTransaction.count({ where: { businessId, sourceType: 'import' } })).toBe(1319);
+    expect(again.last.runCounts).toEqual({
+      create: 0,
+      update: 0,
+      skip: 1320,
+      error: 0,
+    });
+    expect(
+      await prisma.stockTransaction.count({
+        where: { businessId, sourceType: 'import' },
+      }),
+    ).toBe(1319);
   });
 
   it('3. suppliers with opening payables, through SupplierService; again = skips', async () => {
     const file = csv([
-      ['Party Name', 'Party Code', 'Mobile No', 'GSTIN', 'City', 'Credit Days', 'Closing Balance'],
-      ['Shree Textiles', 'SHREE', '9820012345', '27AAACS1234A1Z2', 'Mumbai', '30', '1,25,000.00 Cr'],
+      [
+        'Party Name',
+        'Party Code',
+        'Mobile No',
+        'GSTIN',
+        'City',
+        'Credit Days',
+        'Closing Balance',
+      ],
+      [
+        'Shree Textiles',
+        'SHREE',
+        '9820012345',
+        '27AAACS1234A1Z2',
+        'Mumbai',
+        '30',
+        '1,25,000.00 Cr',
+      ],
       ['Om Garments', '', '', '', 'Surat', '', '4,500 Dr'],
       ['Bad GSTIN Co', '', '', 'NOTAGSTIN', '', '', ''],
     ]);
-    const mapping = { name: 0, code: 1, phone: 2, gstin: 3, city: 4, creditDays: 5, openingBalance: 6 };
-    const dry = await svc.dryRun(caller, { buffer: file, originalname: 's.csv' }, 'suppliers', JSON.stringify(mapping), '2026-11-01');
+    const mapping = {
+      name: 0,
+      code: 1,
+      phone: 2,
+      gstin: 3,
+      city: 4,
+      creditDays: 5,
+      openingBalance: 6,
+    };
+    const dry = await svc.dryRun(
+      caller,
+      { buffer: file, originalname: 's.csv' },
+      'suppliers',
+      JSON.stringify(mapping),
+      '2026-11-01',
+    );
     expect(dry.counts).toEqual({ create: 2, update: 0, skip: 0, error: 1 });
-    expect(dry.errors[0]).toMatchObject({ line: 4, issues: [{ code: 'gstin_invalid', field: 'gstin' }] });
+    expect(dry.errors[0]).toMatchObject({
+      line: 4,
+      issues: [{ code: 'gstin_invalid', field: 'gstin' }],
+    });
     expect(dry.totals.balance).toBe('120500.00');
     let runId: string | undefined;
-    const out = await svc.applyBatch(caller, { buffer: file, originalname: 's.csv' }, { entity: 'suppliers', mapping: JSON.stringify(mapping), asOf: '2026-11-01', runId });
+    const out = await svc.applyBatch(
+      caller,
+      { buffer: file, originalname: 's.csv' },
+      {
+        entity: 'suppliers',
+        mapping: JSON.stringify(mapping),
+        asOf: '2026-11-01',
+        runId,
+      },
+    );
     runId = out.runId;
     expect(out.counts).toEqual({ create: 2, update: 0, skip: 0, error: 1 });
-    const shree = await prisma.supplier.findFirstOrThrow({ where: { businessId, code: 'SHREE' } });
+    const shree = await prisma.supplier.findFirstOrThrow({
+      where: { businessId, code: 'SHREE' },
+    });
     expect(shree.openingBalance!.toFixed(2)).toBe('125000.00');
-    const om = await prisma.supplier.findFirstOrThrow({ where: { businessId, name: 'Om Garments' } });
+    const om = await prisma.supplier.findFirstOrThrow({
+      where: { businessId, name: 'Om Garments' },
+    });
     expect(om.openingBalance!.toFixed(2)).toBe('-4500.00');
-    const opening = await prisma.accountingOutbox.count({ where: { businessId, docType: 'supplier_opening' } });
+    const opening = await prisma.accountingOutbox.count({
+      where: { businessId, docType: 'supplier_opening' },
+    });
     expect(opening).toBe(2);
-    const again = await svc.applyBatch(caller, { buffer: file, originalname: 's.csv' }, { entity: 'suppliers', mapping: JSON.stringify(mapping), asOf: '2026-11-01' });
+    const again = await svc.applyBatch(
+      caller,
+      { buffer: file, originalname: 's.csv' },
+      {
+        entity: 'suppliers',
+        mapping: JSON.stringify(mapping),
+        asOf: '2026-11-01',
+      },
+    );
     expect(again.counts).toEqual({ create: 0, update: 0, skip: 2, error: 1 });
     expect(runId).toBeTruthy();
   });
@@ -391,17 +665,35 @@ d('RX-16 bulk import on pos_test', () => {
     ]);
     const mapping = { name: 0, phone: 1, email: 2, openingBalance: 3 };
     const before = await counts(businessId);
-    const dry = await svc.dryRun(caller, { buffer: file, originalname: 'c.csv' }, 'customers', JSON.stringify(mapping), '2026-11-01');
+    const dry = await svc.dryRun(
+      caller,
+      { buffer: file, originalname: 'c.csv' },
+      'customers',
+      JSON.stringify(mapping),
+      '2026-11-01',
+    );
     expect(await counts(businessId)).toEqual(before);
     expect(dry.counts).toEqual({ create: 3, update: 0, skip: 0, error: 2 });
     expect(dry.totals.balance).toBe('5700.00');
-    expect(dry.notices).toEqual([{ code: 'balances_to_draft', goLiveDate: '2026-11-01' }]);
+    expect(dry.notices).toEqual([
+      { code: 'balances_to_draft', goLiveDate: '2026-11-01' },
+    ]);
     // Rows report a name, never a phone.
     expect(JSON.stringify(dry.rows)).not.toMatch(/98765/);
 
-    const out = await svc.applyBatch(caller, { buffer: file, originalname: 'c.csv' }, { entity: 'customers', mapping: JSON.stringify(mapping), asOf: '2026-11-01' });
+    const out = await svc.applyBatch(
+      caller,
+      { buffer: file, originalname: 'c.csv' },
+      {
+        entity: 'customers',
+        mapping: JSON.stringify(mapping),
+        asOf: '2026-11-01',
+      },
+    );
     expect(out.counts).toEqual({ create: 3, update: 0, skip: 0, error: 2 });
-    const rows = await prisma.$queryRaw<{ phone: string; phone_index: string | null; email: string | null }[]>`
+    const rows = await prisma.$queryRaw<
+      { phone: string; phone_index: string | null; email: string | null }[]
+    >`
       SELECT phone, phone_index, email FROM customers WHERE business_id = ${businessId} ORDER BY name`;
     expect(rows).toHaveLength(3);
     for (const r of rows) {
@@ -409,16 +701,41 @@ d('RX-16 bulk import on pos_test', () => {
       expect(r.phone_index).toBeTruthy();
     }
     expect(rows.some((r) => r.email && r.email.includes('asha'))).toBe(false);
-    const draft = await prisma.ledgerOpening.findUniqueOrThrow({ where: { businessId } });
+    const draft = await prisma.ledgerOpening.findUniqueOrThrow({
+      where: { businessId },
+    });
     expect(draft.status).toBe('draft');
-    expect((draft.debtors as Array<{ amount: string }>).map((x) => x.amount).sort()).toEqual(['1200.00', '4500.00']);
+    expect(
+      (draft.debtors as Array<{ amount: string }>).map((x) => x.amount).sort(),
+    ).toEqual(['1200.00', '4500.00']);
 
-    const again = await svc.applyBatch(caller, { buffer: file, originalname: 'c.csv' }, { entity: 'customers', mapping: JSON.stringify(mapping), asOf: '2026-11-01' });
+    const again = await svc.applyBatch(
+      caller,
+      { buffer: file, originalname: 'c.csv' },
+      {
+        entity: 'customers',
+        mapping: JSON.stringify(mapping),
+        asOf: '2026-11-01',
+      },
+    );
     expect(again.counts).toEqual({ create: 0, update: 0, skip: 3, error: 2 });
     expect(await prisma.customer.count({ where: { businessId } })).toBe(3);
 
+    // A corrected file with a balance of 0 takes the customer off the draft.
+    const cleared = csv([
+      ['Customer Name', 'Mobile', 'Email', 'Closing Balance'],
+      ['Meera Shah', PHONES[2], '', '0'],
+    ]);
+    const c2 = await svc.applyBatch(caller, { buffer: cleared, originalname: 'c2.csv' }, { entity: 'customers', mapping: JSON.stringify(mapping), asOf: '2026-11-01' });
+    expect(c2.counts).toEqual({ create: 0, update: 1, skip: 0, error: 0 });
+    const draft2 = await prisma.ledgerOpening.findUniqueOrThrow({ where: { businessId } });
+    expect((draft2.debtors as Array<{ amount: string }>).map((x) => x.amount)).toEqual(['4500.00']);
+
     // No phone (any form) in audit rows, import runs or anything logged.
-    const audit = await prisma.auditLog.findMany({ where: { businessId }, select: { details: true } });
+    const audit = await prisma.auditLog.findMany({
+      where: { businessId },
+      select: { details: true },
+    });
     const runs = await prisma.importRun.findMany({ where: { businessId } });
     const haystack = JSON.stringify([audit, runs, logged]);
     for (const p of [...PHONES, '9876543213']) {
@@ -428,7 +745,10 @@ d('RX-16 bulk import on pos_test', () => {
   });
 
   it('4b. image URLs: warnings for bad ones, fetched after commit, once per item and URL', async () => {
-    const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 7)]);
+    const PNG = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.alloc(64, 7),
+    ]);
     const server = http.createServer((req, res) => {
       if (req.url === '/a.png') {
         res.writeHead(200, { 'Content-Type': 'image/png' });
@@ -441,7 +761,10 @@ d('RX-16 bulk import on pos_test', () => {
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
     const port = (server.address() as AddressInfo).port;
     images.fetchOptions = {
-      resolve: (h) => (h === 'cdn.test' ? Promise.resolve(['127.0.0.1']) : Promise.resolve(['10.0.0.8'])),
+      resolve: (h) =>
+        h === 'cdn.test'
+          ? Promise.resolve(['127.0.0.1'])
+          : Promise.resolve(['10.0.0.8']),
       allowAddress: (ip) => ip === '127.0.0.1',
       allowPort: () => true,
     };
@@ -449,40 +772,79 @@ d('RX-16 bulk import on pos_test', () => {
       const head = ['Item Name', 'Sale Rate', 'Item Code', 'Image URL'];
       const file = csv([
         head,
-        ['Photo tee', '499', 'IMG-1', `http://cdn.test:${port}/a.png | not a url`],
+        [
+          'Photo tee',
+          '499',
+          'IMG-1',
+          `http://cdn.test:${port}/a.png | not a url`,
+        ],
         ['Blocked tee', '499', 'IMG-2', `http://intranet.test:${port}/a.png`],
         ['Html tee', '499', 'IMG-3', `http://cdn.test:${port}/page`],
       ]);
       const mapping = { name: 0, price: 1, sku: 2, imageUrl: 3 };
-      const dry = await svc.dryRun(caller, { buffer: file, originalname: 'img.csv' }, 'items', JSON.stringify(mapping));
+      const dry = await svc.dryRun(
+        caller,
+        { buffer: file, originalname: 'img.csv' },
+        'items',
+        JSON.stringify(mapping),
+      );
       expect(dry.totals.images).toBe(3);
       expect(dry.rows.find((r) => r.line === 2)?.warnings).toEqual([
         { code: 'image_url_invalid', field: 'imageUrl', params: { count: 1 } },
       ]);
-      expect(await prisma.importImageTask.count({ where: { businessId } })).toBe(0);
+      expect(
+        await prisma.importImageTask.count({ where: { businessId } }),
+      ).toBe(0);
 
-      const out = await svc.applyBatch(caller, { buffer: file, originalname: 'img.csv' }, { entity: 'items', mapping: JSON.stringify(mapping) });
+      const out = await svc.applyBatch(
+        caller,
+        { buffer: file, originalname: 'img.csv' },
+        { entity: 'items', mapping: JSON.stringify(mapping) },
+      );
       expect(out.counts.create).toBe(3);
       expect(out.totals.images).toBe(3);
-      const tasks = await prisma.importImageTask.findMany({ where: { businessId }, orderBy: { line: 'asc' } });
-      expect(tasks.map((t) => t.status)).toEqual(['pending', 'pending', 'pending']);
+      const tasks = await prisma.importImageTask.findMany({
+        where: { businessId },
+        orderBy: { line: 'asc' },
+      });
+      expect(tasks.map((t) => t.status)).toEqual([
+        'pending',
+        'pending',
+        'pending',
+      ]);
       // The worker: the first stores the photo; the others fail without retry.
       const results = [];
-      for (const t of tasks) results.push(await images.process({ taskId: t.id, businessId }, 3, 3));
+      for (const t of tasks)
+        results.push(await images.process({ taskId: t.id, businessId }, 3, 3));
       expect(results).toEqual(['done', 'failed', 'failed']);
       const status = await svc.images(businessId, out.runId);
       expect(status).toMatchObject({ pending: 0, done: 1, failed: 2 });
-      expect(status.failedRows.map((f) => f.code)).toEqual(['blocked_address', 'wrong_type']);
+      expect(status.failedRows.map((f) => f.code)).toEqual([
+        'blocked_address',
+        'wrong_type',
+      ]);
       const menu = await new CatalogReader(prisma).menu(businessId);
-      expect(menu.items.find((i) => i.sku === 'IMG-1')?.image).toBe('https://res.cloudinary.test/catalog-images/1.png');
+      expect(menu.items.find((i) => i.sku === 'IMG-1')?.image).toBe(
+        'https://res.cloudinary.test/catalog-images/1.png',
+      );
       expect(uploads).toEqual([PNG.length]);
 
       // Again: the stored photo isn't fetched or uploaded twice; the failed ones are asked for again.
-      const again = await svc.applyBatch(caller, { buffer: file, originalname: 'img.csv' }, { entity: 'items', mapping: JSON.stringify(mapping) });
+      const again = await svc.applyBatch(
+        caller,
+        { buffer: file, originalname: 'img.csv' },
+        { entity: 'items', mapping: JSON.stringify(mapping) },
+      );
       expect(again.totals.images).toBe(2);
-      expect(await prisma.importImageTask.count({ where: { businessId } })).toBe(3);
-      const done = await prisma.importImageTask.findFirstOrThrow({ where: { businessId, status: 'done' } });
-      expect(await images.process({ taskId: done.id, businessId }, 1, 3)).toBe('skip');
+      expect(
+        await prisma.importImageTask.count({ where: { businessId } }),
+      ).toBe(3);
+      const done = await prisma.importImageTask.findFirstOrThrow({
+        where: { businessId, status: 'done' },
+      });
+      expect(await images.process({ taskId: done.id, businessId }, 1, 3)).toBe(
+        'skip',
+      );
       expect(uploads).toHaveLength(1);
     } finally {
       await new Promise<void>((r) => server.close(() => r()));
@@ -490,13 +852,22 @@ d('RX-16 bulk import on pos_test', () => {
   });
 
   it('5. templates are per business', async () => {
-    await svc.saveTemplate(businessId, ownerId, { entity: 'items', name: 'Vasy items', mapping: { name: 'Item Name', sku: 'Item Code' } });
+    await svc.saveTemplate(businessId, ownerId, {
+      entity: 'items',
+      name: 'Vasy items',
+      mapping: { name: 'Item Name', sku: 'Item Code' },
+    });
     expect(await svc.templates(businessId, 'items')).toEqual([
-      expect.objectContaining({ name: 'Vasy items', mapping: { name: 'itemname', sku: 'itemcode' } }),
+      expect.objectContaining({
+        name: 'Vasy items',
+        mapping: { name: 'itemname', sku: 'itemcode' },
+      }),
     ]);
     expect(await svc.templates(otherId, 'items')).toEqual([]);
     const [t] = await svc.templates(businessId, 'items');
-    await expect(svc.deleteTemplate(otherId, t.id)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(svc.deleteTemplate(otherId, t.id)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 
   (bench ? it : it.skip)(
@@ -506,22 +877,46 @@ d('RX-16 bulk import on pos_test', () => {
       const file = await xlsx(ITEM_HEAD, itemRows(styles, 'BX'));
       perf.bench20kFileBytes = file.length;
       const t0 = Date.now();
-      const dry = await svc.dryRun(other, { buffer: file, originalname: 'big.xlsx' }, 'items', JSON.stringify(ITEM_MAP));
+      const dry = await svc.dryRun(
+        other,
+        { buffer: file, originalname: 'big.xlsx' },
+        'items',
+        JSON.stringify(ITEM_MAP),
+      );
       perf.bench20kDryRunMs = Date.now() - t0;
       expect(dry.counts.create).toBe(styles * 12);
       const t1 = Date.now();
-      const { last, progress } = await applyAll(other, file, 'big.xlsx', 'items', ITEM_MAP);
+      const { last, progress } = await applyAll(
+        other,
+        file,
+        'big.xlsx',
+        'items',
+        ITEM_MAP,
+      );
       perf.bench20kApplyMs = Date.now() - t1;
       perf.bench20kBatches = progress.length;
       expect(last.runCounts.create).toBe(styles * 12);
-      const stockRows: (string | number)[][] = [['Item Code', 'Closing Stock', 'Purchase Rate']];
-      itemRows(styles, 'BX').forEach((r, i) => stockRows.push([r[5], (i % 9) + 1, '725.50']));
+      const stockRows: (string | number)[][] = [
+        ['Item Code', 'Closing Stock', 'Purchase Rate'],
+      ];
+      itemRows(styles, 'BX').forEach((r, i) =>
+        stockRows.push([r[5], (i % 9) + 1, '725.50']),
+      );
       const stockFile = csv(stockRows);
       const t2 = Date.now();
-      const sdry = await svc.dryRun(other, { buffer: stockFile, originalname: 'big.csv' }, 'stock', JSON.stringify({ sku: 0, quantity: 1, unitCost: 2 }));
+      const sdry = await svc.dryRun(
+        other,
+        { buffer: stockFile, originalname: 'big.csv' },
+        'stock',
+        JSON.stringify({ sku: 0, quantity: 1, unitCost: 2 }),
+      );
       perf.bench20kStockDryRunMs = Date.now() - t2;
       const t3 = Date.now();
-      const s = await applyAll(other, stockFile, 'big.csv', 'stock', { sku: 0, quantity: 1, unitCost: 2 });
+      const s = await applyAll(other, stockFile, 'big.csv', 'stock', {
+        sku: 0,
+        quantity: 1,
+        unitCost: 2,
+      });
       perf.bench20kStockApplyMs = Date.now() - t3;
       expect(s.last.runTotals.stockValue).toBe(sdry.totals.stockValue);
     },

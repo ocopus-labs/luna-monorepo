@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ImportProgress } from '@ocopus/client-core';
+  import type { ImportProgress, PolicyClient } from '@ocopus/client-core';
   import type { ImportEntity } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
   import {
@@ -13,6 +13,7 @@
     moneyText,
   } from '@ocopus/ui';
   import ImportNotices from './ImportNotices.svelte';
+  import ImportPhotos from './ImportPhotos.svelte';
 
   /**
    * RX-16 steps 4 and 5: the batches going in (progress after each one,
@@ -28,6 +29,8 @@
     error: string | null;
     currency: string;
     tenant: string;
+    client: PolicyClient;
+    businessId: string;
     onPause: () => void;
     onContinue: () => void;
     onDownloadErrors: () => void;
@@ -43,6 +46,8 @@
     error,
     currency,
     tenant,
+    client,
+    businessId,
     onPause,
     onContinue,
     onDownloadErrors,
@@ -99,6 +104,9 @@
         {#if errors}<p>{m.import_errors_hint()}</p>{/if}
       {/snippet}
     </Section>
+    {#if entity === 'items' && progress && progress.runTotals.images}
+      <ImportPhotos {client} {businessId} runId={progress.runId} {fileName} />
+    {/if}
     <ImportNotices notices={progress?.notices ?? []} {tenant} />
     <div class="flex flex-wrap items-center gap-3 border-t pt-6">
       {#if errors}

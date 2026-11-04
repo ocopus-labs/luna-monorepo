@@ -1,8 +1,9 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import {
   featureGranted,
   featureSwitchedOn,
   getFeatureBySlug,
+  isWarehouse,
   type FeatureTier,
   type ImportEntity,
 } from '@ocopus/domain';
@@ -24,6 +25,8 @@ export const IMPORT_FEATURES: Record<ImportEntity, readonly string[]> = {
 
 export interface BusinessFeatureState {
   enabledFeatures?: string[];
+  businessKind?: string;
+  featureGraceExpiresAt?: Date | string | null;
   tier?: FeatureTier;
   grants?: string[];
 }
@@ -36,10 +39,35 @@ export function featureOnFor(state: BusinessFeatureState | undefined) {
     featureGranted(state?.tier ?? 'FREE', slug, enabled, state?.grants ?? []);
 }
 
+/**
+ * A business in a feature grace window (a downgrade, a trial ending) has
+ * its extras read-only (`FeatureAccessGuard`): an import that writes is
+ * refused the same way; inspect and dry run still answer.
+ */
+export function assertImportWritable(state?: BusinessFeatureState): void {
+  const until = state?.featureGraceExpiresAt;
+  if (!until || new Date(until).getTime() <= Date.now()) return;
+  throw new ForbiddenException({
+    code: 'FEATURE_GRACE_READONLY',
+    message:
+      'Imports are read-only until the grace period ends. Choose a plan to import again.',
+    details: { feature: 'imports' },
+  });
+}
+
 export function assertImportFeature(
   entity: ImportEntity,
   featureOn: (slug: string) => boolean,
+  state?: BusinessFeatureState,
 ): void {
+  // RX-08: a warehouse sells nothing, so it has no customers to import.
+  if (entity === 'customers' && isWarehouse(state?.businessKind)) {
+    throw new ConflictException({
+      code: 'WAREHOUSE_NO_SALES',
+      message:
+        "This business is a warehouse, so it doesn't sell. Import customers at a store.",
+    });
+  }
   const needed = IMPORT_FEATURES[entity];
   if (!needed.length || needed.some(featureOn)) return;
   throw new ForbiddenException({

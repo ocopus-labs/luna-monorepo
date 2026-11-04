@@ -1,0 +1,146 @@
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { test, type Page } from '@playwright/test';
+import { apiSession, consent } from '../e2e/catalog-fixtures';
+import { createVerifiedUser, grantFeatures, passConsent, settle, signIn } from '../e2e/support';
+
+/**
+ * RX-16 design-review screenshots of Settings › Import (Upload → Map
+ * columns → Review → Import → Done) for a clothing store importing a
+ * Vasy-style item sheet, at 1280 × 800 and a 768 × 1024 tablet, light and
+ * dark, into tmp-inv/rx16/. Seeds its own retail owner (pos_test API).
+ *
+ *   E2E_BASE_URL=http://localhost:5351 E2E_API_URL=http://localhost:3351 \
+ *   pnpm --filter web exec playwright test --config tests/screens/playwright.config.ts import.shots
+ */
+
+// The API's XLSX writer (a dev-only script; the web app doesn't depend on it).
+interface Sheet {
+  addRow(row: unknown[]): unknown;
+  mergeCells(range: string): void;
+}
+interface Workbook {
+  addWorksheet(name: string): Sheet;
+  xlsx: { writeBuffer(): Promise<ArrayBuffer> };
+}
+const ExcelJS = createRequire(new URL('../../../api/package.json', import.meta.url))(
+  'exceljs',
+) as { Workbook: new () => Workbook };
+
+const OUT = process.env.RX16_SHOTS ?? 'D:/ocopus/tmp-inv/rx16';
+const SIZES = [
+  { name: '1280', width: 1280, height: 800 },
+  { name: 'tablet', width: 768, height: 1024 },
+] as const;
+const SCHEMES = ['light', 'dark'] as const;
+
+function ean13(body: string): string {
+  const sum = [...body].reduce((s, d, i) => s + Number(d) * (i % 2 === 0 ? 1 : 3), 0);
+  return body + String((10 - (sum % 10)) % 10);
+}
+
+/** 100 styles × 12 variants of a Vasy item list, with a few rows to fix. */
+async function vasyItems(): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Item List');
+  ws.addRow(['Trendz Fashions Pvt Ltd']);
+  ws.mergeCells('A1:K1');
+  ws.addRow(['Item list as on 31-10-2026 · Andheri']);
+  ws.addRow([]);
+  ws.addRow(['Design No', 'Item Name', 'Group', 'Size', 'Color', 'Item Code', 'Barcode', 'Sale Rate', 'MRP', 'HSN Code', 'GST %']);
+  const names = ['Denim jacket', 'Oxford shirt', 'Linen kurta', 'Chino trousers', 'Polo tee', 'Hoodie', 'Cargo shorts', 'Henley tee'];
+  const groups = ['Jackets', 'Shirts', 'Ethnic', 'Trousers', 'T-shirts', 'Winterwear', 'Shorts', 'T-shirts'];
+  let n = 0;
+  for (let s = 0; s < 100; s++) {
+    for (const colour of ['Indigo', 'Black']) {
+      for (const size of ['S', 'M', 'L', 'XL', 'XXL', '3XL']) {
+        const price = 799 + (s % 8) * 200;
+        const code = `TZ${s}-${colour.slice(0, 3).toUpperCase()}-${size}`;
+        let barcode = ean13(`89012${String(n).padStart(7, '0')}`);
+        let rate: string | number = price.toLocaleString('en-IN', { minimumFractionDigits: 2 });
+        let sizeCell = size;
+        if (n === 7) barcode = barcode.slice(0, 12) + String((Number(barcode[12]) + 1) % 10);
+        if (n === 30) rate = (price + 900).toLocaleString('en-IN');
+        if (n === 55) sizeCell = '';
+        ws.addRow([`TZ-${s}`, `${names[s % 8]} ${s + 1}`, groups[s % 8], sizeCell, colour, code, barcode, rate, `₹ ${(price + 200).toLocaleString('en-IN')}`, '6205', '12%']);
+        n++;
+      }
+    }
+  }
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+async function shoot(page: Page, step: string) {
+  for (const size of SIZES) {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `${OUT}/${step}-${size.name}-${scheme}.png`, fullPage: true });
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ colorScheme: 'light' });
+}
+
+test('RX-16 import wizard', async ({ page }) => {
+  mkdirSync(OUT, { recursive: true });
+  const user = await createVerifiedUser('rx16-shots');
+  const call = await apiSession(user.email);
+  await consent(call);
+  const created = await call<{ business?: { id: string; slug: string; type: string } }>('POST', '/api/v1/business', {
+    name: 'Trendz Andheri',
+    type: 'retail',
+    address: { country: 'IN', city: 'Mumbai', state: 'MH' },
+    contact: { phone: '+919800000000' },
+    settings: { timezone: 'Asia/Kolkata', currency: 'INR' },
+  });
+  const biz = created.business ?? (created as unknown as { id: string; slug: string; type: string });
+  await grantFeatures(biz.id, ['menu', 'inventory', 'customers', 'accounting-ledgers']);
+  const base = `/${biz.type}/${biz.slug}`;
+  const file = await vasyItems();
+
+  await signIn(page, user.email);
+  await passConsent(page);
+  await page.goto(`${base}/menu/items`);
+  await page.waitForLoadState('networkidle');
+  await settle(page);
+  await page.getByRole('link', { name: 'Import' }).first().click();
+  await page.waitForURL(/settings\/import/);
+  await page.waitForLoadState('networkidle');
+  await shoot(page, '1-upload');
+
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'Trendz item list.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: file,
+  });
+  await page.getByRole('combobox').first().click().catch(() => undefined);
+  await page.getByRole('option', { name: 'Vasy ERP' }).click().catch(() => page.keyboard.press('Escape'));
+  await page.getByText('Trendz item list.xlsx').waitFor();
+  await shoot(page, '1b-upload-file');
+
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('heading', { name: 'Match the columns' }).waitFor();
+  await shoot(page, '2-map');
+
+  await page.getByRole('button', { name: 'Check the file' }).click();
+  await page.getByRole('heading', { name: 'Rows' }).waitFor({ timeout: 60_000 });
+  await page.waitForLoadState('networkidle');
+  await shoot(page, '3-review');
+
+  // Slow the batches down so the progress step can be photographed.
+  await page.route('**/imports/apply', async (route) => {
+    await new Promise((r) => setTimeout(r, 2500));
+    await route.continue();
+  });
+  const t0 = Date.now();
+  await page.getByRole('button', { name: /^Import [\d,]+ rows$/ }).click();
+  await page.getByRole('heading', { name: 'Importing' }).waitFor();
+  await page.waitForTimeout(3500);
+  await shoot(page, '4-importing');
+  await page.getByRole('heading', { name: 'Import finished' }).waitFor({ timeout: 180_000 });
+  process.stdout.write(`RX-16 web import of 1,200 rows (with 2.5 s added per batch): ${Date.now() - t0} ms\n`);
+  await page.unroute('**/imports/apply');
+  await shoot(page, '5-done');
+});

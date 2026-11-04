@@ -31679,6 +31679,61 @@
         ],
         "type": "object"
       },
+      "ImportImageFailureDto": {
+        "properties": {
+          "code": {
+            "description": "Why: blocked_address, wrong_type, too_large, timeout, http_error, ...",
+            "type": "string"
+          },
+          "label": {
+            "description": "The item's name.",
+            "type": "string"
+          },
+          "line": {
+            "description": "The sheet row that named the URLs.",
+            "type": "number"
+          },
+          "urls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "line",
+          "label",
+          "urls",
+          "code"
+        ],
+        "type": "object"
+      },
+      "ImportImagesStatusDto": {
+        "properties": {
+          "done": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "failedRows": {
+            "items": {
+              "$ref": "#/components/schemas/ImportImageFailureDto"
+            },
+            "type": "array"
+          },
+          "pending": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "failedRows",
+          "pending",
+          "done",
+          "failed"
+        ],
+        "type": "object"
+      },
       "ImportInspectFormDto": {
         "properties": {
           "entity": {
@@ -31796,7 +31851,8 @@
             "enum": [
               "balances_to_draft",
               "plain_items_no_stock",
-              "stock_not_linked"
+              "stock_dated",
+              "stock_after_opening"
             ],
             "type": "string"
           },
@@ -31866,6 +31922,13 @@
           "line": {
             "description": "The row's number in the file.",
             "type": "number"
+          },
+          "warnings": {
+            "description": "Problems that don't stop the row (an image URL that can't be used).",
+            "items": {
+              "$ref": "#/components/schemas/ImportRowIssueDto"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -32004,6 +32067,10 @@
             "type": "string"
           },
           "categoriesCreated": {
+            "type": "number"
+          },
+          "images": {
+            "description": "Item photos to fetch from the image URL column.",
             "type": "number"
           },
           "stockValue": {
@@ -85172,6 +85239,45 @@
           }
         },
         "summary": "Read the file's headers and guess the mapping (nothing written).",
+        "tags": [
+          "BulkImport"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/imports/runs/{runId}/images": {
+      "get": {
+        "operationId": "BulkImportController_images",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "runId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportImagesStatusDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The photos a run is fetching (the Done step polls until none is pending).",
         "tags": [
           "BulkImport"
         ]

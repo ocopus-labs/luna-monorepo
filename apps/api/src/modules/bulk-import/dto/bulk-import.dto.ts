@@ -153,7 +153,14 @@ export class ImportTotalsDto {
 }
 
 export class ImportNoticeDto {
-  @ApiProperty({ enum: ['balances_to_draft', 'plain_items_no_stock', 'stock_not_linked'] })
+  @ApiProperty({
+    enum: [
+      'balances_to_draft',
+      'plain_items_no_stock',
+      'stock_dated',
+      'stock_after_opening',
+    ],
+  })
   code: string;
   goLiveDate?: string;
 }

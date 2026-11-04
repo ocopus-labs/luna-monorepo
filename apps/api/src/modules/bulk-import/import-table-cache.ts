@@ -16,7 +16,10 @@ export const fileHashOf = (buffer: Buffer) =>
   createHash('sha256').update(buffer).digest('hex');
 
 export class ImportTableCache {
-  private readonly entries = new Map<string, { table: SheetTable; at: number }>();
+  private readonly entries = new Map<
+    string,
+    { table: SheetTable; at: number }
+  >();
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -26,8 +29,13 @@ export class ImportTableCache {
     parse: () => Promise<SheetTable>,
   ): Promise<SheetTable> {
     const key = `${entity}:${hash}`;
-    const hit = this.entries.get(key);
     const t = this.now();
+    // Expired entries go on every read, not only when the cache is full: a
+    // parsed customer sheet never outlives its ten minutes.
+    for (const [k, e] of this.entries) {
+      if (t - e.at >= TTL_MS) this.entries.delete(k);
+    }
+    const hit = this.entries.get(key);
     if (hit && t - hit.at < TTL_MS) {
       this.entries.delete(key);
       this.entries.set(key, { table: hit.table, at: t });

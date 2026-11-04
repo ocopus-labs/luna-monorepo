@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import {
   IMPORT_FIELDS,
   type ImportEntity,
@@ -26,6 +27,7 @@ import {
 export type RowIssueCode =
   | 'required'
   | 'number_invalid'
+  | 'number_too_large'
   | 'percent_invalid'
   | 'integer_invalid'
   | 'date_invalid'
@@ -88,14 +90,23 @@ export interface ImportRecord {
 const TEXT_MAX = 200;
 const CODE_MAX = 64;
 
-/** Money and quantities keep at most this many decimals. */
-const MONEY_DP = 2;
-const QTY_DP = 3;
+/**
+ * Decimals each kind keeps (rounded half up on the decimal string, never in
+ * float) and the largest value the columns they land in can hold: money is
+ * `Decimal(14,2)`, a stock cost `Decimal(14,6)` per base unit, quantities
+ * `Decimal(14,3)` in base units (a kg is 1,000 g). A bigger number is a row
+ * error, never a database overflow halfway through a batch.
+ */
+const NUMBER_RULES = {
+  money: { dp: 2, max: 9_999_999_999 },
+  cost: { dp: 6, max: 9_999_999 },
+  quantity: { dp: 3, max: 1_000_000 },
+} as const;
 
 function roundTo(value: string, dp: number): number {
-  const n = Number(value);
-  const f = 10 ** dp;
-  return Math.round(n * f) / f;
+  return new Prisma.Decimal(value)
+    .toDecimalPlaces(dp, Prisma.Decimal.ROUND_HALF_UP)
+    .toNumber();
 }
 
 function readField(
@@ -105,17 +116,22 @@ function readField(
 ): FieldValue {
   const s = raw.trim();
   if (!s) return null;
-  const bad = (code: RowIssueCode, params?: RowIssue['params']) => {
+  const bad = (code: RowIssueCode, params?: RowIssue['params']): FieldValue => {
     rec.issues.push({ code, field: def.key, ...(params && { params }) });
     return null;
   };
   switch (def.kind) {
     case 'money':
+    case 'cost':
     case 'quantity': {
       const a = parseAmount(s);
       if (!a) return bad('number_invalid');
       if (a.side) rec.sides[def.key] = a.side;
-      return roundTo(a.value, def.kind === 'money' ? MONEY_DP : QTY_DP);
+      const rule = NUMBER_RULES[def.kind];
+      const n = roundTo(a.value, rule.dp);
+      return Math.abs(n) > rule.max
+        ? bad('number_too_large', { max: rule.max })
+        : n;
     }
     case 'percent': {
       const p = parsePercent(s);
@@ -184,7 +200,7 @@ export const num = (r: ImportRecord, key: string): number | null => {
 export function validGtin(code: string): boolean {
   if (!/^\d{8}$|^\d{12,14}$/.test(code)) return false;
   const digits = [...code].map(Number);
-  const check = digits.pop()!;
+  const check = digits.pop();
   const sum = digits
     .reverse()
     .reduce((s, d, i) => s + d * (i % 2 === 0 ? 3 : 1), 0);
@@ -210,6 +226,7 @@ export function flagDuplicates(
     if (!k) continue;
     const at = first.get(k);
     if (at === undefined) first.set(k, r.line);
-    else r.issues.push({ code: 'duplicate_in_file', field, params: { line: at } });
+    else
+      r.issues.push({ code: 'duplicate_in_file', field, params: { line: at } });
   }
 }

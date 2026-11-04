@@ -1,3 +1,4 @@
+import { InternalServerErrorException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   buildEncryptedCustomerPii,
@@ -74,6 +75,27 @@ export async function importCustomers(
   rows: readonly CustomerImportInput[],
   actor: { userId: string; ipAddress?: string; userAgent?: string },
 ): Promise<{ ids: Map<string, string>; created: number }> {
+  try {
+    return await writeImport(prisma, businessId, rows, actor);
+  } catch (e) {
+    // A Prisma error's message quotes the call's arguments (names, last 4
+    // digits): never let it reach a log.
+    if (e instanceof Prisma.PrismaClientKnownRequestError) {
+      throw new InternalServerErrorException('Customer import failed');
+    }
+    if (e instanceof Prisma.PrismaClientValidationError) {
+      throw new InternalServerErrorException('Customer import failed');
+    }
+    throw e;
+  }
+}
+
+function writeImport(
+  prisma: PrismaService,
+  businessId: string,
+  rows: readonly CustomerImportInput[],
+  actor: { userId: string; ipAddress?: string; userAgent?: string },
+): Promise<{ ids: Map<string, string>; created: number }> {
   return prisma.$transaction(async (tx) => {
     const phones = [...new Set(rows.map((r) => r.phoneE164))];
     const before = await customerIdsByPhone(tx, businessId, phones);
@@ -97,9 +119,10 @@ export async function importCustomers(
                 ...(r.email && { email: r.email }),
                 ...(r.taxId && { taxId: r.taxId }),
                 ...((r.city || r.pincode) && {
+                  // CustomerAddressDto's keys (the customer sheet reads them).
                   address: {
                     ...(r.city && { city: r.city }),
-                    ...(r.pincode && { pincode: r.pincode }),
+                    ...(r.pincode && { postalCode: r.pincode }),
                   },
                 }),
               }),
@@ -109,7 +132,9 @@ export async function importCustomers(
       });
       created = made.count;
     }
-    const ids = created
+    // Re-read whenever rows were tried: a phone another writer took between
+    // the read above and the insert was skipped and belongs to them now.
+    const ids = fresh.length
       ? await customerIdsByPhone(tx, businessId, phones)
       : before;
     if (created || rows.length) {

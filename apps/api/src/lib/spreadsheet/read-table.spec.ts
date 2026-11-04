@@ -34,13 +34,49 @@ async function itemWorkbook(): Promise<Buffer> {
   ws.addRow(['Item list as on 31-10-2026']);
   ws.mergeCells('A2:G2');
   ws.addRow([]);
-  ws.addRow(['Design No', 'Item Name', 'Size', 'Color', 'Barcode', 'MRP', 'Sale Rate', 'GST %']);
-  ws.addRow(['DJ-24', 'Denim jacket', 'M', 'Indigo', 8901234567890, 2999, 2499.5, 0.12]);
+  ws.addRow([
+    'Design No',
+    'Item Name',
+    'Size',
+    'Color',
+    'Barcode',
+    'MRP',
+    'Sale Rate',
+    'GST %',
+  ]);
+  ws.addRow([
+    'DJ-24',
+    'Denim jacket',
+    'M',
+    'Indigo',
+    8901234567890,
+    2999,
+    2499.5,
+    0.12,
+  ]);
   ws.getCell('H5').numFmt = '0%';
   ws.addRow([]);
   ws.addRow([]);
-  ws.addRow(['DJ-24', 'Denim jacket', 'L', 'Indigo', null, '₹ 2,999.00', '1,23,456.50', 12]);
-  ws.addRow(['KR-1', { richText: [{ text: 'Kurta ' }, { text: 'cotton' }] }, 'Free', 'White', null, { formula: 'F5', result: 2999 }, 2000, 5]);
+  ws.addRow([
+    'DJ-24',
+    'Denim jacket',
+    'L',
+    'Indigo',
+    null,
+    '₹ 2,999.00',
+    '1,23,456.50',
+    12,
+  ]);
+  ws.addRow([
+    'KR-1',
+    { richText: [{ text: 'Kurta ' }, { text: 'cotton' }] },
+    'Free',
+    'White',
+    null,
+    { formula: 'F5', result: 2999 },
+    2000,
+    5,
+  ]);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
@@ -48,9 +84,27 @@ describe('readTable (RX-16 parser fixtures)', () => {
   it('xlsx: skips merged title rows, finds the header, drops blank rows', async () => {
     const t = await readTable(await itemWorkbook(), 'items.xlsx', opts());
     expect(t.headerLine).toBe(4);
-    expect(t.headers).toEqual(['Design No', 'Item Name', 'Size', 'Color', 'Barcode', 'MRP', 'Sale Rate', 'GST %']);
+    expect(t.headers).toEqual([
+      'Design No',
+      'Item Name',
+      'Size',
+      'Color',
+      'Barcode',
+      'MRP',
+      'Sale Rate',
+      'GST %',
+    ]);
     expect(t.rows.map((r) => r.line)).toEqual([5, 8, 9]);
-    expect(t.rows[0].cells).toEqual(['DJ-24', 'Denim jacket', 'M', 'Indigo', '8901234567890', '2999', '2499.5', '12']);
+    expect(t.rows[0].cells).toEqual([
+      'DJ-24',
+      'Denim jacket',
+      'M',
+      'Indigo',
+      '8901234567890',
+      '2999',
+      '2499.5',
+      '12',
+    ]);
     expect(t.rows[1].cells[5]).toBe('₹ 2,999.00');
     expect(t.rows[1].cells[6]).toBe('1,23,456.50');
     // Rich text joined, a formula read as its cached result.
@@ -64,35 +118,49 @@ describe('readTable (RX-16 parser fixtures)', () => {
     expect(t.headerLine).toBe(4);
     expect(t.headers[0]).toBe('Design No');
     expect(t.rows.map((r) => r.line)).toEqual([5, 7, 8]);
-    expect(t.rows[2].cells.slice(0, 4)).toEqual(['KR-1', 'Kurta, cotton', 'Free', 'Off "white"']);
+    expect(t.rows[2].cells.slice(0, 4)).toEqual([
+      'KR-1',
+      'Kurta, cotton',
+      'Free',
+      'Off "white"',
+    ]);
     expect(t.rows[2].cells[6]).toBe('(500)');
   });
 
   it('csv with semicolons or tabs', () => {
-    expect(parseDelimited('a;b;c\n1;2;3')).toEqual([['a', 'b', 'c'], ['1', '2', '3']]);
-    expect(parseDelimited('a\tb\n1\t2')).toEqual([['a', 'b'], ['1', '2']]);
+    expect(parseDelimited('a;b;c\n1;2;3')).toEqual([
+      ['a', 'b', 'c'],
+      ['1', '2', '3'],
+    ]);
+    expect(parseDelimited('a\tb\n1\t2')).toEqual([
+      ['a', 'b'],
+      ['1', '2'],
+    ]);
   });
 
   it('refuses a file with no header row, no rows, or binary junk', async () => {
-    await expect(readTable(Buffer.from('hello\nworld'), 'x.csv', opts())).rejects.toEqual(
-      new SheetUnreadable('no_header'),
-    );
-    await expect(readTable(Buffer.from('Item Name,MRP\n,,\n'), 'x.csv', opts())).rejects.toEqual(
-      new SheetUnreadable('no_rows'),
-    );
-    await expect(readTable(Buffer.from([0, 1, 2, 3]), 'x.xls', opts())).rejects.toEqual(
-      new SheetUnreadable('not_spreadsheet'),
-    );
-    await expect(readTable(Buffer.from('PK\u0003\u0004junk'), 'x.xlsx', opts())).rejects.toBeInstanceOf(
-      SheetUnreadable,
-    );
+    await expect(
+      readTable(Buffer.from('hello\nworld'), 'x.csv', opts()),
+    ).rejects.toEqual(new SheetUnreadable('no_header'));
+    await expect(
+      readTable(Buffer.from('Item Name,MRP\n,,\n'), 'x.csv', opts()),
+    ).rejects.toEqual(new SheetUnreadable('no_rows'));
+    await expect(
+      readTable(Buffer.from([0, 1, 2, 3]), 'x.xls', opts()),
+    ).rejects.toEqual(new SheetUnreadable('not_spreadsheet'));
+    await expect(
+      readTable(Buffer.from('PK\u0003\u0004junk'), 'x.xlsx', opts()),
+    ).rejects.toBeInstanceOf(SheetUnreadable);
   });
 
   it('refuses more rows than the cap', async () => {
-    const csv = ['Item Name,MRP', ...Array.from({ length: 11 }, (_, i) => `Item ${i},10`)].join('\n');
-    await expect(readTable(Buffer.from(csv), 'x.csv', opts({ maxRows: 10 }))).rejects.toBeInstanceOf(
-      SheetTooManyRows,
-    );
+    const csv = [
+      'Item Name,MRP',
+      ...Array.from({ length: 11 }, (_, i) => `Item ${i},10`),
+    ].join('\n');
+    await expect(
+      readTable(Buffer.from(csv), 'x.csv', opts({ maxRows: 10 })),
+    ).rejects.toBeInstanceOf(SheetTooManyRows);
   });
 
   it('cellText reads exceljs values', () => {
@@ -122,9 +190,12 @@ describe('cell values (Indian formats)', () => {
     expect(parseAmount(raw)).toEqual({ value, side });
   });
 
-  it.each(['', 'abc', '12,34,5x', '1.2.3', '₹'])('parseAmount(%s) is not a number', (raw) => {
-    expect(parseAmount(raw)).toBeNull();
-  });
+  it.each(['', 'abc', '12,34,5x', '1.2.3', '₹'])(
+    'parseAmount(%s) is not a number',
+    (raw) => {
+      expect(parseAmount(raw)).toBeNull();
+    },
+  );
 
   it('percent and dates', () => {
     expect(parsePercent('12%')).toBe(12);

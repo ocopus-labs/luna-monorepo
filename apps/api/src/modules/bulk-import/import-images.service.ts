@@ -48,8 +48,15 @@ export interface ImportImageStatus {
   pending: number;
   done: number;
   failed: number;
-  failedRows: Array<{ line: number; label: string; urls: string[]; code: string }>;
+  failedRows: Array<{
+    line: number;
+    label: string;
+    urls: string[];
+    code: string;
+  }>;
 }
+
+const ENQUEUE_TIMEOUT_MS = 3_000;
 
 const hashOf = (urls: readonly string[]) =>
   createHash('sha256').update(urls.join('\n')).digest('hex');
@@ -64,7 +71,9 @@ export class ImportImagesService {
     private readonly prisma: PrismaService,
     private readonly media: MediaService,
     private readonly menu: MenuService,
-    @Optional() @InjectQueue(IMPORT_IMAGES_QUEUE) private readonly queue?: Queue,
+    @Optional()
+    @InjectQueue(IMPORT_IMAGES_QUEUE)
+    private readonly queue?: Queue,
   ) {}
 
   /**
@@ -78,8 +87,9 @@ export class ImportImagesService {
     userId: string,
   ): Promise<string[]> {
     if (!requests.length) return [];
-    const rows = requests.map((r) =>
-      Prisma.sql`(${uuidv4()}, ${businessId}, ${runId}, ${r.itemId}, ${r.line}, ${r.label.slice(0, 200)},
+    const rows = requests.map(
+      (r) =>
+        Prisma.sql`(${uuidv4()}, ${businessId}, ${runId}, ${r.itemId}, ${r.line}, ${r.label.slice(0, 200)},
         ${r.urls}::text[], ${hashOf(r.urls)}, ${userId}, now())`,
     );
     const out = await this.prisma.$queryRaw<{ id: string; status: string }[]>`
@@ -102,19 +112,39 @@ export class ImportImagesService {
   }
 
   /** Put pending tasks on the queue (after commit; a queue outage leaves them pending). */
-  async enqueue(businessId: string, taskIds: readonly string[]): Promise<number> {
+  async enqueue(
+    businessId: string,
+    taskIds: readonly string[],
+  ): Promise<number> {
     if (!taskIds.length || !this.queue) return 0;
     try {
-      await this.queue.addBulk(
+      const add = this.queue.addBulk(
         taskIds.map((taskId) => ({
           name: 'fetch',
           data: { taskId, businessId } satisfies ImportImageJob,
-          opts: { ...IMPORT_IMAGE_JOB_OPTIONS, jobId: `import-image-${taskId}` },
+          opts: {
+            ...IMPORT_IMAGE_JOB_OPTIONS,
+            jobId: `import-image-${taskId}`,
+          },
         })),
       );
+      // A queue that doesn't answer never holds a batch's response (a
+      // late failure is already reported by the timeout).
+      add.catch(() => undefined);
+      await Promise.race([
+        add,
+        new Promise((_, reject) =>
+          setTimeout(
+            () => reject(new Error('queue timeout')),
+            ENQUEUE_TIMEOUT_MS,
+          ),
+        ),
+      ]);
       return taskIds.length;
     } catch (e) {
-      this.logger.warn(`import images: could not queue ${taskIds.length} task(s) for ${businessId}: ${(e as Error).message}`);
+      this.logger.warn(
+        `import images: could not queue ${taskIds.length} task(s) for ${businessId}: ${(e as Error).message}`,
+      );
       return 0;
     }
   }
@@ -122,15 +152,31 @@ export class ImportImagesService {
   async status(businessId: string, runId: string): Promise<ImportImageStatus> {
     const tasks = await this.prisma.importImageTask.findMany({
       where: { businessId, runId },
-      select: { line: true, label: true, urls: true, status: true, errorCode: true },
+      select: {
+        line: true,
+        label: true,
+        urls: true,
+        status: true,
+        errorCode: true,
+      },
       orderBy: { line: 'asc' },
     });
-    const out: ImportImageStatus = { pending: 0, done: 0, failed: 0, failedRows: [] };
+    const out: ImportImageStatus = {
+      pending: 0,
+      done: 0,
+      failed: 0,
+      failedRows: [],
+    };
     for (const t of tasks) {
       if (t.status === 'done') out.done++;
       else if (t.status === 'failed') {
         out.failed++;
-        out.failedRows.push({ line: t.line, label: t.label, urls: t.urls, code: t.errorCode ?? 'network' });
+        out.failedRows.push({
+          line: t.line,
+          label: t.label,
+          urls: t.urls,
+          code: t.errorCode ?? 'network',
+        });
       } else out.pending++;
     }
     return out;
@@ -141,7 +187,11 @@ export class ImportImagesService {
    * service down) and `UnrecoverableError` when trying again can't help;
    * on the last attempt, or a permanent failure, the task ends `failed`.
    */
-  async process(job: ImportImageJob, attempt: number, maxAttempts: number): Promise<'done' | 'failed' | 'skip'> {
+  async process(
+    job: ImportImageJob,
+    attempt: number,
+    maxAttempts: number,
+  ): Promise<'done' | 'failed' | 'skip'> {
     const task = await this.prisma.importImageTask.findFirst({
       where: { id: job.taskId, businessId: job.businessId },
     });
@@ -159,12 +209,17 @@ export class ImportImagesService {
           data: { imageUrl },
         });
       }
-      await this.menu.updateItem(task.businessId, task.itemId, { image: imageUrl }, task.createdBy);
+      await this.menu.updateItem(
+        task.businessId,
+        task.itemId,
+        { image: imageUrl },
+        task.createdBy,
+      );
       await this.finish(task, 'done', null);
       return 'done';
     } catch (e) {
       const { code, retryable } = this.failure(e);
-      if (retryable && !last) throw new Error(`retry: ${code}`);
+      if (retryable && !last) throw new Error(`retry: ${code}`, { cause: e });
       await this.finish(task, 'failed', code);
       if (!retryable && !last) throw new UnrecoverableError(code);
       return 'failed';
@@ -187,7 +242,11 @@ export class ImportImagesService {
       } catch (e) {
         if (e instanceof ImageFetchError && e.retryable) retryable ??= e;
         else if (!(e instanceof ImageFetchError)) throw e;
-        if (firstError instanceof ImageFetchError && firstError.code === 'url_invalid') firstError = e;
+        if (
+          firstError instanceof ImageFetchError &&
+          firstError.code === 'url_invalid'
+        )
+          firstError = e;
       }
     }
     // A fallback that may work later wins over one that never will.
@@ -195,7 +254,8 @@ export class ImportImagesService {
   }
 
   private failure(e: unknown): { code: string; retryable: boolean } {
-    if (e instanceof ImageFetchError) return { code: e.code, retryable: e.retryable };
+    if (e instanceof ImageFetchError)
+      return { code: e.code, retryable: e.retryable };
     if (e instanceof HttpException) {
       const status = e.getStatus();
       if (status === 404) return { code: 'item_gone', retryable: false };
