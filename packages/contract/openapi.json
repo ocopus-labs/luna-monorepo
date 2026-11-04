@@ -24671,6 +24671,11 @@
             "minimum": 1,
             "type": "number"
           },
+          "firstBarcode": {
+            "description": "A code scanned off the product: the first new variant (in matrix order)\ncarries it instead of an internal one. Must be unused in the catalog\n(409 `VARIANT_GEN_CODE_CLASH`).",
+            "nullable": true,
+            "type": "string"
+          },
           "mrp": {
             "description": "Each new variant's MRP; absent, `null` or 0 = the item's.",
             "minimum": 0,

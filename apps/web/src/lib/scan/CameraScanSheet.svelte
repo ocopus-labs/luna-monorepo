@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Alert, Button, Dialog, Spinner } from '@ocopus/ui';
+  import type { Snippet } from 'svelte';
+  import { Alert, Button, Dialog, Field, Input, Spinner } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import {
     cameraProblemOf,
@@ -23,8 +24,36 @@
     description?: string;
     onCode: (code: string) => void;
     onOpenChange: (open: boolean) => void;
+    /**
+     * A typed field under the camera: a USB or Bluetooth scanner (a keyboard
+     * wedge) types the code and its Enter into it, or a person types it.
+     */
+    manualEntry?: boolean;
+    /** More choices under the camera (e.g. "Keep scanning"). */
+    extra?: Snippet;
   }
-  let { open, title, description, onCode, onOpenChange }: Props = $props();
+  let {
+    open,
+    title,
+    description,
+    onCode,
+    onOpenChange,
+    manualEntry = false,
+    extra,
+  }: Props = $props();
+
+  let typed = $state('');
+  $effect(() => {
+    if (open) typed = '';
+  });
+
+  function submitTyped(event: SubmitEvent) {
+    event.preventDefault();
+    const code = typed.trim();
+    if (!code) return;
+    onCode(code);
+    onOpenChange(false);
+  }
 
   let video = $state<HTMLVideoElement | null>(null);
   let problem = $state<CameraProblem | null>(null);
@@ -132,6 +161,26 @@
     {#if problem}
       <Alert tone="warning" role="alert" title={problemText} />
     {/if}
+    {#if manualEntry}
+      <form onsubmit={submitTyped} data-scan-typed>
+        <Field.Root>
+          <Field.Label>{m.pos_scan_typed_label()}</Field.Label>
+          <!-- svelte-ignore a11y_autofocus -->
+          <Input
+            bind:value={typed}
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck={false}
+            enterkeyhint="go"
+            maxlength={100}
+            class="font-mono tabular-nums"
+            autofocus
+          />
+          <Field.Description>{m.pos_scan_typed_hint()}</Field.Description>
+        </Field.Root>
+      </form>
+    {/if}
+    {@render extra?.()}
     <Dialog.Footer>
       {#if problem && problem !== 'none'}
         <Button variant="outline" size="touch" onclick={() => attempt++}>{m.common_retry()}</Button>

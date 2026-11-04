@@ -36,7 +36,7 @@
   import { printElement } from '$lib/pos/print';
   import { tenderLabel } from '$lib/pos/tenders';
   import ReasonField from '$lib/orders/ReasonField.svelte';
-  import CameraScanSheet from '$lib/pos/scan/CameraScanSheet.svelte';
+  import CameraScanSheet from '$lib/scan/CameraScanSheet.svelte';
   import CreditPanel from './CreditPanel.svelte';
   import ReturnSlip from './ReturnSlip.svelte';
   import { apiMoney, lineName, refundMethodLabel } from './format';

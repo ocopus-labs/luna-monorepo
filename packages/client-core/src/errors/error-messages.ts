@@ -292,6 +292,7 @@ export const ERROR_MESSAGES = {
   MENU_ITEM_NOT_FOUND: m.err_menu_item_not_found,
   CATALOG_VERSION_CONFLICT: m.err_catalog_version_conflict,
   CATALOG_ID_COLLISION: m.err_catalog_id_collision,
+  CATALOG_CODE_TAKEN: m.err_catalog_code_taken,
   CATALOG_OVERRIDE_LOCKED: m.err_catalog_override_locked,
   CATALOG_PRICE_OUT_OF_BAND: m.err_catalog_price_out_of_band,
   CATALOG_PRICE_ABOVE_MRP: m.err_catalog_price_above_mrp,
@@ -779,6 +780,7 @@ export const NAMED_ERROR_MESSAGES: Readonly<Record<string, readonly NamedErrorMe
     { params: ['unit', 'baseUnit'], message: m.err_unit_incompatible_named },
   ],
   UNIT_FAMILY_LOCKED: [{ params: ['item'], message: m.err_unit_family_locked_named }],
+  CATALOG_CODE_TAKEN: [{ params: ['code', 'item'], message: m.err_catalog_code_taken_named }],
   STOCK_UNTRACKED: [{ params: ['item'], message: m.err_stock_untracked_named }],
   PREP_RECIPE_MISSING: [
     { params: ['item'], when: { reason: 'not_prep' }, message: m.err_prep_recipe_missing_not_prep },

@@ -486,3 +486,52 @@ describe('withGeneratedVariants (RX-13)', () => {
     expect(ms).toBeLessThan(5000);
   });
 });
+
+describe('withGeneratedVariants: a scanned first barcode', () => {
+  beforeEach(() => (n = 0));
+
+  it('puts the scanned code on the first new variant; the rest get internal codes', () => {
+    const out = withGeneratedVariants(
+      item(),
+      body({ barcode: 'internal', firstBarcode: ' 4006381333931 ' }),
+      ids,
+      [],
+    );
+    const [first, ...rest] = out.item.variants ?? [];
+    expect(first?.values).toEqual({ colour: 'Navy', size: 'S' });
+    expect(first?.barcode).toBe('4006381333931');
+    expect(first?.barcodeFormat).toBe('EAN13');
+    expect(rest.every((v) => v.barcode?.startsWith('20'))).toBe(true);
+  });
+
+  it('keeps an internal code without a format when it is not an EAN-13', () => {
+    const out = withGeneratedVariants(
+      item(),
+      body({ firstBarcode: 'TAG-0042' }),
+      ids,
+      [],
+    );
+    expect(out.item.variants?.[0]?.barcode).toBe('TAG-0042');
+    expect(out.item.variants?.[0]?.barcodeFormat).toBeUndefined();
+    expect(out.item.variants?.[1]?.barcode).toBeUndefined();
+  });
+
+  it('refuses a code another item carries: 409 CATALOG_CODE_TAKEN naming it', () => {
+    const other = item({ id: 'tee', name: 'Plain tee', barcode: 'TAG-0042' });
+    const err = caught(() =>
+      withGeneratedVariants(item(), body({ firstBarcode: 'TAG-0042' }), ids, [
+        other,
+      ]),
+    );
+    expect(err).toEqual({
+      status: 409,
+      code: 'CATALOG_CODE_TAKEN',
+      details: {
+        field: 'barcode',
+        codes: ['TAG-0042'],
+        code: 'TAG-0042',
+        item: 'Plain tee',
+      },
+    });
+  });
+});

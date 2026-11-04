@@ -38,6 +38,10 @@
     layoutOf,
     type MatrixCell,
   } from './variant-matrix';
+  import ScanInput from '$lib/scan/ScanInput.svelte';
+  import { barcodeFormatOf } from '$lib/scan/barcode-check';
+  import CodeOwnerNote from './CodeOwnerNote.svelte';
+  import { findCodeOwner, otherOwner, type CodeOwner } from './scan-to-add';
 
   /**
    * UI-4b: on the shared `Section`, full width so four colours fit at 1280;
@@ -90,6 +94,19 @@
     return s ? String(Number(s.onHand)) : null;
   };
 
+  // Scan to add: a cell's barcode another item already carries (named, linked).
+  let owners = $state<Record<string, CodeOwner>>({});
+  async function checkCode(key: string, code: string) {
+    delete owners[key];
+    if (brand || !code) return;
+    try {
+      const owner = otherOwner(await findCodeOwner(client, catalog.businessId, code), item.id);
+      if (owner) owners[key] = owner;
+    } catch {
+      // A courtesy: the server refuses a duplicate anyway.
+    }
+  }
+
   const bulkOf = (row: string) => bulk[row] ?? { price: '', mrp: '' };
 
   function setBulk(row: string, field: 'price' | 'mrp', value: string) {
@@ -137,7 +154,7 @@
         mrp: amount(c.mrp),
         sku: c.sku.trim() || null,
         barcode: c.barcode.trim() || null,
-        barcodeFormat: c.barcode.trim() ? c.barcodeFormat : null,
+        barcodeFormat: barcodeFormatOf(c.barcode, c.barcodeFormat),
         isAvailable: c.isAvailable ? null : false,
         sortOrder: c.sortOrder,
       })),
@@ -312,13 +329,17 @@
                                     class="font-mono"
                                   />
                                 </Field.Root>
-                                <Field.Root>
+                                <Field.Root invalid={!!owners[cell.key]}>
                                   <Field.Label>{m.catalog_variants_barcode()}</Field.Label>
-                                  <Input
+                                  <ScanInput
                                     bind:value={cells[index]!.barcode}
                                     maxlength={64}
-                                    class="font-mono tabular-nums"
+                                    scanLabel={m.catalog_scan_barcode_of({ field: label(cell) })}
+                                    onCommit={(code) => void checkCode(cell.key, code)}
                                   />
+                                  {#if owners[cell.key]}
+                                    <CodeOwnerNote owner={owners[cell.key]!} base={catalog.base} />
+                                  {/if}
                                 </Field.Root>
                                 <Button
                                   type="button"

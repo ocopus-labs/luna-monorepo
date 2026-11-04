@@ -56,7 +56,10 @@ describe('camera scan reader (RX-19)', () => {
     const getUserMedia = vi.fn(async () => ({}) as MediaStream);
     await openCamera({ getUserMedia });
     expect(getUserMedia).toHaveBeenCalledWith(
-      expect.objectContaining({ audio: false, video: expect.objectContaining({ facingMode: { ideal: 'environment' } }) }),
+      expect.objectContaining({
+        audio: false,
+        video: expect.objectContaining({ facingMode: { ideal: 'environment' } }),
+      }),
     );
   });
 

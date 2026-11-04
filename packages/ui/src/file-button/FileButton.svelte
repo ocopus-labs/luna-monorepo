@@ -12,6 +12,11 @@
   interface Props {
     accept?: string;
     multiple?: boolean;
+    /**
+     * Open the device camera straight away on a phone or tablet (`environment`
+     * = the back camera); a desktop ignores it and shows the file picker.
+     */
+    capture?: 'environment' | 'user';
     disabled?: boolean;
     variant?: ButtonVariant;
     size?: ButtonSize;
@@ -26,6 +31,7 @@
   let {
     accept,
     multiple = false,
+    capture,
     disabled = false,
     variant = 'outline',
     size = 'md',
@@ -51,6 +57,7 @@
     class="sr-only"
     {accept}
     {multiple}
+    {capture}
     {name}
     {disabled}
     aria-describedby={describedBy}

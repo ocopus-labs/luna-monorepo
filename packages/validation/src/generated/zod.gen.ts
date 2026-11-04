@@ -5739,6 +5739,7 @@ export const zGenerateVariantsDto = z.object({
     axes: z.array(zGenerateAxisDto).min(1),
     barcode: z.enum(['internal', 'none']),
     expectedVersion: z.number().gte(1).optional(),
+    firstBarcode: z.string().nullish(),
     mrp: z.number().gte(0).nullish(),
     price: z.number().gte(0).nullish(),
     skuPattern: z.string().max(80).nullish(),

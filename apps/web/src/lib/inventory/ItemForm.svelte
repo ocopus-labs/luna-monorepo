@@ -38,6 +38,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { categoryOptions } from './format';
   import { kindHelp, kindWord, unitFamilyLabel } from './labels';
+  import ScanInput from '$lib/scan/ScanInput.svelte';
 
   /**
    * The item form (inventory-brief §5.1), new and edit. The unit picked first
@@ -349,7 +350,10 @@
       </Field.Root>
       <Field.Root>
         <Field.Label>{m.inv_item_barcode()}</Field.Label>
-        <Input bind:value={barcode} maxlength={100} autocomplete="off" />
+        <ScanInput
+          bind:value={barcode}
+          scanLabel={m.catalog_scan_barcode_of({ field: m.inv_item_barcode() })}
+        />
       </Field.Root>
     </div>
   </section>

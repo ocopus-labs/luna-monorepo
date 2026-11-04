@@ -799,15 +799,13 @@ export class MenuService {
             }));
 
     // CAT-33: one barcode per business. Only checked when the body sets one,
-    // so a duplicate already in the data doesn't block unrelated edits.
+    // so a duplicate already in the data doesn't block unrelated edits. A
+    // barcode shares the catalog's code namespace (`catalog_codes`) with every
+    // item and variant barcode and SKU, so a variant's code clashes too.
     if (dto.barcode && item.barcode) {
-      const clash = menu.items.find(
-        (other) => other.id !== item.id && other.barcode === item.barcode,
-      );
+      const clash = codeOwner(menu.items, item.id, item.barcode);
       if (clash) {
-        throw new ConflictException(
-          `Barcode "${item.barcode}" is already used by "${clash.name}"`,
-        );
+        throw codeTakenBy('barcode', item.barcode, clash.name);
       }
     }
 
@@ -825,20 +823,8 @@ export class MenuService {
     // catalog's items and variants (`catalog_codes`). Named here; the rows
     // refuse it anyway.
     if (dto.sku && item.sku) {
-      const code = item.sku;
-      const clash = menu.items.find(
-        (other) =>
-          (other.id !== item.id &&
-            (other.sku === code || other.barcode === code)) ||
-          (other.variants ?? []).some(
-            (v) => v.sku === code || v.barcode === code,
-          ),
-      );
-      if (clash) {
-        throw new ConflictException(
-          `SKU "${code}" is already used by "${clash.name}"`,
-        );
-      }
+      const clash = codeOwner(menu.items, item.id, item.sku);
+      if (clash) throw codeTakenBy('sku', item.sku, clash.name);
     }
 
     return { ingredients };
@@ -2175,4 +2161,37 @@ function itemsPageFilters(
   return Object.fromEntries(
     Object.entries(filters).filter(([, v]) => v !== undefined),
   );
+}
+
+/** The other live item whose barcode or SKU, or one of whose variants', is `code`. */
+function codeOwner(
+  items: readonly MenuItem[],
+  selfId: string,
+  code: string,
+): MenuItem | undefined {
+  return items.find(
+    (other) =>
+      other.id !== selfId &&
+      (other.sku === code ||
+        other.barcode === code ||
+        (other.variants ?? []).some(
+          (v) => v.sku === code || v.barcode === code,
+        )),
+  );
+}
+
+/** 409 `CATALOG_CODE_TAKEN`, naming the code and the item that has it. */
+function codeTakenBy(
+  field: 'barcode' | 'sku',
+  code: string,
+  item: string,
+): ConflictException {
+  return new ConflictException({
+    code: 'CATALOG_CODE_TAKEN',
+    message:
+      field === 'barcode'
+        ? `Barcode "${code}" is already used by "${item}"`
+        : `SKU "${code}" is already used by "${item}"`,
+    details: { field, codes: [code], code, item },
+  });
 }

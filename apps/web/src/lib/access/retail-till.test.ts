@@ -4,6 +4,7 @@ import { FEATURE_REGISTRY, USER_ROLES } from '@ocopus/domain/browser';
 import { capabilitySetFor } from '$lib/testing/capability-set';
 import { ordersAccess } from './orders-access';
 import { posAccess } from './pos-access';
+import { offersAddProduct } from '$lib/pos/scan-to-add';
 
 // RX-19: the till's layout per business type (the shop counter for retail,
 // the food till for everyone else) and who gets Return, read from the same
@@ -12,7 +13,11 @@ import { posAccess } from './pos-access';
 const NOW = new Date('2026-10-25T00:00:00Z');
 const ALL = FEATURE_REGISTRY.filter((f) => !f.planOnly).map((f) => f.slug);
 
-function persona(type: string, role: string, settings: Record<string, unknown> = {}): BusinessContext {
+function persona(
+  type: string,
+  role: string,
+  settings: Record<string, unknown> = {},
+): BusinessContext {
   return parseBusinessContext(
     {
       business: {
@@ -85,9 +90,10 @@ describe('Return on the shop till (RX-19)', () => {
       returns: false,
       returnLimit: null,
     });
-    expect(
-      pos(persona('retail', USER_ROLES.STAFF, { staffReturnLimit: 2000 })),
-    ).toMatchObject({ returns: true, returnLimit: 2000 });
+    expect(pos(persona('retail', USER_ROLES.STAFF, { staffReturnLimit: 2000 }))).toMatchObject({
+      returns: true,
+      returnLimit: 2000,
+    });
   });
 
   it('ACCOUNTANT never', () => {
@@ -104,5 +110,26 @@ describe('Return on the shop till (RX-19)', () => {
       returns: true,
       returnLimit: 500,
     });
+  });
+});
+
+describe('scan to add: an unknown code on the till', () => {
+  it('offers "Add a product" to owners and managers, online only', () => {
+    for (const role of [USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER]) {
+      const a = pos(persona('retail', role));
+      expect(a.addProducts).toBe(true);
+      expect(offersAddProduct(a, true)).toBe(true);
+      expect(offersAddProduct(a, false)).toBe(false);
+    }
+  });
+
+  it('gives STAFF only the "not found" message', () => {
+    const a = pos(persona('retail', USER_ROLES.STAFF));
+    expect(a.addProducts).toBe(false);
+    expect(offersAddProduct(a, true)).toBe(false);
+  });
+
+  it('reads an older saved access object (no flag) as no offer', () => {
+    expect(offersAddProduct({}, true)).toBe(false);
   });
 });

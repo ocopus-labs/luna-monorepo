@@ -56,7 +56,7 @@
 <div class="@container">
   <div class="grid gap-6 @xl:grid-cols-2">
     {#each LANGS as locale (locale)}
-        <div class="flex flex-col gap-4" data-testid={`translation-${locale}`}>
+      <div class="flex flex-col gap-4" data-testid={`translation-${locale}`}>
         <Field.Root invalid={!!errors[`${locale}.name`]} data-field={`translations.${locale}.name`}>
           <Field.Label
             ><LanguageName

@@ -90,6 +90,7 @@
     Upload a .csv file
   </FileButton>
   <output data-testid="file">{fileName}</output>
+  <FileButton accept="image/*" capture="environment" onSelect={() => {}}>Take photo</FileButton>
 
   <Progress value={2} max={6} label="Setup progress" valueText="2 of 6 steps done" />
   <Alert tone="destructive">That code has expired.</Alert>

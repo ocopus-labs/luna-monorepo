@@ -12,6 +12,7 @@
   import { useWakeLock } from '$lib/display/kiosk.svelte';
   import { posPage } from '$lib/pos/access';
   import PosRegister from '$lib/pos/PosRegister.svelte';
+  import { pendingTillScanOf } from '$lib/pos/scan-to-add';
   import { useTenders } from '$lib/pos/tenders-query.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import type { PageProps } from './$types';
@@ -42,10 +43,14 @@
   // QA-F2 (POS-7): the till takes the credit over (it holds it until a sale
   // spends it); the address loses `?credit=`, so a reload or a later sale
   // never offers it again.
+  // Scan to add: the product just made from an unknown code goes in the
+  // cart once; the address loses `?scan=&item=` the same way.
+  const scanParam = pendingTillScanOf(appPage.url.searchParams);
   onMount(() => {
-    if (!appPage.url.searchParams.has('credit')) return;
+    const once = ['credit', 'scan', 'item'].filter((k) => appPage.url.searchParams.has(k));
+    if (!once.length) return;
     const url = new URL(appPage.url);
-    url.searchParams.delete('credit');
+    for (const k of once) url.searchParams.delete(k);
     replaceState(`${url.pathname}${url.search}${url.hash}`, appPage.state);
   });
 
@@ -88,6 +93,7 @@
       initialTableId={tableParam}
       initialRoundOrderId={addToParam}
       initialCreditId={creditParam}
+      initialScan={scanParam}
       nav={data.outcome === 'ok' && data.nav ? data.nav : { groups: [], bottom: [] }}
       user={data.user}
       roleLabel={data.outcome === 'ok'

@@ -12,6 +12,7 @@
   import { createQuery } from '@ocopus/client-core/svelte';
   import { menuItemDraftSchema, type MenuItemDraft } from '@ocopus/validation';
   import { FormSkeleton, PageEmpty, PageHeader } from '@ocopus/ui';
+  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { catalogPage } from '$lib/catalog/access';
   import { DraftForm } from '$lib/catalog/form.svelte';
@@ -20,6 +21,8 @@
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
   import { businessVertical } from '$lib/i18n/vertical';
+  import { afterCreateOf } from '$lib/catalog/scan-to-add';
+  import { scannedItemCreated } from '$lib/catalog/scan-created';
 
   /**
    * Add an item, empty or as a copy of another (`?from=<id>`, CAT-FR-14).
@@ -32,6 +35,9 @@
   const client = browserStaffClient();
   const fromId = $derived(page.url.searchParams.get('from'));
   const presetCategory = $derived(page.url.searchParams.get('categoryId') ?? '');
+  // Scan to add: the scanned code, and where to go once saved (the next scan, the till).
+  const scanned = $derived(page.url.searchParams.get('barcode')?.trim().slice(0, 100) || null);
+  const then = $derived(afterCreateOf(page.url.searchParams.get('then')));
 
   const categories = createQuery(() => ({
     queryKey: catalogKeys.categories(businessId),
@@ -67,7 +73,11 @@
         ? new DraftForm<MenuItemDraft>(duplicateDraft(source.data), menuItemDraftSchema())
         : null;
     }
-    return new DraftForm<MenuItemDraft>(emptyItemDraft(presetCategory), menuItemDraftSchema());
+    const draft = emptyItemDraft(presetCategory);
+    return new DraftForm<MenuItemDraft>(
+      scanned ? { ...draft, barcode: scanned } : draft,
+      menuItemDraftSchema(),
+    );
   });
   const title = $derived(
     fromId && source.data ? m.catalog_copy_of({ name: source.data.name }) : m.catalog_new_item(),
@@ -82,8 +92,12 @@
 <div class="flex flex-col gap-8">
   <PageHeader
     {title}
-    description={m.catalog_ed_new_lead({ vertical })}
-    back={{ href: `${catalog.base}/items`, label: m.catalog_tab_items() }}
+    description={scanned && !fromId
+      ? m.catalog_scan_new_lead({ code: scanned })
+      : m.catalog_ed_new_lead({ vertical })}
+    back={then === 'pos'
+      ? { href: `${catalog.tenant}/pos`, label: m.catalog_scan_back_to_till() }
+      : { href: `${catalog.base}/items`, label: m.catalog_tab_items() }}
   />
 
   {#if !catalog.access.editItems}
@@ -125,6 +139,10 @@
       categories={categories.data}
       modifierGroups={catalog.access.linkModifierGroups ? (groups.data ?? []) : null}
       defaultTaxRate={tax.data?.enabled ? tax.data.defaultTaxRate : null}
+      scannedBarcode={fromId ? null : scanned}
+      onCreated={scanned && !fromId
+        ? (saved) => scannedItemCreated(saved, { catalog, code: scanned, then, goto })
+        : undefined}
     />
   {:else}
     <FormSkeleton rows={6} />

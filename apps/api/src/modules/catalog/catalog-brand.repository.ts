@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { catalogCodeTaken, leftoverCodes } from './catalog-code-taken';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma';
 import type { MenuData, MenuResponse } from 'src/modules/menu';
@@ -246,11 +247,7 @@ export class BrandCatalogRepository {
           message: 'This was changed by someone else. Reload it and try again.',
         });
       }
-      if (isUniqueViolation(e)) {
-        throw new ConflictException(
-          'A barcode or SKU in this change is already used by another item',
-        );
-      }
+      if (isUniqueViolation(e)) throw catalogCodeTaken();
       throw e;
     }
   }
@@ -294,9 +291,7 @@ export class BrandCatalogRepository {
     }
     if (ex.leftovers.length) {
       if (ex.leftovers.every((l) => l.reason === 'G4-duplicate-code')) {
-        throw new ConflictException(
-          'A barcode or SKU in this change is already used by another item',
-        );
+        throw catalogCodeTaken(leftoverCodes(ex.leftovers));
       }
       throw new BadRequestException(
         `These values can't be stored: ${ex.leftovers

@@ -1500,6 +1500,12 @@ export const ERROR_CODES = {
     description:
       "CAT-3: an item, category, modifier group or quick group was edited with an `expectedVersion` older than the stored row (someone else saved it first). Nothing was written. `details` = `{ kind, id, currentVersion }`; reload the row and reapply, or resend without `expectedVersion` to overwrite.",
   },
+  CATALOG_CODE_TAKEN: {
+    httpStatus: 409,
+    area: "catalog",
+    description:
+      "A barcode or SKU in this write is already carried by another live item or variant of the catalog (codes are unique per catalog: `catalog_codes` and the partial UNIQUE indexes), or, for an outlet, by an item of its brand menu. Nothing was written. `details` (when the write knows them) = `{ codes }`; an item save also names the field and the item that has it: `{ field: 'barcode' | 'sku', code, item }`.",
+  },
   CATALOG_ID_COLLISION: {
     httpStatus: 409,
     area: "catalog",

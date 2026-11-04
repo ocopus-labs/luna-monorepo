@@ -312,6 +312,26 @@ export function withGeneratedVariants(
     if (newMrp !== undefined) v.mrp = newMrp;
     return v;
   });
+  const scanned = dto.firstBarcode?.trim();
+  if (scanned && added.length) {
+    const holder =
+      owners.get(scanned)?.name ??
+      (ownCodes.has(scanned) || skus.has(scanned) ? item.name : null);
+    if (holder) {
+      throw new ConflictException({
+        code: 'CATALOG_CODE_TAKEN',
+        message: `Barcode "${scanned}" is already used by "${holder}"`,
+        details: {
+          field: 'barcode',
+          codes: [scanned],
+          code: scanned,
+          item: holder,
+        },
+      });
+    }
+    added[0].barcode = scanned;
+    added[0].barcodeFormat = validEan13(scanned) ? 'EAN13' : null;
+  }
   if (clashes.length) {
     throw new ConflictException({
       code: 'VARIANT_GEN_CODE_CLASH',
