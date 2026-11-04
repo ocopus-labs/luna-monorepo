@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { USER_ROLES } from '@ocopus/domain';
 import { McpContext } from '../interfaces';
-import { registerAnalyticsTools } from './analytics.tools';
+import { rangeKeys, registerAnalyticsTools } from './analytics.tools';
 
 /**
  * The MCP analytics tools on the one definition of sales (analytics-brief
@@ -162,5 +162,51 @@ describe('MCP analytics tools (BE-ANA-24)', () => {
       (analyticsService as unknown as { getSalesSummary: jest.Mock })
         .getSalesSummary,
     ).toHaveBeenCalledWith('biz-a', { from: '2026-03-01', to: '2026-03-31' });
+  });
+});
+
+describe('rangeKeys: half ranges from the model (assistant bug 2026-11-04)', () => {
+  const ctx = {
+    businessId: 'b-1',
+    analyticsService: {
+      context: jest.fn().mockResolvedValue({ timeZone: 'Asia/Kolkata' }),
+    },
+  } as unknown as Pick<McpContext, 'analyticsService' | 'businessId'>;
+
+  beforeAll(() => {
+    jest.useFakeTimers({ now: new Date('2026-11-04T20:00:00Z') }); // 5 Nov 01:30 IST
+  });
+  afterAll(() => {
+    jest.useRealTimers();
+  });
+
+  it('keeps a full range as sent', async () => {
+    await expect(
+      rangeKeys(ctx, 30, '2026-10-01', '2026-10-31'),
+    ).resolves.toEqual({ from: '2026-10-01', to: '2026-10-31' });
+  });
+
+  it('ends a start-only range today in the business timezone', async () => {
+    await expect(rangeKeys(ctx, 30, '2026-11-01')).resolves.toEqual({
+      from: '2026-11-01',
+      to: '2026-11-05',
+    });
+  });
+
+  it('starts an end-only range `days` before the end', async () => {
+    await expect(rangeKeys(ctx, 7, undefined, '2026-10-31')).resolves.toEqual({
+      from: '2026-10-25',
+      to: '2026-10-31',
+    });
+  });
+
+  it('treats empty strings as missing and trims timestamps to dates', async () => {
+    await expect(
+      rangeKeys(ctx, 30, '', '2026-10-31T18:30:00Z'),
+    ).resolves.toEqual({ from: '2026-10-02', to: '2026-10-31' });
+    await expect(rangeKeys(ctx, 30, '', '')).resolves.toEqual({
+      from: '2026-10-07',
+      to: '2026-11-05',
+    });
   });
 });
