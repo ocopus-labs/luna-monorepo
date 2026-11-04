@@ -52,6 +52,21 @@ describe('desktop build config', () => {
     );
   });
 
+  it('adds the Mapbox origins to connect-src only when the SPA has a Mapbox token (MAP-1)', () => {
+    const off = desktopConfig({ apiOrigin: 'https://api.example.in' });
+    expect(off.app.security.csp['connect-src']).not.toContain('mapbox');
+    const on = desktopConfig({ apiOrigin: 'https://api.example.in', mapbox: true });
+    expect(on.app.security.csp['connect-src']).toBe(
+      "'self' ipc: http://ipc.localhost https://api.example.in wss://api.example.in https://api.mapbox.com https://events.mapbox.com",
+    );
+    const conf = JSON.parse(
+      readFileSync(join(crate, 'tauri.conf.json'), 'utf8'),
+    ) as { app: { security: { csp: Record<string, string> } } };
+    // GL JS runs its worker from a blob; previews and raster tiles are https images.
+    expect(conf.app.security.csp['worker-src']!.split(' ')).toContain('blob:');
+    expect(conf.app.security.csp['img-src']!.split(' ')).toContain('https:');
+  });
+
   it("accepts PostHog's managed reverse proxy (any https origin) as the analytics host", () => {
     expect(parsePosthogOrigin('phc_abc', 'https://p.rohitk06.in')).toBe('https://p.rohitk06.in');
     expect(parsePosthogOrigin('phc_abc', 'https://p.rohitk06.in/')).toBe('https://p.rohitk06.in');

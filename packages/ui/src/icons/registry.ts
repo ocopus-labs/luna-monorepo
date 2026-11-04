@@ -226,6 +226,8 @@ export const ICON_REGISTRY = {
   // Online ordering (PRD 06)
   'map-point': 'map-point',
   locate: 'gps',
+  // Maps (maps-plan MAP-1)
+  map: 'map',
   // Campaigns (PRD 10)
   send: 'plain',
   audience: 'users-group-two-rounded',

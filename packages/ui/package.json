@@ -24,6 +24,11 @@
       "types": "./src/charts/samples.ts",
       "default": "./src/charts/samples.ts"
     },
+    "./maps": {
+      "types": "./src/maps/index.ts",
+      "svelte": "./src/maps/index.ts",
+      "default": "./src/maps/index.ts"
+    },
     "./styles.css": "./src/styles.css",
     "./utils": {
       "types": "./src/utils.ts",
@@ -61,6 +66,7 @@
     "bits-ui": "^2.19.5",
     "clsx": "^2.1.1",
     "echarts": "^6.1.0",
+    "mapbox-gl": "3.34.2",
     "tailwind-merge": "^3.7.0",
     "tailwind-variants": "^3.3.1",
     "uqr": "^0.1.3"

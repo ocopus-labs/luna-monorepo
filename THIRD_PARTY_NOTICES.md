@@ -59,7 +59,14 @@ Assets bundled into the apps that carry attribution requirements.
   - the other countries of the world map are **Natural Earth** 1:10m Admin 0 Countries, India's point of view (`ne_10m_admin_0_countries_ind`, v5.1.1), cut back to the Survey of India outline.
 - **Licences:** DataMeet's republication is **CC0 1.0** ([DATA_LICENSE](https://github.com/ramSeraph/indianopenmaps/blob/main/DATA_LICENSE.md)), with a request to credit DataMeet and the government source; the Survey of India's own terms for its political-boundary data are set by the 2021 Guidelines on geospatial data, para xiii (SoI boundary data "shall be made easily downloadable for free and their digital display and printing shall be permissible"). Natural Earth is **public domain** ([terms](https://www.naturalearthdata.com/about/terms-of-use/)).
 - **Attribution:** "Boundaries: Survey of India" under every map (and "Natural Earth (other countries)" on the world map). Data collated by the DataMeet community (https://datameet.org). Made with Natural Earth.
-- **Where we credit it:** this file, `packages/ui/src/charts/NOTICE.md`, every map's source line, and (to add with the first page that ships a map) the in-app credits page (`/credits`). Sources and how the boundary was checked: `docs/legal/india-map-boundary.md`.
+- **Where we credit it:** this file, `packages/ui/src/charts/NOTICE.md`, every map's source line, and the in-app credits page (`/credits`). Sources and how the boundary was checked: `docs/legal/india-map-boundary.md`.
+
+## Mapbox GL JS and Mapbox maps (MAP-1)
+
+- **What:** [Mapbox GL JS](https://github.com/mapbox/mapbox-gl-js) 3.34 (`mapbox-gl`, a dependency of `@ocopus/ui`), loaded as its own lazy chunk by `packages/ui/src/maps` only when a map is about to draw, and the Mapbox services it calls (styles and vector tiles, Static Images for previews, raster tiles for the maps still on Leaflet) when `PUBLIC_MAPBOX_TOKEN` is set. Every live map uses the `IN` worldview (`docs/legal/india-map-boundary.md`).
+- **Author:** Mapbox, Inc.
+- **License:** **proprietary, not open source**: GL JS v2+ is under the [Mapbox Web SDK Terms of Service](https://www.mapbox.com/legal/tos) (`node_modules/mapbox-gl/LICENSE.txt`), usable only with a Mapbox account and token; bundled third-party code inside it is listed in that file. Map data © Mapbox © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL). The Mapbox logo and attribution control stay visible on every map, as the terms require.
+- **Where we credit it:** this file, `docs/DEPENDENCIES.md`, the attribution on every map, and the in-app credits page (`/credits`). Mapbox is also a sub-processor (`SUBPROCESSORS` in `@ocopus/domain`, the `/subprocessors` page).
 
 ## Sunmi printer library (Android app)
 

@@ -154,3 +154,24 @@ describe('guest notice', () => {
     expect(guestNoticePath('spice route')).toBe('/privacy/spice%20route');
   });
 });
+
+describe('Mapbox (maps-plan MAP-1)', () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const mapbox = SUBPROCESSORS.find((s) => s.id === 'mapbox');
+  const add = SUBPROCESSOR_CHANGES.find((c) => c.id === '2026-12-add-mapbox');
+  const remove = SUBPROCESSOR_CHANGES.find((c) => c.id === '2026-12-remove-osm-tiles');
+
+  it('is listed in the United States, receiving no contact details', () => {
+    expect(mapbox).toMatchObject({ status: 'active', engagement: 'ours', region: 'United States' });
+    expect(mapbox?.data.join(' ')).toMatch(/never a name, phone number or email/);
+  });
+
+  it('is announced at least 30 days ahead, replacing OpenStreetMap’s tiles the same day', () => {
+    expect(add).toMatchObject({ kind: 'add', subprocessor: mapbox?.name });
+    // MAP-1 lands no earlier than 5 November 2026 (first notice run 04:10 IST).
+    const firstRun = new Date('2026-11-05T04:10:00+05:30').getTime();
+    const effective = new Date(`${add!.effectiveFrom}T00:00:00+05:30`).getTime();
+    expect(effective - firstRun).toBeGreaterThanOrEqual(SUBPROCESSOR_NOTICE_DAYS * DAY_MS);
+    expect(remove?.effectiveFrom).toBe(add?.effectiveFrom);
+  });
+});

@@ -191,6 +191,31 @@ export const publicEnvSchema = z.object({
     text((v) => v || '© OpenStreetMap contributors'),
     '© OpenStreetMap contributors',
   ),
+  /**
+   * Mapbox (maps-plan, MAP-1): a **public** `pk.` token, URL-restricted to
+   * our origins in the Mapbox account. Set: maps draw with Mapbox (GL JS
+   * where a surface has moved, Mapbox raster tiles in the Leaflet ones), and
+   * OpenStreetMap's public tiles are never used. Empty (dev, tests, offline):
+   * the Leaflet maps on `PUBLIC_MAP_TILE_URL`. A secret `sk.` token is
+   * refused: it must never reach a browser.
+   */
+  PUBLIC_MAPBOX_TOKEN: z._default(
+    trimmed().check(
+      z.refine((v) => v === '' || /^pk\.[\w-]+\.[\w-]+$/.test(v), {
+        message: 'must be a public Mapbox token (pk.…) or empty; never the secret sk. token',
+      }),
+    ),
+    '',
+  ),
+  /** A Mapbox style URL (`mapbox://styles/<user>/<id>`); empty: Mapbox Standard. */
+  PUBLIC_MAPBOX_STYLE: z._default(
+    trimmed().check(
+      z.refine((v) => v === '' || /^(mapbox:\/\/styles\/|https:\/\/)/.test(v), {
+        message: 'must be a mapbox://styles/… or https URL, or empty',
+      }),
+    ),
+    '',
+  ),
 });
 
 export const serverEnvSchema = z.object({

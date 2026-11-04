@@ -326,6 +326,24 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
     envPrefixes: [],
   },
   {
+    id: 'mapbox',
+    name: 'Mapbox, Inc.',
+    purpose:
+      'Draws the maps (an outlet’s location in Settings, and the delivery and tracking maps) when a map is opened.',
+    data: [
+      'IP address, device and browser type, and the map area requested',
+      'The location being looked at (an outlet’s or a delivery pin); never a name, phone number or email',
+    ],
+    region: 'United States',
+    status: 'active',
+    engagement: 'ours',
+    when: 'Only when a map is opened; pages without a map send nothing.',
+    dpaUrl: null,
+    // A browser-side public token (the web app's PUBLIC_MAPBOX_TOKEN); the API
+    // has no Mapbox settings yet (a server token comes with address search).
+    envPrefixes: [],
+  },
+  {
     id: 'posthog',
     name: 'PostHog Inc. (PostHog Cloud EU)',
     purpose:
@@ -476,5 +494,20 @@ export const SUBPROCESSOR_CHANGES: readonly SubprocessorChange[] = [
     subprocessor: 'Plausible Insights OÜ',
     summary: 'Website visits are counted with PostHog instead, still without cookies until a visitor allows more.',
     effectiveFrom: '2026-11-22',
+  },
+  {
+    id: '2026-12-add-mapbox',
+    kind: 'add',
+    subprocessor: 'Mapbox, Inc.',
+    summary:
+      'Draws the maps in place of OpenStreetMap’s public map tiles, from the United States: the map area being viewed and the device’s IP address, never names or contact details.',
+    effectiveFrom: '2026-12-07',
+  },
+  {
+    id: '2026-12-remove-osm-tiles',
+    kind: 'remove',
+    subprocessor: 'OpenStreetMap Foundation (map tiles)',
+    summary: 'Maps are drawn by Mapbox instead.',
+    effectiveFrom: '2026-12-07',
   },
 ];

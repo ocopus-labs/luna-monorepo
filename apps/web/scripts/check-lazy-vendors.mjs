@@ -18,9 +18,14 @@
  * `$lib/scan/camera-scan.ts` only when the native BarcodeDetector is
  * missing): never in a first-render chunk (the till included), and present
  * as a lazy chunk.
+ *
+ * MAP-1: the same for Mapbox GL JS (`@ocopus/ui/maps` `loadMapbox`, imported
+ * only when a map is about to draw): never in a first-render chunk, and
+ * present as a lazy chunk (its size is printed, as information).
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { firstRenderClosures } from './first-render.mjs';
 
@@ -38,6 +43,8 @@ export const LAZY_VENDOR_MARKERS = [
 const RECORDER_MARKER = 'initSessionRecording';
 /** Only zxing-wasm's reader glue contains this (its wasm file name). */
 export const ZXING_MARKER = 'zxing_reader.wasm';
+/** Only Mapbox GL JS contains this (the class of its canvas wrapper). */
+export const MAPBOX_MARKER = 'mapboxgl-canvas-container';
 
 const closures = firstRenderClosures(kitDir);
 if (!closures) {
@@ -46,6 +53,7 @@ if (!closures) {
 }
 const hits = [];
 const zxingHits = [];
+const mapboxHits = [];
 const missing = [];
 let checked = 0;
 const firstRender = new Set();
@@ -65,6 +73,7 @@ for (const { label, files } of closures.routes) {
       if (text.includes(marker)) hits.push(`${label}: ${f}: ${marker}`);
     }
     if (text.includes(ZXING_MARKER)) zxingHits.push(`${label}: ${f}`);
+    if (text.includes(MAPBOX_MARKER)) mapboxHits.push(`${label}: ${f}`);
   }
 }
 if (missing.length) {
@@ -106,15 +115,35 @@ if (zxingHits.length) {
   console.error('zxing-wasm loads only through camera-scan.ts (dynamic import); never import it statically.');
   process.exit(1);
 }
-const zxing = existsSync(chunksDir)
-  ? readdirSync(chunksDir).filter(
-      (f) => f.endsWith('.js') && readFileSync(join(chunksDir, f), 'utf8').includes(ZXING_MARKER),
-    )
-  : [];
+function chunksWith(marker) {
+  return existsSync(chunksDir)
+    ? readdirSync(chunksDir).filter(
+        (f) => f.endsWith('.js') && readFileSync(join(chunksDir, f), 'utf8').includes(marker),
+      )
+    : [];
+}
+const zxing = chunksWith(ZXING_MARKER);
 if (!zxing.length) {
   console.error('lazy-vendors: no camera scan decoder chunk in this build ($lib/scan/zxing-reader.ts)');
   process.exit(1);
 }
+if (mapboxHits.length) {
+  console.error('lazy-vendors: Mapbox GL JS reached a first-render chunk:');
+  for (const hit of mapboxHits) console.error(`  ${hit}`);
+  console.error('mapbox-gl loads only through @ocopus/ui/maps loadMapbox (dynamic import); never import it statically.');
+  process.exit(1);
+}
+const mapbox = chunksWith(MAPBOX_MARKER);
+if (!mapbox.length) {
+  console.error('lazy-vendors: no Mapbox GL JS chunk in this build (@ocopus/ui/maps engine.ts)');
+  process.exit(1);
+}
+const mapboxSize = mapbox
+  .map((f) => {
+    const raw = readFileSync(join(chunksDir, f));
+    return `${f} ${(raw.length / 1024).toFixed(0)} KB, ${(gzipSync(raw).length / 1024).toFixed(0)} KB gz`;
+  })
+  .join('; ');
 console.log(
-  `lazy-vendors: ${checked} first-render files, no posthog-js, rrweb or zxing-wasm; replay recorder lazy (${recorder.join(', ')}); camera decoder lazy (${zxing.join(', ')})`,
+  `lazy-vendors: ${checked} first-render files, no posthog-js, rrweb, zxing-wasm or mapbox-gl; replay recorder lazy (${recorder.join(', ')}); camera decoder lazy (${zxing.join(', ')}); Mapbox GL lazy (${mapboxSize})`,
 );

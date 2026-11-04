@@ -507,6 +507,7 @@
               label={m.settings_general_pin()}
               hint={m.settings_u4_general_pin_tap()}
               class="h-56"
+              mapbox
             />
           </div>
           <SettingRow label={m.common_phone()} error={ie.phone}>

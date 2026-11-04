@@ -125,3 +125,60 @@ ui tests: `geo-boundary.test.ts` must pass unchanged. Record the release date
 and the new figures above. Never hand-edit the assets, and never take a
 boundary from OpenStreetMap, Mapbox base styles or a default Natural Earth
 layer for India.
+
+## Base maps (Mapbox, MAP-1)
+
+From MAP-1 (maps-plan, 2026-11-04) the street maps are Mapbox's, drawn by
+Mapbox GL JS through `packages/ui/src/maps` (`MapView`). We don't supply
+their boundaries, so the rule is enforced by configuration:
+
+- **Every live map is created with `worldview: 'IN'`** (`MAP_WORLDVIEW` in
+  `packages/ui/src/maps/config.ts`, passed in `create-map.ts`; pinned by
+  `packages/ui/test/maps.test.ts`). Mapbox's `IN` worldview draws disputed
+  boundaries as India's official position. GL JS sends it on every tile
+  request (`…json?secure&worldview=IN`, seen in the network log of the check
+  below).
+- **Static previews** (Static Images API) use Mapbox's classic styles, which
+  take no worldview, so `staticMapUrl` refuses any zoom below 12
+  (`STATIC_MIN_ZOOM`, about 12 km across at 1280 px). That is street level,
+  where no national boundary is in frame; below it the caller shows a
+  placeholder. The maps still on Leaflet get Mapbox raster tiles when a token
+  is set (`mapboxRasterTiles`, streets-v12, no worldview either). They are
+  street- and city-level maps (delivery, tracking, pins at zoom 13–17) until
+  MAP-4..6 move them to GL JS. The Leaflet `LocationPicker` still opens at
+  zoom 5 over India when it has no pin yet (guest address fields), so guests
+  could see Mapbox's default boundary there until MAP-4. Tracked there.
+- **A custom style** (`PUBLIC_MAPBOX_STYLE`) gets the same `worldview` option.
+  Check it again with the stories below before switching.
+- **Pinned SDK**: `mapbox-gl` is pinned exactly. Re-run the check below
+  whenever it changes.
+
+### Check (2026-11-04, GL JS 3.34.2, Mapbox Standard, `faded` theme)
+
+Storybook `Maps/MapView` › "India boundary (Leh)", "(Arunachal)" and
+"(whole country)", compared by eye with the Survey of India outline of our
+charts (`Charts/Geo` › "ChoroplethMap: every state at zero"). Screenshots are in
+`tmp-inv/map1/boundary-*.png` (not in the repo).
+
+- **Gilgit-Baltistan and PoK**: the international boundary runs west and
+  north of Gilgit, out to the Wakhan corridor, and west of Bagh and
+  Muzaffarabad. These areas fall inside India, as on the SoI outline.
+- **Aksai Chin**: the boundary runs east of Aksai Chin, west of Rutog. Aksai
+  Chin is inside India, as on the SoI outline.
+- **Arunachal Pradesh**: the boundary follows the northern crest. Tawang and
+  the whole state are inside India, labelled "Arunachal Pradesh".
+- **Shaksgam valley** (zoom 7, `boundary-1c`): the solid boundary runs north
+  of Askole and the Baltoro, then east to Aksai Chin, so the Shaksgam valley
+  is inside India.
+- **Open, needs a decision before go-live**: at zoom 7 a **dashed** line runs
+  inside Jammu and Kashmir (west of Deosai, Bandipora–Kargil). It looks like
+  Mapbox's disputed or de facto line, the Line of Control. India's external
+  boundary is still drawn solid around it, but SoI maps draw no such line.
+  Options: accept it (it is a separate disputed-line class, not the
+  boundary), hide it in a custom Luna style (Mapbox Studio, admin boundary
+  layers filtered to `disputed = false` for `IN`), or ask Mapbox. MAP-1 ships
+  the `IN` worldview and records this.
+- The Mapbox line work is Mapbox's, not the SoI's digital boundary data.
+  It matches the SoI's position, but it is not the same geometry. Choropleth
+  and other data maps keep using the SoI assets above. Never take a
+  boundary *dataset* from Mapbox.
