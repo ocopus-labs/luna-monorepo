@@ -308,12 +308,12 @@
 <div class="flex flex-col gap-6">
   <PageHeader title={m.import_title()} description={m.import_lead()} />
   <div class="@container">
-    <div class="flex flex-col gap-8 @4xl:flex-row @4xl:gap-12">
+    <div class="flex flex-col gap-8 @3xl:flex-row @3xl:gap-10">
       <Stepper
         {steps}
         label={m.import_steps_label()}
         onSelect={selectStep}
-        class="shrink-0 @4xl:w-52"
+        class="shrink-0 @3xl:w-48"
       />
       <div class="min-w-0 flex-1">
         {#if step === 'upload'}

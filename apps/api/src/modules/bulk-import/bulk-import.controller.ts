@@ -227,7 +227,7 @@ export class BulkImportController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteTemplate(
     @Param('businessId') businessId: string,
-    @Param('templateId') templateId: string,
+    @Param('templateId', new ParseUUIDPipe()) templateId: string,
   ): Promise<void> {
     await this.imports.deleteTemplate(businessId, templateId);
   }

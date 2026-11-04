@@ -84,6 +84,7 @@ async function shoot(page: Page, step: string) {
 }
 
 test('RX-16 import wizard', async ({ page }) => {
+  test.setTimeout(900_000);
   mkdirSync(OUT, { recursive: true });
   const user = await createVerifiedUser('rx16-shots');
   const call = await apiSession(user.email);
@@ -115,9 +116,7 @@ test('RX-16 import wizard', async ({ page }) => {
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: file,
   });
-  await page.getByRole('combobox').first().click().catch(() => undefined);
-  await page.getByRole('option', { name: 'Vasy ERP' }).click().catch(() => page.keyboard.press('Escape'));
-  await page.getByText('Trendz item list.xlsx').waitFor();
+  await page.getByText(/Trendz item list\.xlsx/).first().waitFor({ timeout: 60_000 });
   await shoot(page, '1b-upload-file');
 
   await page.getByRole('button', { name: 'Next' }).click();
