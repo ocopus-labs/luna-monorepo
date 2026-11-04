@@ -135,6 +135,7 @@
   } from '@ocopus/ui';
   import { STAFF_MAX_DISCOUNT_PERCENT } from '@ocopus/validation';
   import { onMount, tick, untrack } from 'svelte';
+  import { goto } from '$app/navigation';
   import { MediaQuery } from 'svelte/reactivity';
   import type { ShellNav } from '$lib/nav/tenant-nav';
   import { browserStaffClient } from '$lib/session/staff';
@@ -183,7 +184,14 @@
   import { tenderOptions, type TenderChoice } from './tenders';
   import Ticket from './Ticket.svelte';
   import TillNavSheet from './TillNavSheet.svelte';
-  import CameraScanSheet from './scan/CameraScanSheet.svelte';
+  import CameraScanSheet from '$lib/scan/CameraScanSheet.svelte';
+  import {
+    addProductHref,
+    looksLikeCode,
+    offersAddProduct,
+    resolveTillScan,
+    type PendingTillScan,
+  } from './scan-to-add';
   import ReturnSheet from '$lib/returns/ReturnSheet.svelte';
   import IssueVoucherDialog from '$lib/stored-value/IssueVoucherDialog.svelte';
   import { alterationServiceItems } from '$lib/alterations/format';
@@ -263,6 +271,8 @@
     upiQrReady?: boolean;
     /** QA-F2 (POS-7): the stored invoice series, for the Return sheet's example number. */
     invoiceSeries?: { prefix: string | null; financialYearStart: number } | null;
+    /** Scan to add: the product just made from an unknown code, for the cart. */
+    initialScan?: PendingTillScan | null;
   }
 
   let {
@@ -280,6 +290,7 @@
     initialCreditId = null,
     upiQrReady = false,
     invoiceSeries = null,
+    initialScan = null,
   }: Props = $props();
   /** The exchange's return credit, offered at payment until a sale spends it. */
   // svelte-ignore state_referenced_locally
@@ -2569,7 +2580,18 @@
     // CAT-9: an item's or a variant's barcode, or a SKU.
     const hit = menu ? findByCode(menu, code) : null;
     if (!hit) {
-      toast.warning(m.pos_no_barcode({ code }));
+      // Scan to add: a manager may make it a product (STAFF just see "not found").
+      const add = offersAddProduct(access, online);
+      toast.warning(m.pos_no_barcode({ code }), {
+        ...(add && {
+          duration: 10_000,
+          action: {
+            label: m.pos_scan_add_product(),
+            style: 'button' as const,
+            onClick: () => void goto(addProductHref(page.tenant, code)),
+          },
+        }),
+      });
       // RX-19: the shop till opens the search with the code in it, so the
       // cashier can find the piece by name or style instead.
       if (posLayout.codeSearch) {
@@ -2581,6 +2603,23 @@
     }
     pick(hit.item, hit.variantId);
   }
+
+  // Scan to add: back from the new-item page with the product for the cart.
+  // A cached menu may predate it: one refetch, then it goes in or is dropped.
+  // svelte-ignore state_referenced_locally
+  let pendingScan = $state<PendingTillScan | null>(initialScan);
+  let pendingRefetched = false;
+  $effect(() => {
+    if (!pendingScan || !menu) return;
+    const hit = resolveTillScan(menu, pendingScan);
+    if (hit || pendingRefetched) {
+      pendingScan = null;
+      if (hit) untrack(() => pick(hit.item, hit.variantId));
+      return;
+    }
+    pendingRefetched = true;
+    void menuQuery.refetch();
+  });
 
   // ── Notices (one at a time, brief §6) ─────────────────────────────────
   type NoticeKind =
@@ -3279,6 +3318,8 @@
           } else if (first) {
             pick(first);
             query = '';
+          } else if (posLayout.codeSearch && looksLikeCode(query)) {
+            scanned(query.trim());
           }
         } else if (e.key === 'ArrowDown') {
           e.preventDefault();

@@ -90,6 +90,12 @@ export interface PosAccess {
   readonly returns: boolean;
   /** RX-19: the most this caller may give back on one bill (earlier returns on it included); null = no cap. */
   readonly returnLimit: number | null;
+  /**
+   * Scan to add: an unknown code on the till offers "Add a product with this
+   * barcode" (`catalog.items.create`, MANAGER+). Optional so a saved access
+   * object from an older build reads as false.
+   */
+  readonly addProducts?: boolean;
 }
 
 export interface PosPage {

@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { catalogCodeTaken, leftoverCodes } from './catalog-code-taken';
 import { Prisma } from '@prisma/client';
 import { recordChange, recordMenuRevision } from 'src/lib/sync';
 import { priceBookOf, recordMenuRevisionPatch } from 'src/lib/sync/price-book';
@@ -171,11 +172,7 @@ export function catalogWriteError(e: unknown): unknown {
       message: 'This was changed by someone else. Reload it and try again.',
     });
   }
-  if (sqlState(e) === '23505') {
-    return new ConflictException(
-      'A barcode or SKU in this change is already used by another item',
-    );
-  }
+  if (sqlState(e) === '23505') return catalogCodeTaken();
   return e;
 }
 
@@ -380,9 +377,7 @@ export class CatalogRepository {
     // as 0. The menu read from rows has none, so it came from this edit.
     if (ex.leftovers.length) {
       if (ex.leftovers.every((l) => l.reason === 'G4-duplicate-code')) {
-        throw new ConflictException(
-          'A barcode or SKU in this change is already used by another item',
-        );
+        throw catalogCodeTaken(leftoverCodes(ex.leftovers));
       }
       throw new BadRequestException(
         `These values can't be stored: ${ex.leftovers
@@ -609,9 +604,7 @@ export class CatalogRepository {
     }
     if (ex.leftovers.length) {
       if (ex.leftovers.every((l) => l.reason === 'G4-duplicate-code')) {
-        throw new ConflictException(
-          'A barcode or SKU in this change is already used by another item',
-        );
+        throw catalogCodeTaken(leftoverCodes(ex.leftovers));
       }
       throw new BadRequestException(
         `These values can't be stored: ${ex.leftovers
@@ -1491,6 +1484,15 @@ export function menuDataOf(menu: MenuResponse): MenuData {
   };
 }
 
+/** The codes a row gains that the brand menu already carries. */
+function newlyTakenCodes(
+  codes: readonly string[],
+  brandCodes: ReadonlySet<string>,
+  had: ReadonlySet<string> | undefined,
+): string[] {
+  return codes.filter((c) => brandCodes.has(c) && !had?.has(c));
+}
+
 /**
  * LOC-1: 409 `CATALOG_ID_COLLISION` when a row this write inserts takes a
  * wire id (item, category, library option group, quick group) the brand
@@ -1534,13 +1536,14 @@ export function assertNoNewIdCollisions(
       (v) => ({ key: `v:${v.id}`, codes: codesOf(v) }),
     ),
   ];
-  for (const { key, codes } of changed) {
-    const old = had.get(key);
-    if (codes.some((c) => brandCodes.has(c) && !old?.has(c))) {
-      throw new ConflictException(
-        'A barcode or SKU in this change is already used by an item of your brand menu',
-      );
-    }
+  const taken = changed.flatMap(({ key, codes }) =>
+    newlyTakenCodes(codes, brandCodes, had.get(key)),
+  );
+  if (taken.length) {
+    throw catalogCodeTaken(
+      taken,
+      'A barcode or SKU in this change is already used by an item of your brand menu',
+    );
   }
   const hit: CatalogIdCollisions = catalogIdCollisions(
     {

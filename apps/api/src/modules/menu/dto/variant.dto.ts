@@ -216,6 +216,17 @@ export class GenerateVariantsDto {
   @IsIn(GENERATE_BARCODE_MODES)
   barcode: GenerateBarcodeMode;
 
+  /**
+   * A code scanned off the product: the first new variant (in matrix order)
+   * carries it instead of an internal one. Must be unused in the catalog
+   * (409 `VARIANT_GEN_CODE_CLASH`).
+   */
+  @ApiProperty({ type: String, required: false, nullable: true })
+  @ValidateIf(notNull)
+  @IsString()
+  @MaxLength(VARIANT_LIMITS.codeLength)
+  firstBarcode?: string | null;
+
   /** The style code; also saved on the item. Absent/`null` = the item's; '' clears it. */
   @ApiProperty({ type: String, required: false, nullable: true })
   @ValidateIf(notNull)

@@ -32,9 +32,7 @@ interface NativeDetectorClass {
 }
 
 /** The formats the native detector supports out of ours; empty = don't use it. */
-export async function nativeFormats(
-  Detector: NativeDetectorClass | undefined,
-): Promise<string[]> {
+export async function nativeFormats(Detector: NativeDetectorClass | undefined): Promise<string[]> {
   if (!Detector) return [];
   try {
     const supported = (await Detector.getSupportedFormats?.()) ?? [];

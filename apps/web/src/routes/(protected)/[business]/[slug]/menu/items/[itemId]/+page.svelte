@@ -191,7 +191,8 @@
   type Metric = 'stock' | 'sold';
   let metric = $state<Metric>('stock');
   let onlyOut = $state(false);
-  let selected = $state<string | null>(null);
+  // Scan to add: `?variant=<id>` (a variant's code was scanned) picks it out.
+  let selected = $state<string | null>(page.url.searchParams.get('variant'));
   const grid = $derived(item.data && hasVariants ? variantGrid(item.data) : null);
   const onHandOf = (variantId: string) => {
     const s = variantStock.data?.get(variantId);
