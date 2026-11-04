@@ -170,39 +170,129 @@ export class LedgerOpeningService {
         where: { businessId },
         select: { id: true, status: true, goLiveDate: true },
       });
-      if (existing?.status === 'posted') {
-        throw new ConflictException({
-          code: 'LEDGER_OPENING_INVALID',
-          message:
-            'These opening balances are posted. The owner changes them by posting again.',
-          details: { reason: 'posted' },
-        });
-      }
-      await this.assertOpen(tx, businessId, f.goLiveDate, existing?.goLiveDate);
-      await this.assertCustomers(tx, businessId, f.debtors);
-      const data = this.inputColumns(f, biz, actor.userId);
-      await tx.ledgerOpening.upsert({
-        where: { businessId },
-        create: { businessId, ...data },
-        update: data,
-      });
-      await tx.auditLog.create({
-        data: {
-          businessId,
-          userId: actor.userId,
-          action: 'ledger.opening_saved',
-          resource: 'ledger',
-          resourceId: businessId,
-          details: {
-            goLiveDate: f.goLiveDate,
-            debtors: f.debtors.length,
-          },
-          ipAddress: actor.ipAddress,
-          userAgent: actor.userAgent,
-        },
-      });
+      await this.writeDraftInTx(tx, { businessId, biz, f, actor, existing });
     });
     return this.get(businessId);
+  }
+
+  /**
+   * RX-16: where a customer import's opening balances go: the draft's
+   * status, its go-live date and the amounts already on it.
+   */
+  async importTarget(businessId: string): Promise<{
+    status: 'none' | 'draft' | 'posted';
+    goLiveDate: string | null;
+    debtors: Map<string, number>;
+  }> {
+    const o = await this.prisma.ledgerOpening.findUnique({
+      where: { businessId },
+    });
+    return {
+      status: openingStatus(o),
+      goLiveDate: o ? keyOf(o.goLiveDate) : null,
+      debtors: new Map(
+        this.debtorsOf(o?.debtors).map((d) => [d.customerId, num(d.amount)]),
+      ),
+    };
+  }
+
+  /**
+   * RX-16: put imported customer balances on the opening balances draft
+   * (each customer's amount replaced, an amount of 0 taking the customer
+   * off; the rest of the draft kept), under
+   * the same lock and checks as a draft saved in the wizard. A new draft is
+   * as on `asOf`; an existing one keeps its go-live date. The owner posts
+   * it in Finance › Books › Opening balances, as with any draft.
+   */
+  async importDebtors(
+    businessId: string,
+    debtors: ReadonlyArray<{ customerId: string; amount: number }>,
+    asOf: string,
+    actor: OpeningActor,
+  ): Promise<void> {
+    if (!debtors.length) return;
+    const biz = await this.biz(businessId);
+    await this.prisma.$transaction(async (tx) => {
+      await this.lock(tx, businessId);
+      const o = await tx.ledgerOpening.findUnique({ where: { businessId } });
+      const merged = new Map(
+        this.debtorsOf(o?.debtors).map((d) => [d.customerId, num(d.amount)]),
+      );
+      for (const d of debtors) {
+        if (d.amount > 0) merged.set(d.customerId, d.amount);
+        else merged.delete(d.customerId);
+      }
+      const inputs = savedInputs(o);
+      const f = this.validate(
+        {
+          goLiveDate: o ? keyOf(o.goLiveDate) : asOf,
+          cash: num(inputs.cash),
+          bank: num(inputs.bank),
+          stockDeclared: optionalNum(o?.stockDeclared),
+          capital: num(inputs.capital),
+          balancingTo: inputs.balancingTo,
+          debtors: [...merged].map(([customerId, amount]) => ({
+            customerId,
+            amount,
+          })),
+        },
+        biz,
+      );
+      await this.writeDraftInTx(tx, {
+        businessId,
+        biz,
+        f,
+        actor,
+        existing: o,
+        source: 'import',
+      });
+    });
+  }
+
+  private async writeDraftInTx(
+    tx: Tx,
+    w: {
+      businessId: string;
+      biz: BooksBusiness;
+      f: OpeningFigures;
+      actor: OpeningActor;
+      existing: { status: string; goLiveDate: Date } | null;
+      source?: 'import';
+    },
+  ): Promise<void> {
+    const { businessId, f, actor, existing } = w;
+    if (existing?.status === 'posted') {
+      throw new ConflictException({
+        code: 'LEDGER_OPENING_INVALID',
+        message:
+          'These opening balances are posted. The owner changes them by posting again.',
+        details: { reason: 'posted' },
+      });
+    }
+    await this.assertOpen(tx, businessId, f.goLiveDate, existing?.goLiveDate);
+    await this.assertCustomers(tx, businessId, f.debtors);
+    const data = this.inputColumns(f, w.biz, actor.userId);
+    await tx.ledgerOpening.upsert({
+      where: { businessId },
+      create: { businessId, ...data },
+      update: data,
+    });
+    await tx.auditLog.create({
+      data: {
+        businessId,
+        userId: actor.userId,
+        action: 'ledger.opening_saved',
+        resource: 'ledger',
+        resourceId: businessId,
+        details: {
+          goLiveDate: f.goLiveDate,
+          debtors: f.debtors.length,
+          ...(w.source && { source: w.source }),
+        },
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      },
+    });
   }
 
   /**

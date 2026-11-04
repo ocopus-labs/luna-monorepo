@@ -24,7 +24,11 @@ import {
   type OrderSnapshot,
 } from './projections/order-projection';
 import { projectOrderStock } from './projections/stock-projection';
-import { DOCUMENT_ROW_SOURCES, desiredForDocument } from './ledger-documents';
+import {
+  BATCHED_STOCK_SOURCES,
+  DOCUMENT_ROW_SOURCES,
+  desiredForDocument,
+} from './ledger-documents';
 
 /**
  * RX-28: turns `accounting_outbox` rows into journal entries.
@@ -1099,17 +1103,20 @@ export class LedgerProjector {
           SELECT st.id FROM stock_transactions st
           WHERE st.business_id = ${b} AND st.order_id IS NULL AND st.id > ${after}
             AND (st.source_type IS NULL
-                 OR (st.source_type = 'production' AND coalesce(st.source_id, '') = '')
-                 OR st.source_type NOT IN (${Prisma.join([...DOCUMENT_ROW_SOURCES, 'production'])}))
+                 OR (st.source_type IN (${Prisma.join([...BATCHED_STOCK_SOURCES])})
+                     AND coalesce(st.source_id, '') = '')
+                 OR st.source_type NOT IN (${Prisma.join([...DOCUMENT_ROW_SOURCES, ...BATCHED_STOCK_SOURCES])}))
           ORDER BY st.id LIMIT ${page}`,
       ],
-      // … and production batches by the batch id their rows share.
+      // … and production and import batches (RX-16) by the batch id their
+      // rows share.
       [
         'stock_movement',
         (after) => Prisma.sql`
           SELECT DISTINCT st.source_id AS id FROM stock_transactions st
           WHERE st.business_id = ${b} AND st.order_id IS NULL
-            AND st.source_type = 'production' AND st.source_id > ${after}
+            AND st.source_type IN (${Prisma.join([...BATCHED_STOCK_SOURCES])})
+            AND st.source_id > ${after}
           ORDER BY 1 LIMIT ${page}`,
       ],
     ];

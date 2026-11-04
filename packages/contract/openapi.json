@@ -31445,6 +31445,646 @@
         },
         "type": "object"
       },
+      "ImportApplyFormDto": {
+        "properties": {
+          "asOf": {
+            "description": "Opening balances (payables, receivables) are as on this day. Default today.",
+            "example": "2026-11-01",
+            "type": "string"
+          },
+          "entity": {
+            "enum": [
+              "items",
+              "stock",
+              "suppliers",
+              "customers"
+            ],
+            "type": "string"
+          },
+          "file": {
+            "format": "binary",
+            "type": "string"
+          },
+          "from": {
+            "default": 0,
+            "description": "The first row (0-based data row) of this batch: the run's `nextRow`.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "mapping": {
+            "description": "JSON object: field key → column index (0-based).",
+            "example": "{\"name\":1,\"price\":6}",
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "preset": {
+            "enum": [
+              "luna",
+              "vasy"
+            ],
+            "type": "string"
+          },
+          "runId": {
+            "description": "The run to continue; absent on the first batch.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "entity",
+          "mapping"
+        ],
+        "type": "object"
+      },
+      "ImportBatchResponseDto": {
+        "properties": {
+          "counts": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImportCountsDto"
+              }
+            ],
+            "description": "This batch's counts."
+          },
+          "errors": {
+            "description": "This batch's error rows with their cells.",
+            "items": {
+              "$ref": "#/components/schemas/ImportErrorRowDto"
+            },
+            "type": "array"
+          },
+          "nextRow": {
+            "type": "number"
+          },
+          "notices": {
+            "items": {
+              "$ref": "#/components/schemas/ImportNoticeDto"
+            },
+            "type": "array"
+          },
+          "runCounts": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImportCountsDto"
+              }
+            ],
+            "description": "The run's counts so far."
+          },
+          "runId": {
+            "type": "string"
+          },
+          "runTotals": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImportTotalsDto"
+              }
+            ],
+            "description": "The run's totals so far."
+          },
+          "status": {
+            "enum": [
+              "applying",
+              "paused",
+              "done"
+            ],
+            "type": "string"
+          },
+          "tookMs": {
+            "type": "number"
+          },
+          "totalRows": {
+            "type": "number"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ImportTotalsDto"
+          }
+        },
+        "required": [
+          "status",
+          "counts",
+          "runCounts",
+          "errors",
+          "totals",
+          "runTotals",
+          "notices",
+          "runId",
+          "nextRow",
+          "totalRows",
+          "tookMs"
+        ],
+        "type": "object"
+      },
+      "ImportCountsDto": {
+        "properties": {
+          "create": {
+            "type": "number"
+          },
+          "error": {
+            "type": "number"
+          },
+          "skip": {
+            "type": "number"
+          },
+          "update": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "create",
+          "update",
+          "skip",
+          "error"
+        ],
+        "type": "object"
+      },
+      "ImportDryRunResponseDto": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/ImportCountsDto"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "entity": {
+            "enum": [
+              "items",
+              "stock",
+              "suppliers",
+              "customers"
+            ],
+            "type": "string"
+          },
+          "errors": {
+            "description": "Error rows with their cells (capped at IMPORT_LIMITS.maxErrorRows).",
+            "items": {
+              "$ref": "#/components/schemas/ImportErrorRowDto"
+            },
+            "type": "array"
+          },
+          "notices": {
+            "items": {
+              "$ref": "#/components/schemas/ImportNoticeDto"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "description": "The rows to review: errors first, then changes, then skips (capped).",
+            "items": {
+              "$ref": "#/components/schemas/ImportRowDto"
+            },
+            "type": "array"
+          },
+          "tookMs": {
+            "description": "Milliseconds the server took (parse + plan).",
+            "type": "number"
+          },
+          "totalRows": {
+            "type": "number"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ImportTotalsDto"
+          }
+        },
+        "required": [
+          "entity",
+          "counts",
+          "rows",
+          "errors",
+          "totals",
+          "notices",
+          "totalRows",
+          "currency",
+          "tookMs"
+        ],
+        "type": "object"
+      },
+      "ImportErrorRowDto": {
+        "properties": {
+          "cells": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/ImportRowIssueDto"
+            },
+            "type": "array"
+          },
+          "line": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "issues",
+          "line",
+          "cells"
+        ],
+        "type": "object"
+      },
+      "ImportImageFailureDto": {
+        "properties": {
+          "code": {
+            "description": "Why: blocked_address, wrong_type, too_large, timeout, http_error, ...",
+            "type": "string"
+          },
+          "label": {
+            "description": "The item's name.",
+            "type": "string"
+          },
+          "line": {
+            "description": "The sheet row that named the URLs.",
+            "type": "number"
+          },
+          "urls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "line",
+          "label",
+          "urls",
+          "code"
+        ],
+        "type": "object"
+      },
+      "ImportImagesStatusDto": {
+        "properties": {
+          "done": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "failedRows": {
+            "items": {
+              "$ref": "#/components/schemas/ImportImageFailureDto"
+            },
+            "type": "array"
+          },
+          "pending": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "failedRows",
+          "pending",
+          "done",
+          "failed"
+        ],
+        "type": "object"
+      },
+      "ImportInspectFormDto": {
+        "properties": {
+          "entity": {
+            "enum": [
+              "items",
+              "stock",
+              "suppliers",
+              "customers"
+            ],
+            "type": "string"
+          },
+          "file": {
+            "format": "binary",
+            "type": "string"
+          },
+          "preset": {
+            "enum": [
+              "luna",
+              "vasy"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "entity"
+        ],
+        "type": "object"
+      },
+      "ImportInspectResponseDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "entity": {
+            "enum": [
+              "items",
+              "stock",
+              "suppliers",
+              "customers"
+            ],
+            "type": "string"
+          },
+          "headerLine": {
+            "description": "The header row's number in the file.",
+            "type": "number"
+          },
+          "headers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mapping": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "The guessed mapping: field key → column index.",
+            "type": "object"
+          },
+          "missing": {
+            "description": "Required fields the guess left unmapped.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "resume": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImportResumeDto"
+              }
+            ],
+            "description": "An unfinished run of this same file, to continue.",
+            "nullable": true,
+            "type": "object"
+          },
+          "sample": {
+            "items": {
+              "description": "The first rows' cells, for the mapping step.",
+              "items": {
+                "type": "string"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/ImportTemplateDto"
+            },
+            "type": "array"
+          },
+          "totalRows": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "entity",
+          "mapping",
+          "templates",
+          "headers",
+          "headerLine",
+          "totalRows",
+          "sample",
+          "missing",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "ImportNoticeDto": {
+        "properties": {
+          "code": {
+            "enum": [
+              "balances_to_draft",
+              "plain_items_no_stock",
+              "stock_dated",
+              "stock_after_opening"
+            ],
+            "type": "string"
+          },
+          "goLiveDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "ImportResumeDto": {
+        "properties": {
+          "mapping": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "The mapping the run was started with (field key → column index).",
+            "type": "object"
+          },
+          "nextRow": {
+            "type": "number"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "totalRows": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "mapping",
+          "runId",
+          "nextRow",
+          "totalRows"
+        ],
+        "type": "object"
+      },
+      "ImportRowDto": {
+        "properties": {
+          "action": {
+            "enum": [
+              "create",
+              "update",
+              "skip",
+              "error"
+            ],
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/ImportRowIssueDto"
+            },
+            "type": "array"
+          },
+          "label": {
+            "description": "What the row names (a product, a SKU, a customer's name).",
+            "type": "string"
+          },
+          "line": {
+            "description": "The row's number in the file.",
+            "type": "number"
+          },
+          "warnings": {
+            "description": "Problems that don't stop the row (an image URL that can't be used).",
+            "items": {
+              "$ref": "#/components/schemas/ImportRowIssueDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "action",
+          "issues",
+          "line",
+          "label"
+        ],
+        "type": "object"
+      },
+      "ImportRowIssueDto": {
+        "properties": {
+          "code": {
+            "description": "What is wrong, as a code the screen words (`price_above_mrp`).",
+            "type": "string"
+          },
+          "field": {
+            "description": "The field it is about (`price`).",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "description": "Non-personal details (a row number, a limit, a product name).",
+            "type": "object"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "ImportRunFormDto": {
+        "properties": {
+          "asOf": {
+            "description": "Opening balances (payables, receivables) are as on this day. Default today.",
+            "example": "2026-11-01",
+            "type": "string"
+          },
+          "entity": {
+            "enum": [
+              "items",
+              "stock",
+              "suppliers",
+              "customers"
+            ],
+            "type": "string"
+          },
+          "file": {
+            "format": "binary",
+            "type": "string"
+          },
+          "mapping": {
+            "description": "JSON object: field key → column index (0-based).",
+            "example": "{\"name\":1,\"price\":6}",
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "preset": {
+            "enum": [
+              "luna",
+              "vasy"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "entity",
+          "mapping"
+        ],
+        "type": "object"
+      },
+      "ImportTemplateDto": {
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "entity": {
+            "enum": [
+              "items",
+              "stock",
+              "suppliers",
+              "customers"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mapping": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity",
+          "mapping",
+          "id",
+          "name",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "ImportTemplatesResponseDto": {
+        "properties": {
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/ImportTemplateDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "templates"
+        ],
+        "type": "object"
+      },
+      "ImportTotalsDto": {
+        "properties": {
+          "balance": {
+            "description": "Opening payables or receivables written (2 dp).",
+            "type": "string"
+          },
+          "categoriesCreated": {
+            "type": "number"
+          },
+          "images": {
+            "description": "Item photos to fetch from the image URL column.",
+            "type": "number"
+          },
+          "stockValue": {
+            "description": "Opening stock value (2 dp), in the business currency.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "IncidentBusinessDto": {
         "properties": {
           "id": {
@@ -53810,6 +54450,36 @@
         "required": [
           "mode",
           "lines"
+        ],
+        "type": "object"
+      },
+      "SaveImportTemplateDto": {
+        "properties": {
+          "entity": {
+            "enum": [
+              "items",
+              "stock",
+              "suppliers",
+              "customers"
+            ],
+            "type": "string"
+          },
+          "mapping": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Field key → header text, as the file names the column.",
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 60,
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity",
+          "mapping",
+          "name"
         ],
         "type": "object"
       },
@@ -84444,6 +85114,329 @@
         },
         "tags": [
           "Home"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/imports/apply": {
+      "post": {
+        "operationId": "BulkImportController_apply",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportApplyFormDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportBatchResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "413": {
+            "description": "IMPORT_TOO_LARGE"
+          }
+        },
+        "summary": "Write the next batch (500 rows) of a run; the first batch starts the run.",
+        "tags": [
+          "BulkImport"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/imports/dry-run": {
+      "post": {
+        "operationId": "BulkImportController_dryRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRunFormDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportDryRunResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "413": {
+            "description": "IMPORT_TOO_LARGE"
+          }
+        },
+        "summary": "Plan every row against the business: what will be created, updated, skipped. Writes nothing.",
+        "tags": [
+          "BulkImport"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/imports/inspect": {
+      "post": {
+        "operationId": "BulkImportController_inspect",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportInspectFormDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportInspectResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "413": {
+            "description": "IMPORT_TOO_LARGE"
+          }
+        },
+        "summary": "Read the file's headers and guess the mapping (nothing written).",
+        "tags": [
+          "BulkImport"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/imports/runs/{runId}/images": {
+      "get": {
+        "operationId": "BulkImportController_images",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "runId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportImagesStatusDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The photos a run is fetching (the Done step polls until none is pending).",
+        "tags": [
+          "BulkImport"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/imports/template": {
+      "get": {
+        "operationId": "BulkImportController_template",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "entity",
+            "required": true,
+            "schema": {
+              "enum": [
+                "items",
+                "stock",
+                "suppliers",
+                "customers"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The Luna template for a kind of import (XLSX).",
+        "tags": [
+          "BulkImport"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/imports/templates": {
+      "get": {
+        "operationId": "BulkImportController_templates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entity",
+            "required": true,
+            "schema": {
+              "enum": [
+                "items",
+                "stock",
+                "suppliers",
+                "customers"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportTemplatesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BulkImport"
+        ]
+      },
+      "post": {
+        "operationId": "BulkImportController_saveTemplate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveImportTemplateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportTemplateDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Save (or replace, by name) a column mapping for the next file.",
+        "tags": [
+          "BulkImport"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/imports/templates/{templateId}": {
+      "delete": {
+        "operationId": "BulkImportController_deleteTemplate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "templateId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "BulkImport"
         ]
       }
     },

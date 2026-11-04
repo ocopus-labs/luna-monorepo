@@ -34,6 +34,7 @@ export type SettingsSectionId =
   | 'api-keys'
   | 'assistant-usage'
   | 'privacy-requests'
+  | 'import'
   | 'brand'
   | 'billing';
 
@@ -151,6 +152,17 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         icon: 'privacy',
         get description() {
           return m.settings_rail_privacy_requests_desc();
+        },
+      },
+      {
+        id: 'import',
+        get label() {
+          return m.import_title();
+        },
+        path: '/import',
+        icon: 'upload',
+        get description() {
+          return m.import_rail_desc();
         },
       },
       {

@@ -102,6 +102,9 @@ model Business {
   journalLines            JournalLine[]
   ledgerPeriodLock        LedgerPeriodLock?
   ledgerOpening           LedgerOpening?
+  importRuns              ImportRun[]
+  importMappingTemplates  ImportMappingTemplate[]
+  importImageTasks        ImportImageTask[]
   ledgerPeriodCloses      LedgerPeriodClose[]
   customerOpeningBalances CustomerOpeningBalance[]
   returnCreditRedemptions ReturnCreditRedemption[]
@@ -7499,4 +7502,97 @@ model AlterationTicket {
   @@index([businessId, customerId])
   @@index([businessId, tailorUserId])
   @@map("alteration_tickets")
+}
+
+/// RX-16: one spreadsheet import being applied in batches (Settings ›
+/// Import). Counts, the mapping and the file's hash only: never the file,
+/// its cells or an error row (customer phones never reach this table). The
+/// client re-sends the file with each batch; `next_row` is where the next
+/// batch starts, so a run is resumed by uploading the same file again.
+model ImportRun {
+  id           String    @id @default(uuid())
+  businessId   String    @map("business_id")
+  /// items | stock | suppliers | customers (CHECK).
+  entity       String
+  /// sha-256 (hex) of the file bytes (the mapping is compared separately).
+  fileHash     String    @map("file_hash")
+  /// Column index per field key.
+  mapping      Json
+  /// Non-PII options (go-live date of opening balances).
+  options      Json      @default("{}")
+  totalRows    Int       @map("total_rows")
+  nextRow      Int       @default(0) @map("next_row")
+  /// applying | paused | done (CHECK).
+  status       String    @default("paused")
+  /// While a batch writes: another batch is refused until then.
+  claimedUntil DateTime? @map("claimed_until") @db.Timestamptz(3)
+  /// {created, updated, skipped, errors, stockValue?, balance?}.
+  counts       Json      @default("{}")
+  createdBy    String    @map("created_by")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  finishedAt   DateTime? @map("finished_at") @db.Timestamptz(3)
+
+  business   Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  imageTasks ImportImageTask[]
+
+  @@index([businessId, createdAt(sort: Desc)])
+  @@index([businessId, entity, fileHash])
+  @@map("import_runs")
+}
+
+/// RX-16: a saved column mapping (field key → header text) for one kind of
+/// import, so the next file from the same system maps itself.
+model ImportMappingTemplate {
+  id         String   @id @default(uuid())
+  businessId String   @map("business_id")
+  entity     String
+  name       String
+  /// Field key → normalised header (`importHeaderKey`).
+  mapping    Json
+  createdBy  String   @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, entity, name])
+  @@map("import_mapping_templates")
+}
+
+/// RX-16: a catalog item's photo from the image URL column of an item
+/// import, fetched after the rows commit by the `import-images` job (SSRF
+/// guarded) and stored through the media pipeline. One row per item and URL
+/// list, so the same URLs again never fetch or upload twice. Product data
+/// only (URLs, the item's name, the sheet row): no person's data.
+model ImportImageTask {
+  id         String    @id @default(uuid())
+  businessId String    @map("business_id")
+  /// The latest run that asked for it (the Done summary reads by run).
+  runId      String?   @map("run_id")
+  itemId     String    @map("item_id")
+  /// The sheet row that named the URLs (the style's first row with one).
+  line       Int
+  /// The item's name, for the "images that couldn't be fetched" file.
+  label      String
+  /// Tried in order; the first that fetches becomes the item's photo.
+  urls       String[]
+  /// sha-256 (hex) of the URL list: the idempotency key with the item.
+  urlHash    String    @map("url_hash")
+  /// pending | done | failed (CHECK).
+  status     String    @default("pending")
+  errorCode  String?   @map("error_code")
+  attempts   Int       @default(0)
+  /// The stored photo, once uploaded (a retry after it skips the fetch).
+  imageUrl   String?   @map("image_url")
+  createdBy  String    @map("created_by")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  run      ImportRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, itemId, urlHash])
+  @@index([businessId, runId, status])
+  @@map("import_image_tasks")
 }

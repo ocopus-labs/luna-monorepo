@@ -7486,6 +7486,189 @@ export const zImpersonationStatusResponseDto = z.object({
     impersonation: zImpersonationStateDto.nullish()
 });
 
+export const zImportApplyFormDto = z.object({
+    asOf: z.string().optional(),
+    entity: z.enum([
+        'items',
+        'stock',
+        'suppliers',
+        'customers'
+    ]),
+    file: z.string(),
+    from: z.number().gte(0).optional().default(0),
+    mapping: z.string().max(4000),
+    preset: z.enum(['luna', 'vasy']).optional(),
+    runId: z.uuid().optional()
+});
+
+export const zImportCountsDto = z.object({
+    create: z.number(),
+    error: z.number(),
+    skip: z.number(),
+    update: z.number()
+});
+
+export const zImportImageFailureDto = z.object({
+    code: z.string(),
+    label: z.string(),
+    line: z.number(),
+    urls: z.array(z.string())
+});
+
+export const zImportImagesStatusDto = z.object({
+    done: z.number(),
+    failed: z.number(),
+    failedRows: z.array(zImportImageFailureDto),
+    pending: z.number()
+});
+
+export const zImportInspectFormDto = z.object({
+    entity: z.enum([
+        'items',
+        'stock',
+        'suppliers',
+        'customers'
+    ]),
+    file: z.string(),
+    preset: z.enum(['luna', 'vasy']).optional()
+});
+
+export const zImportNoticeDto = z.object({
+    code: z.enum([
+        'balances_to_draft',
+        'plain_items_no_stock',
+        'stock_dated',
+        'stock_after_opening'
+    ]),
+    goLiveDate: z.string().optional()
+});
+
+export const zImportResumeDto = z.object({
+    mapping: z.record(z.string(), z.number()),
+    nextRow: z.number(),
+    runId: z.string(),
+    totalRows: z.number()
+});
+
+export const zImportRowIssueDto = z.object({
+    code: z.string(),
+    field: z.string().optional(),
+    params: z.record(z.string(), z.union([
+        z.string(),
+        z.number()
+    ])).optional()
+});
+
+export const zImportErrorRowDto = z.object({
+    cells: z.array(z.string()),
+    issues: z.array(zImportRowIssueDto),
+    line: z.number()
+});
+
+export const zImportRowDto = z.object({
+    action: z.enum([
+        'create',
+        'update',
+        'skip',
+        'error'
+    ]),
+    changes: z.array(z.string()).optional(),
+    issues: z.array(zImportRowIssueDto),
+    label: z.string(),
+    line: z.number(),
+    warnings: z.array(zImportRowIssueDto).optional()
+});
+
+export const zImportRunFormDto = z.object({
+    asOf: z.string().optional(),
+    entity: z.enum([
+        'items',
+        'stock',
+        'suppliers',
+        'customers'
+    ]),
+    file: z.string(),
+    mapping: z.string().max(4000),
+    preset: z.enum(['luna', 'vasy']).optional()
+});
+
+export const zImportTemplateDto = z.object({
+    createdAt: z.string(),
+    entity: z.enum([
+        'items',
+        'stock',
+        'suppliers',
+        'customers'
+    ]),
+    id: z.string(),
+    mapping: z.record(z.string(), z.string()),
+    name: z.string()
+});
+
+export const zImportInspectResponseDto = z.object({
+    currency: z.string(),
+    entity: z.enum([
+        'items',
+        'stock',
+        'suppliers',
+        'customers'
+    ]),
+    headerLine: z.number(),
+    headers: z.array(z.string()),
+    mapping: z.record(z.string(), z.number()),
+    missing: z.array(z.string()),
+    resume: zImportResumeDto.nullish(),
+    sample: z.array(z.array(z.string())),
+    templates: z.array(zImportTemplateDto),
+    totalRows: z.number()
+});
+
+export const zImportTemplatesResponseDto = z.object({
+    templates: z.array(zImportTemplateDto)
+});
+
+export const zImportTotalsDto = z.object({
+    balance: z.string().optional(),
+    categoriesCreated: z.number().optional(),
+    images: z.number().optional(),
+    stockValue: z.string().optional()
+});
+
+export const zImportBatchResponseDto = z.object({
+    counts: zImportCountsDto,
+    errors: z.array(zImportErrorRowDto),
+    nextRow: z.number(),
+    notices: z.array(zImportNoticeDto),
+    runCounts: zImportCountsDto,
+    runId: z.string(),
+    runTotals: zImportTotalsDto,
+    status: z.enum([
+        'applying',
+        'paused',
+        'done'
+    ]),
+    tookMs: z.number(),
+    totalRows: z.number(),
+    totals: zImportTotalsDto
+});
+
+export const zImportDryRunResponseDto = z.object({
+    counts: zImportCountsDto,
+    currency: z.string(),
+    entity: z.enum([
+        'items',
+        'stock',
+        'suppliers',
+        'customers'
+    ]),
+    errors: z.array(zImportErrorRowDto),
+    notices: z.array(zImportNoticeDto),
+    rows: z.array(zImportRowDto),
+    tookMs: z.number(),
+    totalRows: z.number(),
+    totals: zImportTotalsDto
+});
+
 export const zIncidentBusinessDto = z.object({
     id: z.string(),
     name: z.string().nullable()
@@ -14138,6 +14321,17 @@ export const zSalespersonSalesResponseDto = z.object({
 export const zSaveGroupOptionRecipeDto = z.object({
     lines: z.array(zRecipeLineInputDto),
     mode: z.enum(['replace', 'add'])
+});
+
+export const zSaveImportTemplateDto = z.object({
+    entity: z.enum([
+        'items',
+        'stock',
+        'suppliers',
+        'customers'
+    ]),
+    mapping: z.record(z.string(), z.string()),
+    name: z.string().max(60)
 });
 
 export const zSaveLedgerOpeningDto = z.object({
@@ -21872,6 +22066,78 @@ export const zHomeControllerGetHomeQuery = z.object({
 });
 
 export const zHomeControllerGetHomeResponse = zHomeResponseDto;
+
+export const zBulkImportControllerApplyBody = zImportApplyFormDto;
+
+export const zBulkImportControllerApplyPath = z.object({
+    businessId: z.string()
+});
+
+export const zBulkImportControllerApplyResponse = zImportBatchResponseDto;
+
+export const zBulkImportControllerDryRunBody = zImportRunFormDto;
+
+export const zBulkImportControllerDryRunPath = z.object({
+    businessId: z.string()
+});
+
+export const zBulkImportControllerDryRunResponse = zImportDryRunResponseDto;
+
+export const zBulkImportControllerInspectBody = zImportInspectFormDto;
+
+export const zBulkImportControllerInspectPath = z.object({
+    businessId: z.string()
+});
+
+export const zBulkImportControllerInspectResponse = zImportInspectResponseDto;
+
+export const zBulkImportControllerImagesPath = z.object({
+    businessId: z.string(),
+    runId: z.string()
+});
+
+export const zBulkImportControllerImagesResponse = zImportImagesStatusDto;
+
+export const zBulkImportControllerTemplateQuery = z.object({
+    entity: z.enum([
+        'items',
+        'stock',
+        'suppliers',
+        'customers'
+    ])
+});
+
+export const zBulkImportControllerTemplateResponse = z.string();
+
+export const zBulkImportControllerTemplatesPath = z.object({
+    businessId: z.string()
+});
+
+export const zBulkImportControllerTemplatesQuery = z.object({
+    entity: z.enum([
+        'items',
+        'stock',
+        'suppliers',
+        'customers'
+    ])
+});
+
+export const zBulkImportControllerTemplatesResponse = zImportTemplatesResponseDto;
+
+export const zBulkImportControllerSaveTemplateBody = zSaveImportTemplateDto;
+
+export const zBulkImportControllerSaveTemplatePath = z.object({
+    businessId: z.string()
+});
+
+export const zBulkImportControllerSaveTemplateResponse = zImportTemplateDto;
+
+export const zBulkImportControllerDeleteTemplatePath = z.object({
+    businessId: z.string(),
+    templateId: z.string()
+});
+
+export const zBulkImportControllerDeleteTemplateResponse = z.void();
 
 export const zInventoryControllerFindAllPath = z.object({
     businessId: z.string()

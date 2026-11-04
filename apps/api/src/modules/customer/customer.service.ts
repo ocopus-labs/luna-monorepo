@@ -38,6 +38,11 @@ import {
 } from 'src/lib/crypto';
 import { CustomerConsentService, noticeHash } from './customer-consent.service';
 import {
+  customerIdsByPhone,
+  importCustomers,
+  type CustomerImportInput,
+} from './customer-import';
+import {
   EMPTY_AGGREGATE,
   isCustomerManager,
   loadCustomerAggregates,
@@ -547,6 +552,30 @@ export class CustomerService {
       loyaltyOn: biz.loyaltyOn,
       canManage: isCustomerManager(viewer.role),
     };
+  }
+
+  /**
+   * RX-16: E.164 → live customer id for the phones of an import batch that
+   * exist here (blind index, as a single create's duplicate check).
+   */
+  findIdsByPhone(
+    businessId: string,
+    phonesE164: readonly string[],
+  ): Promise<Map<string, string>> {
+    return customerIdsByPhone(this.prisma, businessId, phonesE164);
+  }
+
+  /**
+   * RX-16: create an import batch's new customers on the encrypted path
+   * (`customer-import.ts`); returns E.164 → id for every row. Counts-only
+   * audit, nothing logged.
+   */
+  importBatch(
+    businessId: string,
+    rows: readonly CustomerImportInput[],
+    actor: { userId: string; ipAddress?: string; userAgent?: string },
+  ): Promise<{ ids: Map<string, string>; created: number }> {
+    return importCustomers(this.prisma, businessId, rows, actor);
   }
 
   /** POS lookup by phone (normalised exactly like the index, BE-CUS-12). */

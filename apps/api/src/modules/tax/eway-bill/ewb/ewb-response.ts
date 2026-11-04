@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { xlsxWithinLimits } from '../../utils/xlsx-guard';
+import { xlsxWithinLimits } from 'src/lib/spreadsheet';
 import type { EwayBillDocType } from '@ocopus/domain';
 import {
   parseCsv,

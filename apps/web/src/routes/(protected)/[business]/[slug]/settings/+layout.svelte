@@ -46,7 +46,10 @@
   const readable = $derived(!!current && !!access?.sections[current.id].read);
   // An editor with its own live preview (Guest pages, GC3) needs the width:
   // its section list moves into the "Settings · …" sheet at every size.
-  const fullWidth = $derived(current?.id === 'guest-pages' && readable);
+  // RX-16: the import wizard has its own step list beside its page.
+  const fullWidth = $derived(
+    (current?.id === 'guest-pages' || current?.id === 'import') && readable,
+  );
 
   const business = ws ? businessQuery(ws) : null;
   const tax = ws ? taxQuery(ws) : null;

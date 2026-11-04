@@ -555,6 +555,8 @@ export const UI_CAPABILITIES = {
   /** Guests' privacy requests (compliance PR-4): owners and managers answer them. */
   'settings.privacyRequests.read': op('privacy-requests'),
   'settings.privacyRequests.write': op('privacy-requests/:id', 'PATCH'),
+  /** RX-16: spreadsheet import (owners and managers; each kind checks its feature). */
+  'settings.import': op('imports/dry-run', 'POST'),
   /**
    * RX-35: the outlet's brand membership. Managers up read it; the leave
    * route admits owner-level roles and the API then requires the business's
