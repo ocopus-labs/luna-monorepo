@@ -203,14 +203,18 @@ export async function desiredForDocument(
       return projectStockCount({ id: c.id, label: `#${c.number}`, rows }, ctx);
     }
     case 'stock_movement': {
-      // A manual row (doc id = its id) or a production batch (its rows
-      // share the batch id as source id).
+      // A manual row (doc id = its id), a production batch or an import
+      // batch (RX-16: opening stock; their rows share the batch id as
+      // source id).
       const rows = await tx.stockTransaction.findMany({
         where: {
           businessId,
           OR: [
             { id: unit.id },
-            { sourceType: 'production', sourceId: unit.id },
+            ...BATCHED_STOCK_SOURCES.map((sourceType) => ({
+              sourceType,
+              sourceId: unit.id,
+            })),
           ],
         },
         orderBy: [{ performedAt: 'asc' }, { id: 'asc' }],
@@ -233,6 +237,15 @@ export async function desiredForDocument(
  * A row with an `order_id` is always its order's (legacy sale rows may have
  * no source type), so no row is ever counted twice or left out.
  */
+/**
+ * Stock rows that reach the books as one `stock_movement` per batch (doc id
+ * = the source id their rows share): a production batch, and an import batch
+ * of opening stock (RX-16). The stock ledger, this loader and the rebuild's
+ * enumeration (`ledger-projector.ts`) all read this list, so a batch is
+ * never also projected row by row.
+ */
+export const BATCHED_STOCK_SOURCES = ['production', 'import'] as const;
+
 export const DOCUMENT_ROW_SOURCES = [
   'order_line',
   'po_receipt_line',

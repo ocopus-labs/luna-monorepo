@@ -75,6 +75,9 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   journalLines journal_lines [not null]
   ledgerPeriodLock ledger_period_locks
   ledgerOpening ledger_openings
+  importRuns import_runs [not null]
+  importMappingTemplates import_mapping_templates [not null]
+  importImageTasks import_image_tasks [not null]
   ledgerPeriodCloses ledger_period_closes [not null]
   customerOpeningBalances customer_opening_balances [not null]
   returnCreditRedemptions return_credit_redemptions [not null]
@@ -5961,6 +5964,81 @@ sealed (`sealText`) and cleared a year after collection
 shared models stay untouched; drift allowlist).'
 }
 
+Table import_runs {
+  id String [pk]
+  businessId String [not null]
+  entity String [not null, note: 'items | stock | suppliers | customers (CHECK).']
+  fileHash String [not null, note: 'sha-256 (hex) of the file bytes (the mapping is compared separately).']
+  mapping Json [not null, note: 'Column index per field key.']
+  options Json [not null, default: '{}', note: 'Non-PII options (go-live date of opening balances).']
+  totalRows Int [not null]
+  nextRow Int [not null, default: 0]
+  status String [not null, default: 'paused', note: 'applying | paused | done (CHECK).']
+  claimedUntil DateTime [note: 'While a batch writes: another batch is refused until then.']
+  counts Json [not null, default: '{}', note: '{created, updated, skipped, errors, stockValue?, balance?}.']
+  createdBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  finishedAt DateTime
+  business businesses [not null]
+  imageTasks import_image_tasks [not null]
+
+  Note: 'RX-16: one spreadsheet import being applied in batches (Settings ›
+Import). Counts, the mapping and the file\'s hash only: never the file,
+its cells or an error row (customer phones never reach this table). The
+client re-sends the file with each batch; `next_row` is where the next
+batch starts, so a run is resumed by uploading the same file again.'
+}
+
+Table import_mapping_templates {
+  id String [pk]
+  businessId String [not null]
+  entity String [not null]
+  name String [not null]
+  mapping Json [not null, note: 'Field key → normalised header (`importHeaderKey`).']
+  createdBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  business businesses [not null]
+
+  indexes {
+    (businessId, entity, name) [unique]
+  }
+
+  Note: 'RX-16: a saved column mapping (field key → header text) for one kind of
+import, so the next file from the same system maps itself.'
+}
+
+Table import_image_tasks {
+  id String [pk]
+  businessId String [not null]
+  runId String [note: 'The latest run that asked for it (the Done summary reads by run).']
+  itemId String [not null]
+  line Int [not null, note: 'The sheet row that named the URLs (the style\'s first row with one).']
+  label String [not null, note: 'The item\'s name, for the "images that couldn\'t be fetched" file.']
+  urls String[] [not null, note: 'Tried in order; the first that fetches becomes the item\'s photo.']
+  urlHash String [not null, note: 'sha-256 (hex) of the URL list: the idempotency key with the item.']
+  status String [not null, default: 'pending', note: 'pending | done | failed (CHECK).']
+  errorCode String
+  attempts Int [not null, default: 0]
+  imageUrl String [note: 'The stored photo, once uploaded (a retry after it skips the fetch).']
+  createdBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  business businesses [not null]
+  run import_runs
+
+  indexes {
+    (businessId, itemId, urlHash) [unique]
+  }
+
+  Note: 'RX-16: a catalog item\'s photo from the image URL column of an item
+import, fetched after the rows commit by the `import-images` job (SSRF
+guarded) and stored through the media pipeline. One row per item and URL
+list, so the same URLs again never fetch or upload twice. Product data
+only (URLs, the item\'s name, the sheet row): no person\'s data.'
+}
+
 Enum UserRole {
   OWNER
   MANAGER
@@ -6681,3 +6759,11 @@ Ref: gift_vouchers.businessId > businesses.id [delete: Cascade]
 Ref: gift_voucher_entries.(businessId, voucherId) > gift_vouchers.(businessId, id) [delete: Cascade]
 
 Ref: gift_voucher_entries.businessId > businesses.id [delete: Cascade]
+
+Ref: import_runs.businessId > businesses.id [delete: Cascade]
+
+Ref: import_mapping_templates.businessId > businesses.id [delete: Cascade]
+
+Ref: import_image_tasks.businessId > businesses.id [delete: Cascade]
+
+Ref: import_image_tasks.runId > import_runs.id [delete: Set Null]

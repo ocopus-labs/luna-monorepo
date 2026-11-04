@@ -379,6 +379,8 @@ export const NON_PROVIDER_ENV: readonly string[] = [
   'AI_TENANT_ENABLE',
   'AI_TOOL_APPROVAL_SECRET',
   'APP_NAME',
+  // The version in our outbound User-Agent (product lookups).
+  'APP_VERSION',
   'AUTH_',
   'BETTER_AUTH_',
   'BILLING_',
@@ -414,6 +416,10 @@ export const NON_PROVIDER_ENV: readonly string[] = [
   'PLATFORM_',
   'PORT',
   'PRIVACY_ADMIN_EMAIL',
+  // Product details on scan: Open Food Facts and its siblings get only a
+  // barcode (public product data, no personal data), so they aren't
+  // subprocessors; they are credited on /credits.
+  'PRODUCT_LOOKUP_',
   // Guest channels waiting on DLT registration, off by default (CX10).
   'RIDER_SMS_ENABLE',
   'BOOKING_SMS_ENABLE',

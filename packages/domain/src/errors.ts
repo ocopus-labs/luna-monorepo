@@ -3835,6 +3835,53 @@ export const ERROR_CODES = {
     description:
       "RX-13: a variant's SKU is already used by a stock item that is archived, not counted in pieces or not `kind: retail`, so it can't be its stock link. Nothing was written. `details` = {skus}.",
   },
+  IMPORT_UNREADABLE: {
+    httpStatus: 400,
+    area: "catalog",
+    description:
+      "RX-16: the uploaded file is not a spreadsheet Luna can read (XLSX or CSV), has no header row, or has no data rows. `details` = {reason}.",
+  },
+  IMPORT_TOO_LARGE: {
+    httpStatus: 413,
+    area: "catalog",
+    description:
+      "RX-16: the uploaded file is larger than `IMPORT_LIMITS.maxBytes`, or has more than `IMPORT_LIMITS.maxRows` data rows. `details` = {maxBytes} or {maxRows}.",
+  },
+  IMPORT_MAPPING_INVALID: {
+    httpStatus: 400,
+    area: "catalog",
+    description:
+      "RX-16: the column mapping names an unknown field or a column the file doesn't have, or leaves a required field unmapped. `details` = {missing?, field?}.",
+  },
+  IMPORT_FEATURE_OFF: {
+    httpStatus: 403,
+    area: "catalog",
+    description:
+      "RX-16: this kind of import needs a feature the business hasn't turned on (items: catalog; stock and suppliers: inventory; customer balances: books). `details` = {feature}.",
+  },
+  IMPORT_RUN_NOT_FOUND: {
+    httpStatus: 404,
+    area: "catalog",
+    description: "RX-16: no import run with this id in this business.",
+  },
+  IMPORT_FILE_CHANGED: {
+    httpStatus: 409,
+    area: "catalog",
+    description:
+      "RX-16: the file sent with an apply batch is not the file (or mapping) the run started with. Start a new import. Nothing was written.",
+  },
+  IMPORT_OUT_OF_STEP: {
+    httpStatus: 409,
+    area: "catalog",
+    description:
+      "RX-16: the batch doesn't start where the run stopped, or another batch of the run is being written right now. `details` = {nextRow}: continue from there.",
+  },
+  IMPORT_TEMPLATE_LIMIT: {
+    httpStatus: 409,
+    area: "catalog",
+    description:
+      "RX-16: the business already has `IMPORT_LIMITS.maxTemplates` saved mappings for this kind. Delete one first.",
+  },
   LABEL_SIZE_CHART_INVALID: {
     httpStatus: 400,
     area: "catalog",

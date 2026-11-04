@@ -4,7 +4,7 @@
  * the zip's central directory and refuse it when the parts declare more
  * than `maxBytes` uncompressed, or more than `maxEntries` parts, or the
  * directory can't be read. Used by the e-invoice (RX-24) and e-way bill
- * (RX-25) result imports.
+ * (RX-25) result imports and the bulk import (RX-16).
  */
 
 /** 60 MB uncompressed: a 2,000-row result sheet is a few hundred KB. */

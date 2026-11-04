@@ -377,3 +377,86 @@ describe('LedgerOpeningService (RX-45)', () => {
     });
   });
 });
+
+describe('LedgerOpeningService import (RX-16 customer balances)', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ now: new Date('2026-11-04T06:00:00.000Z') });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  const draft = (debtors: Array<{ customerId: string; amount: string }>) => ({
+    id: 'op-1',
+    status: 'draft',
+    currency: 'INR',
+    goLiveDate: new Date('2026-10-01T00:00:00Z'),
+    cash: D(25000),
+    bank: D(-10000),
+    stockDeclared: D(300000),
+    capital: D(100000),
+    balancingTo: 'retained_earnings',
+    debtors,
+  });
+
+  it('no draft yet: a draft as on the import day, with the balances, audited as an import', async () => {
+    const e = env();
+    await e.service.importDebtors(B, [{ customerId: 'c-1', amount: 4500 }], '2026-11-01', manager);
+    const call = e.tx.ledgerOpening.upsert.mock.calls[0][0];
+    expect(call.create).toMatchObject({
+      goLiveDate: new Date('2026-11-01T00:00:00.000Z'),
+      cash: '0.00',
+      debtors: [{ customerId: 'c-1', amount: '4500.00' }],
+    });
+    expect(e.audits[0]).toMatchObject({
+      action: 'ledger.opening_saved',
+      details: { goLiveDate: '2026-11-01', debtors: 1, source: 'import' },
+    });
+  });
+
+  it('an existing draft keeps its go-live day and other figures; named customers replaced, 0 removes', async () => {
+    const e = env({
+      existing: draft([
+        { customerId: 'c-1', amount: '12000.00' },
+        { customerId: 'c-2', amount: '3000.50' },
+      ]),
+      customers: ['c-1', 'c-2', 'c-3'],
+    });
+    await e.service.importDebtors(
+      B,
+      [
+        { customerId: 'c-1', amount: 0 },
+        { customerId: 'c-3', amount: 700 },
+      ],
+      '2026-11-01',
+      manager,
+    );
+    const data = e.tx.ledgerOpening.upsert.mock.calls[0][0].update;
+    expect(data.goLiveDate).toEqual(new Date('2026-10-01T00:00:00.000Z'));
+    expect(data).toMatchObject({ cash: '25000.00', bank: '-10000.00', capital: '100000.00' });
+    expect(data.debtors).toEqual([
+      { customerId: 'c-2', amount: '3000.50' },
+      { customerId: 'c-3', amount: '700.00' },
+    ]);
+  });
+
+  it('a posted opening is refused (the owner changes it in the wizard); nothing to import is a no-op', async () => {
+    const e = env({ existing: { ...draft([]), status: 'posted' } });
+    await expect(
+      e.service.importDebtors(B, [{ customerId: 'c-1', amount: 10 }], '2026-11-01', manager),
+    ).rejects.toMatchObject({ response: { details: { reason: 'posted' } } });
+    await e.service.importDebtors(B, [], '2026-11-01', manager);
+    expect(e.tx.ledgerOpening.upsert).not.toHaveBeenCalled();
+  });
+
+  it('importTarget: the draft status, go-live day and amounts by customer', async () => {
+    const e = env({ existing: draft([{ customerId: 'c-1', amount: '12000.00' }]) });
+    const t = await e.service.importTarget(B);
+    expect(t).toEqual({
+      status: 'draft',
+      goLiveDate: '2026-10-01',
+      debtors: new Map([['c-1', 12000]]),
+    });
+  });
+});

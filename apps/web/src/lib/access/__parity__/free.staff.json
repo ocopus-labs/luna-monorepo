@@ -736,6 +736,11 @@
         "reason": "role",
         "write": false
       },
+      "import": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
       "brand": {
         "read": false,
         "reason": "role",

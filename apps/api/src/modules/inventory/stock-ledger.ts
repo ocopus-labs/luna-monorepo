@@ -65,7 +65,9 @@ export interface MovementInput {
     // RX-05: a purchase bill line's `revalue` row (postRevaluations).
     | 'purchase_bill_line'
     // RX-06: a purchase return line's `purchase_return` row (postPurchaseReturns).
-    | 'purchase_return_line';
+    | 'purchase_return_line'
+    // RX-16: opening stock from a spreadsheet import (source id = the batch).
+    | 'import';
   sourceId?: string | null;
   orderId?: string | null;
   orderLineId?: string | null;
@@ -82,6 +84,11 @@ export interface MovementInput {
   approvedById?: string | null;
   performedById?: string | null;
   performedBy: string;
+  /**
+   * RX-16: when the movement happened, if not now (opening stock is dated
+   * on the opening balances' go-live day so the books count it there).
+   */
+  performedAt?: Date;
   idempotencyKey?: string | null;
   /** Refuse (422 STOCK_WOULD_GO_NEGATIVE) instead of going below zero. */
   floorAtZero?: boolean;
@@ -251,6 +258,7 @@ export async function postMovements(
         approvedById: m.approvedById ?? null,
         performedById: m.performedById ?? null,
         idempotencyKey: m.idempotencyKey ?? null,
+        ...(m.performedAt && { performedAt: m.performedAt }),
       },
       select: { id: true },
     });
@@ -265,11 +273,11 @@ export async function postMovements(
       value,
     });
     // RX-29: a movement with no document of its own reaches the books as a
-    // `stock_movement` (a manual row by its id, a production batch by the
-    // batch id its rows share); documents (orders, GRNs, transfers, counts)
+    // `stock_movement` (a manual row by its id, a production batch or an
+    // import batch by the batch id its rows share); documents (orders, GRNs, transfers, counts)
     // enqueue themselves.
     if (m.sourceType === 'manual') movementDocs.add(row.id);
-    else if (m.sourceType === 'production') {
+    else if (m.sourceType === 'production' || m.sourceType === 'import') {
       movementDocs.add(m.sourceId || row.id);
     }
   }

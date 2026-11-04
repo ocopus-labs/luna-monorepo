@@ -93,6 +93,10 @@
       "shipped": true,
       "description": "Business settings screens (general, devices, API keys, features, offline, notifications, tax, payments, kitchen stations, online ordering, guest pages, …) and the business default language."
     },
+    "import": {
+      "shipped": true,
+      "description": "Settings > Import (RX-16): the spreadsheet import wizard (upload, column mapping, dry-run review, progress, summary, photos) and its row problems."
+    },
     "catalog": {
       "shipped": true,
       "description": "Menu management: the catalog editor (items, categories, modifier groups, recipes, bulk actions) and the menu lists."
