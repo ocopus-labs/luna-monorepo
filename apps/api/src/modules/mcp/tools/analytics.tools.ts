@@ -12,24 +12,35 @@ const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
  * explicit dates when given, else the last `days` days ending today on the
  * business's calendar. `parseFinanceRange` validates them downstream.
  */
-async function rangeKeys(
-  ctx: McpContext,
+/**
+ * The tool's period. Models often send only one end ("since 1 Nov" →
+ * `startDate` alone): the missing end is today in the business's timezone,
+ * the missing start is `days` before the end. Before, a half range became
+ * `''` and the finance-range check refused it with wording ("from and to")
+ * the model couldn't map back to these inputs, so it retried the same call.
+ */
+export async function rangeKeys(
+  ctx: Pick<McpContext, 'analyticsService' | 'businessId'>,
   days: number,
   startDate?: string,
   endDate?: string,
 ): Promise<{ from: string; to: string }> {
-  if (startDate || endDate) {
-    return {
-      from: (startDate ?? '').slice(0, 10),
-      to: (endDate ?? '').slice(0, 10),
-    };
-  }
-  const { timeZone } = await ctx.analyticsService.context(ctx.businessId);
-  const to = formatDateOnlyInTz(new Date(), timeZone);
-  const from = new Date(Date.parse(`${to}T00:00:00Z`) - (days - 1) * 86_400_000)
+  const start = startDate?.slice(0, 10) || undefined;
+  const end = endDate?.slice(0, 10) || undefined;
+  if (start && end) return { from: start, to: end };
+  const to =
+    end ??
+    formatDateOnlyInTz(
+      new Date(),
+      (await ctx.analyticsService.context(ctx.businessId)).timeZone,
+    );
+  return { from: start ?? daysBefore(to, days - 1), to };
+}
+
+function daysBefore(dateKey: string, n: number): string {
+  return new Date(Date.parse(`${dateKey}T00:00:00Z`) - n * 86_400_000)
     .toISOString()
     .slice(0, 10);
-  return { from, to };
 }
 
 export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
