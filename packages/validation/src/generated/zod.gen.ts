@@ -1111,6 +1111,7 @@ export const zAiModelDto = z.object({
     id: z.string(),
     isDefault: z.boolean(),
     isFree: z.boolean(),
+    issue: z.string().nullable(),
     label: z.string(),
     modality: z.string(),
     modelId: z.string(),
@@ -19115,6 +19116,12 @@ export const zAiAdminControllerSetModelEnabledPath = z.object({
 });
 
 export const zAiAdminControllerSetModelEnabledResponse = zAiModelMutationDto;
+
+export const zAiAdminControllerSetModelDefaultPath = z.object({
+    id: z.string()
+});
+
+export const zAiAdminControllerSetModelDefaultResponse = zAiModelMutationDto;
 
 export const zAiAdminControllerListProvidersResponse = zAiProviderListDto;
 

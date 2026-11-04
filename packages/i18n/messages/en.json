@@ -479,6 +479,8 @@
   "ai_u4_missing_body": "Your other conversations are still in the list.",
   "ai_u4_missing_title": "This conversation was deleted or belongs to someone else",
   "ai_u4_name": "Name",
+  "ai_u4_model_body": "Your question is saved. The AI models set up for the assistant are refusing requests at the moment; try again later.",
+  "ai_u4_model_title": "The assistant's AI model isn't taking questions right now",
   "ai_u4_network_body": "Check the connection and try again. Your conversation is saved.",
   "ai_u4_network_title": "Couldn't reach the server",
   "ai_u4_new": "New",

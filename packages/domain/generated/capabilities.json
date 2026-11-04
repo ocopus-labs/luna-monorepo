@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1110,
+  "routeCount": 1111,
   "routes": [
     {
       "method": "GET",
@@ -372,6 +372,29 @@
       "routePath": "/admin/ai/models/:id",
       "controller": "AiAdminController",
       "handler": "setModelEnabled",
+      "file": "src/modules/ai/ai-admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/ai/models/:id/default",
+      "routePath": "/admin/ai/models/:id/default",
+      "controller": "AiAdminController",
+      "handler": "setModelDefault",
       "file": "src/modules/ai/ai-admin.controller.ts",
       "mounted": true,
       "public": false,

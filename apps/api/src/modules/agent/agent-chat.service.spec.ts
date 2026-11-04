@@ -276,6 +276,9 @@ function setup(opts: { failAfterTool?: boolean } = {}) {
   };
   const catalog = {
     resolveModel: jest.fn(() => Promise.resolve('fake-scripted')),
+    resolveCandidates: jest.fn(() => Promise.resolve(['fake-scripted'])),
+    reportFailure: jest.fn(),
+    reportSuccess: jest.fn(),
   };
   const toolsService = {
     build: jest.fn(() => ({ tools, toolCount: 2 })),
