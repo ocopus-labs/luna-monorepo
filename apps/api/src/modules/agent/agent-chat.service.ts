@@ -309,12 +309,10 @@ export class AgentChatService {
     };
     res.on('close', abortOnDisconnect);
 
-    const turn = this.turnTools(
-      surface.tools,
-      uiMessages,
+    const turn = this.turnTools(surface.tools, uiMessages, {
       maxTools,
-      req.sessionId,
-    );
+      sessionId: req.sessionId,
+    });
     const modelMessages = await convertToModelMessages(
       compactHistory(uiMessages).messages,
       // The tools' `toModelOutput` also shapes results replayed from history.
@@ -888,13 +886,12 @@ export class AgentChatService {
   private turnTools(
     surfaceTools: ToolSet,
     messages: readonly UIMessage[],
-    maxTools: number,
-    sessionId: string,
+    turn: { maxTools: number; sessionId: string },
   ): { tools: ToolSet; activeTools: string[] } {
     const routed = routeTools(
       Object.keys(surfaceTools),
       userTexts(messages),
-      Math.min(MAX_ROUTED_TOOLS, maxTools) - 2,
+      Math.min(MAX_ROUTED_TOOLS, turn.maxTools) - 2,
     );
     const tools: ToolSet = {
       ...surfaceTools,
@@ -904,7 +901,7 @@ export class AgentChatService {
       }),
     };
     this.logger.log(
-      `Tool routing on session ${sessionId}: ${routed.names.length} of ${Object.keys(surfaceTools).length} sent ` +
+      `Tool routing on session ${turn.sessionId}: ${routed.names.length} of ${Object.keys(surfaceTools).length} sent ` +
         `(${routed.groups.join(',')}, from ${routed.source}); the rest via ${ROUTER_SEARCH_TOOL}.`,
     );
     return {
@@ -1042,14 +1039,15 @@ export class AgentChatService {
       }),
     ]);
 
+    const timezone = restaurant?.timezone ?? 'UTC';
     return {
       businessName: restaurant?.name ?? 'this business',
       businessType: restaurant?.type ?? 'business',
       currency: restaurant?.currency ?? 'INR',
-      timezone: restaurant?.timezone ?? 'UTC',
+      timezone,
       userName: user?.name || user?.email || 'the operator',
       userRole: membership.role,
-      today: todayIn(restaurant?.timezone ?? 'UTC'),
+      today: todayIn(timezone),
     };
   }
 }

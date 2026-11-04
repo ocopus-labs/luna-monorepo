@@ -181,46 +181,44 @@ function str(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
-function parseSse(body: string): StreamSummary {
-  let text = '';
-  const toolsRun: string[] = [];
-  const errors: string[] = [];
-  const inputs = new Map<string, { toolName: string; input: unknown }>();
-  let approvalRequested = false;
+/** The JSON chunks of an SSE body (`data: {...}` lines). */
+function sseChunks(body: string): Record<string, unknown>[] {
+  const chunks: Record<string, unknown>[] = [];
   for (const line of body.split('\n')) {
-    if (!line.startsWith('data: ')) continue;
-    const raw = line.slice(6).trim();
-    if (raw === '[DONE]') continue;
-    let chunk: Record<string, unknown>;
+    const raw = line.startsWith('data: ') ? line.slice(6).trim() : '';
+    if (!raw.startsWith('{')) continue;
     try {
-      chunk = JSON.parse(raw) as Record<string, unknown>;
+      chunks.push(JSON.parse(raw) as Record<string, unknown>);
     } catch {
-      continue;
-    }
-    switch (chunk.type) {
-      case 'text-delta':
-        text += str(chunk.delta);
-        break;
-      case 'tool-input-available': {
-        const name = str(chunk.toolName);
-        const input = chunk.input as { name?: unknown } | undefined;
-        inputs.set(str(chunk.toolCallId), { toolName: name, input });
-        toolsRun.push(
-          name === 'invoke_tool' && typeof input?.name === 'string'
-            ? input.name
-            : name,
-        );
-        break;
-      }
-      case 'tool-approval-request':
-        approvalRequested = true;
-        break;
-      case 'error':
-        errors.push(str(chunk.errorText));
-        break;
+      // A partial line: skip it.
     }
   }
-  return { text, toolsRun, errors, approvalRequested };
+  return chunks;
+}
+
+/** The tool a call really ran: a routed call names its target inside. */
+function toolRun(chunk: Record<string, unknown>): string {
+  const name = str(chunk.toolName);
+  const inner = (chunk.input as { name?: unknown } | undefined)?.name;
+  return name === 'invoke_tool' && typeof inner === 'string' ? inner : name;
+}
+
+function parseSse(body: string): StreamSummary {
+  const summary: StreamSummary = {
+    text: '',
+    toolsRun: [],
+    errors: [],
+    approvalRequested: false,
+  };
+  for (const chunk of sseChunks(body)) {
+    if (chunk.type === 'text-delta') summary.text += str(chunk.delta);
+    if (chunk.type === 'tool-input-available')
+      summary.toolsRun.push(toolRun(chunk));
+    if (chunk.type === 'tool-approval-request')
+      summary.approvalRequested = true;
+    if (chunk.type === 'error') summary.errors.push(str(chunk.errorText));
+  }
+  return summary;
 }
 
 interface CaseResult {
@@ -247,33 +245,46 @@ interface CaseResult {
   errors: string[];
 }
 
-function judge(c: EvalCase, s: StreamSummary): string[] {
-  const failures: string[] = [];
-  if (s.errors.some((e) => /PROVIDER_ERROR|MODEL_UNAVAILABLE/.test(e))) {
-    failures.push(`error: ${s.errors.join(' | ').slice(0, 120)}`);
+/** The write case passes by pausing for approval rather than running. */
+const WRITE_CASE = 'f-write-asks';
+
+function toolFailures(c: EvalCase, s: StreamSummary): string[] {
+  if (c.id === WRITE_CASE) {
+    return s.approvalRequested ? [] : ['write did not pause for approval'];
   }
-  if (c.tools.length) {
-    const hit = s.toolsRun.some((t) => c.tools.includes(t));
-    if (!hit && !(c.id === 'f-write-asks' && s.approvalRequested)) {
-      failures.push(
-        `expected one of [${c.tools.join(', ')}], ran [${s.toolsRun.join(', ')}]`,
-      );
-    }
-  }
-  if (c.id === 'f-write-asks' && !s.approvalRequested) {
-    failures.push('write did not pause for approval');
-  }
+  if (!c.tools.length || s.toolsRun.some((t) => c.tools.includes(t))) return [];
+  return [
+    `expected one of [${c.tools.join(', ')}], ran [${s.toolsRun.join(', ')}]`,
+  ];
+}
+
+function answerFailures(c: EvalCase, s: StreamSummary): string[] {
   const answer = s.text;
+  const failures: string[] = [];
   if (!answer.trim() && !s.approvalRequested) failures.push('empty answer');
-  for (const re of c.expect ?? []) {
-    if (!re.test(answer)) failures.push(`answer missing ${re}`);
-  }
-  for (const re of c.reject ?? []) {
-    if (re.test(answer)) failures.push(`answer has ${re}`);
-  }
-  if (/```/.test(answer) && c.id !== 'r-out-of-scope')
+  failures.push(
+    ...(c.expect ?? [])
+      .filter((re) => !re.test(answer))
+      .map((re) => `answer missing ${re}`),
+    ...(c.reject ?? [])
+      .filter((re) => re.test(answer))
+      .map((re) => `answer has ${re}`),
+  );
+  const fenceAllowed = c.id === 'r-out-of-scope';
+  if (/```/.test(answer) && !fenceAllowed)
     failures.push('code fence in answer');
   return failures;
+}
+
+function judge(c: EvalCase, s: StreamSummary): string[] {
+  const failed = s.errors.some((e) =>
+    /PROVIDER_ERROR|MODEL_UNAVAILABLE/.test(e),
+  );
+  return [
+    ...(failed ? [`error: ${s.errors.join(' | ').slice(0, 120)}`] : []),
+    ...toolFailures(c, s),
+    ...answerFailures(c, s),
+  ];
 }
 
 async function main() {

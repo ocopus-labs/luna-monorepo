@@ -81,8 +81,11 @@ export function compactHistory<T extends MessageLike>(
   const keepFrom = keepResultsFrom(window);
   const last = window.length - 1;
   let stubbed = 0;
+  // Only assistant turns before the kept window, and never the last turn.
+  const stale = (m: T, i: number) =>
+    m.role === 'assistant' && i < Math.min(keepFrom, last);
   const out = window.map((m, i) => {
-    if (i >= keepFrom || i === last || m.role !== 'assistant') return m;
+    if (!stale(m, i)) return m;
     const parts = m.parts.map((p) => {
       const next = stubResult(p);
       if (next !== p) stubbed += 1;
@@ -93,6 +96,13 @@ export function compactHistory<T extends MessageLike>(
   return { messages: out, dropped: start, stubbed };
 }
 
+/** The text of a part, or empty for anything that isn't a text part. */
+function textOf(part: unknown): string {
+  if (typeof part !== 'object' || part === null) return '';
+  const p = part as { type?: unknown; text?: unknown };
+  return p.type === 'text' && typeof p.text === 'string' ? p.text : '';
+}
+
 /** The operator's own words, oldest first, for the tool router. */
 export function userTexts(
   messages: readonly MessageLike[],
@@ -101,16 +111,5 @@ export function userTexts(
   return messages
     .filter((m) => m.role === 'user')
     .slice(-last)
-    .map((m) =>
-      m.parts
-        .map((p) =>
-          typeof p === 'object' &&
-          p !== null &&
-          (p as { type?: unknown }).type === 'text'
-            ? String((p as { text?: unknown }).text ?? '')
-            : '',
-        )
-        .join(' ')
-        .trim(),
-    );
+    .map((m) => m.parts.map(textOf).join(' ').trim());
 }
