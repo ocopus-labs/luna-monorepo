@@ -119,10 +119,12 @@
     stoppedCountsNote(ws.status?.ready === true ? ws.status.quota : null),
   );
   const currency = $derived(ws.currency);
-  // TURN_TOO_LARGE (BE-AI-07) is explained by the turn itself: its persisted
-  // part renders "Stopped here…" in the message, so no generic error here.
+  // TURN_TOO_LARGE (BE-AI-07) and MODEL_UNAVAILABLE are explained by the
+  // turn itself (a persisted part rendered in the message), so no generic
+  // error here.
+  const SAID_ON_TURN = ['TURN_TOO_LARGE', 'MODEL_UNAVAILABLE'];
   const otherStreamError = $derived(
-    view.streamError && !interrupted && view.streamError.code !== 'TURN_TOO_LARGE'
+    view.streamError && !interrupted && !SAID_ON_TURN.includes(view.streamError.code)
       ? stateForCode(view.streamError.code, ws)
       : null,
   );

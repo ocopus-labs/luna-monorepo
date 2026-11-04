@@ -70,7 +70,11 @@ import {
   type HistoryMessage,
 } from './agent-history';
 import { AgentConsentService } from './agent-consent.service';
-import { streamErrorText } from './stream-error';
+import {
+  isModelUnavailable,
+  modelUnavailablePart,
+  streamErrorText,
+} from './stream-error';
 import { describeConsequence, type ToolConsequence } from './consequence';
 import { extractToolCalls } from './agent-tool-call';
 import { planRegeneration } from './regeneration';
@@ -360,6 +364,8 @@ export class AgentChatService {
         // BE-AI-07: set by the stop condition when the run's tokens reach
         // the ceiling, which ends the loop before the next model step.
         let ceilingHit = false;
+        // Every enabled model refused before answering (MODEL_UNAVAILABLE).
+        let unavailable = false;
         const result = streamText({
           model,
           instructions: buildSystemPrompt(context),
@@ -389,6 +395,7 @@ export class AgentChatService {
           // gets the coded part from `toUIMessageStream` below.
           onError: ({ error }) => {
             providerFailed = true;
+            unavailable ||= isModelUnavailable(error);
             this.logger.warn(
               `Model error on session ${req.sessionId}: ` +
                 describeError(error),
@@ -421,19 +428,14 @@ export class AgentChatService {
           if (chunk.type === 'tool-approval-request') approvalPending = true;
           writer.write(chunk);
         }
-        if (
-          endedByCeiling({
-            ceilingHit,
-            approvalPending,
-            aborted: abort.signal.aborted,
-          })
-        ) {
-          const { dataPart, errorText } = turnTooLargeParts();
-          this.logger.log(
-            `Turn on session ${req.sessionId} reached the ${ASSISTANT_TURN_TOKEN_CEILING}-token ceiling.`,
-          );
-          writer.write(dataPart);
-          writer.write({ type: 'error', errorText });
+        const ended = endedByCeiling({
+          ceilingHit,
+          approvalPending,
+          aborted: abort.signal.aborted,
+        });
+        if (ended) this.logCeiling(req.sessionId);
+        for (const part of closingParts({ ended, unavailable })) {
+          writer.write(part);
         }
         if (finish) writer.write(finish);
         usage = await usageOf(result);
@@ -491,6 +493,12 @@ export class AgentChatService {
         });
       },
     });
+  }
+
+  private logCeiling(sessionId: string): void {
+    this.logger.log(
+      `Turn on session ${sessionId} reached the ${ASSISTANT_TURN_TOKEN_CEILING}-token ceiling.`,
+    );
   }
 
   /**
@@ -1050,6 +1058,22 @@ export class AgentChatService {
       today: todayIn(timezone),
     };
   }
+}
+
+/**
+ * Parts that close a turn which ended early, persisted with the message so a
+ * reopened thread still says why: the token ceiling (data part + live error)
+ * or every model refusing (data part; the live error already went out).
+ */
+function closingParts(state: {
+  ended: boolean;
+  unavailable: boolean;
+}): UIMessageChunk[] {
+  if (state.ended) {
+    const { dataPart, errorText } = turnTooLargeParts();
+    return [dataPart, { type: 'error', errorText }];
+  }
+  return state.unavailable ? [modelUnavailablePart()] : [];
 }
 
 /** Whole-turn token usage once the stream has drained; zeros when unknown. */

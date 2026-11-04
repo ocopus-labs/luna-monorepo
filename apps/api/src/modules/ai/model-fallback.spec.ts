@@ -5,7 +5,11 @@ import {
   type FallbackCandidate,
   type SpecModel,
 } from './model-fallback';
-import { streamErrorText } from '../agent/stream-error';
+import {
+  isModelUnavailable,
+  modelUnavailablePart,
+  streamErrorText,
+} from '../agent/stream-error';
 
 /** An SDK `APICallError`, structurally (the class is ESM-only). */
 function apiError(statusCode: number | undefined, responseBody = '') {
@@ -143,5 +147,25 @@ describe('createModelFallback', () => {
       }),
     ).rejects.toBe(bug);
     expect(second.doStream).not.toHaveBeenCalled();
+  });
+});
+
+describe('MODEL_UNAVAILABLE on the turn', () => {
+  it('is recognised under the SDK RetryError too', () => {
+    const inner = new ModelUnavailableError('rate-limited', 1);
+    const retry = Object.assign(new Error('retried'), {
+      name: 'AI_RetryError',
+      lastError: inner,
+    });
+    expect(isModelUnavailable(inner)).toBe(true);
+    expect(isModelUnavailable(retry)).toBe(true);
+    expect(isModelUnavailable(new Error('x'))).toBe(false);
+  });
+
+  it('persists a coded part so a reopened thread explains the empty answer', () => {
+    expect(modelUnavailablePart()).toMatchObject({
+      type: 'data-turn-error',
+      data: { code: 'MODEL_UNAVAILABLE' },
+    });
   });
 });

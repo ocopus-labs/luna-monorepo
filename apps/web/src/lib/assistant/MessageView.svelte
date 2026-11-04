@@ -183,13 +183,16 @@
   const stopped = $derived(view.stopped.includes(message.id));
   // BE-AI-07: a turn the per-turn ceiling ended carries a persisted part, so
   // a reopened thread still says why it stopped.
-  const turnTooLarge = $derived(
+  const turnError = (code: string) =>
     message.parts.some(
       (p) =>
         p.type === 'data-turn-error' &&
-        (p.data as { code?: unknown } | undefined)?.code === 'TURN_TOO_LARGE',
-    ),
-  );
+        (p.data as { code?: unknown } | undefined)?.code === code,
+    );
+  const turnTooLarge = $derived(turnError('TURN_TOO_LARGE'));
+  // Every enabled model refused before answering: said on the turn itself,
+  // so a reopened thread explains the empty answer.
+  const modelUnavailable = $derived(turnError('MODEL_UNAVAILABLE'));
 
   // ── edit (user turn) ──
   let editing = $state(false);
@@ -302,6 +305,12 @@
       />
     {/each}
 
+    {#if modelUnavailable}
+      <div class="flex flex-col gap-1 text-sm" role="status" data-testid="model-unavailable">
+        <p class="font-medium text-foreground">{m.ai_u4_model_title()}</p>
+        <p class="text-muted-foreground">{m.ai_u4_model_body()}</p>
+      </div>
+    {/if}
     {#if turnTooLarge}
       <p class="text-sm text-muted-foreground" data-testid="turn-too-large">
         {m.ai_u4_x_too_large()}
