@@ -90,7 +90,7 @@ export function applySuggestion(
   const before: Partial<Filled> = {};
   const filled: Partial<Filled> = {};
   const fill = <K extends keyof Filled>(key: K, value: Filled[K] | null | undefined) => {
-    if (value === null || value === undefined || value === '') return;
+    if ([null, undefined, ''].includes(value)) return;
     before[key] = draft[key];
     filled[key] = value;
     draft[key] = value;

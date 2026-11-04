@@ -106,7 +106,7 @@ describe('ProductSuggestionService', () => {
     const { service, cache } = setup();
     fetchMock.mockResolvedValueOnce(json(offProduct()));
 
-    const s = await service.suggest('biz-1', NUTELLA);
+    const s = await service.suggest({ businessId: 'biz-1', code: NUTELLA });
 
     expect(s).toMatchObject({
       source: 'open_food_facts',
@@ -144,7 +144,7 @@ describe('ProductSuggestionService', () => {
   it('only the barcode leaves: no business id, no cookie or auth header', async () => {
     const { service } = setup();
     fetchMock.mockResolvedValueOnce(json(offProduct()));
-    await service.suggest('biz-secret-id', NUTELLA);
+    await service.suggest({ businessId: 'biz-secret-id', code: NUTELLA });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).not.toContain('biz-secret-id');
     expect(Object.keys(init.headers as object).sort()).toEqual([
@@ -157,7 +157,9 @@ describe('ProductSuggestionService', () => {
     const { service, cache } = setup();
     fetchMock.mockImplementation(() => Promise.resolve(notFound()));
 
-    expect(await service.suggest('biz-1', MAGGI)).toBeNull();
+    expect(
+      await service.suggest({ businessId: 'biz-1', code: MAGGI }),
+    ).toBeNull();
     const hosts = fetchMock.mock.calls.map(([u]) => new URL(u as string).host);
     expect(hosts).toEqual([
       'world.openfoodfacts.org',
@@ -181,7 +183,7 @@ describe('ProductSuggestionService', () => {
         }),
       ),
     );
-    const s = await service.suggest('biz-1', NUTELLA);
+    const s = await service.suggest({ businessId: 'biz-1', code: NUTELLA });
     expect(s?.source).toBe('open_beauty_facts');
     expect(s?.name).toBe('Rose face wash');
     expect(s?.credit.text).toBe('Open Beauty Facts contributors');
@@ -197,7 +199,9 @@ describe('ProductSuggestionService', () => {
       )
       .mockResolvedValueOnce(json({}, 503))
       .mockResolvedValueOnce(notFound());
-    expect(await service.suggest('biz-1', NUTELLA)).toBeNull();
+    expect(
+      await service.suggest({ businessId: 'biz-1', code: NUTELLA }),
+    ).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(cache.set).not.toHaveBeenCalled();
   });
@@ -206,7 +210,7 @@ describe('ProductSuggestionService', () => {
     const { service } = setup();
     const timeout = jest.spyOn(AbortSignal, 'timeout');
     fetchMock.mockImplementation(() => Promise.resolve(notFound()));
-    await service.suggest('biz-1', NUTELLA);
+    await service.suggest({ businessId: 'biz-1', code: NUTELLA });
     for (const [ms] of timeout.mock.calls) expect(ms).toBeLessThanOrEqual(3000);
   });
 
@@ -218,7 +222,9 @@ describe('ProductSuggestionService', () => {
       now += 3000; // each source takes its whole 3 s
       return Promise.resolve(notFound());
     });
-    expect(await service.suggest('biz-1', NUTELLA)).toBeNull();
+    expect(
+      await service.suggest({ businessId: 'biz-1', code: NUTELLA }),
+    ).toBeNull();
     // 0 s → 3 s → 6 s: the third source would start past the budget.
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -226,10 +232,12 @@ describe('ProductSuggestionService', () => {
   it('a cache hit (found or not) calls nobody and spends no lookup', async () => {
     const { service, storage, store } = setup();
     store.set(`product-suggestion:v2:${MAGGI}`, { s: null });
-    expect(await service.suggest('biz-1', MAGGI)).toBeNull();
+    expect(
+      await service.suggest({ businessId: 'biz-1', code: MAGGI }),
+    ).toBeNull();
     fetchMock.mockResolvedValueOnce(json(offProduct()));
-    const first = await service.suggest('biz-1', NUTELLA);
-    const again = await service.suggest('biz-2', NUTELLA);
+    const first = await service.suggest({ businessId: 'biz-1', code: NUTELLA });
+    const again = await service.suggest({ businessId: 'biz-2', code: NUTELLA });
     expect(again).toEqual(first);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(storage.increment).toHaveBeenCalledTimes(1);
@@ -239,14 +247,18 @@ describe('ProductSuggestionService', () => {
     const { service, storage } = setup();
     fetchMock.mockImplementation(() => Promise.resolve(json({}, 503)));
     for (let i = 0; i < LOOKUPS_PER_HOUR; i++) {
-      await service.suggest('biz-1', NUTELLA);
+      await service.suggest({ businessId: 'biz-1', code: NUTELLA });
     }
-    await expect(service.suggest('biz-1', NUTELLA)).rejects.toMatchObject({
+    await expect(
+      service.suggest({ businessId: 'biz-1', code: NUTELLA }),
+    ).rejects.toMatchObject({
       status: 429,
       response: { code: 'RATE_LIMITED' },
     });
     // Another business has its own budget.
-    await expect(service.suggest('biz-2', NUTELLA)).resolves.toBeNull();
+    await expect(
+      service.suggest({ businessId: 'biz-2', code: NUTELLA }),
+    ).resolves.toBeNull();
     expect(storage.increment).toHaveBeenCalledWith(
       'product-suggestion:biz:biz-1',
       3_600_000,
@@ -255,7 +267,7 @@ describe('ProductSuggestionService', () => {
       'product-suggestion',
     );
     const err = await service
-      .suggest('biz-1', NUTELLA)
+      .suggest({ businessId: 'biz-1', code: NUTELLA })
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(HttpException);
   });
@@ -271,14 +283,18 @@ describe('ProductSuggestionService', () => {
     ['a coupon', '9812345678901'],
   ])('never looks up %s', async (_label, code) => {
     const { service, storage } = setup();
-    expect(await service.suggest('biz-1', code)).toBeNull();
+    expect(
+      await service.suggest({ businessId: 'biz-1', code: code }),
+    ).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(storage.increment).not.toHaveBeenCalled();
   });
 
   it('PRODUCT_LOOKUP_OFF=1 turns it off', async () => {
     const { service, cache } = setup({ PRODUCT_LOOKUP_OFF: '1' });
-    expect(await service.suggest('biz-1', NUTELLA)).toBeNull();
+    expect(
+      await service.suggest({ businessId: 'biz-1', code: NUTELLA }),
+    ).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(cache.get).not.toHaveBeenCalled();
   });
@@ -293,13 +309,15 @@ describe('ProductSuggestionService', () => {
         }),
       ),
     );
-    expect((await service.suggest('biz-1', NUTELLA))?.imageUrl).toBeNull();
+    expect(
+      (await service.suggest({ businessId: 'biz-1', code: NUTELLA }))?.imageUrl,
+    ).toBeNull();
   });
 
   it('logs the source, outcome and time only: no business, code or person', async () => {
     const { service } = setup();
     fetchMock.mockResolvedValueOnce(json(offProduct()));
-    await service.suggest('biz-secret-id', NUTELLA);
+    await service.suggest({ businessId: 'biz-secret-id', code: NUTELLA });
     expect(logs).toEqual([
       expect.stringMatching(
         /^product lookup source=open_food_facts outcome=hit ms=\d+$/,
@@ -329,7 +347,10 @@ describe('ProductSuggestionService', () => {
           arrayBuffer: () => Promise.resolve(bytes),
         } as unknown as Response);
 
-      const out = await service.copyPhoto('biz-1', NUTELLA);
+      const out = await service.copyPhoto({
+        businessId: 'biz-1',
+        code: NUTELLA,
+      });
 
       expect(out).toEqual({
         url: 'https://res.cloudinary.com/demo/image/upload/v1/catalog-images/x.webp',
@@ -356,7 +377,9 @@ describe('ProductSuggestionService', () => {
           headers: new Headers(),
           arrayBuffer: () => Promise.resolve(bytes),
         } as unknown as Response);
-      await expect(service.copyPhoto('biz-1', NUTELLA)).resolves.toMatchObject({
+      await expect(
+        service.copyPhoto({ businessId: 'biz-1', code: NUTELLA }),
+      ).resolves.toMatchObject({
         credit: 'Open Food Facts contributors, CC BY-SA',
       });
       expect(media.uploadImage).toHaveBeenCalledTimes(1);
@@ -370,9 +393,9 @@ describe('ProductSuggestionService', () => {
           credit: { text: 'x', license: 'y' },
         },
       });
-      await expect(service.copyPhoto('biz-1', NUTELLA)).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(
+        service.copyPhoto({ businessId: 'biz-1', code: NUTELLA }),
+      ).rejects.toBeInstanceOf(NotFoundException);
       expect(fetchMock).not.toHaveBeenCalled();
       expect(media.uploadImage).not.toHaveBeenCalled();
     });
@@ -380,14 +403,14 @@ describe('ProductSuggestionService', () => {
     it('a photo copy counts against the business budget, even from the cache', async () => {
       const { service, storage } = setup();
       fetchMock.mockResolvedValueOnce(json(offProduct()));
-      await service.suggest('biz-2', NUTELLA); // looked up: 1
+      await service.suggest({ businessId: 'biz-2', code: NUTELLA }); // looked up: 1
       fetchMock.mockResolvedValueOnce({
         ok: true,
         status: 200,
         headers: new Headers(),
         arrayBuffer: () => Promise.resolve(Buffer.from([0xff, 0xd8, 0xff])),
       } as unknown as Response);
-      await service.copyPhoto('biz-2', NUTELLA); // cache hit + copy: 2
+      await service.copyPhoto({ businessId: 'biz-2', code: NUTELLA }); // cache hit + copy: 2
       expect(storage.increment).toHaveBeenCalledTimes(2);
       expect(storage.increment).toHaveBeenLastCalledWith(
         'product-suggestion:biz:biz-2',
@@ -401,9 +424,9 @@ describe('ProductSuggestionService', () => {
     it('404 when there is no suggested photo', async () => {
       const { service } = setup();
       fetchMock.mockImplementation(() => Promise.resolve(notFound()));
-      await expect(service.copyPhoto('biz-1', NUTELLA)).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(
+        service.copyPhoto({ businessId: 'biz-1', code: NUTELLA }),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('refuses a photo over 5 MB', async () => {
@@ -416,9 +439,9 @@ describe('ProductSuggestionService', () => {
           headers: new Headers({ 'content-length': String(6 * 1024 * 1024) }),
           arrayBuffer: () => Promise.resolve(Buffer.alloc(1)),
         } as unknown as Response);
-      await expect(service.copyPhoto('biz-1', NUTELLA)).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(
+        service.copyPhoto({ businessId: 'biz-1', code: NUTELLA }),
+      ).rejects.toBeInstanceOf(NotFoundException);
       expect(media.uploadImage).not.toHaveBeenCalled();
     });
   });

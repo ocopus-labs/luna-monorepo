@@ -83,22 +83,39 @@ const text = (v: unknown, max: number): string | null => {
   return t ? t.slice(0, max) : null;
 };
 
-/** `en:instant-noodles` → `Instant noodles`; other languages are skipped. */
+/** Taxonomy tags are lower-case slugs; a capitalised one ("en:Hazelnutx") is typed free text. */
+const TAXONOMY_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** `en:instant-noodles` → `Instant noodles`; null for other languages and free text. */
+function englishTerm(tag: unknown): string | null {
+  if (typeof tag !== 'string' || !tag.startsWith('en:')) return null;
+  const slug = tag.slice(3);
+  if (!TAXONOMY_SLUG.test(slug)) return null;
+  const words = slug.replace(/-/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** The English categories, most specific (last) first, at most 10. */
 function categoryTerms(tags: unknown): string[] {
   if (!Array.isArray(tags)) return [];
-  const out: string[] = [];
-  for (const tag of [...(tags as unknown[])].reverse()) {
-    if (typeof tag !== 'string' || !tag.startsWith('en:')) continue;
-    // Taxonomy tags are lower-case slugs; a capitalised one ("en:Hazelnutx")
-    // is free text somebody typed, not a category.
-    const slug = tag.slice(3);
-    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) continue;
-    const words = slug.replace(/-/g, ' ');
-    const term = words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
-    if (!out.includes(term)) out.push(term);
-    if (out.length === 10) break;
+  const terms = [...(tags as unknown[])].reverse().map(englishTerm);
+  return [...new Set(terms.filter((t): t is string => t !== null))].slice(
+    0,
+    10,
+  );
+}
+
+/** An https URL with no credentials or port; else null. */
+function plainHttpsUrl(raw: unknown): URL | null {
+  if (typeof raw !== 'string' || raw.length > 500) return null;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
   }
-  return out;
+  const extras = url.username || url.password || url.port;
+  return url.protocol === 'https:' && !extras ? url : null;
 }
 
 /** A photo URL on the source's own image host, https only; else null. */
@@ -106,23 +123,35 @@ export function sourceImage(
   source: OpenFactsSource,
   raw: unknown,
 ): string | null {
-  if (typeof raw !== 'string' || raw.length > 500) return null;
-  try {
-    const url = new URL(raw);
-    if (url.protocol !== 'https:' || url.username || url.password || url.port) {
-      return null;
-    }
-    return (source.imageHosts as readonly string[]).includes(url.hostname)
-      ? url.toString()
-      : null;
-  } catch {
-    return null;
-  }
+  const url = plainHttpsUrl(raw);
+  const hosts: readonly string[] = source.imageHosts;
+  return url && hosts.includes(url.hostname) ? url.toString() : null;
 }
 
 /** True when `raw` is a photo URL of any source in the family. */
 export function isOpenFactsImage(raw: string): boolean {
   return OPEN_FACTS_SOURCES.some((s) => sourceImage(s, raw) !== null);
+}
+
+/** At most the first two brands ("Nutella, Ferrero"). */
+function brandOf(raw: unknown): string | null {
+  const brands = text(raw, 200);
+  if (!brands) return null;
+  const first = brands
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .slice(0, 2);
+  return first.join(', ').slice(0, 100) || null;
+}
+
+/** The product of a v2 answer that found one (`status: 1`), else null. */
+function productOf(body: unknown): Record<string, unknown> | null {
+  const b = (body ?? {}) as { status?: unknown; product?: unknown };
+  const product = b.status === 1 ? b.product : null;
+  return product && typeof product === 'object'
+    ? (product as Record<string, unknown>)
+    : null;
 }
 
 /**
@@ -134,31 +163,16 @@ export function suggestionFrom(
   code: string,
   body: unknown,
 ): ProductSuggestion | null {
-  if (!body || typeof body !== 'object') return null;
-  const b = body as { status?: unknown; product?: Record<string, unknown> };
-  if (b.status !== 1 || !b.product || typeof b.product !== 'object') {
-    return null;
-  }
-  const p = b.product;
-  const name = text(p.product_name_en, 100) ?? text(p.product_name, 100);
-  if (!name) return null;
-  const brands = text(p.brands, 200);
-  const brand = brands
-    ? brands
-        .split(',')
-        .map((x) => x.trim())
-        .filter(Boolean)
-        .slice(0, 2)
-        .join(', ')
-        .slice(0, 100) || null
-    : null;
+  const p = productOf(body);
+  const name = p && (text(p.product_name_en, 100) ?? text(p.product_name, 100));
+  if (!p || !name) return null;
   const quantity = text(p.quantity, 40);
   const terms = categoryTerms(p.categories_tags);
   return {
     source: source.id,
     sourceName: source.name,
     name,
-    brand,
+    brand: brandOf(p.brands),
     quantity,
     netQuantity: parseNetQuantity(quantity),
     categoryHint: terms[0] ?? null,

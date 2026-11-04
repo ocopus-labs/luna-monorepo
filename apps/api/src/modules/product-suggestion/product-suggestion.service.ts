@@ -12,15 +12,14 @@ import { getStorageToken, type ThrottlerStorage } from '@nestjs/throttler';
 import type { Cache } from 'cache-manager';
 import { suggestibleGtin } from '@ocopus/domain';
 import { PLACEHOLDER_SUPPORT_EMAIL } from 'src/lib/branding/brand';
-import { MAX_IMAGE_BYTES, MediaService } from 'src/modules/media';
+import { MediaService } from 'src/modules/media';
 import {
   OPEN_FACTS_SOURCES,
   isOpenFactsImage,
-  productUrl,
-  suggestionFrom,
   type OpenFactsSource,
   type ProductSuggestion,
 } from './open-facts';
+import { askSource, downloadPhoto, type SourceAnswer } from './open-facts-http';
 
 /** A code's answer (found or not) is kept this long, for every business. */
 export const SUGGESTION_CACHE_TTL_MS = 7 * 86_400_000;
@@ -36,16 +35,40 @@ const HOUR_MS = 3_600_000;
 /** Downloading the photo when the item is saved with it. */
 export const PHOTO_TIMEOUT_MS = 8_000;
 
-const cacheKey = (code: string) => `product-suggestion:v2:${code}`;
+/** Who asks about which code (the code as scanned or typed). */
+export interface SuggestionAsk {
+  readonly businessId: string;
+  readonly code: string;
+}
+
+/** A lookup that may go out: the code is a suggestible GTIN. */
+interface Lookup {
+  readonly businessId: string;
+  readonly gtin: string;
+}
 
 interface CachedAnswer {
   readonly s: ProductSuggestion | null;
 }
 
-type SourceAnswer =
-  | { kind: 'hit'; suggestion: ProductSuggestion }
-  | { kind: 'miss' }
-  | { kind: 'error' };
+type ThrottleRecord = Awaited<ReturnType<ThrottlerStorage['increment']>>;
+
+const cacheKey = (l: Lookup) => `product-suggestion:v2:${l.gtin}`;
+const budgetKey = (l: Lookup) => `product-suggestion:biz:${l.businessId}`;
+const isOn = (v: string | undefined) => ['1', 'true', 'on'].includes(v ?? '');
+
+function rateLimited(record: ThrottleRecord): HttpException {
+  const seconds = record.timeToBlockExpire || record.timeToExpire || 1;
+  const retryAfter = Math.max(1, Math.ceil(seconds));
+  return new HttpException(
+    {
+      code: 'RATE_LIMITED',
+      message: `Too many barcode lookups. Try again in ${retryAfter}s.`,
+      retryAfter,
+    },
+    HttpStatus.TOO_MANY_REQUESTS,
+  );
+}
 
 /**
  * Product details from a scanned barcode (scan-product-suggestion): the
@@ -57,8 +80,9 @@ type SourceAnswer =
  * - Answers (found or not) are cached 7 days per code in the app cache
  *   (Redis when `REDIS_URL` is set), shared by every business: the data
  *   is public. A chain where a source failed isn't cached as "not found".
- * - 60 outbound lookups per business an hour (cache hits are free), on the
- *   throttler's storage, so it holds across instances.
+ * - 60 outbound lookups (and photo copies) per business an hour (cache
+ *   hits are free), on the throttler's storage, so it holds across
+ *   instances.
  * - `PRODUCT_LOOKUP_OFF=1` turns it off: nothing is looked up.
  * - Logs carry the source, the outcome and the time, never the business
  *   or the person asking.
@@ -78,99 +102,129 @@ export class ProductSuggestionService {
     private readonly media: MediaService,
   ) {}
 
-  private get off(): boolean {
-    const v = this.config.get<string>('PRODUCT_LOOKUP_OFF')?.trim();
-    return v === '1' || v === 'true' || v === 'on';
+  private setting(name: string): string | undefined {
+    return this.config.get<string>(name)?.trim() || undefined;
   }
 
   /** `Luna/<version> (<contact>)`, as the Open Food Facts API asks. */
   userAgent(): string {
-    const version = this.config.get<string>('APP_VERSION')?.trim() || '1.0';
+    const version = this.setting('APP_VERSION') ?? '1.0';
     const contact =
-      this.config.get<string>('PRODUCT_LOOKUP_CONTACT')?.trim() ||
-      this.config.get<string>('SUPPORT_EMAIL')?.trim() ||
+      this.setting('PRODUCT_LOOKUP_CONTACT') ??
+      this.setting('SUPPORT_EMAIL') ??
       PLACEHOLDER_SUPPORT_EMAIL;
     return `Luna/${version} (${contact})`;
   }
 
-  /** The suggestion for `rawCode`, or `null` (none, skipped, or off). */
-  async suggest(
-    businessId: string,
-    rawCode: string,
-  ): Promise<ProductSuggestion | null> {
-    if (this.off) return null;
-    const code = suggestibleGtin(rawCode);
-    if (!code) return null;
+  /** The lookup for `ask`, or null when it may not go out (off, or not a GTIN we look up). */
+  private lookupOf(ask: SuggestionAsk): Lookup | null {
+    if (isOn(this.setting('PRODUCT_LOOKUP_OFF'))) return null;
+    const gtin = suggestibleGtin(ask.code);
+    return gtin ? { businessId: ask.businessId, gtin } : null;
+  }
 
-    const cached = await this.readCache(code);
+  /** The suggestion for the code, or `null` (none, skipped, or off). */
+  async suggest(ask: SuggestionAsk): Promise<ProductSuggestion | null> {
+    const lookup = this.lookupOf(ask);
+    return lookup ? this.suggestFor(lookup) : null;
+  }
+
+  private async suggestFor(lookup: Lookup): Promise<ProductSuggestion | null> {
+    const cached = await this.readCache(lookup);
     if (cached !== undefined) return cached;
-
-    await this.spendLookup(businessId);
-    const running = this.inFlight.get(code);
+    await this.spendLookup(lookup);
+    const running = this.inFlight.get(lookup.gtin);
     if (running !== undefined) return running;
-    const lookup = this.lookUp(code).finally(() => this.inFlight.delete(code));
-    this.inFlight.set(code, lookup);
-    return lookup;
+    const next = this.lookUp(lookup).finally(() =>
+      this.inFlight.delete(lookup.gtin),
+    );
+    this.inFlight.set(lookup.gtin, next);
+    return next;
   }
 
   /**
    * The suggestion's photo, copied into our storage through the catalog
    * upload path (the item is being saved with it). Only a photo on the
    * source's own image host is fetched: the URL comes from our cached
-   * answer, never from the request.
+   * answer, never from the request, and is checked again here.
    */
   async copyPhoto(
-    businessId: string,
-    rawCode: string,
+    ask: SuggestionAsk,
   ): Promise<{ url: string; credit: string }> {
-    const suggestion = await this.suggest(businessId, rawCode);
-    // Checked again here, not only when the answer was parsed: the URL is
-    // read back from the shared cache.
-    if (!suggestion?.imageUrl || !isOpenFactsImage(suggestion.imageUrl)) {
+    const lookup = this.lookupOf(ask);
+    const found = lookup ? await this.suggestedPhoto(lookup) : null;
+    if (!lookup || !found) {
       throw new NotFoundException('There is no suggested photo for this code.');
     }
     // A copy is a download and an upload: it counts against the business's
     // hourly budget even when the answer came from the cache.
-    await this.spendLookup(businessId);
-    const buffer = await this.download(suggestion.imageUrl);
+    await this.spendLookup(lookup);
+    const url = await this.storePhoto(found.imageUrl);
+    const { credit } = found.suggestion;
+    return { url, credit: `${credit.text}, ${credit.license}` };
+  }
+
+  /** The suggestion and its photo URL, when it has one on a source image host. */
+  private async suggestedPhoto(
+    lookup: Lookup,
+  ): Promise<{ suggestion: ProductSuggestion; imageUrl: string } | null> {
+    const suggestion = await this.suggestFor(lookup);
+    const imageUrl = suggestion?.imageUrl ?? '';
+    return suggestion && isOpenFactsImage(imageUrl)
+      ? { suggestion, imageUrl }
+      : null;
+  }
+
+  /** Download the photo and store it through the catalog upload; our URL. */
+  private async storePhoto(imageUrl: string): Promise<string> {
+    const photo = await downloadPhoto({
+      url: imageUrl,
+      userAgent: this.userAgent(),
+      timeoutMs: PHOTO_TIMEOUT_MS,
+    });
+    if (photo.kind === 'failed') {
+      this.logger.warn(`product photo copy failed reason=${photo.reason}`);
+      throw new NotFoundException('The suggested photo could not be fetched.');
+    }
     const stored = await this.media.uploadImage(
-      { buffer, size: buffer.length },
+      { buffer: photo.buffer, size: photo.buffer.length },
       'catalog',
     );
-    return {
-      url: stored.url,
-      credit: `${suggestion.credit.text}, ${suggestion.credit.license}`,
-    };
+    return stored.url;
   }
 
   private async readCache(
-    code: string,
+    lookup: Lookup,
   ): Promise<ProductSuggestion | null | undefined> {
     try {
-      const hit = await this.cache.get<CachedAnswer>(cacheKey(code));
+      const hit = await this.cache.get<CachedAnswer>(cacheKey(lookup));
       return hit && typeof hit === 'object' && 's' in hit ? hit.s : undefined;
     } catch {
       return undefined;
     }
   }
 
-  private async writeCache(
-    code: string,
-    s: ProductSuggestion | null,
-  ): Promise<void> {
+  private async writeCache(answer: {
+    lookup: Lookup;
+    suggestion: ProductSuggestion | null;
+  }): Promise<void> {
     try {
-      await this.cache.set(cacheKey(code), { s }, SUGGESTION_CACHE_TTL_MS);
+      await this.cache.set(
+        cacheKey(answer.lookup),
+        { s: answer.suggestion },
+        SUGGESTION_CACHE_TTL_MS,
+      );
     } catch {
       // A cache failure only costs a repeat lookup.
     }
   }
 
-  /** One outbound lookup from this business's hourly budget, or 429. */
-  private async spendLookup(businessId: string): Promise<void> {
-    let record: Awaited<ReturnType<ThrottlerStorage['increment']>>;
+  /** One outbound call from this business's hourly budget, or 429. */
+  private async spendLookup(lookup: Lookup): Promise<void> {
+    let record: ThrottleRecord;
     try {
       record = await this.storage.increment(
-        `product-suggestion:biz:${businessId}`,
+        budgetKey(lookup),
         HOUR_MS,
         LOOKUPS_PER_HOUR,
         HOUR_MS,
@@ -179,22 +233,10 @@ export class ProductSuggestionService {
     } catch {
       return; // Fails open, like the throttler.
     }
-    if (!record.isBlocked) return;
-    const retryAfter = Math.max(
-      1,
-      Math.ceil(record.timeToBlockExpire || record.timeToExpire || 1),
-    );
-    throw new HttpException(
-      {
-        code: 'RATE_LIMITED',
-        message: `Too many barcode lookups. Try again in ${retryAfter}s.`,
-        retryAfter,
-      },
-      HttpStatus.TOO_MANY_REQUESTS,
-    );
+    if (record.isBlocked) throw rateLimited(record);
   }
 
-  private async lookUp(code: string): Promise<ProductSuggestion | null> {
+  private async lookUp(lookup: Lookup): Promise<ProductSuggestion | null> {
     const deadline = Date.now() + LOOKUP_BUDGET_MS;
     let failed = false;
     for (const source of OPEN_FACTS_SOURCES) {
@@ -203,86 +245,35 @@ export class ProductSuggestionService {
         failed = true;
         break;
       }
-      const answer = await this.ask(
-        source,
-        code,
-        Math.min(SOURCE_TIMEOUT_MS, left),
-      );
+      const answer = await this.ask(source, {
+        gtin: lookup.gtin,
+        timeoutMs: Math.min(SOURCE_TIMEOUT_MS, left),
+      });
       if (answer.kind === 'hit') {
-        await this.writeCache(code, answer.suggestion);
+        await this.writeCache({ lookup, suggestion: answer.suggestion });
         return answer.suggestion;
       }
-      if (answer.kind === 'error') failed = true;
+      failed ||= answer.kind === 'error';
     }
     // "Not found" is only remembered when every source said so.
-    if (!failed) await this.writeCache(code, null);
+    if (!failed) await this.writeCache({ lookup, suggestion: null });
     return null;
   }
 
   private async ask(
     source: OpenFactsSource,
-    code: string,
-    timeoutMs: number,
+    q: { gtin: string; timeoutMs: number },
   ): Promise<SourceAnswer> {
     const started = Date.now();
-    const done = (answer: SourceAnswer): SourceAnswer => {
-      this.logger.log(
-        `product lookup source=${source.id} outcome=${answer.kind} ms=${Date.now() - started}`,
-      );
-      return answer;
-    };
-    try {
-      const res = await fetch(productUrl(source, code), {
-        headers: { 'User-Agent': this.userAgent(), Accept: 'application/json' },
-        signal: AbortSignal.timeout(timeoutMs),
-        redirect: 'error',
-      });
-      if (res.status === 404) return done({ kind: 'miss' });
-      if (!res.ok) return done({ kind: 'error' });
-      const suggestion = suggestionFrom(source, code, await res.json());
-      return done(suggestion ? { kind: 'hit', suggestion } : { kind: 'miss' });
-    } catch {
-      return done({ kind: 'error' });
-    }
-  }
-
-  /** The photo's bytes; one retry after a network error or a 5xx. */
-  private async download(url: string): Promise<Buffer> {
-    let reason = '';
-    for (let attempt = 0; attempt < 2; attempt++) {
-      let res: Response;
-      try {
-        res = await fetch(url, {
-          headers: { 'User-Agent': this.userAgent() },
-          signal: AbortSignal.timeout(PHOTO_TIMEOUT_MS),
-          redirect: 'error',
-        });
-      } catch (e) {
-        reason =
-          e instanceof Error && e.name === 'TimeoutError'
-            ? 'timeout'
-            : 'network';
-        continue;
-      }
-      if (res.status >= 500) {
-        reason = `status_${res.status}`;
-        continue;
-      }
-      if (!res.ok) {
-        reason = `status_${res.status}`;
-        break;
-      }
-      const declared = Number(res.headers.get('content-length') ?? 0);
-      const buffer =
-        declared > MAX_IMAGE_BYTES
-          ? null
-          : Buffer.from(await res.arrayBuffer());
-      if (buffer && buffer.length && buffer.length <= MAX_IMAGE_BYTES)
-        return buffer;
-      reason = 'size';
-      break;
-    }
-    this.logger.warn(`product photo copy failed reason=${reason}`);
-    throw new NotFoundException('The suggested photo could not be fetched.');
+    const answer = await askSource({
+      source,
+      code: q.gtin,
+      userAgent: this.userAgent(),
+      timeoutMs: q.timeoutMs,
+    });
+    this.logger.log(
+      `product lookup source=${source.id} outcome=${answer.kind} ms=${Date.now() - started}`,
+    );
+    return answer;
   }
 }

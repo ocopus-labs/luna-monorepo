@@ -24,6 +24,9 @@ export function isValidGtin(code: string): boolean {
   return gs1Check(code.slice(0, -1)) === Number(code[code.length - 1]);
 }
 
+const RESTRICTED_EAN8_PREFIXES = ["0", "2"];
+const RESTRICTED_GTIN14_PREFIXES = ["02", "002", "004", "098", "099"];
+
 /**
  * Codes a shop or a scale prints for itself, never a product's own code:
  * an EAN-13 starting `2` (in-store and variable-weight numbers) and a UPC-A
@@ -35,17 +38,10 @@ export function isValidGtin(code: string): boolean {
  * the shop's data.
  */
 export function isRestrictedGtin(code: string): boolean {
-  if (code.length === 8 && (code.startsWith("0") || code.startsWith("2"))) {
-    return true;
-  }
+  const ean8 = code.length === 8 ? RESTRICTED_EAN8_PREFIXES : [];
+  if (ean8.some((p) => code.startsWith(p))) return true;
   const gtin14 = code.padStart(14, "0");
-  return (
-    gtin14.startsWith("02") ||
-    gtin14.startsWith("002") ||
-    gtin14.startsWith("004") ||
-    gtin14.startsWith("098") ||
-    gtin14.startsWith("099")
-  );
+  return RESTRICTED_GTIN14_PREFIXES.some((p) => gtin14.startsWith(p));
 }
 
 /**

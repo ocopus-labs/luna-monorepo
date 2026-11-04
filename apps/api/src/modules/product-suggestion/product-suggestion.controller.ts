@@ -50,7 +50,10 @@ export class ProductSuggestionController {
     @Query() query: ProductSuggestionCodeDto,
   ): Promise<ProductSuggestionResponseDto> {
     return {
-      suggestion: await this.suggestions.suggest(businessId, query.code),
+      suggestion: await this.suggestions.suggest({
+        businessId,
+        code: query.code,
+      }),
     };
   }
 
@@ -67,6 +70,6 @@ export class ProductSuggestionController {
     @Param('businessId') businessId: string,
     @Body() body: ProductSuggestionCodeDto,
   ): Promise<ProductSuggestionPhotoResponseDto> {
-    return this.suggestions.copyPhoto(businessId, body.code);
+    return this.suggestions.copyPhoto({ businessId, code: body.code });
   }
 }
