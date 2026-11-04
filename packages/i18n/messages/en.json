@@ -10357,7 +10357,6 @@
   "import_checked_in": "Checked {count} rows in {seconds} s.",
   "import_checking": "Checking every row…",
   "import_choose_file": "Choose file",
-  "import_col_details": "Details",
   "import_col_result": "Result",
   "import_col_row": "Row",
   "import_col_what": "What",

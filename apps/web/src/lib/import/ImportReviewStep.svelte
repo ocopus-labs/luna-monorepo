@@ -57,10 +57,13 @@
       header: m.import_col_row(),
       value: (r) => String(r.line),
     }),
+    // What the row does, in words, wraps on a second line under the product
+    // (a cell's own value never wraps), so the table fits its card at any width.
     textColumn<Row>({
       id: 'what',
       header: m.import_col_what(),
       value: (r) => r.label || null,
+      sub: (r) => rowDetails(entity, r) || null,
       primary: true,
     }),
     {
@@ -70,11 +73,6 @@
       meta: { label: m.import_col_result() },
       cell: ({ row }) => renderSnippet(resultCell, row.original),
     },
-    textColumn<Row>({
-      id: 'details',
-      header: m.import_col_details(),
-      value: (r) => rowDetails(entity, r) || null,
-    }),
   ];
   const table = createDataTable<Row>({
     get data() {

@@ -165,6 +165,11 @@ test('RX-16 import wizard', async ({ page }) => {
   await page.getByRole('heading', { name: 'Rows' }).waitFor({ timeout: 60_000 });
   await page.waitForLoadState('networkidle');
   await shoot(page, '3-review');
+  // What a person sees scrolled to the end (a viewport shot, not stitched).
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${OUT}/3-review-1280-light-scrolled.png` });
+  await page.evaluate(() => window.scrollTo(0, 0));
 
   // Slow the batches down so the progress step can be photographed.
   await page.route('**/imports/apply', async (route) => {
