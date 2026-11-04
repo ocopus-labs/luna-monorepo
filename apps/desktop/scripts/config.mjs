@@ -59,26 +59,37 @@ export function parsePosthogOrigin(key, host) {
 }
 
 /**
- * `connect-src`: the app's own assets, Tauri's IPC, the API (HTTP and
- * Socket.IO) and, only when analytics is keyed, the PostHog origin. No
- * wildcard, no other origin.
+ * Mapbox GL JS's origins (maps-plan MAP-1): styles, vector tiles, fonts and
+ * sprites from the API host, its event endpoint. Static previews and the
+ * Leaflet raster tiles are images (`img-src` already allows https); its
+ * worker is a blob (`worker-src 'self' blob:`).
  */
-export function connectSrc(origin, posthogOrigin = '') {
+export const MAPBOX_ORIGINS = ['https://api.mapbox.com', 'https://events.mapbox.com'];
+
+/**
+ * `connect-src`: the app's own assets, Tauri's IPC, the API (HTTP and
+ * Socket.IO), only when analytics is keyed the PostHog origin, and only when
+ * the SPA was built with a Mapbox token the Mapbox origins. No wildcard, no
+ * other origin.
+ */
+export function connectSrc(origin, posthogOrigin = '', mapbox = false) {
   const parts = ["'self'", 'ipc:', 'http://ipc.localhost'];
   if (origin) parts.push(origin, socketOrigin(origin));
   if (posthogOrigin) parts.push(posthogOrigin);
+  if (mapbox) parts.push(...MAPBOX_ORIGINS);
   return parts.join(' ');
 }
 
 export function desktopConfig({
   apiOrigin,
   posthogOrigin = '',
+  mapbox = false,
   updaterPubkey,
   signUpdaterArtifacts,
   signCommand,
 }) {
   const config = {
-    app: { security: { csp: { 'connect-src': connectSrc(apiOrigin, posthogOrigin) } } },
+    app: { security: { csp: { 'connect-src': connectSrc(apiOrigin, posthogOrigin, mapbox) } } },
     bundle: { createUpdaterArtifacts: !!signUpdaterArtifacts },
     plugins: { updater: {} },
   };

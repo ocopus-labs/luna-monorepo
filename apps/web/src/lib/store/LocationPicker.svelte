@@ -1,17 +1,20 @@
 <script lang="ts">
   import { locateDevice, locateFailureMessage } from './locate-device';
-  import { onMount } from 'svelte';
-  import { Button, Icon, Spinner } from '@ocopus/ui';
-  import type { Map as LeafletMap, Marker } from 'leaflet';
+  import { Button, Icon } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
-  import { publicEnv } from '$lib/env';
+  import { mapboxSetup } from '$lib/maps/provider';
+  import LeafletPinMap from './LeafletPinMap.svelte';
+  import MapboxPinMap from './MapboxPinMap.svelte';
 
   /**
-   * The delivery pin (PRD 06 ONL-FR-65, D14): a Leaflet map, loaded only when
-   * this mounts (the menu bundle stays small), with a draggable pin, tap to
-   * move it, arrow keys to nudge it, and "Use my location" (asked only on
-   * tap). Tiles come from `PUBLIC_MAP_TILE_URL` with their attribution. If
-   * the tiles fail, "Use my location" still works.
+   * The location pin (PRD 06 ONL-FR-65, D14): a map with a draggable pin,
+   * tap to move it, arrow keys to nudge it, and "Use my location" (asked
+   * only on tap). If the map fails, "Use my location" still works.
+   *
+   * The map is Leaflet (`LeafletPinMap`) unless the caller opts in with
+   * `mapbox` and a Mapbox token is set (MAP-1: the business location in
+   * Settings; MAP-3/MAP-4 move the other callers): then `MapboxPinMap`,
+   * which loads the map only when the person asks to move the pin.
    */
   interface LatLng {
     lat: number;
@@ -28,6 +31,8 @@
     label?: string;
     /** The line over an empty map (default: the guest's "where we should deliver"). */
     hint?: string;
+    /** Draw with Mapbox when a token is configured (else Leaflet). */
+    mapbox?: boolean;
   }
 
   let {
@@ -37,89 +42,20 @@
     class: className = 'h-56',
     label: labelProp,
     hint,
+    mapbox = false,
   }: Props = $props();
   const label = $derived(labelProp ?? m.store_location_label());
+  const setup = $derived(mapbox ? mapboxSetup() : null);
 
-  const INDIA = { lat: 22.5, lng: 79 };
   const NUDGE = 0.00018; // ~20 m
 
-  let el = $state<HTMLDivElement | null>(null);
-  let map: LeafletMap | undefined;
-  let marker: Marker | undefined;
-  let loading = $state(true);
   let tilesFailed = $state(false);
   let locating = $state(false);
   let locateError = $state<string | null>(null);
 
-  function place(at: LatLng, pan = true) {
-    marker?.setLatLng(at);
-    if (pan) map?.setView(at, Math.max(map.getZoom(), 16));
-  }
-
   function set(at: LatLng) {
-    const rounded = { lat: Math.round(at.lat * 1e6) / 1e6, lng: Math.round(at.lng * 1e6) / 1e6 };
-    place(rounded);
-    onChange(rounded);
+    onChange({ lat: Math.round(at.lat * 1e6) / 1e6, lng: Math.round(at.lng * 1e6) / 1e6 });
   }
-
-  onMount(() => {
-    let cancelled = false;
-    void (async () => {
-      const [{ default: L }] = await Promise.all([
-        import('leaflet'),
-        import('leaflet/dist/leaflet.css'),
-      ]);
-      if (cancelled || !el) return;
-      const { PUBLIC_MAP_TILE_URL, PUBLIC_MAP_TILE_ATTRIBUTION } = publicEnv();
-      const start = value ?? INDIA;
-      map = L.map(el, {
-        zoomControl: !readonly,
-        dragging: true,
-        scrollWheelZoom: false,
-        keyboard: false,
-        attributionControl: true,
-      }).setView(start, value ? 16 : 5);
-      const tiles = L.tileLayer(PUBLIC_MAP_TILE_URL, {
-        attribution: PUBLIC_MAP_TILE_ATTRIBUTION,
-        maxZoom: 19,
-      }).addTo(map);
-      let errors = 0;
-      tiles.on('tileerror', () => {
-        errors += 1;
-        if (errors > 3) tilesFailed = true;
-      });
-      const icon = L.divIcon({
-        className: '',
-        html: '<span class="relative block size-9 -translate-y-1"><span class="absolute inset-0 rounded-full rounded-br-none border-[3px] border-background bg-primary shadow-md rotate-45"></span><span class="absolute inset-[11px] rounded-full bg-background"></span></span>',
-        iconSize: [36, 40],
-        iconAnchor: [18, 40],
-      });
-      if (value || readonly) {
-        marker = L.marker(start, {
-          icon,
-          draggable: !readonly,
-          keyboard: false,
-          interactive: !readonly,
-        }).addTo(map);
-      }
-      if (!readonly) {
-        const ensure = (at: LatLng) => {
-          if (!marker) {
-            marker = L.marker(at, { icon, draggable: true, keyboard: false }).addTo(map!);
-            marker.on('dragend', () => set(marker!.getLatLng()));
-          }
-          set(at);
-        };
-        marker?.on('dragend', () => set(marker!.getLatLng()));
-        map.on('click', (e) => ensure(e.latlng));
-      }
-      loading = false;
-    })();
-    return () => {
-      cancelled = true;
-      map?.remove();
-    };
-  });
 
   async function locate() {
     locating = true;
@@ -130,9 +66,7 @@
       locateError = locateFailureMessage(r.reason);
       return;
     }
-    const at = { lat: r.lat, lng: r.lng };
-    if (map && !marker) map.fire('click', { latlng: at });
-    else set(at);
+    set({ lat: r.lat, lng: r.lng });
   }
 
   function nudge(e: KeyboardEvent) {
@@ -144,35 +78,37 @@
       ArrowLeft: [0, -step],
       ArrowRight: [0, step],
     };
-    const m = moves[e.key];
-    if (!m) return;
+    const move = moves[e.key];
+    if (!move) return;
     e.preventDefault();
-    set({ lat: value.lat + m[0], lng: value.lng + m[1] });
+    set({ lat: value.lat + move[0], lng: value.lng + move[1] });
   }
 </script>
 
 <div class="flex flex-col gap-3">
-  <div class="relative isolate overflow-hidden rounded-2xl border border-border bg-muted">
-    <!-- An application region: the map owns pointer input, the arrow keys nudge the pin. -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <div
-      bind:this={el}
-      class={className}
-      role="application"
-      aria-label={readonly ? label : m.store_location_help({ label })}
-      tabindex={readonly ? -1 : 0}
-      onkeydown={nudge}
-    ></div>
-    {#if loading}
-      <div class="absolute inset-0 flex items-center justify-center bg-muted">
-        <Spinner label={m.store_location_loading()} />
-      </div>
-    {:else if !readonly && !value}
-      <p
-        class="pointer-events-none absolute inset-x-3 top-3 z-[500] rounded-full bg-background/95 px-4 py-2 text-center text-sm font-medium shadow-sm"
-      >
-        {hint ?? m.store_location_tap()}
-      </p>
+  <!-- Keys from the focused map bubble here: the arrow keys nudge the pin. -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="relative isolate overflow-hidden rounded-2xl border border-border bg-muted" onkeydown={nudge}>
+    {#if setup}
+      <MapboxPinMap
+        {setup}
+        {value}
+        onPick={set}
+        {readonly}
+        class={className}
+        label={readonly ? label : m.store_location_map_keys({ label })}
+        hint={hint ?? m.store_location_tap()}
+      />
+    {:else}
+      <LeafletPinMap
+        {value}
+        onPick={set}
+        {readonly}
+        class={className}
+        label={readonly ? label : m.store_location_help({ label })}
+        hint={hint ?? m.store_location_tap()}
+        onTilesFailed={() => (tilesFailed = true)}
+      />
     {/if}
   </div>
   {#if !readonly}
@@ -181,9 +117,9 @@
         <Icon name="locate" size={20} />
         {locating ? m.store_location_finding() : m.store_location_use_mine()}
       </Button>
-      {#if value}
-        <p class="text-sm text-success">{m.store_location_pinned()}</p>
-      {/if}
+      <p class="text-sm text-success" aria-live="polite">
+        {#if value}{m.store_location_pinned()}{/if}
+      </p>
     </div>
     {#if tilesFailed}
       <p class="text-sm text-muted-foreground">

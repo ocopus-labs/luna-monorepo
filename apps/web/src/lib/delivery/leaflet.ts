@@ -1,10 +1,11 @@
 import type * as Leaflet from 'leaflet';
-import { publicEnv } from '$lib/env';
+import { leafletTiles } from '$lib/maps/provider';
 
 /**
  * Leaflet for the delivery maps, loaded only when a map mounts (the board
- * and zone bundles stay small), with tiles from `PUBLIC_MAP_TILE_URL` and
- * their attribution. `onTilesFailed` fires once after a few tile errors so
+ * and zone bundles stay small), with tiles from `leafletTiles()` (Mapbox's
+ * when a token is set, else `PUBLIC_MAP_TILE_URL`) and their attribution.
+ * `onTilesFailed` fires once after a few tile errors so
  * the screen can say the map isn't loading (the lists still work).
  */
 export async function loadLeaflet(): Promise<typeof Leaflet> {
@@ -13,10 +14,10 @@ export async function loadLeaflet(): Promise<typeof Leaflet> {
 }
 
 export function addTiles(L: typeof Leaflet, map: Leaflet.Map, onTilesFailed: () => void): void {
-  const { PUBLIC_MAP_TILE_URL, PUBLIC_MAP_TILE_ATTRIBUTION } = publicEnv();
-  const tiles = L.tileLayer(PUBLIC_MAP_TILE_URL, {
-    attribution: PUBLIC_MAP_TILE_ATTRIBUTION,
-    maxZoom: 19,
+  const source = leafletTiles();
+  const tiles = L.tileLayer(source.url, {
+    attribution: source.attribution,
+    ...source.options,
   }).addTo(map);
   let errors = 0;
   tiles.on('tileerror', () => {

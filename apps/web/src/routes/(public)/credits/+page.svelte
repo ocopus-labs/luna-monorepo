@@ -94,6 +94,23 @@
           >
           (India's point of view), in the public domain.
         </dd>
+        <dd class="text-sm leading-6 text-muted-foreground">
+          Street maps by
+          <a
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            href="https://www.mapbox.com/about/maps/">Mapbox</a
+          >, drawn with Mapbox GL JS under the
+          <a
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            href="https://www.mapbox.com/legal/tos">Mapbox Terms of Service</a
+          >, with India's boundaries shown as India depicts them; map data ©
+          <a
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            href="https://www.openstreetmap.org/copyright">OpenStreetMap</a
+          >
+          contributors, under the Open Database License. Without Mapbox, maps are drawn with Leaflet
+          (BSD 2-Clause) on OpenStreetMap tiles.
+        </dd>
         <!-- i18n-ignore-end -->
       </div>
       <div class="flex flex-col gap-1 py-4">

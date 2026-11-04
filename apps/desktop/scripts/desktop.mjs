@@ -18,6 +18,8 @@
  *   becomes the CSP `connect-src` (https + wss of that origin only), the
  *   updater feed URL (`/api/v1/desktop/updates/…`, BE-TAURI-05) and the only
  *   origin `open_auth_url` opens (compiled in as `OCOPUS_API_ORIGIN`).
+ * - `PUBLIC_MAPBOX_TOKEN` (optional, as for build:spa): set, `connect-src`
+ *   adds Mapbox's origins (MAP-1).
  * - `TAURI_UPDATER_PUBKEY`: the updater's Ed25519 public key (minisign
  *   format, from `tauri signer generate`). Without it the placeholder stays
  *   and every downloaded update fails verification (fail closed).
@@ -74,6 +76,8 @@ function overrides({ requireApi }) {
   const config = desktopConfig({
     apiOrigin: origin,
     posthogOrigin: parsePosthogOrigin(process.env.PUBLIC_POSTHOG_KEY, process.env.PUBLIC_POSTHOG_HOST),
+    // The SPA's maps (MAP-1): the same env the SPA was built with.
+    mapbox: !!(process.env.PUBLIC_MAPBOX_TOKEN ?? '').trim(),
     updaterPubkey: process.env.TAURI_UPDATER_PUBKEY,
     signUpdaterArtifacts: !!process.env.TAURI_SIGNING_PRIVATE_KEY,
     signCommand: process.env.WINDOWS_SIGN_COMMAND,
