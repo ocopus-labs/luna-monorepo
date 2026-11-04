@@ -80,6 +80,22 @@ describe('SubprocessorNoticeService', () => {
     expect(mail.sendBillingNotice).not.toHaveBeenCalled();
   });
 
+  it('holds every notice without recording it when SUBPROCESSOR_NOTICES=off', async () => {
+    const { service, prisma, mail } = make();
+    const before = process.env.SUBPROCESSOR_NOTICES;
+    process.env.SUBPROCESSOR_NOTICES = 'off';
+    try {
+      expect(await service.run(NOW, [change()])).toEqual([]);
+    } finally {
+      if (before === undefined) delete process.env.SUBPROCESSOR_NOTICES;
+      else process.env.SUBPROCESSOR_NOTICES = before;
+    }
+    expect(mail.sendBillingNotice).not.toHaveBeenCalled();
+    expect(prisma.platformAuditLog.create).not.toHaveBeenCalled();
+    // Left on, the same change still goes out once.
+    expect(await service.run(NOW, [change()])).toHaveLength(1);
+  });
+
   it('flags a notice given less than 30 days ahead', async () => {
     const { service } = make();
     const [r] = await service.run(NOW, [
