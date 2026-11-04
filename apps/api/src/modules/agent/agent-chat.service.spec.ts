@@ -274,12 +274,7 @@ function setup(opts: { failAfterTool?: boolean } = {}) {
       return model;
     }),
   };
-  const catalog = {
-    resolveModel: jest.fn(() => Promise.resolve('fake-scripted')),
-    resolveCandidates: jest.fn(() => Promise.resolve(['fake-scripted'])),
-    reportFailure: jest.fn(),
-    reportSuccess: jest.fn(),
-  };
+  const catalog = fakeCatalog();
   const toolsService = {
     build: jest.fn(() => ({ tools, toolCount: 2 })),
   };
@@ -330,6 +325,16 @@ function pendingCallIds(parts: unknown[]): string[] {
   return (parts as { state?: string; toolCallId?: string }[])
     .filter((p) => p.state === 'approval-requested')
     .map((p) => p.toolCallId);
+}
+
+/** The catalog as the chat service uses it: one scripted model. */
+function fakeCatalog() {
+  return {
+    resolveModel: jest.fn(() => Promise.resolve('fake-scripted')),
+    resolveCandidates: jest.fn(() => Promise.resolve(['fake-scripted'])),
+    reportFailure: jest.fn(),
+    reportSuccess: jest.fn(),
+  };
 }
 
 describe('AgentChatService with the fake provider', () => {

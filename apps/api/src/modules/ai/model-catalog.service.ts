@@ -4,50 +4,28 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { AI_PROVIDERS, PROVIDERS_BY_SLUG } from './provider-registry';
 import { isFakeAiActive } from 'src/lib/ai';
 import { FAKE_MODEL_ID, FAKE_PROVIDER_SLUG } from './testing/fake-provider';
+import type { ModelFailureReason } from './model-fallback';
 import {
-  COOLDOWN_MS,
-  MODEL_FAILURE_TEXT,
-  type ModelFailureReason,
-} from './model-fallback';
+  ModelHealth,
+  NOT_ZDR_TEXT,
+  ZdrRegistry,
+  type ModelRef,
+  type ZdrStatus,
+} from './model-health';
+import {
+  enabledModelsNowPaid,
+  fetchOpenRouterModels,
+  isFreeModel,
+  usableOpenRouterModels,
+  type OpenRouterModel,
+} from './openrouter-catalog';
 
-/** Shape of the entries returned by https://openrouter.ai/api/v1/models. */
-interface OpenRouterModel {
-  id: string;
-  name?: string;
-  context_length?: number;
-  pricing?: { prompt?: string; completion?: string };
-  supported_parameters?: string[];
-}
-
-/** Shape of the entries returned by https://openrouter.ai/api/v1/endpoints/zdr. */
-interface OpenRouterZdrEndpoint {
-  model_id?: string;
-  supported_parameters?: string[];
-}
-
-const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
-const OPENROUTER_ZDR_URL = 'https://openrouter.ai/api/v1/endpoints/zdr';
-/** The ZDR list changes when providers change terms: hours, not seconds. */
-const ZDR_TTL_MS = 6 * 60 * 60_000;
-
-/**
- * OpenRouter's own routers (`openrouter/free`, `openrouter/auto`) pick an
- * endpoint per request *within* the data policy we send, so they never fail
- * the ZDR filter on their own account.
- */
-function isOpenRouterRouter(modelId: string): boolean {
-  return modelId.startsWith('openrouter/');
-}
-
-/** Whether a model can be reached under the zero-data-retention routing. */
-export type ZdrStatus = 'ok' | 'none' | 'unknown';
-
-export const NOT_ZDR_TEXT =
-  'No zero-data-retention endpoint on OpenRouter, so the assistant can’t send business data to it.';
+export { NOT_ZDR_TEXT, type ModelRef, type ZdrStatus } from './model-health';
 
 /** Row shape the admin list returns: the stored row plus why it can't run. */
 export interface CatalogModelView {
@@ -67,25 +45,20 @@ export interface CatalogModelView {
   issue: string | null;
 }
 
-interface ModelHealth {
-  reason: ModelFailureReason;
-  at: Date;
-  until: number;
+type ModelRow = Omit<CatalogModelView, 'issue'>;
+
+/** The assistant's models: text, and able to call tools. */
+const ASSISTANT_MODEL = { modality: 'text', supportsTools: true } as const;
+
+function isAssistantModel(row: ModelRow): boolean {
+  return row.modality === 'text' && row.supportsTools;
 }
 
 @Injectable()
 export class ModelCatalogService {
   private readonly logger = new Logger(ModelCatalogService.name);
-
-  /** Model ids with at least one tool-capable ZDR endpoint (OpenRouter). */
-  private zdr: { ids: ReadonlySet<string>; at: number } | null = null;
-  private zdrLoading: Promise<void> | null = null;
-  /**
-   * Recent failures, `provider/model` → reason. In memory on purpose: a
-   * cooldown is minutes long, and a restart that forgets one costs a single
-   * failed attempt before it is learned again.
-   */
-  private readonly health = new Map<string, ModelHealth>();
+  private readonly zdr = new ZdrRegistry((line) => this.logger.warn(line));
+  private readonly health = new ModelHealth();
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -127,105 +100,34 @@ export class ModelCatalogService {
   }
 
   /* ---------------------------------------------------------------------- *
-   * Zero data retention (compliance PR-1)
+   * Zero data retention and model health
    * ---------------------------------------------------------------------- */
 
-  /**
-   * Refresh the set of OpenRouter models that have a tool-capable endpoint
-   * with a zero-data-retention policy. Every OpenRouter request carries
-   * `provider.zdr: true` (`providerPrivacyBody`), so a model outside this set
-   * is answered with a 404 "No endpoints found matching your data policy".
-   *
-   * Public endpoint, no key. A failed fetch keeps the last good list.
-   */
-  async refreshZdr(): Promise<boolean> {
-    try {
-      const res = await fetch(OPENROUTER_ZDR_URL, {
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!res.ok) {
-        this.logger.warn(
-          `OpenRouter ZDR list fetch failed: HTTP ${res.status}`,
-        );
-        return false;
-      }
-      const body = (await res.json()) as { data?: OpenRouterZdrEndpoint[] };
-      const ids = new Set(
-        (body.data ?? [])
-          .filter(
-            (e) =>
-              typeof e.model_id === 'string' &&
-              e.supported_parameters?.includes('tools'),
-          )
-          .map((e) => e.model_id),
-      );
-      if (!ids.size) {
-        this.logger.warn(
-          'OpenRouter ZDR list came back empty; keeping the previous one.',
-        );
-        return false;
-      }
-      this.zdr = { ids, at: Date.now() };
-      return true;
-    } catch (e) {
-      this.logger.warn(
-        `OpenRouter ZDR list fetch failed: ${e instanceof Error ? e.name : 'error'}`,
-      );
-      return false;
-    }
+  /** Re-read OpenRouter's ZDR list (see `ZdrRegistry`). */
+  refreshZdr(): Promise<boolean> {
+    return this.zdr.refresh();
   }
 
-  /** Refresh the ZDR list when stale. Awaited on admin paths only. */
-  private ensureZdr(): Promise<void> {
-    if (this.zdr && Date.now() - this.zdr.at < ZDR_TTL_MS) {
-      return Promise.resolve();
-    }
-    this.zdrLoading ??= this.refreshZdr()
-      .then(() => undefined)
-      .finally(() => {
-        this.zdrLoading = null;
-      });
-    return this.zdrLoading;
+  zdrStatus(ref: ModelRef): ZdrStatus {
+    return this.zdr.status(ref);
   }
 
-  zdrStatus(providerSlug: string, modelId: string): ZdrStatus {
-    if (providerSlug !== 'openrouter') return 'ok';
-    if (isOpenRouterRouter(modelId)) return 'ok';
-    if (!this.zdr) return 'unknown';
-    return this.zdr.ids.has(modelId) ? 'ok' : 'none';
+  reportFailure(ref: ModelRef, reason: ModelFailureReason): void {
+    this.health.fail(ref, reason);
   }
 
-  /* ---------------------------------------------------------------------- *
-   * Model health (fallback cooldowns)
-   * ---------------------------------------------------------------------- */
-
-  reportFailure(
-    providerSlug: string,
-    modelId: string,
-    reason: ModelFailureReason,
-  ): void {
-    this.health.set(`${providerSlug}/${modelId}`, {
-      reason,
-      at: new Date(),
-      until: Date.now() + COOLDOWN_MS[reason],
-    });
-  }
-
-  reportSuccess(providerSlug: string, modelId: string): void {
-    this.health.delete(`${providerSlug}/${modelId}`);
-  }
-
-  private coolingDown(providerSlug: string, modelId: string): boolean {
-    const h = this.health.get(`${providerSlug}/${modelId}`);
-    return !!h && h.until > Date.now();
+  reportSuccess(ref: ModelRef): void {
+    this.health.recover(ref);
   }
 
   /** What Admin › AI shows beside a model the assistant is not using. */
-  issueFor(providerSlug: string, modelId: string): string | null {
-    if (this.zdrStatus(providerSlug, modelId) === 'none') return NOT_ZDR_TEXT;
-    const h = this.health.get(`${providerSlug}/${modelId}`);
-    if (!h || h.until <= Date.now()) return null;
-    return `Last request failed at ${h.at.toISOString().slice(11, 16)} UTC: ${MODEL_FAILURE_TEXT[h.reason]} Skipped for now; the next one in line answers.`;
+  issueFor(ref: ModelRef): string | null {
+    if (this.zdr.status(ref) === 'none') return NOT_ZDR_TEXT;
+    return this.health.describe(ref);
+  }
+
+  private view(row: ModelRow): CatalogModelView {
+    return { ...row, issue: this.issueFor(row) };
   }
 
   /* ---------------------------------------------------------------------- *
@@ -233,46 +135,21 @@ export class ModelCatalogService {
    * ---------------------------------------------------------------------- */
 
   /**
-   * Refresh the OpenRouter catalog from its public models API.
-   *
-   * Tool-capable only (the assistant is useless without tool calls), and
-   * either free, or paid with a zero-data-retention endpoint: a paid model
-   * outside the ZDR list could never be called (see `refreshZdr`), so listing
-   * it would only offer a switch that cannot work. Without the ZDR list the
-   * sync falls back to free models only.
-   *
-   * Paid models arrive disabled like every other; nothing is spent until a
-   * platform admin switches one on.
+   * Refresh the OpenRouter catalog from its public models API: free
+   * tool-capable models, plus paid ones with a zero-data-retention endpoint
+   * (`usableOpenRouterModels`). Paid models arrive disabled like every other;
+   * nothing is spent until a platform admin switches one on.
    */
   async syncOpenRouter(): Promise<{ synced: number; skipped: number }> {
-    let payload: { data?: OpenRouterModel[] };
-    try {
-      const res = await fetch(OPENROUTER_MODELS_URL, {
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (!res.ok) {
-        this.logger.warn(`OpenRouter model sync failed: HTTP ${res.status}`);
-        return { synced: 0, skipped: 0 };
-      }
-      payload = await res.json();
-    } catch (e) {
-      this.logger.warn(
-        `OpenRouter model sync failed: ${e instanceof Error ? e.message : String(e)}`,
-      );
-      return { synced: 0, skipped: 0 };
-    }
+    const all = await fetchOpenRouterModels((line) => this.logger.warn(line));
+    if (!all) return { synced: 0, skipped: 0 };
 
-    const zdrKnown = await this.refreshZdr();
-    const all = payload.data ?? [];
-    // Pricing values are strings ('0'), not numbers — compare as strings.
-    const isFree = (m: OpenRouterModel) =>
-      m.pricing?.prompt === '0' && m.pricing?.completion === '0';
-    const usable = all.filter(
-      (m) =>
-        m.supported_parameters?.includes('tools') &&
-        (isFree(m) ||
-          (zdrKnown && this.zdrStatus('openrouter', m.id) === 'ok')),
-    );
+    const known = await this.zdr.refresh();
+    const usable = usableOpenRouterModels(all, {
+      known,
+      status: (modelId) =>
+        this.zdr.status({ providerSlug: 'openrouter', modelId }),
+    });
 
     // A response that parses but yields nothing is far more likely to be a
     // changed payload shape than OpenRouter withdrawing every model at once.
@@ -290,43 +167,60 @@ export class ModelCatalogService {
       where: { providerSlug: 'openrouter' },
       select: { modelId: true, isFree: true, enabled: true },
     });
-    const wasFree = new Map(before.map((r) => [r.modelId, r]));
+    for (const m of usable) await this.upsertOpenRouterModel(m);
+    const switchedOff = await this.withdraw(
+      usable.map((m) => m.id),
+      enabledModelsNowPaid(usable, before),
+    );
 
-    for (const m of usable) {
-      const free = isFree(m);
-      await this.prisma.aiModel.upsert({
-        where: {
-          providerSlug_modelId: { providerSlug: 'openrouter', modelId: m.id },
-        },
-        create: {
-          providerSlug: 'openrouter',
-          modelId: m.id,
-          label: m.name ?? m.id,
-          modality: 'text',
-          isFree: free,
-          contextWindow: m.context_length ?? null,
-          supportsTools: true,
-          // Disabled until an admin vets it (BE-AI-10, AI-11): a model a
-          // provider just listed must not become the live model unasked.
-          enabled: false,
-        },
-        update: {
-          label: m.name ?? m.id,
-          contextWindow: m.context_length ?? null,
-          isFree: free,
-          supportsTools: true,
-        },
-      });
-    }
+    const free = usable.filter(isFreeModel).length;
+    this.logger.log(
+      `OpenRouter catalog: ${usable.length} tool-capable models synced (${free} free, ${usable.length - free} paid with ZDR), ` +
+        `${switchedOff} switched off (gone or no longer free), of ${all.length} total`,
+    );
+    return { synced: usable.length, skipped: all.length - usable.length };
+  }
 
-    // Withdraw models OpenRouter no longer offers (or no longer lists as
-    // usable), so the picker cannot route to something gone.
-    //
-    // Disabled rather than deleted. `enabled` and `isDefault` are operator
-    // choices — the upserts above are careful never to clobber them — and
-    // deleting the row discards them just the same.
-    const liveIds = usable.map((m) => m.id);
-    const withdrawn = await this.prisma.aiModel.updateMany({
+  private async upsertOpenRouterModel(m: OpenRouterModel): Promise<void> {
+    const isFree = isFreeModel(m);
+    await this.prisma.aiModel.upsert({
+      where: {
+        providerSlug_modelId: { providerSlug: 'openrouter', modelId: m.id },
+      },
+      create: {
+        providerSlug: 'openrouter',
+        modelId: m.id,
+        label: m.name ?? m.id,
+        modality: 'text',
+        isFree,
+        contextWindow: m.context_length ?? null,
+        supportsTools: true,
+        // Disabled until an admin vets it (BE-AI-10, AI-11): a model a
+        // provider just listed must not become the live model unasked.
+        enabled: false,
+      },
+      update: {
+        label: m.name ?? m.id,
+        contextWindow: m.context_length ?? null,
+        isFree,
+        supportsTools: true,
+      },
+    });
+  }
+
+  /**
+   * Switch off models OpenRouter no longer lists as usable, and ones that
+   * stopped being free while on.
+   *
+   * Disabled rather than deleted. `enabled` and `isDefault` are operator
+   * choices — the upserts are careful never to clobber them — and deleting
+   * the row discards them just the same.
+   */
+  private async withdraw(
+    liveIds: string[],
+    nowPaid: string[],
+  ): Promise<number> {
+    const gone = await this.prisma.aiModel.updateMany({
       where: {
         providerSlug: 'openrouter',
         modelId: { notIn: liveIds },
@@ -334,27 +228,17 @@ export class ModelCatalogService {
       },
       data: { enabled: false, isFree: false, isDefault: false },
     });
-
-    // A model an admin switched on while it was free must not start charging
-    // without anyone deciding to pay for it.
-    const nowPaid = usable
-      .filter((m) => !isFree(m) && wasFree.get(m.id)?.isFree === true)
-      .filter((m) => wasFree.get(m.id)?.enabled === true)
-      .map((m) => m.id);
-    if (nowPaid.length) {
-      await this.prisma.aiModel.updateMany({
-        where: { providerSlug: 'openrouter', modelId: { in: nowPaid } },
-        data: { enabled: false, isDefault: false },
-      });
-    }
-
-    const free = usable.filter(isFree).length;
-    this.logger.log(
-      `OpenRouter catalog: ${usable.length} tool-capable models synced (${free} free, ${usable.length - free} paid with ZDR), ` +
-        `${withdrawn.count + nowPaid.length} switched off (gone or no longer free), of ${all.length} total`,
-    );
-    return { synced: usable.length, skipped: all.length - usable.length };
+    if (!nowPaid.length) return gone.count;
+    await this.prisma.aiModel.updateMany({
+      where: { providerSlug: 'openrouter', modelId: { in: nowPaid } },
+      data: { enabled: false, isDefault: false },
+    });
+    return gone.count + nowPaid.length;
   }
+
+  /* ---------------------------------------------------------------------- *
+   * Admin
+   * ---------------------------------------------------------------------- */
 
   /** `provider/model` of every enabled free-tier text model (compliance PR-1 boot warning). */
   async enabledFreeModels(): Promise<string[]> {
@@ -366,96 +250,85 @@ export class ModelCatalogService {
   }
 
   async listModels(providerSlug?: string): Promise<CatalogModelView[]> {
-    await this.ensureZdr();
+    await this.zdr.ensureFresh();
     const rows = await this.prisma.aiModel.findMany({
       where: providerSlug ? { providerSlug } : undefined,
       orderBy: [{ providerSlug: 'asc' }, { label: 'asc' }],
     });
-    return rows.map((r) => ({
-      ...r,
-      issue: this.issueFor(r.providerSlug, r.modelId),
-    }));
+    return rows.map((r) => this.view(r));
+  }
+
+  private async requireModel(id: string): Promise<ModelRow> {
+    const row = await this.prisma.aiModel.findUnique({ where: { id } });
+    if (!row) throw new NotFoundException(`Unknown AI model: ${id}`);
+    return row;
   }
 
   /**
-   * Switch a model on or off, keeping exactly one sensible default per
-   * provider:
-   *
-   *  - switching the default off hands the flag to the next enabled
-   *    tool-capable text model (widest context), or to none;
-   *  - switching a model on when the provider has no enabled default makes
-   *    it the default, so the admin's latest choice is the one that runs.
-   *
-   * A model OpenRouter can only serve outside the zero-data-retention policy
-   * is refused (MODEL_NOT_ZDR): switching it on would make every chat turn
-   * fail with a 404.
+   * Switch a model on or off, keeping one sensible default per provider
+   * (`rebalanceDefault`). A model OpenRouter can only serve outside the
+   * zero-data-retention policy is refused (MODEL_NOT_ZDR): switching it on
+   * would make every chat turn fail with a 404.
    */
   async setEnabled(id: string, enabled: boolean): Promise<CatalogModelView> {
-    const row = await this.prisma.aiModel.findUnique({ where: { id } });
-    if (!row) throw new NotFoundException(`Unknown AI model: ${id}`);
+    const row = await this.requireModel(id);
+    if (enabled) await this.assertZdr(row);
 
-    if (enabled) {
-      await this.ensureZdr();
-      if (this.zdrStatus(row.providerSlug, row.modelId) === 'none') {
-        throw new BadRequestException({
-          code: 'MODEL_NOT_ZDR',
-          message: `${row.label} can’t be switched on: it has no zero-data-retention endpoint on OpenRouter, and the assistant only sends business data to providers that keep none. Pick a model without this warning.`,
-        });
-      }
-    }
-
-    const assistantModel = row.modality === 'text' && row.supportsTools;
     await this.prisma.$transaction(async (tx) => {
       await tx.aiModel.update({
         where: { id },
         data: enabled ? { enabled } : { enabled, isDefault: false },
       });
-      if (!assistantModel) return;
-
-      const current = await tx.aiModel.findFirst({
-        where: {
-          providerSlug: row.providerSlug,
-          enabled: true,
-          isDefault: true,
-          modality: 'text',
-          supportsTools: true,
-        },
-        select: { id: true },
-      });
-      if (current) return;
-
-      const next = enabled
-        ? { id }
-        : await tx.aiModel.findFirst({
-            where: {
-              providerSlug: row.providerSlug,
-              enabled: true,
-              modality: 'text',
-              supportsTools: true,
-            },
-            orderBy: [{ contextWindow: 'desc' }, { label: 'asc' }],
-            select: { id: true },
-          });
-      // Clear stale flags on disabled rows so the catalog never shows a
-      // default nobody can use.
-      await tx.aiModel.updateMany({
-        where: { providerSlug: row.providerSlug, isDefault: true },
-        data: { isDefault: false },
-      });
-      if (next) {
-        await tx.aiModel.update({
-          where: { id: next.id },
-          data: { isDefault: true },
-        });
-      }
+      if (isAssistantModel(row)) await this.rebalanceDefault(tx, row, enabled);
     });
+    return this.view(await this.requireModel(id));
+  }
 
-    const updated = await this.prisma.aiModel.findUnique({ where: { id } });
-    if (!updated) throw new NotFoundException(`Unknown AI model: ${id}`);
-    return {
-      ...updated,
-      issue: this.issueFor(updated.providerSlug, updated.modelId),
-    };
+  private async assertZdr(row: ModelRow): Promise<void> {
+    await this.zdr.ensureFresh();
+    if (this.zdr.status(row) !== 'none') return;
+    throw new BadRequestException({
+      code: 'MODEL_NOT_ZDR',
+      message: `${row.label} can’t be switched on: it has no zero-data-retention endpoint on OpenRouter, and the assistant only sends business data to providers that keep none. Pick a model without this warning.`,
+    });
+  }
+
+  /**
+   * When the provider has no enabled default left: the model just switched
+   * on becomes it (the admin's latest choice is the one that runs), or,
+   * after switching one off, the widest-context enabled model does. Stale
+   * flags on disabled rows are cleared so the catalog never shows a default
+   * nobody can use.
+   */
+  private async rebalanceDefault(
+    tx: Prisma.TransactionClient,
+    row: ModelRow,
+    enabled: boolean,
+  ): Promise<void> {
+    const scope = { providerSlug: row.providerSlug, ...ASSISTANT_MODEL };
+    const current = await tx.aiModel.findFirst({
+      where: { ...scope, enabled: true, isDefault: true },
+      select: { id: true },
+    });
+    if (current) return;
+
+    const next = enabled
+      ? { id: row.id }
+      : await tx.aiModel.findFirst({
+          where: { ...scope, enabled: true },
+          orderBy: [{ contextWindow: 'desc' }, { label: 'asc' }],
+          select: { id: true },
+        });
+    await tx.aiModel.updateMany({
+      where: { providerSlug: row.providerSlug, isDefault: true },
+      data: { isDefault: false },
+    });
+    if (next) {
+      await tx.aiModel.update({
+        where: { id: next.id },
+        data: { isDefault: true },
+      });
+    }
   }
 
   /**
@@ -463,9 +336,9 @@ export class ModelCatalogService {
    * the assistant tries first.
    */
   async setDefault(id: string): Promise<CatalogModelView> {
-    const row = await this.prisma.aiModel.findUnique({ where: { id } });
-    if (!row) throw new NotFoundException(`Unknown AI model: ${id}`);
-    if (!row.enabled || row.modality !== 'text' || !row.supportsTools) {
+    const row = await this.requireModel(id);
+    const usable = row.enabled && isAssistantModel(row);
+    if (!usable) {
       throw new BadRequestException({
         code: 'MODEL_NOT_DEFAULTABLE',
         message:
@@ -479,11 +352,7 @@ export class ModelCatalogService {
       }),
       this.prisma.aiModel.update({ where: { id }, data: { isDefault: true } }),
     ]);
-    return {
-      ...row,
-      isDefault: true,
-      issue: this.issueFor(row.providerSlug, row.modelId),
-    };
+    return this.view({ ...row, isDefault: true });
   }
 
   /* ---------------------------------------------------------------------- *
@@ -505,24 +374,17 @@ export class ModelCatalogService {
     // Never awaited on the chat path: a stale list is refreshed in the
     // background, and a 404 from a model it would have caught still falls
     // back and cools down.
-    void this.ensureZdr();
+    void this.zdr.ensureFresh();
 
     const rows = await this.prisma.aiModel.findMany({
-      where: {
-        providerSlug,
-        enabled: true,
-        modality: 'text',
-        supportsTools: true,
-      },
+      where: { providerSlug, enabled: true, ...ASSISTANT_MODEL },
       orderBy: [{ isDefault: 'desc' }, { contextWindow: 'desc' }],
-      select: { modelId: true },
+      select: { providerSlug: true, modelId: true },
     });
-    const ids = rows
-      .map((r) => r.modelId)
-      .filter((m) => this.zdrStatus(providerSlug, m) !== 'none');
-    const fresh = ids.filter((m) => !this.coolingDown(providerSlug, m));
-    const cooled = ids.filter((m) => this.coolingDown(providerSlug, m));
-    return [...fresh, ...cooled].slice(0, limit);
+    const usable = rows.filter((r) => this.zdr.status(r) !== 'none');
+    const fresh = usable.filter((r) => !this.health.coolingDown(r));
+    const cooled = usable.filter((r) => this.health.coolingDown(r));
+    return [...fresh, ...cooled].slice(0, limit).map((r) => r.modelId);
   }
 
   /** The first model `resolveCandidates` would try, or null. */

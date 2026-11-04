@@ -30,8 +30,11 @@ import {
   stripAssistantReasoning,
   type AiProviderDefinition,
   type FallbackCandidate,
+  type FallbackEvents,
   type SpecModel,
 } from 'src/modules/ai';
+
+type ModelCandidate = FallbackCandidate & { maxTools: number };
 import { createPiiFirewall } from 'src/lib/ai/pii-firewall';
 import { aiTenantEnabled } from 'src/lib/ai/ai-tenant-gate';
 import { AgentToolsService } from './agent-tools.service';
@@ -378,16 +381,8 @@ export class AgentChatService {
           maxRetries: MODEL_MAX_RETRIES,
           stopWhen: [
             stepCountIs(MAX_STEPS),
-            ({ steps }) => {
-              if (
-                priorTokens + turnTokens(steps) <
-                ASSISTANT_TURN_TOKEN_CEILING
-              ) {
-                return false;
-              }
-              ceilingHit = true;
-              return true;
-            },
+            ({ steps }) =>
+              (ceilingHit ||= overCeiling(priorTokens, turnTokens(steps))),
           ],
           // Destructive tools pause for explicit user approval. The secret
           // HMAC-signs each approval request so a client cannot forge one for
@@ -932,29 +927,9 @@ export class AgentChatService {
   ) {
     if (!usable.length) throw noProvider();
 
-    const ordered = preferred
-      ? [
-          ...usable.filter((p) => p.slug === preferred),
-          ...usable.filter((p) => p.slug !== preferred),
-        ]
-      : usable;
-
-    const candidates: (FallbackCandidate & { maxTools: number })[] = [];
-    for (const def of ordered) {
-      if (candidates.length >= MAX_MODEL_CANDIDATES) break;
-      const client = this.providers.getClient(def.slug);
-      if (!client) continue;
-      for (const modelId of await this.catalog.resolveCandidates(def.slug)) {
-        if (candidates.length >= MAX_MODEL_CANDIDATES) break;
-        candidates.push({
-          providerSlug: def.slug,
-          modelId,
-          model: client(modelId) as SpecModel,
-          maxTools: def.maxTools,
-        });
-      }
-    }
-
+    const candidates = await this.collectCandidates(
+      preferFirst(usable, preferred),
+    );
     const primary = candidates[0];
     if (!primary) {
       throw new ServiceUnavailableException({
@@ -969,23 +944,10 @@ export class AgentChatService {
       providerSlug: primary.providerSlug,
       modelId: primary.modelId,
     };
-    const fallback = createModelFallback(candidates, {
-      onFailure: (c, reason) => {
-        this.catalog.reportFailure(c.providerSlug, c.modelId, reason);
-        const next = candidates[candidates.findIndex((x) => x === c) + 1];
-        this.logger.warn(
-          `Model ${c.providerSlug}/${c.modelId} refused the request (${reason}); ` +
-            (next
-              ? `trying ${next.providerSlug}/${next.modelId}.`
-              : 'no other enabled model.'),
-        );
-      },
-      onSuccess: (c) => {
-        this.catalog.reportSuccess(c.providerSlug, c.modelId);
-        answered.providerSlug = c.providerSlug;
-        answered.modelId = c.modelId;
-      },
-    });
+    const fallback = createModelFallback(
+      candidates,
+      this.fallbackEvents(candidates, answered),
+    );
 
     return {
       model: wrapLanguageModel({
@@ -1005,6 +967,50 @@ export class AgentChatService {
       // Tool cap of the tightest candidate, so a fallback can take the same
       // request unchanged.
       maxTools: Math.min(...candidates.map((c) => c.maxTools)),
+    };
+  }
+
+  /** Up to `MAX_MODEL_CANDIDATES` models across the providers, in order. */
+  private async collectCandidates(
+    providers: readonly AiProviderDefinition[],
+  ): Promise<ModelCandidate[]> {
+    const candidates: ModelCandidate[] = [];
+    for (const def of providers) {
+      const client = this.providers.getClient(def.slug);
+      if (!client) continue;
+      for (const modelId of await this.catalog.resolveCandidates(def.slug)) {
+        candidates.push({
+          providerSlug: def.slug,
+          modelId,
+          model: client(modelId) as SpecModel,
+          maxTools: def.maxTools,
+        });
+      }
+    }
+    return candidates.slice(0, MAX_MODEL_CANDIDATES);
+  }
+
+  /** Cooldowns, the metadata-only log line, and which model answered. */
+  private fallbackEvents(
+    candidates: readonly ModelCandidate[],
+    answered: { providerSlug: string; modelId: string },
+  ): FallbackEvents {
+    return {
+      onFailure: (c, reason) => {
+        this.catalog.reportFailure(c, reason);
+        const next = candidates[candidates.findIndex((x) => x === c) + 1];
+        this.logger.warn(
+          `Model ${c.providerSlug}/${c.modelId} refused the request (${reason}); ` +
+            (next
+              ? `trying ${next.providerSlug}/${next.modelId}.`
+              : 'no other enabled model.'),
+        );
+      },
+      onSuccess: (c) => {
+        this.catalog.reportSuccess(c);
+        answered.providerSlug = c.providerSlug;
+        answered.modelId = c.modelId;
+      },
     };
   }
 
@@ -1063,6 +1069,23 @@ export function describeError(error: unknown): string {
   if (typeof e.isRetryable === 'boolean')
     bits.push(`retryable=${e.isRetryable}`);
   return bits.join(' ');
+}
+
+/** BE-AI-07: the turn's tokens (with a paused turn's) reached the ceiling. */
+function overCeiling(priorTokens: number, stepTokens: number): boolean {
+  return priorTokens + stepTokens >= ASSISTANT_TURN_TOKEN_CEILING;
+}
+
+/** The UI's pick first, then the rest in fallback order. */
+function preferFirst(
+  usable: readonly AiProviderDefinition[],
+  preferred?: string,
+): readonly AiProviderDefinition[] {
+  if (!preferred) return usable;
+  return [
+    ...usable.filter((p) => p.slug === preferred),
+    ...usable.filter((p) => p.slug !== preferred),
+  ];
 }
 
 function noProvider(): ServiceUnavailableException {

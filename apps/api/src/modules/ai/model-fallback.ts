@@ -86,22 +86,29 @@ function unwrap(error: unknown): ErrorLike | null {
  */
 export function classifyModelError(error: unknown): ModelFailureReason | null {
   const e = unwrap(error);
-  if (!e) return null;
-  if (e.name === 'AbortError' || e.name === 'TimeoutError') return null;
-  if (e.name !== 'AI_APICallError') return null;
-  const status = typeof e.statusCode === 'number' ? e.statusCode : undefined;
-  if (status === undefined) return 'network';
-  if (status === 404) {
-    const body = typeof e.responseBody === 'string' ? e.responseBody : '';
-    return /data policy|zero data retention/i.test(body)
-      ? 'data-policy'
-      : 'not-found';
-  }
-  if (status === 401 || status === 403) return 'auth';
-  if (status === 402) return 'credits';
-  if (status === 429) return 'rate-limited';
-  if (status >= 500) return 'upstream';
-  return 'bad-request';
+  // Aborts, timeouts and our own bugs are not a provider refusing.
+  if (e?.name !== 'AI_APICallError') return null;
+  if (typeof e.statusCode !== 'number') return 'network';
+  if (e.statusCode === 404) return notFoundReason(e.responseBody);
+  return reasonForStatus(e.statusCode);
+}
+
+const STATUS_REASONS: Readonly<Record<number, ModelFailureReason>> = {
+  401: 'auth',
+  402: 'credits',
+  403: 'auth',
+  429: 'rate-limited',
+};
+
+function reasonForStatus(status: number): ModelFailureReason {
+  return STATUS_REASONS[status] ?? (status >= 500 ? 'upstream' : 'bad-request');
+}
+
+function notFoundReason(body: unknown): ModelFailureReason {
+  const text = typeof body === 'string' ? body : '';
+  return /data policy|zero data retention/i.test(text)
+    ? 'data-policy'
+    : 'not-found';
 }
 
 /** Every candidate failed (or none was left to try). */

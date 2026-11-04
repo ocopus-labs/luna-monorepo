@@ -309,11 +309,15 @@ describe('ModelCatalogService ZDR, defaults and candidates', () => {
     const { service } = build();
     await service.refreshZdr();
 
-    expect(service.zdrStatus('openrouter', 'openrouter/free')).toBe('ok');
-    expect(service.zdrStatus('openrouter', 'stealth/crouton-alpha')).toBe(
+    const ref = (providerSlug: string, modelId: string) => ({
+      providerSlug,
+      modelId,
+    });
+    expect(service.zdrStatus(ref('openrouter', 'openrouter/free'))).toBe('ok');
+    expect(service.zdrStatus(ref('openrouter', 'stealth/crouton-alpha'))).toBe(
       'none',
     );
-    expect(service.zdrStatus('groq', 'anything')).toBe('ok');
+    expect(service.zdrStatus(ref('groq', 'anything'))).toBe('ok');
   });
 
   it('disabling the default clears it and promotes the next enabled model', async () => {
@@ -360,18 +364,19 @@ describe('ModelCatalogService ZDR, defaults and candidates', () => {
   it('candidates skip non-ZDR models and put cooling-down ones last', async () => {
     const { service, prisma } = build();
     await service.refreshZdr();
+    const xing = { providerSlug: 'openrouter', modelId: XING };
     prisma.aiModel.findMany.mockResolvedValue([
-      { modelId: 'stealth/crouton-alpha' },
-      { modelId: XING },
-      { modelId: 'openrouter/free' },
+      { providerSlug: 'openrouter', modelId: 'stealth/crouton-alpha' },
+      xing,
+      { providerSlug: 'openrouter', modelId: 'openrouter/free' },
     ]);
-    service.reportFailure('openrouter', XING, 'rate-limited');
+    service.reportFailure(xing, 'rate-limited');
 
     const ids = await service.resolveCandidates('openrouter');
 
     expect(ids).toEqual(['openrouter/free', XING]);
-    expect(service.issueFor('openrouter', XING)).toMatch(/rate-limiting/);
-    service.reportSuccess('openrouter', XING);
-    expect(service.issueFor('openrouter', XING)).toBeNull();
+    expect(service.issueFor(xing)).toMatch(/rate-limiting/);
+    service.reportSuccess(xing);
+    expect(service.issueFor(xing)).toBeNull();
   });
 });
