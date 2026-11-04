@@ -14,6 +14,15 @@ import { normalizePreferences } from './auth.service';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ACTION = 'subprocessor.change_notice';
 
+/**
+ * `SUBPROCESSOR_NOTICES=off` holds the announcements without recording them,
+ * so a preview or staging database with real owners on it sends nothing and
+ * the notice still goes out once from the environment that leaves it on.
+ */
+export function noticesHeld(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.SUBPROCESSOR_NOTICES?.trim().toLowerCase() === 'off';
+}
+
 /** What one run did, per change (counts only). */
 export interface SubprocessorNoticeResult {
   changeId: string;
@@ -48,6 +57,10 @@ export class SubprocessorNoticeService {
     changes: readonly SubprocessorChange[] = SUBPROCESSOR_CHANGES,
   ): Promise<SubprocessorNoticeResult[]> {
     const results: SubprocessorNoticeResult[] = [];
+    if (noticesHeld()) {
+      this.logger.log('Sub-processor notices held (SUBPROCESSOR_NOTICES=off)');
+      return results;
+    }
     for (const change of changes) {
       const effective = new Date(`${change.effectiveFrom}T00:00:00+05:30`);
       if (Number.isNaN(effective.getTime()) || effective <= now) continue;
