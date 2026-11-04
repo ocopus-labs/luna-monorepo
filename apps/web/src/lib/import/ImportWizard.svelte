@@ -73,7 +73,6 @@
   };
 
   let step = $state<Step>('upload');
-  // svelte-ignore state_referenced_locally
   let entity = $state<ImportEntity>(firstKind());
   let preset = $state<ImportPreset>('luna');
   let file = $state<File | null>(null);

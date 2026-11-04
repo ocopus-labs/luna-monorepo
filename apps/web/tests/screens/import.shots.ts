@@ -2,7 +2,21 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test, type Page } from '@playwright/test';
 import { apiSession, consent } from '../e2e/catalog-fixtures';
-import { createVerifiedUser, grantFeatures, passConsent, settle, signIn } from '../e2e/support';
+import { PASSWORD, createVerifiedUser, grantFeatures, passConsent, settle } from '../e2e/support';
+
+/**
+ * Sign in through the same-origin auth route from the browser context (its
+ * cookies are the page's). Sign-in itself isn't what these shots show, and
+ * a cold dev server makes the form slow to hydrate.
+ */
+async function signInSteady(page: Page, email: string): Promise<void> {
+  const base = process.env.E2E_BASE_URL ?? 'http://localhost:5173';
+  const res = await page.request.post(`${base}/api/auth/sign-in/email`, {
+    data: { email, password: PASSWORD },
+    headers: { origin: base },
+  });
+  if (!res.ok()) throw new Error(`sign-in: ${res.status()}`);
+}
 
 /**
  * RX-16 design-review screenshots of Settings › Import (Upload → Map
@@ -82,17 +96,34 @@ async function vasyItems(): Promise<Buffer> {
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
+/** Pick the file, again while the page is still hydrating (a cold dev server). */
+async function chooseFile(page: Page, buffer: Buffer): Promise<void> {
+  const picked = page.getByText(/Trendz item list\.xlsx/).first();
+  for (let attempt = 0; attempt < 12; attempt++) {
+    await page.locator('input[type=file]').setInputFiles({
+      name: 'Trendz item list.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer,
+    });
+    if (await picked.waitFor({ timeout: 10_000 }).then(() => true, () => false)) return;
+  }
+  throw new Error('the file input never took the file');
+}
+
 async function shoot(page: Page, step: string) {
   for (const size of SIZES) {
     await page.setViewportSize({ width: size.width, height: size.height });
     for (const scheme of SCHEMES) {
       await page.emulateMedia({ colorScheme: scheme });
+      // The app picks its theme once at boot (app.html): set it for this shot.
+      await page.evaluate((dark) => document.documentElement.classList.toggle('dark', dark), scheme === 'dark');
       await page.waitForTimeout(300);
       await page.screenshot({ path: `${OUT}/${step}-${size.name}-${scheme}.png`, fullPage: true });
     }
   }
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ colorScheme: 'light' });
+  await page.evaluate(() => document.documentElement.classList.remove('dark'));
 }
 
 test('RX-16 import wizard', async ({ page }) => {
@@ -113,7 +144,7 @@ test('RX-16 import wizard', async ({ page }) => {
   const base = `/${biz.type}/${biz.slug}`;
   const file = await vasyItems();
 
-  await signIn(page, user.email);
+  await signInSteady(page, user.email);
   await passConsent(page);
   await page.goto(`${base}/menu/items`);
   await page.waitForLoadState('networkidle');
@@ -123,12 +154,7 @@ test('RX-16 import wizard', async ({ page }) => {
   await page.waitForLoadState('networkidle');
   await shoot(page, '1-upload');
 
-  await page.locator('input[type=file]').setInputFiles({
-    name: 'Trendz item list.xlsx',
-    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    buffer: file,
-  });
-  await page.getByText(/Trendz item list\.xlsx/).first().waitFor({ timeout: 60_000 });
+  await chooseFile(page, file);
   await shoot(page, '1b-upload-file');
 
   await page.getByRole('button', { name: 'Next' }).click();

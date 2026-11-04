@@ -259,7 +259,7 @@ export function errorRowsCsv(
         .join(','),
     );
   }
-  return `﻿${lines.join('\r\n')}\r\n`;
+  return `\uFEFF${lines.join('\r\n')}\r\n`;
 }
 
 export interface ImportProgress {

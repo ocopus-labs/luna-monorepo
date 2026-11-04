@@ -82,6 +82,8 @@
     },
     columns,
     getRowId: (r) => r.key,
+    // Rows to fix come first; the rest a page at a time.
+    features: { pagination: { pageSizes: [25, 50, 100] } },
   });
 </script>
 
