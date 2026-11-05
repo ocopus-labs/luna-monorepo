@@ -19817,7 +19817,20 @@
   "settings_promo_err_days": "Tick the days it runs, or none for every day.",
   "settings_promo_err_field": "Check this value.",
   "settings_promo_err_form": "This promotion can’t be saved yet. Check the days and what it applies to.",
-  "settings_promo_err_items": "Choose at least one item, style or size.",
+  "settings_promo_err_items": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Choose at least one dish.",
+        "vertical=*": "Choose at least one item, style or size."
+      }
+    }
+  ],
   "settings_promo_err_percent": "Enter a percentage above 0 and up to 100.",
   "settings_promo_err_positive": "Enter an amount above zero.",
   "settings_promo_err_tiers": "Each tier needs a bill value and an amount off below it, with no two tiers at the same value.",
@@ -19854,8 +19867,34 @@
   "settings_promo_pick_categories": "Add a category",
   "settings_promo_pick_categories_ph": "Search categories",
   "settings_promo_pick_failed": "Couldn’t load the catalog. Close and open this again.",
-  "settings_promo_pick_items": "Add an item, style or size",
-  "settings_promo_pick_items_ph": "Search by name, style code or SKU",
+  "settings_promo_pick_items": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Add a dish",
+        "vertical=*": "Add an item, style or size"
+      }
+    }
+  ],
+  "settings_promo_pick_items_ph": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Search the menu",
+        "vertical=*": "Search by name, style code or SKU"
+      }
+    }
+  ],
   "settings_promo_pick_loading": "Loading…",
   "settings_promo_pick_max": "That’s the most one promotion can hold ({count}).",
   "settings_promo_pick_missing": "No longer in the catalog",
@@ -19877,7 +19916,20 @@
     }
   ],
   "settings_promo_picked_categories": "Chosen categories",
-  "settings_promo_picked_items": "Chosen items, styles and sizes",
+  "settings_promo_picked_items": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Chosen dishes",
+        "vertical=*": "Chosen items, styles and sizes"
+      }
+    }
+  ],
   "settings_promo_report_link": "Offers report",
   "settings_promo_resume": "Resume",
   "settings_promo_resume_named": "Resume {name}",
@@ -24187,5 +24239,8 @@
   "ui_ticket_priority_high": "high",
   "ui_ticket_priority_urgent": "urgent",
   "ui_toast_dismiss": "Dismiss",
-  "ui_toaster_label": "Notifications"
+  "ui_toaster_label": "Notifications",
+  "inv_bill_itc_no_itc_scheme": "this business doesn’t claim input tax (Settings › Tax)",
+  "settings_tax_claim_itc": "Claim input tax credit",
+  "settings_tax_claim_itc_hint": "Restaurant service at 5 % comes without input tax credit, so food businesses leave this off. Turn it on only if you charge 18 % with credit (a hotel restaurant in specified premises). Never on the composition scheme."
 }

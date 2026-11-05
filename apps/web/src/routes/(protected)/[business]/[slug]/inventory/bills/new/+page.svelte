@@ -261,6 +261,12 @@
     }, 400);
     return () => clearTimeout(previewTimer);
   });
+  // A business that claims no input tax at all (composition, or a food
+  // business on the 5 % restaurant rate): the server blocks every line, so
+  // the per-line choice is hidden and the verdict says why.
+  const noItcScheme = $derived(
+    !!preview?.lines.some((l) => l.itcBlockReason === 'no_itc_scheme'),
+  );
   const previewLine = (key: { receiptLineId?: string | null; receiptId: string; kind: string }) =>
     preview?.lines.find((l) =>
       key.kind === 'goods'
@@ -498,17 +504,19 @@
                                 <Field.Label>{m.inv_bill_col_gst()}</Field.Label>
                                 <Select bind:value={g.gst} options={billGstOptions()} />
                               </Field.Root>
-                              <Field.Root
-                                orientation="horizontal"
-                                class="min-h-11 md:min-h-12 md:self-end"
-                              >
-                                <Checkbox bind:checked={g.itc} />
-                                <Field.Label class="font-normal"
-                                  >{m.inv_bill_itc_eligible()}</Field.Label
+                              {#if !noItcScheme}
+                                <Field.Root
+                                  orientation="horizontal"
+                                  class="min-h-11 md:min-h-12 md:self-end"
                                 >
-                              </Field.Root>
+                                  <Checkbox bind:checked={g.itc} />
+                                  <Field.Label class="font-normal"
+                                    >{m.inv_bill_itc_eligible()}</Field.Label
+                                  >
+                                </Field.Root>
+                              {/if}
                             </div>
-                            {#if !g.itc}
+                            {#if !g.itc && !noItcScheme}
                               <Field.Root
                                 class="max-w-md"
                                 invalid={problem?.field === 'reason'}

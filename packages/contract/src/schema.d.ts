@@ -24054,6 +24054,12 @@ export interface components {
         };
         GstConfigDto: {
             autoGenerateEinvoice?: boolean;
+            /**
+             * @description Claim input tax credit on purchase bills. Absent = the business type's
+             *     default (`claimsInputTaxCredit`: off for food types, which charge
+             *     restaurant service at 5 % without ITC). Ignored on composition.
+             */
+            claimInputTax?: boolean;
             compositionScheme?: boolean;
             eInvoiceEnabled?: boolean;
             einvoice?: components["schemas"]["EinvoiceConfigDto"];
@@ -30443,7 +30449,7 @@ export interface components {
             igstAmount: string;
             inventoryItemId: string | null;
             /** @enum {string|null} */
-            itcBlockReason: "other" | "time_barred" | "no_supplier_gstin" | "not_on_gst" | "s17_5_motor_vehicle" | "s17_5_food_beverage" | "s17_5_health_beauty" | "s17_5_club_travel" | "s17_5_works_contract" | "s17_5_construction" | "s17_5_composition" | "s17_5_csr" | "s17_5_personal_use" | "s17_5_lost_gift_sample" | "s17_5_tax_on_demand" | null;
+            itcBlockReason: "other" | "time_barred" | "no_supplier_gstin" | "not_on_gst" | "no_itc_scheme" | "s17_5_motor_vehicle" | "s17_5_food_beverage" | "s17_5_health_beauty" | "s17_5_club_travel" | "s17_5_works_contract" | "s17_5_construction" | "s17_5_composition" | "s17_5_csr" | "s17_5_personal_use" | "s17_5_lost_gift_sample" | "s17_5_tax_on_demand" | null;
             itcEligible: boolean;
             /** @enum {string} */
             kind: "goods" | "charges";

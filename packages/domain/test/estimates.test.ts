@@ -135,12 +135,22 @@ describe('RX-70 estimate lifecycle', () => {
 });
 
 describe('RX-70 estimates feature and routes', () => {
-  it('is backed at Starter, offered to retail and the services verticals, never food', () => {
+  it('is backed at Starter, offered to retail, the services verticals and (catering quotes) the food types', () => {
     expect(getFeatureBySlug('estimates')).toMatchObject({
       minimumTier: 'STARTER',
       backed: true,
     });
-    for (const t of ['retail', 'salon', 'spa', 'clinic', 'other']) {
+    for (const t of [
+      'retail',
+      'salon',
+      'spa',
+      'clinic',
+      'other',
+      'restaurant',
+      'cafe',
+      'bar',
+      'food_truck',
+    ]) {
       expect(BUSINESS_TYPE_CONFIGS[t]!.availableFeatures, t).toContain(
         'estimates',
       );
@@ -148,11 +158,9 @@ describe('RX-70 estimates feature and routes', () => {
         'estimates',
       );
     }
-    for (const t of ['restaurant', 'cafe', 'bar', 'food_truck']) {
-      expect(BUSINESS_TYPE_CONFIGS[t]!.availableFeatures, t).not.toContain(
-        'estimates',
-      );
-    }
+    expect(BUSINESS_TYPE_CONFIGS.gym!.availableFeatures).not.toContain(
+      'estimates',
+    );
     expect(WAREHOUSE_FEATURES).not.toContain('estimates');
   });
 
@@ -199,8 +207,11 @@ describe('RX-70 estimates feature and routes', () => {
       reason: 'feature_disabled',
     });
     expect(
-      allowed(ctx('manager', { businessType: 'restaurant' }), 'estimates.read'),
+      allowed(ctx('manager', { businessType: 'gym' }), 'estimates.read'),
     ).toBe(false);
+    expect(
+      allowed(ctx('manager', { businessType: 'restaurant' }), 'estimates.read'),
+    ).toBe(true);
   });
 });
 

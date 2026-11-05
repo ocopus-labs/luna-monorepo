@@ -318,6 +318,20 @@
             "href": "/restaurant/spice-route/stored-value"
           },
           {
+            "id": "books",
+            "group": "finance",
+            "label": "Books",
+            "path": "/books",
+            "icon": "BookOpen",
+            "feature": "accounting-ledgers",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/ledger/overview"
+            },
+            "visibility": "shown",
+            "href": "/restaurant/spice-route/books"
+          },
+          {
             "id": "exports",
             "group": "finance",
             "label": "Exports",
@@ -572,22 +586,22 @@
     "tillSale": true,
     "alterationsRead": false,
     "alterationsCreate": false,
-    "estimatesRead": false,
-    "estimatesCreate": false,
-    "estimatesUpdate": false,
-    "estimatesStatus": false,
-    "estimatesShare": false,
-    "estimatesPdf": false,
-    "estimatesConvert": false,
-    "estimatesDelete": false,
-    "estimatesSettings": false,
+    "estimatesRead": true,
+    "estimatesCreate": true,
+    "estimatesUpdate": true,
+    "estimatesStatus": true,
+    "estimatesShare": true,
+    "estimatesPdf": true,
+    "estimatesConvert": true,
+    "estimatesDelete": true,
+    "estimatesSettings": true,
     "estimatesCustomers": true,
     "einvoiceRead": true,
     "einvoiceWrite": true,
-    "ewayBillWrite": false,
+    "ewayBillWrite": true,
     "ewayBillRead": true,
-    "ewayBillFiles": false,
-    "einvoiceFiles": false,
+    "ewayBillFiles": true,
+    "einvoiceFiles": true,
     "reprintKot": true,
     "sendReceipt": false,
     "export": true,
@@ -717,17 +731,17 @@
     "gstr2b": true,
     "gstr2bImport": true,
     "einvoice": {
-      "read": false,
-      "export": false,
-      "import": false,
-      "cancel": false
+      "read": true,
+      "export": true,
+      "import": true,
+      "cancel": true
     },
     "ewayBill": {
-      "read": false,
-      "export": false,
-      "import": false,
-      "transport": false,
-      "cancel": false
+      "read": true,
+      "export": true,
+      "import": true,
+      "transport": true,
+      "cancel": true
     }
   },
   "receivables": {
@@ -756,21 +770,21 @@
     "taxSettings": true
   },
   "books": {
-    "read": false,
-    "reason": "feature_unavailable_for_type",
-    "exportCsv": false,
-    "lockHistory": false,
-    "setLock": false,
-    "tallyHistory": false,
-    "tallyExport": false,
+    "read": true,
+    "reason": null,
+    "exportCsv": true,
+    "lockHistory": true,
+    "setLock": true,
+    "tallyHistory": true,
+    "tallyExport": true,
     "canEnableFeature": true,
-    "customers": false,
-    "balanceSheet": false,
-    "opening": false,
-    "openingSave": false,
-    "openingPost": false,
-    "closePeriod": false,
-    "reopenPeriod": false
+    "customers": true,
+    "balanceSheet": true,
+    "opening": true,
+    "openingSave": true,
+    "openingPost": true,
+    "closePeriod": true,
+    "reopenPeriod": true
   },
   "catalog": {
     "read": true,
@@ -832,7 +846,7 @@
     "recordPayment": true,
     "closeShort": true,
     "transfers": false,
-    "transfersReason": "feature_unavailable_for_type",
+    "transfersReason": "plan",
     "manageTransfers": false,
     "transferChallan": false,
     "transferInvoice": false,
@@ -1008,9 +1022,9 @@
         "write": true
       },
       "promotions": {
-        "read": false,
-        "reason": "feature_unavailable_for_type",
-        "write": false
+        "read": true,
+        "reason": null,
+        "write": true
       },
       "inventory": {
         "read": true,

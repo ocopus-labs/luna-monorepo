@@ -13,6 +13,7 @@ import {
   canEnterPurchaseBill,
   canReleasePurchaseBill,
   checkGstin,
+  claimsInputTaxCredit,
   formatGoodsReceiptNumber,
   formatPurchaseBillNumber,
   inventorySettingsOf,
@@ -898,7 +899,7 @@ export class PurchaseBillService {
     const [biz, supplier] = await Promise.all([
       db.business.findUnique({
         where: { id: businessId },
-        select: { timezone: true, settings: true },
+        select: { timezone: true, settings: true, type: true },
       }),
       db.supplier.findFirst({
         where: { id: dto.supplierId, businessId },
@@ -931,6 +932,10 @@ export class PurchaseBillService {
     const creditDays = supplier.creditDays ?? 0;
     const ctx: BillContext = {
       gst: tax.gst,
+      claimsItc: claimsInputTaxCredit(
+        (biz?.settings as { tax?: unknown } | null)?.tax,
+        biz?.type,
+      ),
       supplyType: purchaseSupplyType(tax, supplier.stateCode),
       supplierRegistered: gstin.valid,
       itcTimeBarred: itcTimeBarredOn(key, timeZone),

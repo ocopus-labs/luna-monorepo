@@ -297,6 +297,8 @@ describe('RX-27 Table 4: ITC from bills, debit notes and transfer invoices', () 
     expect(itcTreatmentOf('time_barred')).toBe('lapsed_16_4');
     expect(itcTreatmentOf('no_supplier_gstin')).toBe('not_itc');
     expect(itcTreatmentOf('not_on_gst')).toBe('not_itc');
+    // A 5 % restaurant (or composition) never takes the credit: not ITC.
+    expect(itcTreatmentOf('no_itc_scheme')).toBe('not_itc');
   });
 
   it('a bill: eligible + blocked reported in 4A(5), blocked reversed in 4B(1), lapsed only in 4D(2), rate 0 in Table 5', () => {

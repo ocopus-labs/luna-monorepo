@@ -131,7 +131,7 @@ describe('pa22 plan summary, every §4 state', () => {
       Includes: '2 team members, 100 bills a month',
       // Generated from the registry when the plan row has no description.
       'Pro adds':
-        'Email campaigns, remove “Powered by Luna”, outlet hub: tills keep syncing when the internet drops, accounting exports for Tally, Zoho Books, QuickBooks and Xero, auto-reorder and reorder suggestions, priority support, for ₹2,499 a month',
+        'Email campaigns, remove “Powered by Luna”, outlet hub: tills keep syncing when the internet drops, accounting exports for Tally, Zoho Books, QuickBooks and Xero, auto-reorder and reorder suggestions, priority support, books, e-invoice and e-way bill, for ₹2,499 a month',
     });
   });
 
@@ -545,6 +545,8 @@ describe('plans v2: tier feature lists from the registry', () => {
         'Guest page themes, banner and featured items',
         'Daily summary on WhatsApp',
         'Staff scheduling',
+        // Catering quotes (2026-11-05: the back office is offered to food types).
+        'Estimates',
       ],
     });
     expect(tierFeatures('GROWTH', 'restaurant').lines).toEqual([
@@ -555,6 +557,8 @@ describe('plans v2: tier feature lists from the registry', () => {
       'Staff attendance and overtime',
       'Kitchen display',
       'The assistant',
+      'Purchasing',
+      'Promotions',
     ]);
     expect(tierFeatures('PRO', 'restaurant')).toEqual({
       lead: 'Everything in Growth, plus',
@@ -565,6 +569,8 @@ describe('plans v2: tier feature lists from the registry', () => {
         'Accounting exports for Tally, Zoho Books, QuickBooks and Xero',
         'Auto-reorder and reorder suggestions',
         'Priority support',
+        'Books',
+        'E-invoice and e-way bill',
       ],
     });
     // Franchise comes from the registry now; the custom domain isn't built

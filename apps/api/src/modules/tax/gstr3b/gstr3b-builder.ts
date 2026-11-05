@@ -29,7 +29,10 @@ import type { Gstr1File, Gstr1Heads } from '../gstr1/gstr1-builder';
  *  - 4D(2) "ineligible under s.16(4)": lines entered after the s.16(4)
  *    deadline (`time_barred`). Not in 4A.
  *  - Unregistered suppliers' lines (`no_supplier_gstin`) are not ITC at
- *    all and stay out of Table 4 (the register lists them).
+ *    all and stay out of Table 4 (the register lists them), and so are the
+ *    lines of a business that claims no ITC (`no_itc_scheme`: composition,
+ *    or restaurant service at 5 % without ITC, whose condition is that the
+ *    credit is never taken).
  *
  * **Table 5** (nil/exempt inward): bill lines at rate 0, inter- or
  * intra-state by the bill's supply type.
@@ -82,7 +85,11 @@ export function itcTreatmentOf(reason: string | null): ItcTreatment {
   if (!reason) return 'eligible';
   if (reason.startsWith('s17_5_')) return 'blocked_17_5';
   if (reason === 'time_barred') return 'lapsed_16_4';
-  if (reason === 'no_supplier_gstin' || reason === 'not_on_gst') {
+  if (
+    reason === 'no_supplier_gstin' ||
+    reason === 'not_on_gst' ||
+    reason === 'no_itc_scheme'
+  ) {
     return 'not_itc';
   }
   return 'blocked_other';

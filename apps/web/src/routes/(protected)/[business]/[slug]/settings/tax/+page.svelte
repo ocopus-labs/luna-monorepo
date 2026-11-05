@@ -104,6 +104,8 @@
     invoicePrefix: string;
     financialYearStart: string;
     compositionScheme: boolean;
+    /** Claim ITC on purchases (never chosen = the type's default: off for food). */
+    claimInputTax: boolean;
     /** TAX-2 */
     pricesIncludeTax: boolean;
     eInvoiceEnabled: boolean;
@@ -124,6 +126,8 @@
     // Always a month: the API resolves it (stored, or April for an Indian business).
     financialYearStart: String(t.financialYearStart),
     compositionScheme: t.gstConfig.compositionScheme,
+    // Restaurant service at 5 % is without ITC: food types default to off.
+    claimInputTax: t.gstConfig.claimInputTax ?? businessVertical() !== 'restaurant',
     pricesIncludeTax: t.pricesIncludeTax,
     eInvoiceEnabled: t.gstConfig.eInvoiceEnabled,
     autoGenerateEinvoice: t.gstConfig.autoGenerateEinvoice,
@@ -192,6 +196,7 @@
                 gstConfig: {
                   placeOfSupply: d.placeOfSupply || d.regionCode,
                   compositionScheme: d.compositionScheme,
+                  claimInputTax: d.claimInputTax,
                   eInvoiceEnabled: d.eInvoiceEnabled,
                   autoGenerateEinvoice: d.eInvoiceEnabled && d.autoGenerateEinvoice,
                   ...(isAatoBand(d.aatoBand) && { einvoice: { aatoBand: d.aatoBand } }),
@@ -546,6 +551,16 @@
               <Switch bind:checked={d.compositionScheme} disabled={ro} />
             {/snippet}
           </SettingRow>
+          {#if !d.compositionScheme}
+            <SettingRow
+              label={m.settings_tax_claim_itc()}
+              description={m.settings_tax_claim_itc_hint()}
+            >
+              {#snippet control()}
+                <Switch bind:checked={d.claimInputTax} disabled={ro} />
+              {/snippet}
+            </SettingRow>
+          {/if}
           <SettingRow label={m.settings_tax_fy_starts()}>
             {#snippet control()}
               {#if ro}
