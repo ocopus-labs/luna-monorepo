@@ -435,6 +435,8 @@ export const NON_PROVIDER_ENV: readonly string[] = [
   'PLATFORM_',
   'PORT',
   'PRIVACY_ADMIN_EMAIL',
+  // Holds our own sub-processor change emails on a preview with real owners.
+  'SUBPROCESSOR_NOTICES',
   // Product details on scan: Open Food Facts and its siblings get only a
   // barcode (public product data, no personal data), so they aren't
   // subprocessors; they are credited on /credits.
