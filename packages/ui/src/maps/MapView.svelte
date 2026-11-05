@@ -15,6 +15,7 @@
   import { pageIsDark, publicToken, staticMapUrl, type LatLng } from './config';
   import { loadMapbox, type MapboxModule } from './engine';
   import { applyTheme, createMap, moveMap } from './create-map';
+  import { setMapContext } from './context';
 
   /**
    * The one Mapbox GL host every live map draws through (maps-plan §3,
@@ -55,6 +56,8 @@
     controls?: boolean;
     /** Drawn over the map and the preview (a pin, a hint), given the phase. */
     overlay?: Snippet<[MapPhase]>;
+    /** Map primitives (`MapMarker`, `RouteLine`, `ZoneLayer`): rendered once the map is ready. */
+    children?: Snippet;
     /** The map is ready: add markers and events. May return a cleanup. */
     onReady?: (map: MapboxMap, gl: MapboxModule) => void | (() => void);
     onActivate?: () => void;
@@ -74,6 +77,7 @@
     scrollZoom = false,
     controls = true,
     overlay,
+    children,
     onReady,
     onActivate,
   }: Props = $props();
@@ -84,11 +88,28 @@
   let host: HTMLDivElement;
   // Never a $state: a Mapbox map must not become a deep proxy.
   let map: MapboxMap | null = null;
+  let engine: MapboxModule | null = null;
   let cleanupReady: (() => void) | void;
   let phase = $state<MapPhase>('idle');
   let dark = $state(false);
   let width = $state(0);
   let height = $state(0);
+  // The primitives inside read the live map through this (set before they render).
+  setMapContext({
+    get map() {
+      return map!;
+    },
+    get gl() {
+      return engine!;
+    },
+    get dark() {
+      return dark;
+    },
+    get host() {
+      return box;
+    },
+  });
+
   /** Where the map last was, so an outside change of `center` moves it once. */
   let shown: LatLng | null = null;
 
@@ -141,6 +162,7 @@
       controls,
     });
     map = next;
+    engine = gl;
     shown = at;
     if (description) next.getCanvas().setAttribute('aria-describedby', descriptionId);
     next.on('error', () => {
@@ -202,7 +224,8 @@
     const z = zoom;
     untrack(() => {
       if (!map || phase !== 'ready') return;
-      const same = shown && Math.abs(shown.lat - at.lat) < 1e-7 && Math.abs(shown.lng - at.lng) < 1e-7;
+      const same =
+        shown && Math.abs(shown.lat - at.lat) < 1e-7 && Math.abs(shown.lng - at.lng) < 1e-7;
       if (same && map.getZoom() >= z) return;
       shown = at;
       moveMap(map, at, Math.max(map.getZoom(), z));
@@ -225,10 +248,18 @@
   {/if}
   {#if phase === 'idle' && start === 'interaction'}
     {#if preview}
-      <img src={preview} alt={m.ui_map_preview({ label })} class="absolute inset-0 size-full object-cover" />
+      <img
+        src={preview}
+        alt={m.ui_map_preview({ label })}
+        class="absolute inset-0 size-full object-cover"
+      />
     {/if}
     <div class="absolute inset-x-0 bottom-0 z-10 flex justify-center p-3">
-      <Button variant="secondary" class="gap-2 rounded-full shadow-sm" onclick={() => void activate()}>
+      <Button
+        variant="secondary"
+        class="gap-2 rounded-full shadow-sm"
+        onclick={() => void activate()}
+      >
         <Icon name="map" size={20} />
         {activateLabel ?? m.ui_map_show()}
       </Button>
@@ -248,6 +279,9 @@
       </p>
       <Button variant="outline" size="sm" onclick={retry}>{m.common_retry()}</Button>
     </div>
+  {/if}
+  {#if children && phase === 'ready'}
+    {@render children()}
   {/if}
   {#if overlay && phase !== 'failed' && phase !== 'offline'}
     {@render overlay(phase)}

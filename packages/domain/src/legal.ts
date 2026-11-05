@@ -329,18 +329,19 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
     id: 'mapbox',
     name: 'Mapbox, Inc.',
     purpose:
-      'Draws the maps (an outlet’s location in Settings, and the delivery and tracking maps) when a map is opened.',
+      'Draws the maps (an outlet’s location in Settings, and the delivery and tracking maps) when a map is opened, and finds addresses typed into an address search.',
     data: [
       'IP address, device and browser type, and the map area requested',
-      'The location being looked at (an outlet’s or a delivery pin); never a name, phone number or email',
+      'The location being looked at (an outlet’s or a delivery pin), and the text typed into an address search; never a name, phone number or email',
     ],
     region: 'United States',
     status: 'active',
     engagement: 'ours',
-    when: 'Only when a map is opened; pages without a map send nothing.',
+    when: 'Only when a map is opened or an address is searched; pages without either send nothing.',
     dpaUrl: null,
-    // A browser-side public token (the web app's PUBLIC_MAPBOX_TOKEN); the API
-    // has no Mapbox settings yet (a server token comes with address search).
+    // A browser-side public token (the web app's PUBLIC_MAPBOX_TOKEN), also
+    // for address search and reverse geocoding (MAP-2); the API has no Mapbox
+    // settings yet (a server token comes with the geocode cache, MAP-3).
     envPrefixes: [],
   },
   {
@@ -500,7 +501,7 @@ export const SUBPROCESSOR_CHANGES: readonly SubprocessorChange[] = [
     kind: 'add',
     subprocessor: 'Mapbox, Inc.',
     summary:
-      'Draws the maps in place of OpenStreetMap’s public map tiles, from the United States: the map area being viewed and the device’s IP address, never names or contact details.',
+      'Draws the maps in place of OpenStreetMap’s public map tiles and finds typed addresses, from the United States: the map area being viewed, the address text searched and the device’s IP address, never names or contact details.',
     effectiveFrom: '2026-12-07',
   },
   {
