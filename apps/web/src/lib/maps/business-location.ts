@@ -68,17 +68,21 @@ const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
  */
 export function fromLocationValue(v: LocationValue, keep: BusinessLocation): BusinessLocation {
   const pin = v.at ? { lat: round6(v.at.lat), lng: round6(v.at.lng) } : null;
-  const moved = pin?.lat !== keep.pin?.lat || pin?.lng !== keep.pin?.lng;
   return {
     street: v.address.line1,
     city: v.address.city,
     state: v.address.state,
     postalCode: v.address.pincode,
     pin,
-    ...(pin && !moved
+    ...(samePin(pin, keep.pin)
       ? { source: keep.source, accuracyM: keep.accuracyM }
       : pinSource(pin, v.source, v.accuracyM)),
   };
+}
+
+/** Both set and equal (a pin that didn't move keeps its stored source). */
+function samePin(a: BusinessLocation['pin'], b: BusinessLocation['pin']): boolean {
+  return !!a && !!b && a.lat === b.lat && a.lng === b.lng;
 }
 
 /** The Leaflet fallback's pin (no token): a tap/drag (`pin`) or "Use my location" (`gps`). */

@@ -80,17 +80,26 @@ interface V6Feature {
 }
 
 function firstHit(body: unknown): GeocodeHit | null {
-  const f = (body as { features?: V6Feature[] } | null)?.features?.[0];
-  const [lng, lat] = f?.geometry?.coordinates ?? [];
+  const f: V6Feature =
+    (body as { features?: V6Feature[] })?.features?.[0] ?? {};
+  const [lng, lat] = f.geometry?.coordinates ?? [];
   if (typeof lat !== 'number' || typeof lng !== 'number') return null;
+  return { lat, lng, ...hitProperties(f.properties ?? {}) };
+}
+
+function hitProperties(
+  p: NonNullable<V6Feature['properties']>,
+): Pick<GeocodeHit, 'kind' | 'confidence' | 'postcode'> {
   return {
-    lat,
-    lng,
-    kind: f?.properties?.feature_type ?? 'unknown',
-    confidence: f?.properties?.match_code?.confidence ?? null,
-    postcode: f?.properties?.context?.postcode?.name ?? null,
+    kind: p.feature_type ?? 'unknown',
+    confidence: p.match_code?.confidence ?? null,
+    postcode: p.context?.postcode?.name ?? null,
   };
 }
+
+/** The place kinds and confidence good enough to pin an outlet on. */
+const isPrecise = (hit: GeocodeHit): boolean =>
+  PRECISE_TYPES.has(hit.kind) && hit.confidence !== 'low';
 
 /**
  * Geocode one address and judge the result: precise enough, not low
@@ -105,9 +114,7 @@ export async function geocodePermanent(
   if (!res.ok) return { ok: false, reason: 'http_error', status: res.status };
   const hit = firstHit(await res.json());
   if (!hit) return { ok: false, reason: 'no_result' };
-  if (!PRECISE_TYPES.has(hit.kind) || hit.confidence === 'low') {
-    return { ok: false, reason: 'imprecise' };
-  }
+  if (!isPrecise(hit)) return { ok: false, reason: 'imprecise' };
   const verdict = checkBusinessPin({
     point: hit,
     country: 'IN',

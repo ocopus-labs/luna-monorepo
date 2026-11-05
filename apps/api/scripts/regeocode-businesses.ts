@@ -172,7 +172,8 @@ async function applyAll(
 async function main() {
   const opts = options(process.argv.slice(2));
   const token = secretToken(process.env.MAPBOX_SECRET_TOKEN);
-  if (opts.apply && (!token || !opts.backup)) {
+  const canApply = !!token && opts.backup;
+  if (opts.apply && !canApply) {
     console.error(
       '--apply needs MAPBOX_SECRET_TOKEN (an sk. token) and --i-have-a-backup. Nothing changed.',
     );

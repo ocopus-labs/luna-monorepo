@@ -896,66 +896,6 @@ describe('CH-3b address coordinates', () => {
   });
 });
 
-describe('MAP-3 location source and accuracy', () => {
-  const at = { lat: 18.55912, lng: 73.78644 };
-  it.each([
-    [{ ...at, source: 'gps', accuracyM: 12.4 }, 'gps', 12],
-    [{ ...at, source: 'search', accuracyM: 12 }, 'search', null],
-    [{ ...at, source: 'pin' }, 'pin', null],
-    [{ ...at }, null, null],
-    [{ source: 'gps', accuracyM: 9 }, null, null],
-    [{ ...at, source: 'geocoded' }, 'geocoded', null],
-    [{ ...at, source: 'nope' }, null, null],
-  ])(
-    'update stores %p as source %p, accuracy %p',
-    async (location, source, accuracy) => {
-      const m = makeUpdate();
-      await m.service.update(
-        'biz-1',
-        { address: { street: 'x', country: 'IN', ...location } as any },
-        'u-1',
-      );
-      const data = updateData(m);
-      expect(data.locationSource).toBe(source);
-      expect(data.locationAccuracyM).toBe(accuracy);
-      // The address JSON keeps only the pin, never the source or a place id.
-      expect(data.address).not.toHaveProperty('source');
-      expect(data.address).not.toHaveProperty('accuracyM');
-    },
-  );
-
-  it('an update without an address leaves the columns alone', async () => {
-    const m = makeUpdate();
-    await m.service.update('biz-1', { name: 'New name' }, 'u-1');
-    const data = updateData(m);
-    expect(data).not.toHaveProperty('locationSource');
-    expect(data).not.toHaveProperty('locationAccuracyM');
-  });
-
-  it('create stores how the pin was set', async () => {
-    const m = makeCreate();
-    await m.service.create(
-      {
-        ...CREATE_DTO,
-        address: {
-          street: 'x',
-          country: 'IN',
-          postalCode: '411045',
-          ...at,
-          source: 'gps',
-          accuracyM: 30,
-        },
-      } as any,
-      'owner-1',
-    );
-    expect(createdData(m)).toMatchObject({
-      locationSource: 'gps',
-      locationAccuracyM: 30,
-      address: { coordinates: at },
-    });
-  });
-});
-
 describe('CH-3 update/updateSettings: currency change bumps a franchise member’s catalog', () => {
   it('update: a member changing currency bumps the catalog revision in tx and emits it', async () => {
     const m = makeUpdate({

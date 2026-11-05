@@ -61,17 +61,23 @@ export interface PinFinding {
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
+/** A finite coordinate from a number or numeric string, else null. */
+function coordinate(v: unknown): number | null {
+  if (typeof v !== 'number' && typeof v !== 'string') return null;
+  const n = Number(v);
+  return v === '' || !Number.isFinite(n) ? null : n;
+}
+
 /** The stored pin (`address.coordinates`), or null. */
 export function storedPin(
   address: unknown,
 ): { lat: number; lng: number } | null {
-  const c = (
-    address as { coordinates?: { lat?: unknown; lng?: unknown } } | null
-  )?.coordinates;
-  if (!c || c.lat == null || c.lng == null) return null;
-  const lat = Number(c.lat);
-  const lng = Number(c.lng);
-  return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+  const c = (address as { coordinates?: { lat?: unknown; lng?: unknown } })
+    ?.coordinates;
+  const lat = coordinate(c?.lat);
+  const lng = coordinate(c?.lng);
+  if (lat === null) return null;
+  return lng === null ? null : { lat, lng };
 }
 
 const pinKey = (p: { lat: number; lng: number }) =>
@@ -113,21 +119,21 @@ function toFinding(row: PinRow): PinFinding {
   return { ...finding, apply: 'ok' };
 }
 
+const keyOf = (f: PinFinding): string | null =>
+  f.lat === null ? null : pinKey({ lat: f.lat, lng: f.lng });
+
+/** An otherwise fine pin can be a copied default; a wrong one stays wrong. */
+const SHAREABLE: ReadonlySet<ReportVerdict> = new Set(['ok', 'coarse']);
+
 function markShared(findings: PinFinding[]): void {
   const counts = new Map<string, number>();
-  const keyOf = (f: PinFinding) =>
-    f.lat === null || f.lng === null
-      ? null
-      : pinKey({ lat: f.lat, lng: f.lng });
-  for (const f of findings) {
-    const k = keyOf(f);
-    if (k) counts.set(k, (counts.get(k) ?? 0) + 1);
+  for (const k of findings.map(keyOf).filter(Boolean)) {
+    counts.set(k, (counts.get(k) ?? 0) + 1);
   }
-  for (const f of findings) {
-    const k = keyOf(f);
-    const shared = k !== null && (counts.get(k) ?? 0) >= SHARED_PIN_MIN;
-    if (shared && (f.verdict === 'ok' || f.verdict === 'coarse'))
-      f.verdict = 'shared';
+  const isShared = (f: PinFinding) =>
+    (counts.get(keyOf(f) ?? '') ?? 0) >= SHARED_PIN_MIN;
+  for (const f of findings.filter((x) => SHAREABLE.has(x.verdict))) {
+    if (isShared(f)) f.verdict = 'shared';
   }
 }
 
@@ -157,14 +163,22 @@ const CLEARLY_WRONG: ReadonlySet<ReportVerdict> = new Set([
 ]);
 const PERSON_SET = new Set(['search', 'gps', 'pin']);
 
+/** The reasons --apply skips a row, first match wins. */
+const SKIPS: ReadonlyArray<
+  [ApplyVerdict, (f: Omit<PinFinding, 'apply'>) => boolean]
+> = [
+  ['ok', (f) => f.verdict === 'ok'],
+  ['not_active', (f) => f.status !== 'active'],
+  ['not_india', (f) => f.country.toUpperCase() !== 'IN'],
+  [
+    'person_set',
+    (f) => PERSON_SET.has(f.source ?? '') && !CLEARLY_WRONG.has(f.verdict),
+  ],
+  ['no_address', (f) => !(f.pincode || f.city)],
+];
+
 export function applyVerdict(f: Omit<PinFinding, 'apply'>): ApplyVerdict {
-  if (f.verdict === 'ok') return 'ok';
-  if (f.status !== 'active') return 'not_active';
-  if (f.country.toUpperCase() !== 'IN') return 'not_india';
-  const personSet = f.source !== null && PERSON_SET.has(f.source);
-  if (personSet && !CLEARLY_WRONG.has(f.verdict)) return 'person_set';
-  if (!f.pincode && !f.city) return 'no_address';
-  return 'yes';
+  return SKIPS.find(([, skip]) => skip(f))?.[0] ?? 'yes';
 }
 
 /** The address text the geocoder gets on --apply: the parts only, never a name. */
