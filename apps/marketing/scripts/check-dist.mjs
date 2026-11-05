@@ -44,7 +44,7 @@ const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 // src/content/claims.ts.
 const DENIED = [
   'AI-powered', 'franchise', 'white label', 'white-label', 'API access', 'delivery partner', 'trusted by', 'bank-grade',
-  'uptime', 'ISO 27001', 'SOC 2',
+  'uptime', 'ISO 27001', 'SOC 2', 'AI-native', 'agentic', 'autopilot', 'files your GST',
 ];
 const COMPARISON_ONLY = ['Petpooja', 'Swiggy', 'Zomato', 'works offline', 'offline mode'];
 const pages = [...files(DIST, '.html')];
