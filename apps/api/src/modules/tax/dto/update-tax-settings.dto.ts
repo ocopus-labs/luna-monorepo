@@ -51,6 +51,15 @@ export class GstConfigDto {
   @IsBoolean()
   compositionScheme?: boolean;
 
+  /**
+   * Claim input tax credit on purchase bills. Absent = the business type's
+   * default (`claimsInputTaxCredit`: off for food types, which charge
+   * restaurant service at 5 % without ITC). Ignored on composition.
+   */
+  @IsOptional()
+  @IsBoolean()
+  claimInputTax?: boolean;
+
   @IsOptional()
   @IsString()
   placeOfSupply?: string;

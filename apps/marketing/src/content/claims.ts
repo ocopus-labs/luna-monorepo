@@ -200,8 +200,9 @@ export interface SuiteClaim extends ClaimMeta {
   readonly slug?: string;
   /**
    * Business types that get it, when narrower than every launch type (the
-   * retail + ERP lanes are offered to retail only). A page for restaurants
-   * must not show a claim limited to retail.
+   * apparel-only work: sizes and colours, salesperson commission). Since
+   * 2026-11-05 the ERP lanes are offered to the food types too. A page for
+   * restaurants must not show a claim limited to retail.
    */
   readonly onlyFor?: readonly 'retail'[];
   /** `building` only: the written plan it comes from. */
@@ -229,7 +230,6 @@ export const SUITE_CLAIMS: readonly SuiteClaim[] = [
     id: 'estimates',
     pillar: 'sell',
     slug: 'estimates',
-    onlyFor: RETAIL,
     shippedIn: [`${T}/orders/estimates`, '(store)/estimate/[token]'],
     line: 'Estimates with their own numbers and a share link the customer opens, turned into a bill at today’s prices.',
   },
@@ -252,7 +252,6 @@ export const SUITE_CLAIMS: readonly SuiteClaim[] = [
     id: 'purchase-bills',
     pillar: 'stock',
     slug: 'purchasing',
-    onlyFor: RETAIL,
     shippedIn: [`${T}/inventory/goods-received`, `${T}/inventory/bills`],
     line: 'Goods received against the purchase order, and purchase bills that record input tax credit.',
   },
@@ -267,7 +266,6 @@ export const SUITE_CLAIMS: readonly SuiteClaim[] = [
     id: 'transfers',
     pillar: 'stock',
     slug: 'stock-transfers',
-    onlyFor: RETAIL,
     shippedIn: [`${T}/inventory/transfers`, `${T}/inventory/transfers/new`],
     line: 'Transfers between branches and a warehouse, with a delivery challan, or a transfer invoice between GSTINs.',
   },
@@ -302,7 +300,6 @@ export const SUITE_CLAIMS: readonly SuiteClaim[] = [
     id: 'books',
     pillar: 'accounts',
     slug: 'accounting-ledgers',
-    onlyFor: RETAIL,
     shippedIn: [`${T}/books/accounts`, `${T}/books/profit-and-loss`, `${T}/books/balance-sheet`, `${T}/books/close`],
     line: 'Books kept from your bills, purchases and expenses: chart of accounts, P&L, balance sheet and period close.',
   },
@@ -316,7 +313,6 @@ export const SUITE_CLAIMS: readonly SuiteClaim[] = [
     id: 'payables',
     pillar: 'accounts',
     slug: 'purchasing',
-    onlyFor: RETAIL,
     shippedIn: [`${T}/inventory/payables`, `${T}/inventory/payables/payments`, `${T}/inventory/purchase-returns`],
     line: 'What you owe each supplier, vendor payments against their bills, and debit notes for goods sent back.',
   },
@@ -335,8 +331,7 @@ export const SUITE_CLAIMS: readonly SuiteClaim[] = [
   {
     id: 'gstr2b',
     pillar: 'accounts',
-    // Not gated, but it matches purchase bills, which only retail records.
-    onlyFor: RETAIL,
+    // Not gated; it matches purchase bills (retail and food types).
     shippedIn: [`${T}/gst/gstr2b`],
     line: 'Your purchase bills matched against GSTR-2B, so missing or mismatched input tax credit shows up.',
   },
@@ -344,7 +339,6 @@ export const SUITE_CLAIMS: readonly SuiteClaim[] = [
     id: 'einvoice',
     pillar: 'accounts',
     slug: 'einvoice',
-    onlyFor: RETAIL,
     shippedIn: [`${T}/gst/einvoice`, `${T}/gst/eway-bill`],
     line: 'E-invoice and e-way bill bulk files prepared for the government portals; you upload them and bring the IRN back.',
   },
@@ -359,7 +353,6 @@ export const SUITE_CLAIMS: readonly SuiteClaim[] = [
     id: 'promotions',
     pillar: 'customers',
     slug: 'promotions',
-    onlyFor: RETAIL,
     shippedIn: [`${T}/settings/promotions`],
     line: 'Automatic offers such as buy one get one or a season sale, priced at the till.',
   },
@@ -480,15 +473,16 @@ export const UNCLAIMED: Readonly<Record<string, string>> = {
   'inventory-automation': 'Reorder suggestions to draft purchase orders ship (RX-47, Inventory › Reorder); claimed in SUITE_CLAIMS, pricing row waits for LP-7.',
   api: 'API keys are on Enterprise, but no launch business type offers the module yet, so the Enterprise row says “priced with you” instead.',
   franchise: 'HQ ships (F1, RX-34..43, RX-52: brand catalog, central purchasing, compare, branch P&L); claimed in SUITE_CLAIMS, pricing row waits for LP-7.',
-  // Retail + ERP lanes (retail-erp-plan §6): built, offered to retail only.
-  purchasing: 'Goods receipts, purchase bills with ITC, debit notes and payables ship (RX-04..07) for retail; claimed in SUITE_CLAIMS, pricing row waits for LP-7.',
-  'stock-transfers': 'Branch and warehouse transfers with challans and transfer invoices ship (RX-09..11) for retail; claimed in SUITE_CLAIMS, pricing row waits for LP-7.',
+  // Retail + ERP lanes (retail-erp-plan §6): built, offered to retail and
+  // (2026-11-05) the food types; alterations stay retail-only.
+  purchasing: 'Goods receipts, purchase bills with ITC, debit notes and payables ship (RX-04..07) for retail and food types; claimed in SUITE_CLAIMS, pricing row waits for LP-7.',
+  'stock-transfers': 'Branch, central kitchen and warehouse transfers with challans and transfer invoices ship (RX-09..11) for retail and food types; claimed in SUITE_CLAIMS, pricing row waits for LP-7.',
   'accounting-ledgers':
-    'Books (chart of accounts, P&L, balance sheet, period close) ship since RX-30/RX-45 for retail and warehouses only; claimed in SUITE_CLAIMS, pricing row waits for LP-7.',
-  einvoice: 'E-invoice and e-way bill bulk files ship (RX-24/25) for retail, uploaded by hand; claimed in SUITE_CLAIMS, pricing row waits for LP-7.',
-  promotions: 'Automatic offers ship (RX-21/22, Settings › Promotions) for retail; claimed in SUITE_CLAIMS, pricing row waits for LP-7.',
-  alterations: 'Alteration tickets ship (RX-49, Operations › Alterations) for retail; not claimed until the fashion page (LP-5) exists.',
-  estimates: 'Estimates with a share link ship (RX-70) for retail; claimed in SUITE_CLAIMS, pricing row waits for LP-7.',
+    'Books (chart of accounts, P&L, balance sheet, period close) ship since RX-30/RX-45 for retail, food types and warehouses; claimed in SUITE_CLAIMS, pricing row waits for LP-7.',
+  einvoice: 'E-invoice and e-way bill bulk files ship (RX-24/25) for retail and food types, uploaded by hand; claimed in SUITE_CLAIMS, pricing row waits for LP-7.',
+  promotions: 'Automatic offers ship (RX-21/22, Settings › Promotions) for retail and food types; claimed in SUITE_CLAIMS, pricing row waits for LP-7.',
+  alterations: 'Alteration tickets ship (RX-49, Operations › Alterations) for retail only (tailoring); not claimed until the fashion page (LP-5) exists.',
+  estimates: 'Estimates with a share link ship (RX-70) for retail, services and food types (catering quotes); claimed in SUITE_CLAIMS, pricing row waits for LP-7.',
 };
 
 /** Phrases that would claim something not built (case-insensitive). */

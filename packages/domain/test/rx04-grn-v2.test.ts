@@ -38,7 +38,7 @@ describe('RX-04 GRN v2 domain rules', () => {
   it('the inventory alias still counts when purchasing is listed on a type that does not offer it', () => {
     const ctx = {
       role: 'manager',
-      businessType: 'restaurant',
+      businessType: 'salon',
       businessStatus: 'active' as const,
       enabledFeatures: ['pos', 'inventory', 'purchasing'],
       planFeatures: { purchasing: true, inventory: true },

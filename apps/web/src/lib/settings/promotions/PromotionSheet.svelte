@@ -26,6 +26,7 @@
     Switch,
     TimeInput,
   } from '@ocopus/ui';
+  import { businessVertical } from '$lib/i18n/vertical';
   import { useMedia } from '$lib/tables/media.svelte';
   import { weekdayLabels } from './summary';
   import TargetPicker from './TargetPicker.svelte';
@@ -82,6 +83,8 @@
     onSaved,
     planNotice,
   }: Props = $props();
+  // A food business picks dishes; a shop items, styles and sizes.
+  const vertical = $derived(businessVertical());
   const wide = useMedia('(min-width: 768px)');
 
   type TierDraft = { min: string; type: 'percentage' | 'fixed'; value: string };
@@ -490,15 +493,15 @@
             bind:picks={() => scopePicks, setScopePicks}
             options={items}
             {known}
-            label={m.settings_promo_pick_items()}
-            placeholder={m.settings_promo_pick_items_ph()}
+            label={m.settings_promo_pick_items({ vertical })}
+            placeholder={m.settings_promo_pick_items_ph({ vertical })}
             status={itemsState}
             onSearch={onItemSearch}
             onClose={() => onItemSearch?.('')}
-            listLabel={m.settings_promo_picked_items()}
+            listLabel={m.settings_promo_picked_items({ vertical })}
             emptyText={m.settings_promo_no_items()}
             onRetry={onRetryCatalog}
-            error={scopeError ? m.settings_promo_err_items() : null}
+            error={scopeError ? m.settings_promo_err_items({ vertical }) : null}
           />
         {/if}
 

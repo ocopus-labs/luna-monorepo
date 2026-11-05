@@ -28,10 +28,25 @@ describe('purchaseTaxContextOf', () => {
     });
     expect(ctx).toEqual({
       gst: true,
+      claimsItc: true,
       placeOfSupply: '27',
       defaultTaxRate: 5,
       approvalThreshold: 50000,
     });
+  });
+
+  it('a food business claims no ITC unless Settings › Tax says it may; composition never', () => {
+    const tax = { regime: 'gst_india', regionCode: '29' };
+    expect(purchaseTaxContextOf({ tax }).claimsItc).toBe(true);
+    expect(purchaseTaxContextOf({ tax }, 'restaurant').claimsItc).toBe(false);
+    expect(purchaseTaxContextOf({ tax }, 'cafe').claimsItc).toBe(false);
+    expect(purchaseTaxContextOf({ tax }, 'retail').claimsItc).toBe(true);
+    const specified = { tax: { ...tax, gstConfig: { claimInputTax: true } } };
+    expect(purchaseTaxContextOf(specified, 'restaurant').claimsItc).toBe(true);
+    const composition = {
+      tax: { ...tax, gstConfig: { compositionScheme: true } },
+    };
+    expect(purchaseTaxContextOf(composition, 'retail').claimsItc).toBe(false);
   });
 
   it('falls back to Settings › Tax state without a valid GSTIN', () => {

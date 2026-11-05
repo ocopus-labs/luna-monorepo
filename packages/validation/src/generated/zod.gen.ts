@@ -6144,6 +6144,7 @@ export const zGrowthCountDto = z.object({
 
 export const zGstConfigDto = z.object({
     autoGenerateEinvoice: z.boolean().optional(),
+    claimInputTax: z.boolean().optional(),
     compositionScheme: z.boolean().optional(),
     eInvoiceEnabled: z.boolean().optional(),
     einvoice: zEinvoiceConfigDto.optional(),
@@ -12201,6 +12202,7 @@ export const zPurchaseBillLineDto = z.object({
         'time_barred',
         'no_supplier_gstin',
         'not_on_gst',
+        'no_itc_scheme',
         's17_5_motor_vehicle',
         's17_5_food_beverage',
         's17_5_health_beauty',

@@ -1,5 +1,6 @@
 import {
   checkGstin,
+  claimsInputTaxCredit,
   currentTaxRuleSet,
   evaluateTaxRules,
   inventorySettingsOf,
@@ -30,6 +31,11 @@ export type PurchaseSupplyType = 'intra' | 'inter';
 export interface PurchaseTaxContext {
   /** The business is on India GST (`settings.tax.regime = gst_india`). */
   gst: boolean;
+  /**
+   * It may claim ITC at all (`claimsInputTaxCredit`: never on composition;
+   * not by default for food types, which charge 5 % without ITC).
+   */
+  claimsItc: boolean;
   /** The outlet's GST state code (its GSTIN's, else Settings › Tax state). */
   placeOfSupply: string | null;
   /** The rate an item without its own rate falls back to (Settings › Tax). */
@@ -52,7 +58,10 @@ function recordOf(value: unknown): Record<string, unknown> {
  * `registeredGstinOf`), else the GST state typed in Settings › Tax, else
  * unknown (then every purchase is treated as intra-state).
  */
-export function purchaseTaxContextOf(settings: unknown): PurchaseTaxContext {
+export function purchaseTaxContextOf(
+  settings: unknown,
+  businessType?: string | null,
+): PurchaseTaxContext {
   const tax = recordOf(recordOf(settings).tax);
   const gst = tax.regime === 'gst_india';
   const gstin = registeredGstinOf(settings);
@@ -64,6 +73,7 @@ export function purchaseTaxContextOf(settings: unknown): PurchaseTaxContext {
   const rate = Number(tax.defaultTaxRate);
   return {
     gst,
+    claimsItc: claimsInputTaxCredit(tax, businessType),
     placeOfSupply: gst
       ? fromGstin && fromGstin.valid
         ? fromGstin.stateCode

@@ -425,7 +425,7 @@ describe('RX-01 registry slugs', () => {
   it('can() honours the alias, even for a type not offered purchasing, and still checks the plan', () => {
     const ctx: CapabilityContext = {
       role: 'manager',
-      businessType: 'restaurant',
+      businessType: 'salon',
       businessStatus: 'active',
       enabledFeatures: ['pos', 'orders', 'inventory'],
       planFeatures: { purchasing: true, inventory: true },

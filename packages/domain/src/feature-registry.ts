@@ -515,9 +515,8 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
   // Retail + ERP (retail-erp-plan §6 RX-01, tiers per §8 Q8). Reserved here so
   // the parallel lanes don't fight over this file. All `backed: false` until
   // the lane PR that builds the screen and endpoints flips it: an unbuilt
-  // toggle is never listed or switched on. Offered to retail now; the ERP
-  // modules live in the commerce pack, so other types can be offered them
-  // later without a registry change.
+  // toggle is never listed or switched on. Offered to retail and (2026-11-05,
+  // `FOOD_BACK_OFFICE`) the food types; `alterations` stays retail-only.
   {
     // Lane A (RX-02..07): suppliers v2, PO v2, GRN, purchase bills, debit
     // notes, vendor payments and payables. `inventory` covers it, so the
@@ -619,8 +618,9 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
   {
     // Lane T (RX-70, M2b, §9 K4): estimates / quotations with their own
     // number series, a share link and conversion to an order (repriced).
-    // Offered to retail, the services verticals and `other`; never to food
-    // types (they don't quote). Off until the owner turns it on.
+    // Offered to retail, the services verticals, `other` and (2026-11-05) the
+    // food types, for catering and banquet quotes. Off until the owner turns
+    // it on.
     slug: 'estimates',
     labels: { default: 'Estimates' },
     description:
@@ -647,6 +647,23 @@ export interface BusinessTypeConfig {
    */
   freeExtraSlots: number;
 }
+
+/**
+ * The ERP back office every food type is offered (user decision 2026-11-05):
+ * the same slugs retail has, less `alterations` (tailoring tickets). Each is a
+ * toggle at its own tier; none is a default extra. A restaurant's central
+ * kitchen is a `warehouse` of its type, so it gets the transfer, purchasing
+ * and books slugs through `WAREHOUSE_FEATURES` as a retail warehouse does.
+ */
+export const FOOD_BACK_OFFICE: readonly string[] = [
+  'purchasing',
+  'stock-transfers',
+  'accounting-ledgers',
+  'einvoice',
+  'promotions',
+  // Catering and banquet quotes.
+  'estimates',
+];
 
 /**
  * Which features each vertical may turn on.
@@ -692,6 +709,12 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'online-ordering',
       'online-bookings',
       'reviews',
+      // Back office (user decision 2026-11-05): the books, purchase bills and
+      // payables, transfers (outlets and a central kitchen), e-invoice / EWB
+      // files, promotions and estimates (catering quotes) are offered to every
+      // food type as to retail. Tiers unchanged; each stays a toggle.
+      // `alterations` stays retail-only (tailoring).
+      ...FOOD_BACK_OFFICE,
     ],
     defaultExtras: ['tables', 'menu', 'online-ordering', 'reviews'],
     freeExtraSlots: 2,
@@ -723,6 +746,12 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'online-ordering',
       'online-bookings',
       'reviews',
+      // Back office (user decision 2026-11-05): the books, purchase bills and
+      // payables, transfers (outlets and a central kitchen), e-invoice / EWB
+      // files, promotions and estimates (catering quotes) are offered to every
+      // food type as to retail. Tiers unchanged; each stays a toggle.
+      // `alterations` stays retail-only (tailoring).
+      ...FOOD_BACK_OFFICE,
     ],
     defaultExtras: ['menu', 'online-ordering', 'reviews'],
     freeExtraSlots: 2,
@@ -749,6 +778,12 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'online-ordering',
       'online-bookings',
       'reviews',
+      // Back office (user decision 2026-11-05): the books, purchase bills and
+      // payables, transfers (outlets and a central kitchen), e-invoice / EWB
+      // files, promotions and estimates (catering quotes) are offered to every
+      // food type as to retail. Tiers unchanged; each stays a toggle.
+      // `alterations` stays retail-only (tailoring).
+      ...FOOD_BACK_OFFICE,
     ],
     defaultExtras: ['tables', 'menu'],
     freeExtraSlots: 2,
@@ -852,6 +887,12 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'online-ordering',
       'online-bookings',
       'reviews',
+      // Back office (user decision 2026-11-05): the books, purchase bills and
+      // payables, transfers (outlets and a central kitchen), e-invoice / EWB
+      // files, promotions and estimates (catering quotes) are offered to every
+      // food type as to retail. Tiers unchanged; each stays a toggle.
+      // `alterations` stays retail-only (tailoring).
+      ...FOOD_BACK_OFFICE,
     ],
     defaultExtras: ['menu', 'online-ordering', 'reviews'],
     freeExtraSlots: 2,

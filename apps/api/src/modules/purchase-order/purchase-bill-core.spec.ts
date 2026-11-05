@@ -24,6 +24,7 @@ const CTX: BillContext = {
   gst: true,
   supplyType: 'intra',
   supplierRegistered: true,
+  claimsItc: true,
   itcTimeBarred: false,
   qtyTolerancePct: D(0),
   priceTolerancePct: D(2),
@@ -263,6 +264,43 @@ describe('purchase bill: ITC', () => {
     const barred = bill([line], [goods()], { ...CTX, itcTimeBarred: true });
     expect(barred.lines[0].itcBlockReason).toBe('time_barred');
     expect(barred.totals.itcBlocked.toFixed(2)).toBe('900.00');
+  });
+
+  it('a food business on the 5 % restaurant rate claims no ITC: every line blocked as no_itc_scheme, tax kept on the bill', () => {
+    // Paneer from a registered dairy for a restaurant (restaurant service at
+    // 5 % is on condition that no ITC is taken): the GST is still on the
+    // bill (the supplier charged it), none of it is claimable.
+    const paneer = goods({
+      inventoryItemId: 'paneer',
+      description: 'Paneer',
+      unit: 'kg',
+      qty: D(10),
+      qtyBase: D(10000),
+      grnUnitCost: D(360),
+      refUnitPrice: D(360),
+      gstRate: D(5),
+      hsnCode: '0406',
+    });
+    const food = { ...CTX, claimsItc: false };
+    const b = bill([{ ...line, unitPrice: 360, quantity: 10 }], [paneer], food);
+    expect(b.lines[0].itcEligible).toBe(false);
+    expect(b.lines[0].itcBlockReason).toBe('no_itc_scheme');
+    expect(b.totals.itcCgst.toFixed(2)).toBe('0.00');
+    expect(b.totals.itcSgst.toFixed(2)).toBe('0.00');
+    expect(b.totals.itcBlocked.toFixed(2)).toBe('180.00');
+    expect(b.totals.cgst.add(b.totals.sgst).toFixed(2)).toBe('180.00');
+    // Not on GST still wins (nothing was charged to claim).
+    expect(
+      bill([line], [goods()], { ...food, gst: false }).lines[0].itcBlockReason,
+    ).toBe('not_on_gst');
+    // The same bill for a restaurant in specified premises (18 % with ITC).
+    const claimed = bill(
+      [{ ...line, unitPrice: 360, quantity: 10 }],
+      [paneer],
+      CTX,
+    );
+    expect(claimed.lines[0].itcEligible).toBe(true);
+    expect(claimed.totals.itcBlocked.toFixed(2)).toBe('0.00');
   });
 
   it('the deadline is 30 November after the financial year, in the business time zone', () => {

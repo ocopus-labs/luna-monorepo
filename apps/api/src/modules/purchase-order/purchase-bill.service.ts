@@ -159,6 +159,10 @@ function goodsSourceOf(l: ReceiptLineRow, excludeQty: Decimal): GoodsSource {
  * row (`purchase_bill`). A held bill posts the same way when an owner
  * releases it; a cancelled one gives its quantities back.
  */
+/** The business's own time zone, UTC when it has none or an invalid one. */
+const zoneOf = (biz: { timezone: string | null } | null): string =>
+  biz?.timezone && isValidTimeZone(biz.timezone) ? biz.timezone : 'UTC';
+
 @Injectable()
 export class PurchaseBillService {
   private readonly logger = new Logger(PurchaseBillService.name);
@@ -577,10 +581,8 @@ export class PurchaseBillService {
         where: { id: businessId },
         select: { timezone: true },
       });
-      const timeZone =
-        biz?.timezone && isValidTimeZone(biz.timezone) ? biz.timezone : 'UTC';
       const itcFix =
-        itcTimeBarredOn(dateKey(bill.supplierInvoiceDate), timeZone) &&
+        itcTimeBarredOn(dateKey(bill.supplierInvoiceDate), zoneOf(biz)) &&
         lines.some((l) => l.itcEligible);
       if (itcFix) {
         await tx.purchaseBillLine.updateMany({
@@ -898,7 +900,7 @@ export class PurchaseBillService {
     const [biz, supplier] = await Promise.all([
       db.business.findUnique({
         where: { id: businessId },
-        select: { timezone: true, settings: true },
+        select: { timezone: true, settings: true, type: true },
       }),
       db.supplier.findFirst({
         where: { id: dto.supplierId, businessId },
@@ -918,19 +920,19 @@ export class PurchaseBillService {
         details: { field: 'supplierId' },
       });
     }
-    const timeZone =
-      biz?.timezone && isValidTimeZone(biz.timezone) ? biz.timezone : 'UTC';
+    const timeZone = zoneOf(biz);
     const invoiceNo = invoiceNoOf(dto.supplierInvoiceNo);
     const { date: invoiceDate, key } = billInvoiceDateOf(
       dto.supplierInvoiceDate,
       timeZone,
     );
-    const tax = purchaseTaxContextOf(biz?.settings);
+    const tax = purchaseTaxContextOf(biz?.settings, biz?.type);
     const inv = inventorySettingsOf(biz?.settings);
     const gstin = checkGstin(supplier.taxId);
     const creditDays = supplier.creditDays ?? 0;
     const ctx: BillContext = {
       gst: tax.gst,
+      claimsItc: tax.claimsItc,
       supplyType: purchaseSupplyType(tax, supplier.stateCode),
       supplierRegistered: gstin.valid,
       itcTimeBarred: itcTimeBarredOn(key, timeZone),

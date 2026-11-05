@@ -19789,7 +19789,20 @@
   "settings_promo_err_days": "जिन दिनों यह चले उन्हें चुनें, या हर दिन के लिए कोई नहीं।",
   "settings_promo_err_field": "यह मान जाँचें।",
   "settings_promo_err_form": "यह प्रमोशन अभी सेव नहीं हो सकता। दिन और यह किस पर लागू है, जाँचें।",
-  "settings_promo_err_items": "कम से कम एक आइटम, स्टाइल या साइज़ चुनें।",
+  "settings_promo_err_items": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "कम से कम एक डिश चुनें।",
+        "vertical=*": "कम से कम एक आइटम, स्टाइल या साइज़ चुनें।"
+      }
+    }
+  ],
   "settings_promo_err_percent": "0 से ज़्यादा और 100 तक प्रतिशत डालें।",
   "settings_promo_err_positive": "शून्य से ज़्यादा राशि डालें।",
   "settings_promo_err_tiers": "हर स्तर में बिल की राशि और उससे कम छूट चाहिए, और दो स्तर एक ही राशि पर न हों।",
@@ -19826,8 +19839,34 @@
   "settings_promo_pick_categories": "श्रेणी जोड़ें",
   "settings_promo_pick_categories_ph": "श्रेणियाँ खोजें",
   "settings_promo_pick_failed": "कैटलॉग लोड नहीं हुआ। इसे बंद करके फिर खोलें।",
-  "settings_promo_pick_items": "आइटम, स्टाइल या साइज़ जोड़ें",
-  "settings_promo_pick_items_ph": "नाम, स्टाइल कोड या SKU से खोजें",
+  "settings_promo_pick_items": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "डिश जोड़ें",
+        "vertical=*": "आइटम, स्टाइल या साइज़ जोड़ें"
+      }
+    }
+  ],
+  "settings_promo_pick_items_ph": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू में खोजें",
+        "vertical=*": "नाम, स्टाइल कोड या SKU से खोजें"
+      }
+    }
+  ],
   "settings_promo_pick_loading": "लोड हो रहा है…",
   "settings_promo_pick_max": "एक प्रमोशन में इससे ज़्यादा नहीं ({count})।",
   "settings_promo_pick_missing": "अब कैटलॉग में नहीं है",
@@ -19835,7 +19874,20 @@
   "settings_promo_pick_remove": "{name} हटाएँ",
   "settings_promo_pick_style": "स्टाइल · {count} वैरिएंट",
   "settings_promo_picked_categories": "चुनी गई श्रेणियाँ",
-  "settings_promo_picked_items": "चुने गए आइटम, स्टाइल और साइज़",
+  "settings_promo_picked_items": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "चुनी गई डिशें",
+        "vertical=*": "चुने गए आइटम, स्टाइल और साइज़"
+      }
+    }
+  ],
   "settings_promo_report_link": "ऑफ़र रिपोर्ट",
   "settings_promo_resume": "फिर चालू करें",
   "settings_promo_resume_named": "{name} फिर चालू करें",
@@ -24089,5 +24141,8 @@
   "ui_ticket_priority_high": "जल्दी",
   "ui_ticket_priority_urgent": "अर्जेंट",
   "ui_toast_dismiss": "बंद करें",
-  "ui_toaster_label": "सूचनाएँ"
+  "ui_toaster_label": "सूचनाएँ",
+  "inv_bill_itc_no_itc_scheme": "यह बिज़नेस इनपुट टैक्स क्रेडिट नहीं लेता (सेटिंग्स › टैक्स)",
+  "settings_tax_claim_itc": "इनपुट टैक्स क्रेडिट लें",
+  "settings_tax_claim_itc_hint": "5 % वाली रेस्टोरेंट सेवा पर इनपुट टैक्स क्रेडिट नहीं मिलता, इसलिए फ़ूड बिज़नेस इसे बंद रखें। इसे तभी चालू करें जब आप क्रेडिट के साथ 18 % लेते हैं (स्पेसिफ़ाइड प्रिमाइसेस वाला होटल रेस्टोरेंट)। कंपोज़िशन स्कीम में कभी नहीं।"
 }

@@ -45,7 +45,9 @@ import { lineGstHeads, type PurchaseSupplyType } from './purchase-tax';
  * paisa (`lineGstHeads`); the bill's heads are the sums of its lines'.
  *
  * **ITC.** A line's input tax is claimable unless (in this order) the business
- * is not on GST, the supplier has no valid GSTIN (s.16(2)(a)), the bill is
+ * is not on GST, it claims no ITC at all (`no_itc_scheme`: composition, or a
+ * food business on the 5 % restaurant rate, `claimsInputTaxCredit`), the
+ * supplier has no valid GSTIN (s.16(2)(a)), the bill is
  * entered after the s.16(4) deadline (30 November after the invoice's
  * financial year), or the person marked it blocked under s.17(5) (reason
  * required). The bill keeps claimable tax per head and the blocked total.
@@ -69,6 +71,11 @@ import { lineGstHeads, type PurchaseSupplyType } from './purchase-tax';
 export interface BillContext {
   /** The business is on India GST. */
   gst: boolean;
+  /**
+   * The business may claim input tax at all (`claimsInputTaxCredit`): false
+   * on composition and, by default, for food types (5 % without ITC).
+   */
+  claimsItc: boolean;
   supplyType: PurchaseSupplyType | null;
   /** The supplier has a valid GSTIN (tax invoice from a registered person). */
   supplierRegistered: boolean;
@@ -222,15 +229,21 @@ function matchStatusOf(
   return 'matched';
 }
 
+/** The reason the server blocks every line of the bill by itself, in order; null = none. */
+function serverItcBlock(ctx: BillContext): ItcBlockReason | null {
+  if (!ctx.gst) return 'not_on_gst';
+  if (!ctx.claimsItc) return 'no_itc_scheme';
+  if (!ctx.supplierRegistered) return 'no_supplier_gstin';
+  return ctx.itcTimeBarred ? 'time_barred' : null;
+}
+
 function itcOf(
   ctx: BillContext,
   input: BillLineInput,
   index: number,
 ): { eligible: boolean; reason: ItcBlockReason | null } {
-  if (!ctx.gst) return { eligible: false, reason: 'not_on_gst' };
-  if (!ctx.supplierRegistered)
-    return { eligible: false, reason: 'no_supplier_gstin' };
-  if (ctx.itcTimeBarred) return { eligible: false, reason: 'time_barred' };
+  const blocked = serverItcBlock(ctx);
+  if (blocked) return { eligible: false, reason: blocked };
   if (input.itcEligible === false) {
     const r = input.itcBlockReason;
     if (!r || !(ITC_USER_BLOCK_REASONS as readonly string[]).includes(r)) {

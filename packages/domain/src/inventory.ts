@@ -11,6 +11,7 @@
 
 import { canSeeRevenue, getRoleRank, isOwnerRole, USER_ROLES } from './roles';
 import { findIndianState, GSTIN_PATTERN } from './onboarding';
+import { KITCHEN_BUSINESS_TYPES, type BusinessType } from './business-types';
 import {
   TRANSFER_INVOICE_VALUATIONS,
   type TransferInvoiceValuation,
@@ -912,7 +913,11 @@ export type PurchaseBillLineKind = (typeof PURCHASE_BILL_LINE_KINDS)[number];
  * The last three are s.16 conditions the server applies by itself:
  * `no_supplier_gstin` (s.16(2)(a): no tax invoice from a registered person),
  * `time_barred` (s.16(4): entered after 30 November following the end of the
- * invoice's financial year), `not_on_gst` (the business is not registered).
+ * invoice's financial year), `not_on_gst` (the business is not registered),
+ * and `no_itc_scheme`: the business pays its own GST on terms that allow no
+ * input tax credit (the composition scheme, s.10(4); restaurant service at
+ * 5 %, Notification 11/2017-CT(R) item 7(ii), the default for food types:
+ * {@link claimsInputTaxCredit}).
  */
 export const ITC_BLOCK_REASONS = [
   's17_5_motor_vehicle',
@@ -930,6 +935,7 @@ export const ITC_BLOCK_REASONS = [
   'no_supplier_gstin',
   'time_barred',
   'not_on_gst',
+  'no_itc_scheme',
 ] as const;
 export type ItcBlockReason = (typeof ITC_BLOCK_REASONS)[number];
 
@@ -949,6 +955,30 @@ export const ITC_USER_BLOCK_REASONS = [
   'other',
 ] as const satisfies readonly ItcBlockReason[];
 export type ItcUserBlockReason = (typeof ITC_USER_BLOCK_REASONS)[number];
+
+/**
+ * Whether the business may claim input tax credit on what it buys, from
+ * `settings.tax` and its type. Never on the composition scheme (CGST Act
+ * s.10(4)). A food business (`KITCHEN_BUSINESS_TYPES`) charges restaurant
+ * service at 5 % on the condition that no ITC is taken (Notification
+ * 11/2017-CT(R) item 7(ii)), so it claims none unless the owner says it may
+ * (`gstConfig.claimInputTax: true`: a restaurant in specified premises,
+ * charging 18 % with ITC). Every other type claims unless told otherwise.
+ * Only meaningful on GST; the caller checks registration first.
+ */
+export function claimsInputTaxCredit(
+  tax: unknown,
+  businessType: string | null | undefined,
+): boolean {
+  const t = tax && typeof tax === 'object' ? (tax as Record<string, unknown>) : {};
+  const gst =
+    t.gstConfig && typeof t.gstConfig === 'object'
+      ? (t.gstConfig as Record<string, unknown>)
+      : {};
+  if (gst.compositionScheme === true) return false;
+  if (typeof gst.claimInputTax === 'boolean') return gst.claimInputTax;
+  return !KITCHEN_BUSINESS_TYPES.has((businessType ?? '') as BusinessType);
+}
 
 /**
  * The last day input tax on an invoice dated `invoiceDate` (`YYYY-MM-DD`) may

@@ -3,6 +3,12 @@ import type { EinvoiceDeadlineConfig } from "./einvoice-deadline";
 
 export interface GstConfig {
   compositionScheme: boolean;
+  /**
+   * Claim input tax credit on purchases. Absent = the type's default
+   * (`claimsInputTaxCredit`: none for food types, which charge 5 % without
+   * ITC). Ignored on the composition scheme.
+   */
+  claimInputTax?: boolean;
   placeOfSupply: string;
   eInvoiceEnabled: boolean;
   autoGenerateEinvoice?: boolean;

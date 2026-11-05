@@ -556,7 +556,7 @@
   },
   "books": {
     "read": false,
-    "reason": "feature_unavailable_for_type",
+    "reason": "plan",
     "exportCsv": false,
     "lockHistory": false,
     "setLock": false,
@@ -631,7 +631,7 @@
     "recordPayment": false,
     "closeShort": false,
     "transfers": false,
-    "transfersReason": "feature_unavailable_for_type",
+    "transfersReason": "plan",
     "manageTransfers": false,
     "transferChallan": false,
     "transferInvoice": false,
@@ -808,7 +808,7 @@
       },
       "promotions": {
         "read": false,
-        "reason": "feature_unavailable_for_type",
+        "reason": "feature_disabled",
         "write": false
       },
       "inventory": {

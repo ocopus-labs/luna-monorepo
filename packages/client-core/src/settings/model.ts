@@ -218,6 +218,11 @@ export interface TaxSettingsView {
   readonly pricesIncludeTax: boolean;
   readonly gstConfig: {
     readonly compositionScheme: boolean;
+    /**
+     * Claim input tax credit on purchases; null = never chosen (the type's
+     * default, `claimsInputTaxCredit`: off for food types).
+     */
+    readonly claimInputTax: boolean | null;
     readonly placeOfSupply: string;
     readonly eInvoiceEnabled: boolean;
     readonly autoGenerateEinvoice: boolean;
@@ -245,6 +250,7 @@ export function parseTaxSettingsView(raw: unknown): TaxSettingsView {
     pricesIncludeTax: bool(s.pricesIncludeTax),
     gstConfig: {
       compositionScheme: bool(gst.compositionScheme),
+      claimInputTax: typeof gst.claimInputTax === 'boolean' ? gst.claimInputTax : null,
       placeOfSupply: str(gst.placeOfSupply),
       eInvoiceEnabled: bool(gst.eInvoiceEnabled),
       autoGenerateEinvoice: bool(gst.autoGenerateEinvoice),

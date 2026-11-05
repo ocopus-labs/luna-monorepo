@@ -26233,6 +26233,10 @@
           "autoGenerateEinvoice": {
             "type": "boolean"
           },
+          "claimInputTax": {
+            "description": "Claim input tax credit on purchase bills. Absent = the business type's\ndefault (`claimsInputTaxCredit`: off for food types, which charge\nrestaurant service at 5 % without ITC). Ignored on composition.",
+            "type": "boolean"
+          },
           "compositionScheme": {
             "type": "boolean"
           },
@@ -48018,6 +48022,7 @@
               "time_barred",
               "no_supplier_gstin",
               "not_on_gst",
+              "no_itc_scheme",
               "s17_5_motor_vehicle",
               "s17_5_food_beverage",
               "s17_5_health_beauty",

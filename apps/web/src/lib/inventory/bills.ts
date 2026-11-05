@@ -66,6 +66,7 @@ const ITC_REASON: Record<ItcBlockReason, () => string> = {
   no_supplier_gstin: m.inv_bill_itc_no_supplier_gstin,
   time_barred: m.inv_bill_itc_time_barred,
   not_on_gst: m.inv_bill_itc_not_on_gst,
+  no_itc_scheme: m.inv_bill_itc_no_itc_scheme,
 };
 
 export const itcReasonLabel = (r: ItcBlockReason) => ITC_REASON[r]();
