@@ -524,6 +524,10 @@ describe('map primitives', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Outlet' }));
     expect(onMarker).toHaveBeenCalled();
     expect(screen.getByText('Rider')).toHaveClass('sr-only');
+    // MAP-5: a live dot pings (motion-safe only), and our colours ignore the night light.
+    expect(document.querySelector('[class*="animate-ping"]')).not.toBeNull();
+    const paints = [...map.layers.values()].map((l) => (l as { paint?: Record<string, unknown> }).paint ?? {});
+    expect(paints.every((p) => p['line-emissive-strength'] === 1 || p['fill-emissive-strength'] === 1)).toBe(true);
     await expectAccessible();
   });
 });

@@ -51,6 +51,18 @@ export {
   type ReverseGeocoder,
   type SearchBias,
 } from './geocode';
+// MAP-5: the tracker's route (Directions) and the geometry to judge it.
+export {
+  ROUTE_PROFILE,
+  directionsUrl,
+  fetchRoute,
+  metresBetween,
+  nearestOnPath,
+  parseRoute,
+  pathFrom,
+  pathLength,
+  type Route,
+} from './directions';
 export {
   ADDRESS_PARTS,
   addressLine,

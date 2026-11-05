@@ -18,13 +18,26 @@
     /** `pin`: our teardrop (anchored at its tip); `dot`: a round marker. */
     shape?: 'pin' | 'dot';
     onclick?: () => void;
+    /** A dot with a soft ring that pings (a live position); still with reduced motion. */
+    pulse?: boolean;
   }
 
-  let { at, label, tone = 'primary', shape = 'dot', onclick }: Props = $props();
+  let { at, label, tone = 'primary', shape = 'dot', onclick, pulse = false }: Props = $props();
 
   const ctx = getMapContext();
   let el = $state<HTMLElement | null>(null);
   let marker: Marker | null = null;
+
+  const TONE_RING: Record<MapTone, string> = {
+    primary: 'bg-primary/30',
+    success: 'bg-success/30',
+    warning: 'bg-warning/30',
+    destructive: 'bg-destructive/30',
+    info: 'bg-info/30',
+    foreground: 'bg-foreground/30',
+    'muted-foreground': 'bg-muted-foreground/30',
+    background: 'bg-background/30',
+  };
 
   const TONE_BG: Record<MapTone, string> = {
     primary: 'bg-primary',
@@ -60,6 +73,13 @@
       <span class={PIN_CLASSES.root}>
         <span class={cn(PIN_CLASSES.head, TONE_BG[tone])}></span>
         <span class={PIN_CLASSES.dot}></span>
+      </span>
+    {:else if pulse}
+      <span class="relative flex size-7 items-center justify-center">
+        <span class={cn('absolute inset-0 rounded-full motion-safe:animate-ping', TONE_RING[tone])}></span>
+        <span
+          class={cn('relative block size-4 rounded-full border-[3px] border-background shadow-md', TONE_BG[tone])}
+        ></span>
       </span>
     {:else}
       <span

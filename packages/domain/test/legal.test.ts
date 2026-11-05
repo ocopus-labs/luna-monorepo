@@ -175,3 +175,22 @@ describe('Mapbox (maps-plan MAP-1)', () => {
     expect(remove?.effectiveFrom).toBe(add?.effectiveFrom);
   });
 });
+
+describe('Mapbox tracking (maps-plan MAP-5)', () => {
+  const mapbox = SUBPROCESSORS.find((s) => s.id === 'mapbox');
+
+  it('says rider positions and routes go to Mapbox as coordinates only', () => {
+    expect(mapbox?.purpose).toMatch(/road route and arrival time from a delivery rider/);
+    expect(mapbox?.data.join(' ')).toMatch(/rider’s approximate position \(rounded to about 100 m\).*coordinates only/);
+    expect(mapbox?.data.join(' ')).toMatch(/never the rider’s name, phone number or the order/);
+  });
+
+  it('is announced as its own change, at least 30 days ahead', () => {
+    const change = SUBPROCESSOR_CHANGES.find((c) => c.id === '2026-12-change-mapbox-directions');
+    expect(change).toMatchObject({ kind: 'change', subprocessor: mapbox?.name });
+    // MAP-5 lands no earlier than 6 November 2026 (first notice run 04:10 IST).
+    const firstRun = new Date('2026-11-06T04:10:00+05:30').getTime();
+    const effective = new Date(`${change!.effectiveFrom}T00:00:00+05:30`).getTime();
+    expect(effective - firstRun).toBeGreaterThanOrEqual(SUBPROCESSOR_NOTICE_DAYS * 24 * 60 * 60 * 1000);
+  });
+});
