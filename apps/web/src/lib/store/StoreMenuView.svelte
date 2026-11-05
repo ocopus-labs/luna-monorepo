@@ -83,6 +83,10 @@
     timeZone?: string;
     /** The business slug (the announcement's dismiss cookie). */
     slug?: string;
+    /** MAP-4: a brand outlet's slug, to list the brand's other outlets in About (online store only). */
+    brandSlug?: string | null;
+    /** The guest's delivery spot (nearest outlet first in that list). */
+    deliverySpot?: { lat: number; lng: number } | null;
     /** The announcement id this device dismissed (read by the server). */
     dismissedAnnouncement?: string | null;
     /** The cover is this page's main image (the online store): load it first. */
@@ -126,6 +130,8 @@
     hours = null,
     timeZone = 'Asia/Kolkata',
     slug = '',
+    brandSlug = null,
+    deliverySpot = null,
     dismissedAnnouncement = null,
     coverPriority = false,
     account,
@@ -614,7 +620,7 @@
 />
 
 {#if InfoSheet && storefront}
-  <InfoSheet bind:open={infoOpen} {name} {storefront} {hours} {timeZone} />
+  <InfoSheet bind:open={infoOpen} {name} {storefront} {hours} {timeZone} {brandSlug} from={deliverySpot} />
 {/if}
 
 <Sheet.Root bind:open={cartOpen}>

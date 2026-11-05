@@ -180,6 +180,8 @@
   hours={config.hours}
   timeZone={config.business.timezone}
   {slug}
+  brandSlug={business.home.brand ? slug : null}
+  deliverySpot={store.delivery.spot?.pin ?? null}
   {dismissedAnnouncement}
   coverPriority
   account={{

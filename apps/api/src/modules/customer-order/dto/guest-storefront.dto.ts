@@ -70,6 +70,38 @@ export class GuestHomeReviewsDto {
   summary: GuestHomeReviewSummaryDto | null;
 }
 
+/** The brand an outlet belongs to (MAP-4), only while the brand is live. */
+export class GuestBrandDto {
+  name: string;
+}
+
+export class GuestOutletPinDto {
+  lat: number;
+  lng: number;
+}
+
+/** One outlet of the brand, as its own guest page shows it (MAP-4). */
+export class GuestOutletDto {
+  slug: string;
+  name: string;
+  /** Its city, when its owner shows the address on guest pages. */
+  @ApiProperty({ type: String, nullable: true })
+  city: string | null;
+  /** Its pin, when its owner shows the map on guest pages. */
+  @ApiProperty({ type: GuestOutletPinDto, nullable: true })
+  pin: GuestOutletPinDto | null;
+  /** The outlet whose page asked. */
+  current: boolean;
+}
+
+/** `GET public/business/:slug/outlets`: empty unless the business is a brand outlet. */
+export class GuestOutletsResponseDto {
+  @ApiProperty({ type: GuestBrandDto, nullable: true })
+  brand: GuestBrandDto | null;
+  @ApiProperty({ type: GuestOutletDto, isArray: true })
+  outlets: GuestOutletDto[];
+}
+
 export class GuestHomeResponseDto {
   business: GuestHomeBusinessDto;
   store: GuestHomeStoreDto;
@@ -86,4 +118,7 @@ export class GuestHomeResponseDto {
   /** The public guest page slice (theme, cover, announcement, contact, links, …). */
   @ApiProperty({ type: 'object', additionalProperties: true })
   storefront: Record<string, unknown>;
+  /** MAP-4: the brand, when this is one of its outlets (then `outlets` lists them). */
+  @ApiProperty({ type: GuestBrandDto, nullable: true })
+  brand: GuestBrandDto | null;
 }

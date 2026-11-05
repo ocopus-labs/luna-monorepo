@@ -23955,5 +23955,20 @@
   "ui_ticket_priority_high": "लवकर",
   "ui_ticket_priority_urgent": "तातडीचे",
   "ui_toast_dismiss": "बंद करा",
-  "ui_toaster_label": "सूचना"
+  "ui_toaster_label": "सूचना",
+  "store_dlv_search_open": "तुमचा पत्ता शोधा",
+  "store_dlv_search_label": "तुमचा पत्ता शोधा",
+  "store_dlv_search_placeholder": "इमारत, रस्ता किंवा परिसर",
+  "store_outlets_title": "{brand} ची आणखी आउटलेट",
+  "store_outlets_near_me": "माझ्याजवळ",
+  "store_outlets_sorted_near": "सर्वात जवळची आधी, सरळ अंतरानुसार.",
+  "store_outlets_count": "इतर आउटलेट: {count}",
+  "store_outlets_failed": "इतर आउटलेट लोड होऊ शकली नाहीत.",
+  "store_outlets_map": "{brand} च्या आउटलेटचा नकाशा",
+  "store_outlets_map_desc": "नकाशावरील आउटलेट: {count}. प्रत्येक खालच्या यादीतही आहे.",
+  "store_outlets_show_map": "ती नकाशावर पाहा",
+  "store_outlets_this_one": "{name}, तुम्ही ज्या आउटलेटवर आहात ते",
+  "store_outlets_away_sr": "अंतर: ",
+  "store_outlets_all": "सर्व {count} पाहा",
+  "store_outlets_fewer": "कमी दाखवा"
 }

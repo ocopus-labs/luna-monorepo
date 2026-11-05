@@ -28216,6 +28216,17 @@
         ],
         "type": "object"
       },
+      "GuestBrandDto": {
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "GuestHomeBusinessDto": {
         "properties": {
           "currency": {
@@ -28289,6 +28300,16 @@
       },
       "GuestHomeResponseDto": {
         "properties": {
+          "brand": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuestBrandDto"
+              }
+            ],
+            "description": "MAP-4: the brand, when this is one of its outlets (then `outlets` lists them).",
+            "nullable": true,
+            "type": "object"
+          },
           "business": {
             "$ref": "#/components/schemas/GuestHomeBusinessDto"
           },
@@ -28319,6 +28340,7 @@
         "required": [
           "businessHours",
           "storefront",
+          "brand",
           "business",
           "store",
           "ordering",
@@ -28843,6 +28865,82 @@
         },
         "required": [
           "type"
+        ],
+        "type": "object"
+      },
+      "GuestOutletDto": {
+        "properties": {
+          "city": {
+            "description": "Its city, when its owner shows the address on guest pages.",
+            "nullable": true,
+            "type": "string"
+          },
+          "current": {
+            "description": "The outlet whose page asked.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pin": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuestOutletPinDto"
+              }
+            ],
+            "description": "Its pin, when its owner shows the map on guest pages.",
+            "nullable": true,
+            "type": "object"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "city",
+          "pin",
+          "slug",
+          "name",
+          "current"
+        ],
+        "type": "object"
+      },
+      "GuestOutletPinDto": {
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
+        ],
+        "type": "object"
+      },
+      "GuestOutletsResponseDto": {
+        "properties": {
+          "brand": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuestBrandDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/GuestOutletDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "brand",
+          "outlets"
         ],
         "type": "object"
       },
@@ -115963,6 +116061,37 @@
             "description": ""
           }
         },
+        "tags": [
+          "GuestStorefront"
+        ]
+      }
+    },
+    "/api/v1/public/business/{slug}/outlets": {
+      "get": {
+        "operationId": "GuestStorefrontController_outlets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestOutletsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "MAP-4: the brand's outlets for \"Outlets near you\" (public parts only).",
         "tags": [
           "GuestStorefront"
         ]

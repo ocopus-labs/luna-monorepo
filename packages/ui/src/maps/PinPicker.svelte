@@ -73,6 +73,8 @@
     placeLabel?: string | null;
     /** Under the address line (a Confirm button). */
     actions?: Snippet;
+    /** More map primitives drawn on the live map (an outlet `MapMarker`). */
+    markers?: Snippet;
   }
 
   let {
@@ -89,6 +91,7 @@
     onAddress,
     placeLabel = null,
     actions,
+    markers,
   }: Props = $props();
 
   const geocoder = $derived.by<ReverseGeocoder | null>(() => {
@@ -200,6 +203,7 @@
       keyboard
       onReady={ready}
     >
+      {@render markers?.()}
       {#if fix}
         <ZoneLayer
           circle={{ center: fix.at, radiusM: Math.min(fix.accuracyM, 3000) }}

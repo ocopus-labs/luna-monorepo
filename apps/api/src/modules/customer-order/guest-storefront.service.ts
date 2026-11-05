@@ -25,7 +25,11 @@ import { storeOpenState } from 'src/lib/common/utils/store-hours.util';
 import { publicStorefront } from 'src/lib/storefront';
 import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import type { GuestHomeResponseDto } from './dto/guest-storefront.dto';
+import type {
+  GuestHomeResponseDto,
+  GuestOutletsResponseDto,
+} from './dto/guest-storefront.dto';
+import { MAX_BRAND_OUTLETS, publicBrand, publicOutlets } from './guest-outlets';
 import { onlineOrderingConfigOf } from './online-order-rules';
 import {
   projectPublicMenu,
@@ -76,6 +80,7 @@ export class GuestStorefrontService {
         address: true,
         contact: true,
         enabledFeatures: true,
+        franchise: { select: { name: true, status: true, incomplete: true } },
       },
     });
     assertBusinessPubliclyUsable(restaurant?.status);
@@ -164,7 +169,54 @@ export class GuestStorefrontService {
       },
       businessHours,
       storefront: storefront as unknown as Record<string, unknown>,
+      // MAP-4: a brand's outlet links to "Other outlets" (listed on demand).
+      brand: publicBrand(restaurant.franchise),
     };
+  }
+
+  /**
+   * `GET public/business/:slug/outlets` (MAP-4): the brand's other public
+   * outlets for "Outlets near you". Two queries for a brand outlet (this
+   * row, then the brand's active, set-up stores; no warehouses), one for
+   * anything else. Each outlet carries only what its own guest page shows
+   * (`publicOutlets`).
+   */
+  async outlets(slug: string): Promise<GuestOutletsResponseDto> {
+    const here = await this.prisma.business.findUnique({
+      where: { slug },
+      select: {
+        status: true,
+        franchiseId: true,
+        name: true,
+        address: true,
+        settings: true,
+        franchise: { select: { name: true, status: true, incomplete: true } },
+      },
+    });
+    assertBusinessPubliclyUsable(here?.status);
+    const brand = publicBrand(here.franchise);
+    if (!brand || !here.franchiseId) return { brand: null, outlets: [] };
+    // Stores only (a warehouse has no guest pages), live and set up; never
+    // this outlet (added from the first read, so a big brand can't drop it).
+    const rows = await this.prisma.business.findMany({
+      where: {
+        franchiseId: here.franchiseId,
+        status: 'active',
+        onboardingCompletedAt: { not: null },
+        slug: { not: slug },
+        NOT: { businessKind: 'warehouse' },
+      },
+      select: { slug: true, name: true, address: true, settings: true },
+      orderBy: { name: 'asc' },
+      take: MAX_BRAND_OUTLETS - 1,
+    });
+    const self = {
+      slug,
+      name: here.name,
+      address: here.address,
+      settings: here.settings,
+    };
+    return { brand, outlets: publicOutlets([self, ...rows], slug) };
   }
 
   /** `GET public/business/:slug/menu`: the menu to browse, ordering on or off. */

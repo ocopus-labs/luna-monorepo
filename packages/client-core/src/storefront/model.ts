@@ -259,6 +259,8 @@ export interface StoreHome {
   readonly storefront: PublicStorefront;
   /** Opening hours, Monday first; null when hidden or never saved. */
   readonly hours: readonly GuestDayHours[] | null;
+  /** MAP-4: the brand, when this is one of its outlets (`fetchGuestOutlets` lists them). */
+  readonly brand: { readonly name: string } | null;
 }
 
 export function parseStoreHome(raw: unknown): StoreHome {
@@ -310,7 +312,14 @@ export function parseStoreHome(raw: unknown): StoreHome {
     },
     storefront: parsePublicStorefront(r.storefront, palette),
     hours: parseGuestWeekHours(r.businessHours),
+    brand: parseBrand(r.brand),
   };
+}
+
+/** MAP-4: the brand a business belongs to, or null. */
+function parseBrand(raw: unknown): { name: string } | null {
+  const name = str(obj(raw).name);
+  return name ? { name } : null;
 }
 
 /** One dish for its own page (`GET public/business/:slug/item/:itemId`). */

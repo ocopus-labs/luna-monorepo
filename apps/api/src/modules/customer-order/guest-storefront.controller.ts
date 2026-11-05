@@ -2,7 +2,10 @@ import { Controller, Get, Param } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { AllowAnonymous, GUEST_READ_THROTTLE } from 'src/lib/common';
-import { GuestHomeResponseDto } from './dto/guest-storefront.dto';
+import {
+  GuestHomeResponseDto,
+  GuestOutletsResponseDto,
+} from './dto/guest-storefront.dto';
 import { GuestStorefrontService } from './guest-storefront.service';
 
 /**
@@ -27,6 +30,15 @@ export class GuestStorefrontController {
   @ApiOkResponse({ type: GuestHomeResponseDto })
   home(@Param('slug') slug: string): Promise<GuestHomeResponseDto> {
     return this.guest.home(slug.slice(0, 120));
+  }
+
+  /** MAP-4: the brand's outlets for "Outlets near you" (public parts only). */
+  @Get(':slug/outlets')
+  @AllowAnonymous()
+  @Throttle(GUEST_READ)
+  @ApiOkResponse({ type: GuestOutletsResponseDto })
+  outlets(@Param('slug') slug: string): Promise<GuestOutletsResponseDto> {
+    return this.guest.outlets(slug.slice(0, 120));
   }
 
   @Get(':slug/menu')

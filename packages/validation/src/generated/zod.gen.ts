@@ -6712,6 +6712,10 @@ export const zGuestBillDto = z.object({
     trackingToken: z.string()
 });
 
+export const zGuestBrandDto = z.object({
+    name: z.string()
+});
+
 export const zGuestHomeBusinessDto = z.object({
     currency: z.string(),
     description: z.string().nullable(),
@@ -6766,6 +6770,7 @@ export const zGuestHomeViewDto = z.object({
 });
 
 export const zGuestHomeResponseDto = z.object({
+    brand: zGuestBrandDto.nullable(),
     business: zGuestHomeBusinessDto,
     businessHours: z.record(z.string(), z.unknown()).nullable(),
     home: zGuestHomeViewDto,
@@ -6873,6 +6878,24 @@ export const zGuestNotifyPushChannelDto = z.object({
 
 export const zGuestNotifyUnsubscribedDto = z.object({
     type: z.enum(['reviewReplies'])
+});
+
+export const zGuestOutletPinDto = z.object({
+    lat: z.number(),
+    lng: z.number()
+});
+
+export const zGuestOutletDto = z.object({
+    city: z.string().nullable(),
+    current: z.boolean(),
+    name: z.string(),
+    pin: zGuestOutletPinDto.nullable(),
+    slug: z.string()
+});
+
+export const zGuestOutletsResponseDto = z.object({
+    brand: zGuestBrandDto.nullable(),
+    outlets: z.array(zGuestOutletDto)
 });
 
 export const zGuestPrivacyBusinessDto = z.object({
@@ -28359,6 +28382,12 @@ export const zGuestStorefrontControllerItemPath = z.object({
 export const zGuestStorefrontControllerMenuPath = z.object({
     slug: z.string()
 });
+
+export const zGuestStorefrontControllerOutletsPath = z.object({
+    slug: z.string()
+});
+
+export const zGuestStorefrontControllerOutletsResponse = zGuestOutletsResponseDto;
 
 export const zBusinessPrivacyControllerGuestNoticePath = z.object({
     slug: z.string()
