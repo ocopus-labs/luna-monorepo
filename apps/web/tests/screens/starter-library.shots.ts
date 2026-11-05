@@ -56,78 +56,84 @@ async function typePrices(page: Page, prices: readonly string[]) {
   for (const [i, price] of prices.entries()) await fields.nth(i).fill(price);
 }
 
-test('RX-71 starter library', async ({ page }) => {
-  test.setTimeout(900_000);
-  page.setDefaultTimeout(45_000);
-  page.on('pageerror', (e) =>
-    process.stdout.write(`pageerror: ${e.message}
-${e.stack}
-`),
-  );
-  page.on(
-    'console',
-    (m) =>
-      m.type() === 'error' &&
-      process.stdout.write(`console: ${m.text()}
-`),
-  );
-  mkdirSync(OUT, { recursive: true });
+type Shop = { id: string; slug: string; type: string };
+
+/** Print page errors (a broken step otherwise shows up only as a timeout). */
+function logPageErrors(page: Page) {
+  page.on('pageerror', (e) => process.stdout.write(`pageerror: ${e.message}\n${e.stack}\n`));
+  page.on('console', (m) => {
+    if (m.type() === 'error') process.stdout.write(`console: ${m.text()}\n`);
+  });
+}
+
+/** A verified owner with a grocery shop (menu + inventory on). */
+async function seedShop(): Promise<{ email: string; biz: Shop }> {
   const user = await createVerifiedUser('rx71-shots');
   const call = await apiSession(user.email);
   await consent(call);
-  const created = await call<{ business?: { id: string; slug: string; type: string } }>(
-    'POST',
-    '/api/v1/business',
-    {
-      name: 'Sai Kirana Stores',
-      type: 'retail',
-      subType: 'grocery',
-      address: { country: 'IN', city: 'Pune', state: 'MH' },
-      contact: { phone: '+919800000000' },
-      settings: { timezone: 'Asia/Kolkata', currency: 'INR' },
-    },
-  );
-  const biz =
-    created.business ?? (created as unknown as { id: string; slug: string; type: string });
+  const created = await call<{ business?: Shop }>('POST', '/api/v1/business', {
+    name: 'Sai Kirana Stores',
+    type: 'retail',
+    subType: 'grocery',
+    address: { country: 'IN', city: 'Pune', state: 'MH' },
+    contact: { phone: '+919800000000' },
+    settings: { timezone: 'Asia/Kolkata', currency: 'INR' },
+  });
+  const biz = created.business ?? (created as unknown as Shop);
   await grantFeatures(biz.id, ['menu', 'inventory']);
-  const base = `/${biz.type}/${biz.slug}`;
+  return { email: user.email, biz };
+}
 
-  await signInSteady(page, user.email);
-  await passConsent(page);
-
-  // 1. Onboarding › catalog step, on the starter library.
-  await page.goto(`/business/setup?resume=${biz.id}`);
+/** Walk the wizard to its catalog step. */
+async function openCatalogStep(page: Page, businessId: string) {
+  await page.goto(`/business/setup?resume=${businessId}`);
   await page.waitForLoadState('networkidle');
   await settle(page);
   for (let i = 0; i < 3; i++) {
     const title = ((await page.locator('#step-title').textContent()) ?? '').trim();
-    if (/menu|catalog|products/i.test(title)) break;
+    if (/menu|catalog|products/i.test(title)) return;
     await page.getByRole('button', { name: /Save and continue/ }).click();
     await page.waitForFunction(
       (t) => (document.querySelector('#step-title')?.textContent ?? '').trim() !== t,
       title,
     );
   }
-  await page.getByRole('checkbox', { name: /^Select all in Atta, rice and dal/ }).waitFor();
-  await shoot(page, '1-onboarding-library');
+}
 
-  await page.getByRole('checkbox', { name: /^Select all in Atta, rice and dal/ }).click();
-  await page.getByRole('checkbox', { name: /^Select all in Oil and ghee/ }).click();
-  await page.getByRole('button', { name: /^Dairy and eggs \d+/ }).click();
-  await page.getByRole('checkbox', { name: /^Select all in Dairy and eggs/ }).click();
+async function selectAll(page: Page, categories: readonly string[]) {
+  for (const c of categories) {
+    await page.getByRole('button', { name: new RegExp(`^${c} [0-9]+`) }).click();
+    await page.getByRole('checkbox', { name: new RegExp(`^Select all in ${c}$`) }).click();
+  }
   await page.getByRole('button', { name: /^All \d+/ }).click();
-  await shoot(page, '1b-onboarding-picked');
+}
 
+async function priceAndAdd(page: Page, prices: readonly string[], step: string) {
   await page.getByRole('button', { name: 'Set prices' }).click();
   await page.getByRole('heading', { name: 'Prices' }).waitFor();
-  await typePrices(page, ['310', '600', '62', '60', '75', '540', '410', '58']);
-  await shoot(page, '2-onboarding-prices');
-
+  await typePrices(page, prices);
+  await shoot(page, step);
   await page.getByRole('button', { name: /^Add \d+ items?$/ }).click();
-  await page.getByText('Added to your catalog').waitFor({ timeout: 60_000 });
-  await shoot(page, '3-onboarding-result');
+  await page.getByText('Added to your catalog').waitFor({ timeout: 180_000 });
+}
 
-  // 2. Products › Add from starter library (another pack: clothing).
+/** 1. Onboarding › catalog step, on the starter library. */
+async function onboardingShots(page: Page, biz: Shop) {
+  await openCatalogStep(page, biz.id);
+  await page.getByRole('checkbox', { name: /^Select all in Atta, rice and dal/ }).waitFor();
+  await shoot(page, '1-onboarding-library');
+  await selectAll(page, ['Atta, rice and dal', 'Oil and ghee', 'Dairy and eggs']);
+  await shoot(page, '1b-onboarding-picked');
+  await priceAndAdd(
+    page,
+    ['310', '600', '62', '60', '75', '540', '410', '58'],
+    '2-onboarding-prices',
+  );
+  await shoot(page, '3-onboarding-result');
+}
+
+/** 2. Products › Add from starter library (another pack: clothing). */
+async function productsShots(page: Page, base: string) {
   await page.goto(`${base}/menu/items`);
   await page.waitForLoadState('networkidle');
   await settle(page);
@@ -138,30 +144,28 @@ ${e.stack}
     .first()
     .waitFor();
   await shoot(page, '4-products-picker');
-
   await page.getByRole('button', { name: 'Clothing and footwear' }).click();
-  await page.getByRole('checkbox', { name: /^Select all in Men$/ }).click();
-  await page.getByRole('button', { name: /^Footwear \d+/ }).click();
-  await page.getByRole('checkbox', { name: /^Select all in Footwear/ }).click();
-  await page.getByRole('button', { name: /^All \d+/ }).click();
+  await selectAll(page, ['Men', 'Footwear']);
   await shoot(page, '4b-products-picked-apparel');
-
-  await page.getByRole('button', { name: 'Set prices' }).click();
-  await page.getByRole('heading', { name: 'Prices' }).waitFor();
-  await typePrices(page, ['399', '799', '1299', '999', '1599', '1499']);
-  await shoot(page, '5-price-grid');
-  await shoot(page, '5-price-grid-full', { fullPage: true });
-
-  await page.getByRole('button', { name: /^Add \d+ items?$/ }).click();
-  await page.getByText('Added to your catalog').waitFor({ timeout: 180_000 });
+  await priceAndAdd(page, ['399', '799', '1299', '999', '1599', '1499'], '5-price-grid');
   await shoot(page, '6-result');
-
   await page.getByRole('link', { name: 'Show items that need a price' }).click();
   await page.waitForURL(/view=hidden/);
   await page.waitForLoadState('networkidle');
   await shoot(page, '7-products-needs-price');
-
   await page.goto(`${base}/menu/items`);
   await page.waitForLoadState('networkidle');
   await shoot(page, '8-products-list');
+}
+
+test('RX-71 starter library', async ({ page }) => {
+  test.setTimeout(900_000);
+  page.setDefaultTimeout(45_000);
+  logPageErrors(page);
+  mkdirSync(OUT, { recursive: true });
+  const { email, biz } = await seedShop();
+  await signInSteady(page, email);
+  await passConsent(page);
+  await onboardingShots(page, biz);
+  await productsShots(page, `/${biz.type}/${biz.slug}`);
 });
