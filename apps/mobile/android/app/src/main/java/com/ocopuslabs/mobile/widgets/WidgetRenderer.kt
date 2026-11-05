@@ -23,6 +23,7 @@ import java.util.Locale
  * `values-night` pairs; every figure group has a spoken description.
  */
 object WidgetRenderer {
+    private val SYMBOL_GAP = Regex("""^([^\d\s-]+)[\s\u00A0\u202F]+""")
     val DATA_PROVIDERS = listOf(TodayWidgetProvider::class.java, OrdersWidgetProvider::class.java)
     private val ALL = DATA_PROVIDERS + ActionsWidgetProvider::class.java
 
@@ -174,6 +175,7 @@ object WidgetRenderer {
         }
         format.maximumFractionDigits = 0
         format.minimumFractionDigits = 0
-        return format.format(value)
+        // Older ICU puts a space after ₹ (`₹ 300`); the web app writes `₹300`.
+        return format.format(value).replace(SYMBOL_GAP, "$1")
     }
 }
