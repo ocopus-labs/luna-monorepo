@@ -28,11 +28,14 @@ export interface EstimatePdfInput {
   renderedAt: Date;
 }
 
+/** Words printed on the PDF. */
+type PdfText = string;
+
 const INK900 = '#111111';
 const INK500 = '#6b6b6b';
 const RULE = '#d4d4d4';
 
-function partyBlock(label: string, p: PurchaseOrderPdfParty) {
+function partyBlock(label: PdfText, p: PurchaseOrderPdfParty) {
   const extra = [
     ...p.addressLines,
     p.gstin ? `GSTIN ${p.gstin}` : null,
@@ -47,7 +50,7 @@ function partyBlock(label: string, p: PurchaseOrderPdfParty) {
   };
 }
 
-const head = (text: string, right = false) => ({
+const head = (text: PdfText, right = false) => ({
   text,
   fontSize: 8,
   bold: true,
@@ -55,7 +58,7 @@ const head = (text: string, right = false) => ({
   ...(right && { alignment: 'right' }),
 });
 
-const right = (text: string, bold = false) => ({
+const right = (text: PdfText, bold = false) => ({
   text,
   alignment: 'right',
   ...(bold && { bold: true, color: INK900 }),
@@ -125,8 +128,41 @@ function totalRows(t: EstimateTotalsDto, currency: string) {
   }));
 }
 
-export function estimatePdfDoc(input: EstimatePdfInput) {
-  const { business, currency } = input;
+/** The business name and the word ESTIMATE, over a rule. */
+function titleBlock(businessName: PdfText) {
+  return [
+    {
+      columns: [
+        { text: businessName, fontSize: 14, bold: true, color: INK900 },
+        {
+          text: 'ESTIMATE',
+          alignment: 'right',
+          fontSize: 10,
+          bold: true,
+          characterSpacing: 1,
+          color: INK900,
+        },
+      ],
+    },
+    {
+      canvas: [
+        {
+          type: 'line',
+          x1: 0,
+          y1: 6,
+          x2: 515,
+          y2: 6,
+          lineWidth: 1,
+          lineColor: RULE,
+        },
+      ],
+      margin: [0, 6, 0, 14],
+    },
+  ];
+}
+
+/** From, for (the name only), and the number and dates. */
+function partiesBlock(input: EstimatePdfInput) {
   const customer: PurchaseOrderPdfParty = {
     name: input.customerName ?? 'Walk-in customer',
     addressLines: [],
@@ -138,6 +174,77 @@ export function estimatePdfDoc(input: EstimatePdfInput) {
     ['Date', printedDate(input.issuedOn)],
     ['Valid until', printedDate(input.validUntil)],
   ];
+  return {
+    columns: [
+      partyBlock('FROM', input.business),
+      partyBlock('FOR', customer),
+      {
+        stack: meta.map(([k, v]) => ({
+          columns: [
+            { text: k, color: INK500, width: '*', alignment: 'right' },
+            {
+              text: v,
+              color: INK900,
+              bold: true,
+              width: 'auto',
+              margin: [8, 0, 0, 0],
+            },
+          ],
+          margin: [0, 0, 0, 2],
+        })),
+      },
+    ],
+    columnGap: 16,
+    margin: [0, 0, 0, 18],
+  };
+}
+
+/** The lines table, the currency named in the money headers. */
+function linesTable(lines: readonly EstimateLineDto[], currency: PdfText) {
+  return {
+    table: {
+      headerRows: 1,
+      dontBreakRows: true,
+      widths: [18, '*', 34, 70, 60, 36, 80],
+      body: [
+        [
+          head('#'),
+          head('ITEM'),
+          head('QTY', true),
+          head(`RATE (${currency})`, true),
+          head(`DISC. (${currency})`, true),
+          head('GST', true),
+          head(`AMOUNT (${currency})`, true),
+        ],
+        ...lineRows(lines),
+      ],
+    },
+    layout: {
+      hLineWidth: (i: number) => (i === 0 ? 0 : 0.6),
+      hLineColor: () => RULE,
+      vLineWidth: () => 0,
+      paddingTop: () => 5,
+      paddingBottom: () => 5,
+    },
+  };
+}
+
+/** The notes (if any) and the "not a tax invoice" line. */
+function closingBlock(notes: PdfText | null) {
+  return [
+    ...(notes
+      ? [{ text: notes, fontSize: 9, color: INK900, margin: [0, 18, 0, 0] }]
+      : []),
+    {
+      text: 'This is an estimate, not a tax invoice. Prices and taxes are as on the estimate date and may change; the bill is made at the time of sale.',
+      fontSize: 8,
+      color: INK500,
+      margin: [0, 18, 0, 0],
+    },
+  ];
+}
+
+export function estimatePdfDoc(input: EstimatePdfInput) {
   return {
     info: {
       title: `Estimate ${input.number}`,
@@ -152,99 +259,11 @@ export function estimatePdfDoc(input: EstimatePdfInput) {
       lineHeight: 1.3,
     },
     content: [
-      {
-        columns: [
-          { text: business.name, fontSize: 14, bold: true, color: INK900 },
-          {
-            text: 'ESTIMATE',
-            alignment: 'right',
-            fontSize: 10,
-            bold: true,
-            characterSpacing: 1,
-            color: INK900,
-          },
-        ],
-      },
-      {
-        canvas: [
-          {
-            type: 'line',
-            x1: 0,
-            y1: 6,
-            x2: 515,
-            y2: 6,
-            lineWidth: 1,
-            lineColor: RULE,
-          },
-        ],
-        margin: [0, 6, 0, 14],
-      },
-      {
-        columns: [
-          partyBlock('FROM', business),
-          partyBlock('FOR', customer),
-          {
-            stack: meta.map(([k, v]) => ({
-              columns: [
-                { text: k, color: INK500, width: '*', alignment: 'right' },
-                {
-                  text: v,
-                  color: INK900,
-                  bold: true,
-                  width: 'auto',
-                  margin: [8, 0, 0, 0],
-                },
-              ],
-              margin: [0, 0, 0, 2],
-            })),
-          },
-        ],
-        columnGap: 16,
-        margin: [0, 0, 0, 18],
-      },
-      {
-        table: {
-          headerRows: 1,
-          dontBreakRows: true,
-          widths: [18, '*', 34, 70, 60, 36, 80],
-          body: [
-            [
-              head('#'),
-              head('ITEM'),
-              head('QTY', true),
-              head(`RATE (${currency})`, true),
-              head(`DISC. (${currency})`, true),
-              head('GST', true),
-              head(`AMOUNT (${currency})`, true),
-            ],
-            ...lineRows(input.lines),
-          ],
-        },
-        layout: {
-          hLineWidth: (i: number) => (i === 0 ? 0 : 0.6),
-          hLineColor: () => RULE,
-          vLineWidth: () => 0,
-          paddingTop: () => 5,
-          paddingBottom: () => 5,
-        },
-      },
-      { stack: totalRows(input.totals, currency), margin: [0, 12, 0, 0] },
-      ...(input.notes
-        ? [
-            {
-              text: input.notes,
-              fontSize: 9,
-              color: INK900,
-              margin: [0, 18, 0, 0],
-            },
-          ]
-        : []),
-      {
-        text: 'This is an estimate, not a tax invoice. Prices and taxes are as on the estimate date and may change; the bill is made at the time of sale.',
-        fontSize: 8,
-        color: INK500,
-        margin: [0, 18, 0, 0],
-      },
+      ...titleBlock(input.business.name),
+      partiesBlock(input),
+      linesTable(input.lines, input.currency),
+      { stack: totalRows(input.totals, input.currency), margin: [0, 12, 0, 0] },
+      ...closingBlock(input.notes),
     ],
   };
 }

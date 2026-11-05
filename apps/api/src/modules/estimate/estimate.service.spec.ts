@@ -109,14 +109,16 @@ function quoteResult() {
   };
 }
 
+/** A Prisma delegate name (not `$transaction`, not a promise's `then`). */
+const isDelegateKey = (key: string | symbol): key is string =>
+  typeof key === 'string' && !key.startsWith('$') && key !== 'then';
+
 /** Records every `delegate.method` reached through a mock client. */
 function tracked<T extends Record<string, any>>(target: T, log: string[]): T {
   return new Proxy(target, {
     get(t, key: string | symbol) {
       const value = t[key as string];
-      if (typeof key !== 'string' || key.startsWith('$') || key === 'then') {
-        return value;
-      }
+      if (!isDelegateKey(key)) return value;
       const delegate = value ?? {};
       return new Proxy(delegate, {
         get(d, m: string | symbol) {

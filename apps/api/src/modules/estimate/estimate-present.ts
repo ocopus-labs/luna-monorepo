@@ -22,6 +22,19 @@ import type {
 } from './dto/estimate.dto';
 import type { StoredEstimatePricing } from './estimate-pricing';
 
+/** Named strings and numbers of this module (ids, words, amounts). */
+export type BusinessKey = string;
+export type EstimateKey = string;
+export type UserKey = string;
+export type CustomerKey = string;
+export type MessageText = string;
+export type FreeText = string;
+export type SealedText = string;
+export type ShareToken = string;
+export type LineIndex = number;
+export type Amount = number;
+export type TaxRatePercent = number;
+
 /** Who is acting, as the controller read it. */
 export interface EstimateActor {
   userId: string;

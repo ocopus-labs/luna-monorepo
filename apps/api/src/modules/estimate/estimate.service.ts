@@ -22,6 +22,9 @@ import {
   estimateNumber,
   estimatePrefixClashes,
   type EstimateManualStatus,
+  type EstimatePrefix,
+  type EstimateStatusText,
+  type FinancialYearLabel,
 } from '@ocopus/domain';
 import { AuditLogService } from 'src/lib/common';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
@@ -60,8 +63,15 @@ import {
   isStaff,
   seesAllEstimates,
   summaryOf,
+  type BusinessKey,
+  type CustomerKey,
   type CustomerLite,
   type EstimateActor,
+  type EstimateKey,
+  type FreeText,
+  type MessageText,
+  type SealedText,
+  type UserKey,
   type EstimateRow,
 } from './estimate-present';
 import { listFunnel, listWhere } from './estimate-list-query';
@@ -94,14 +104,18 @@ export const estimateNotFound = () =>
     message: 'That estimate was not found.',
   });
 
-export const statusInvalid = (from: string, to: string, message: string) =>
+export const statusInvalid = (
+  from: EstimateStatusText,
+  to: EstimateStatusText,
+  message: MessageText,
+) =>
   new ConflictException({
     code: 'ESTIMATE_STATUS_INVALID',
     message,
     details: { from, to },
   });
 
-const invalid = (message: string) =>
+const invalid = (message: MessageText) =>
   new BadRequestException({ code: 'ESTIMATE_INVALID', message });
 
 const staffDisabled = () =>
@@ -112,7 +126,7 @@ const staffDisabled = () =>
   });
 
 /** Free text kept on an estimate: trimmed, contact details scrubbed, sealed. */
-function sealedText(v: string | null | undefined): string | null {
+function sealedText(v: FreeText | null | undefined): SealedText | null {
   const t = v?.trim();
   return t
     ? sealText(scrubContactDetails(t, ESTIMATE_NOTES_MAX), { untrusted: true })
@@ -120,7 +134,7 @@ function sealedText(v: string | null | undefined): string | null {
 }
 
 /** Only a name: no contact details, trimmed and sealed (a person's name). */
-function sealedName(v: string | null | undefined): string | null {
+function sealedName(v: FreeText | null | undefined): SealedText | null {
   const t = v ? scrubContactDetails(v).trim() : '';
   return t ? sealText(t, { untrusted: true }) : null;
 }
@@ -141,7 +155,7 @@ export class EstimateService {
 
   // ── Settings ─────────────────────────────────────────────────────────
 
-  async settingsOf(businessId: string): Promise<Settings> {
+  async settingsOf(businessId: BusinessKey): Promise<Settings> {
     const row = await this.prisma.estimateSettings.findFirst({
       where: { businessId },
       select: { validityDays: true, prefix: true, staffCanCreate: true },
@@ -149,7 +163,9 @@ export class EstimateService {
     return row ?? DEFAULT_SETTINGS;
   }
 
-  async getSettings(businessId: string): Promise<EstimateSettingsResponseDto> {
+  async getSettings(
+    businessId: BusinessKey,
+  ): Promise<EstimateSettingsResponseDto> {
     const [settings, business] = await Promise.all([
       this.settingsOf(businessId),
       this.business(businessId),
@@ -170,7 +186,7 @@ export class EstimateService {
   }
 
   async updateSettings(
-    businessId: string,
+    businessId: BusinessKey,
     dto: UpdateEstimateSettingsDto,
     actor: EstimateActor,
   ): Promise<EstimateSettingsResponseDto> {
@@ -209,7 +225,7 @@ export class EstimateService {
 
   // ── Reads ────────────────────────────────────────────────────────────
 
-  private business(businessId: string) {
+  private business(businessId: BusinessKey) {
     return this.prisma.business
       .findUnique({ where: { id: businessId }, select: BUSINESS_SELECT })
       .then((b) => {
@@ -233,7 +249,7 @@ export class EstimateService {
   }
 
   /** The business's calendar date (YYYY-MM-DD) in its own time zone. */
-  async today(businessId: string): Promise<string> {
+  async today(businessId: BusinessKey): Promise<string> {
     const b = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { timezone: true },
@@ -247,7 +263,7 @@ export class EstimateService {
    * takeaway (a business type whose counter sells only instantly).
    */
   async conversionOrderType(
-    businessId: string,
+    businessId: BusinessKey,
   ): Promise<'counter' | 'takeaway'> {
     const b = await this.prisma.business.findUnique({
       where: { id: businessId },
@@ -260,7 +276,7 @@ export class EstimateService {
    * MANAGER+ and the accountant reach the business's estimates; anyone else
    * (STAFF, or a role this doesn't know) only the ones they made.
    */
-  private scope(businessId: string, actor: EstimateActor) {
+  private scope(businessId: BusinessKey, actor: EstimateActor) {
     return {
       businessId,
       ...(!seesAllEstimates(actor.role) && { createdBy: actor.userId }),
@@ -269,9 +285,9 @@ export class EstimateService {
 
   /** The estimate, or the one 404 (another business's, another STAFF's). */
   async owned(
-    businessId: string,
+    businessId: BusinessKey,
     actor: EstimateActor,
-    id: string,
+    id: EstimateKey,
   ): Promise<EstimateRow> {
     const row = await this.prisma.estimate.findFirst({
       where: { id, ...this.scope(businessId, actor) },
@@ -282,7 +298,7 @@ export class EstimateService {
   }
 
   async customersOf(
-    businessId: string,
+    businessId: BusinessKey,
     ids: readonly (string | null)[],
   ): Promise<Map<string, CustomerLite>> {
     const unique = [...new Set(ids.filter((i): i is string => !!i))];
@@ -294,7 +310,7 @@ export class EstimateService {
     return new Map(rows.map((r) => [r.id, r]));
   }
 
-  private async orderLink(businessId: string, orderId: string | null) {
+  private async orderLink(businessId: BusinessKey, orderId: string | null) {
     if (!orderId) return null;
     const o = await this.prisma.order.findFirst({
       where: { id: orderId, businessId },
@@ -304,7 +320,7 @@ export class EstimateService {
   }
 
   async detail(
-    businessId: string,
+    businessId: BusinessKey,
     actor: EstimateActor,
     row: EstimateRow,
   ): Promise<EstimateDetailDto> {
@@ -323,9 +339,9 @@ export class EstimateService {
   }
 
   async get(
-    businessId: string,
+    businessId: BusinessKey,
     actor: EstimateActor,
-    id: string,
+    id: EstimateKey,
   ): Promise<EstimateDetailDto> {
     return this.detail(
       businessId,
@@ -335,7 +351,7 @@ export class EstimateService {
   }
 
   async list(
-    businessId: string,
+    businessId: BusinessKey,
     actor: EstimateActor,
     q: EstimateListQueryDto,
   ): Promise<EstimateListResponseDto> {
@@ -378,7 +394,7 @@ export class EstimateService {
 
   /** STAFF may write (and share) only when the business allows it. */
   async assertMayWrite(
-    businessId: string,
+    businessId: BusinessKey,
     actor: EstimateActor,
   ): Promise<void> {
     if (isManager(actor.role)) return;
@@ -389,8 +405,8 @@ export class EstimateService {
   }
 
   private async assertCustomer(
-    businessId: string,
-    customerId: string | null | undefined,
+    businessId: BusinessKey,
+    customerId: CustomerKey | null | undefined,
   ): Promise<void> {
     if (!customerId) return;
     const c = await this.prisma.customer.findFirst({
@@ -402,7 +418,7 @@ export class EstimateService {
 
   /** The lines priced now by the till's own engine (no writes). */
   async priceLines(
-    businessId: string,
+    businessId: BusinessKey,
     actor: EstimateActor,
     p: {
       lines: StoredEstimateLine[];
@@ -424,7 +440,7 @@ export class EstimateService {
   }
 
   async price(
-    businessId: string,
+    businessId: BusinessKey,
     actor: EstimateActor,
     dto: PriceEstimateDto,
   ): Promise<EstimatePriceResponseDto> {
@@ -460,9 +476,9 @@ export class EstimateService {
   /** The next number in the estimate series, inside `tx` (gap-free per FY). */
   private async nextNumber(
     tx: Tx,
-    businessId: string,
-    prefix: string,
-    fy: string,
+    businessId: BusinessKey,
+    prefix: EstimatePrefix,
+    fy: FinancialYearLabel,
   ): Promise<string> {
     const counter = await tx.estimateCounter.upsert({
       where: { businessId_financialYear: { businessId, financialYear: fy } },
@@ -486,7 +502,7 @@ export class EstimateService {
   }
 
   async create(
-    businessId: string,
+    businessId: BusinessKey,
     actor: EstimateActor,
     dto: CreateEstimateDto,
   ): Promise<EstimateDetailDto> {
@@ -557,7 +573,7 @@ export class EstimateService {
 
   /** The fields an edit changes, the lines repriced when anything priced moved. */
   private async editOf(
-    businessId: string,
+    businessId: BusinessKey,
     actor: EstimateActor,
     row: EstimateRow,
     dto: UpdateEstimateDto,
@@ -633,9 +649,9 @@ export class EstimateService {
   }
 
   async update(
-    businessId: string,
+    businessId: BusinessKey,
     actor: EstimateActor,
-    id: string,
+    id: EstimateKey,
     dto: UpdateEstimateDto,
   ): Promise<EstimateDetailDto> {
     await this.assertMayWrite(businessId, actor);
@@ -676,9 +692,9 @@ export class EstimateService {
 
   /** Mark it sent, accepted or declined (`converted` only by converting). */
   async setStatus(
-    businessId: string,
+    businessId: BusinessKey,
     actor: EstimateActor,
-    id: string,
+    id: EstimateKey,
     to: EstimateManualStatus,
   ): Promise<EstimateDetailDto> {
     await this.assertMayWrite(businessId, actor);
@@ -722,9 +738,9 @@ export class EstimateService {
 
   /** Mark a draft sent (sharing it does). Inside the caller's flow, idempotent. */
   async markSent(
-    businessId: string,
-    id: string,
-    userId: string,
+    businessId: BusinessKey,
+    id: EstimateKey,
+    userId: UserKey,
   ): Promise<void> {
     await this.prisma.estimate.updateMany({
       where: { id, businessId, status: 'draft' },
@@ -733,9 +749,9 @@ export class EstimateService {
   }
 
   async remove(
-    businessId: string,
+    businessId: BusinessKey,
     actor: EstimateActor,
-    id: string,
+    id: EstimateKey,
   ): Promise<{ deleted: boolean }> {
     const row = await this.owned(businessId, actor, id);
     if (!canDeleteEstimate(row.status)) {

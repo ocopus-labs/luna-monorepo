@@ -27,6 +27,23 @@
  */
 import { compactFinancialYear } from './invoice-number';
 
+/** A status as read from a row (Prisma types the column as a string). */
+export type EstimateStatusText = string;
+/** A business calendar date, `YYYY-MM-DD`. */
+export type BusinessDateKey = string;
+/** An estimate number prefix (1–4 letters or digits). */
+export type EstimatePrefix = string;
+/** A money amount: a decimal string or a number. */
+export type MoneyValue = number | string;
+/** A count of whole days. */
+export type DayCount = number;
+/** A FY label (`2026-27`, or `2026`). */
+export type FinancialYearLabel = string;
+/** A 1-based position in a number series. */
+export type SequenceNumber = number;
+/** A printed estimate number (`EST2627/000001`). */
+export type EstimateNumberText = string;
+
 /** The statuses stored on an estimate. `expired` is never stored. */
 export const ESTIMATE_STORED_STATUSES = [
   'draft',
@@ -79,14 +96,14 @@ export const ESTIMATE_MANUAL_STATUSES = [
 export type EstimateManualStatus = (typeof ESTIMATE_MANUAL_STATUSES)[number];
 
 /** True when `from → to` is a move a person may make. */
-export function canMoveEstimate(from: string, to: string): boolean {
+export function canMoveEstimate(from: EstimateStatusText, to: EstimateStatusText): boolean {
   return (MOVES[from as EstimateStoredStatus] ?? []).includes(
     to as EstimateStoredStatus,
   );
 }
 
 /** True while the stored status is open (draft, sent or accepted). */
-export function isOpenEstimate(status: string): boolean {
+export function isOpenEstimate(status: EstimateStatusText): boolean {
   return (ESTIMATE_OPEN_STATUSES as readonly string[]).includes(status);
 }
 
@@ -96,9 +113,9 @@ export function isOpenEstimate(status: string): boolean {
  * The estimate is valid through the whole of its last day.
  */
 export function effectiveEstimateStatus(
-  stored: string,
-  validUntil: string,
-  today: string,
+  stored: EstimateStatusText,
+  validUntil: BusinessDateKey,
+  today: BusinessDateKey,
 ): EstimateStatus {
   if (isOpenEstimate(stored) && validUntil < today) return 'expired';
   return (ESTIMATE_STATUSES as readonly string[]).includes(stored)
@@ -112,7 +129,7 @@ export function effectiveEstimateStatus(
  * goes back to `sent`, the customer accepted other terms). An accepted (in
  * date), declined or converted one is fixed.
  */
-export function canEditEstimate(stored: string, expired = false): boolean {
+export function canEditEstimate(stored: EstimateStatusText, expired = false): boolean {
   if (stored === 'draft' || stored === 'sent') return true;
   return expired && isOpenEstimate(stored);
 }
@@ -122,12 +139,12 @@ export function canEditEstimate(stored: string, expired = false): boolean {
  * (conversion reprices from today's catalog anyway). Never a declined or a
  * converted one.
  */
-export function canConvertEstimate(stored: string): boolean {
+export function canConvertEstimate(stored: EstimateStatusText): boolean {
   return isOpenEstimate(stored);
 }
 
 /** May it be deleted? Anything not yet converted (its order keeps the link). */
-export function canDeleteEstimate(stored: string): boolean {
+export function canDeleteEstimate(stored: EstimateStatusText): boolean {
   return stored !== 'converted';
 }
 
@@ -139,7 +156,7 @@ export const ESTIMATE_MIN_VALIDITY_DAYS = 1;
 export const ESTIMATE_MAX_VALIDITY_DAYS = 365;
 
 /** `YYYY-MM-DD` plus `days` calendar days (UTC arithmetic on a date only). */
-export function addDaysToDate(date: string, days: number): string {
+export function addDaysToDate(date: BusinessDateKey, days: DayCount): BusinessDateKey {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!m) throw new RangeError(`Not a date: ${date}`);
   const t =
@@ -149,9 +166,9 @@ export function addDaysToDate(date: string, days: number): string {
 
 /** The default validity date for an estimate dated `issuedOn`. */
 export function defaultValidUntil(
-  issuedOn: string,
-  validityDays: number = ESTIMATE_DEFAULT_VALIDITY_DAYS,
-): string {
+  issuedOn: BusinessDateKey,
+  validityDays: DayCount = ESTIMATE_DEFAULT_VALIDITY_DAYS,
+): BusinessDateKey {
   const days = Math.min(
     ESTIMATE_MAX_VALIDITY_DAYS,
     Math.max(
@@ -163,7 +180,7 @@ export function defaultValidUntil(
 }
 
 /** Whole days from `today` to `validUntil` (negative once expired). */
-export function daysUntilExpiry(validUntil: string, today: string): number {
+export function daysUntilExpiry(validUntil: BusinessDateKey, today: BusinessDateKey): DayCount {
   const a = Date.parse(`${today}T00:00:00Z`);
   const b = Date.parse(`${validUntil}T00:00:00Z`);
   return Math.round((b - a) / 86_400_000);
@@ -184,7 +201,7 @@ export const DEFAULT_ESTIMATE_PREFIX = 'EST';
 /** An estimate prefix: 1–4 letters or digits, not starting with 0. */
 export const ESTIMATE_PREFIX_PATTERN = /^[A-Za-z1-9][A-Za-z0-9]{0,3}$/;
 
-export function isValidEstimatePrefix(prefix: string): boolean {
+export function isValidEstimatePrefix(prefix: EstimatePrefix): boolean {
   return ESTIMATE_PREFIX_PATTERN.test(prefix);
 }
 
@@ -194,8 +211,8 @@ export function isValidEstimatePrefix(prefix: string): boolean {
  * Settings refuses it. `invoicePrefix` is the compact invoice prefix.
  */
 export function estimatePrefixClashes(
-  prefix: string,
-  invoicePrefix: string,
+  prefix: EstimatePrefix,
+  invoicePrefix: EstimatePrefix,
 ): boolean {
   return prefix.toUpperCase() === invoicePrefix.toUpperCase();
 }
@@ -209,10 +226,10 @@ export const ESTIMATE_SEQUENCE_WIDTH = 6;
  * (`estimate_counters`), never `invoice_counters`.
  */
 export function estimateNumber(
-  prefix: string | null | undefined,
-  financialYear: string,
-  sequence: number,
-): string {
+  prefix: EstimatePrefix | null | undefined,
+  financialYear: FinancialYearLabel,
+  sequence: SequenceNumber,
+): EstimateNumberText {
   if (!Number.isSafeInteger(sequence) || sequence < 1) {
     throw new RangeError('Sequence must be a positive integer');
   }
@@ -258,8 +275,8 @@ export type EstimateLineChange = (typeof ESTIMATE_LINE_CHANGES)[number];
 
 /** Compare two money strings/numbers to the paisa: `same`, `up` or `down`. */
 export function priceChange(
-  before: number | string,
-  after: number | string,
+  before: MoneyValue,
+  after: MoneyValue,
 ): 'same' | 'up' | 'down' {
   const a = Math.round(Number(before) * 100);
   const b = Math.round(Number(after) * 100);

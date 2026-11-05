@@ -46,8 +46,7 @@ const before = (
   lineIndex: number,
   kind: string,
   name: string,
-  unit: number,
-  qty: number,
+  [unit, qty]: [number, number],
 ) => ({
   lineIndex,
   kind,
@@ -74,9 +73,9 @@ function estimateRow(over: Record<string, unknown> = {}) {
     updatedAt: new Date('2026-11-04T10:00:00.000Z'),
     pricing: {
       lines: [
-        before(0, 'catalog', 'Kettle', 1000, 2),
-        before(1, 'manual', 'Fitting', 150, 1),
-        before(2, 'catalog', 'Filter', 200, 1),
+        before(0, 'catalog', 'Kettle', [1000, 2]),
+        before(1, 'manual', 'Fitting', [150, 1]),
+        before(2, 'catalog', 'Filter', [200, 1]),
       ],
       totals: { total: '2350.00' },
     },
@@ -217,8 +216,8 @@ describe('preview', () => {
         lines: [STORED[0], STORED[2]],
         pricing: {
           lines: [
-            before(0, 'catalog', 'Kettle', 1000, 2),
-            before(1, 'catalog', 'Filter', 200, 1),
+            before(0, 'catalog', 'Kettle', [1000, 2]),
+            before(1, 'catalog', 'Filter', [200, 1]),
           ],
           totals: { total: '2200.00' },
         },
@@ -359,7 +358,7 @@ describe('convert', () => {
         walkInName: null,
         lines: [STORED[0]],
         pricing: {
-          lines: [before(0, 'catalog', 'Kettle', 1000, 2)],
+          lines: [before(0, 'catalog', 'Kettle', [1000, 2])],
           totals: { total: '2000.00' },
         },
       },

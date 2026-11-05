@@ -66,11 +66,14 @@ const onePath = (ref: EstimateRef) => ({
   params: { path: { businessId: ref.businessId, estimateId: ref.estimateId } },
 });
 
+const isSet = (v: unknown): v is string | number =>
+  (typeof v === 'string' && v !== '') || typeof v === 'number';
+
 /** Only the filters that are set go on the query string. */
 function listQuery(filters: EstimateListFilters): Record<string, string | number> {
   const out: Record<string, string | number> = {};
   for (const [k, v] of Object.entries(filters)) {
-    if (v !== undefined && v !== null && v !== '') out[k] = v as string | number;
+    if (isSet(v)) out[k] = v;
   }
   return out;
 }

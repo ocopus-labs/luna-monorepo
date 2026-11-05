@@ -28,6 +28,13 @@ import type {
   EstimateLineInputDto,
   EstimateTotalsDto,
 } from './dto/estimate.dto';
+import type {
+  Amount,
+  CustomerKey,
+  LineIndex,
+  MessageText,
+  TaxRatePercent,
+} from './estimate-present';
 
 /** A line as stored in `estimates.lines` (the request, validated). */
 export interface StoredEstimateLine {
@@ -48,17 +55,17 @@ export interface StoredEstimatePricing {
   totals: EstimateTotalsDto;
 }
 
-export const lineInvalid = (lineIndex: number, message: string) =>
+export const lineInvalid = (lineIndex: LineIndex, message: MessageText) =>
   new BadRequestException({
     code: 'ESTIMATE_LINE_INVALID',
     message,
     details: { lineIndex },
   });
 
-const estimateInvalid = (message: string) =>
+const estimateInvalid = (message: MessageText) =>
   new BadRequestException({ code: 'ESTIMATE_INVALID', message });
 
-const money = (v: number | null | undefined): string =>
+const money = (v: Amount | null | undefined): string =>
   roundMoney(Number(v) || 0).toFixed(2);
 
 function discountOf(
@@ -68,7 +75,10 @@ function discountOf(
   return n ? { type: n.type, value: n.value } : undefined;
 }
 
-function catalogLine(l: EstimateLineInputDto, i: number): StoredEstimateLine {
+function catalogLine(
+  l: EstimateLineInputDto,
+  i: LineIndex,
+): StoredEstimateLine {
   if (!l.menuItemId) throw lineInvalid(i, 'Pick an item from the catalog.');
   if (l.unitPrice !== undefined || l.taxRate !== undefined) {
     // A catalog line's price and tax come from the catalog, never the client.
@@ -84,7 +94,7 @@ function catalogLine(l: EstimateLineInputDto, i: number): StoredEstimateLine {
 }
 
 /** A typed line's description: no contact details (it is printed and kept). */
-function manualName(l: EstimateLineInputDto, i: number): string {
+function manualName(l: EstimateLineInputDto, i: LineIndex): string {
   const name = l.name
     ? scrubContactDetails(l.name, ESTIMATE_MANUAL_NAME_MAX).trim()
     : '';
@@ -93,7 +103,7 @@ function manualName(l: EstimateLineInputDto, i: number): string {
 }
 
 /** A typed line's price: given, and not on a catalog item. */
-function manualPrice(l: EstimateLineInputDto, i: number): number {
+function manualPrice(l: EstimateLineInputDto, i: LineIndex): number {
   if (l.unitPrice === undefined || l.unitPrice === null) {
     throw lineInvalid(i, 'Give the line a price.');
   }
@@ -104,7 +114,7 @@ function manualPrice(l: EstimateLineInputDto, i: number): number {
 }
 
 /** A GST slab, never an arbitrary percent on a document that shows GST. */
-function manualRate(l: EstimateLineInputDto, i: number): number {
+function manualRate(l: EstimateLineInputDto, i: LineIndex): number {
   const rate = l.taxRate ?? 0;
   if (!(ESTIMATE_MANUAL_TAX_RATES as readonly number[]).includes(rate)) {
     throw lineInvalid(i, 'Pick one of the GST rates.');
@@ -115,8 +125,8 @@ function manualRate(l: EstimateLineInputDto, i: number): number {
 /** At most 100 % of the line, or at most its amount. */
 function manualDiscount(
   l: EstimateLineInputDto,
-  i: number,
-  gross: number,
+  i: LineIndex,
+  gross: Amount,
 ): StoredEstimateLine['discount'] {
   const d = discountOf(l.discount);
   const over =
@@ -125,7 +135,7 @@ function manualDiscount(
   return d;
 }
 
-function manualLine(l: EstimateLineInputDto, i: number): StoredEstimateLine {
+function manualLine(l: EstimateLineInputDto, i: LineIndex): StoredEstimateLine {
   const name = manualName(l, i);
   const unitPrice = manualPrice(l, i);
   const taxRate = manualRate(l, i);
@@ -186,7 +196,7 @@ const extraId = (i: number) => `manual-${i}`;
 export function quoteRequest(
   lines: readonly StoredEstimateLine[],
   discount: { type: 'percentage' | 'fixed'; value: number } | null,
-  customerId: string | null,
+  customerId: CustomerKey | null,
 ): EstimateQuote {
   const items: OrderItemDto[] = [];
   const extra: QuoteExtraLine[] = [];
@@ -239,7 +249,7 @@ function chargedRates(pricing: Pricing): Map<string, number> {
 function catalogDto(
   stored: StoredEstimateLine,
   q: QuoteLine,
-  lineIndex: number,
+  lineIndex: LineIndex,
 ): EstimateLineDto {
   const off = (q.lineDiscountAmount ?? 0) + (q.promotionAmount ?? 0);
   return {
@@ -262,8 +272,8 @@ function catalogDto(
 function manualDto(
   stored: StoredEstimateLine,
   extra: QuoteExtraLine,
-  rate: number | undefined,
-  lineIndex: number,
+  rate: TaxRatePercent | undefined,
+  lineIndex: LineIndex,
 ): EstimateLineDto {
   return {
     lineIndex,

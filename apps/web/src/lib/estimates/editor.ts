@@ -90,10 +90,16 @@ function catalogInput(l: DraftLine): EstimateLineInput | null {
 
 const HSN = /^\d{4,8}$/;
 
+/** A typed price that is a number and not negative, else null. */
+function validPrice(s: string): number | null {
+  const n = num(s);
+  return n !== null && n >= 0 ? n : null;
+}
+
 function manualInput(l: DraftLine): EstimateLineInput | null {
-  const unitPrice = num(l.unitPrice);
+  const unitPrice = validPrice(l.unitPrice);
   const name = l.name.trim();
-  if (!name || unitPrice === null || unitPrice < 0) return null;
+  if (!name || unitPrice === null) return null;
   const discount = discountOf(l);
   const taxCode = l.taxCode.trim();
   return {

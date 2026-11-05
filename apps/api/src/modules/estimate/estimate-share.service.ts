@@ -33,8 +33,11 @@ import {
   dateValue,
   ESTIMATE_SELECT,
   pricingOf,
+  type BusinessKey,
   type EstimateActor,
+  type EstimateKey,
   type EstimateRow,
+  type ShareToken,
 } from './estimate-present';
 import { EstimateService, statusInvalid } from './estimate.service';
 
@@ -124,7 +127,9 @@ export class EstimateShareService {
     return c && !c.erasedAt ? c.name : null;
   }
 
-  private printBusiness(businessId: string): Promise<PrintBusiness | null> {
+  private printBusiness(
+    businessId: BusinessKey,
+  ): Promise<PrintBusiness | null> {
     return this.prisma.business.findUnique({
       where: { id: businessId },
       select: BUSINESS_PRINT_SELECT,
@@ -132,9 +137,9 @@ export class EstimateShareService {
   }
 
   async share(
-    businessId: string,
+    businessId: BusinessKey,
     actor: EstimateActor,
-    id: string,
+    id: EstimateKey,
   ): Promise<EstimateShareResponseDto> {
     await this.estimates.assertMayWrite(businessId, actor);
     const row = await this.estimates.owned(businessId, actor, id);
@@ -181,9 +186,9 @@ export class EstimateShareService {
   }
 
   async pdfOf(
-    businessId: string,
+    businessId: BusinessKey,
     actor: EstimateActor,
-    id: string,
+    id: EstimateKey,
   ): Promise<{ buffer: Buffer; filename: string }> {
     const row = await this.estimates.owned(businessId, actor, id);
     const business = await this.printBusiness(businessId);
@@ -211,7 +216,7 @@ export class EstimateShareService {
   }
 
   /** The estimate behind a live link (by the token's hash), else the one 404. */
-  private async liveRow(token: string, now: Date): Promise<EstimateRow> {
+  private async liveRow(token: ShareToken, now: Date): Promise<EstimateRow> {
     if (!STATEMENT_TOKEN_PATTERN.test(token)) throw linkNotFound();
     // By the token's hash (globally unique): the business comes from the
     // row, never from the request.
@@ -224,14 +229,16 @@ export class EstimateShareService {
   }
 
   /** The business while it may show the link: live, with Estimates on. */
-  private async showingBusiness(businessId: string): Promise<PrintBusiness> {
+  private async showingBusiness(
+    businessId: BusinessKey,
+  ): Promise<PrintBusiness> {
     const business = await this.printBusiness(businessId);
     if (!business || !showsLinks(business)) throw linkNotFound();
     return business;
   }
 
   /** `/e/<token>`: the estimate behind a live link, else the one 404. */
-  async publicView(token: string): Promise<PublicEstimateDto> {
+  async publicView(token: ShareToken): Promise<PublicEstimateDto> {
     const now = new Date();
     const row = await this.liveRow(token, now);
     const business = await this.showingBusiness(row.businessId);
