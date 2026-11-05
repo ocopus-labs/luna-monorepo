@@ -85,6 +85,26 @@
     deviceProfile.setPersonal(data.user.id, { lastBusiness: { id, name, slug, type } });
   });
 
+  // The Android app's home-screen widgets and launcher shortcuts follow the
+  // business on screen (`LunaShell.setWidgetContext`). The role only decides
+  // whether the widget asks for today's money at all; the API decides what
+  // it gets. A shared device's widgets never show money.
+  $effect(() => {
+    if (!IS_SPA || data.outcome !== 'ok' || detectRuntime() !== 'capacitor-android') return;
+    const { id, name, slug, type } = data.context.business;
+    const context = {
+      userId: data.user.id,
+      businessId: id,
+      businessName: name,
+      basePath: tenantBase(type, slug),
+      role: data.context.role ?? '',
+      shared: !!deviceProfile.shared,
+    };
+    void import('$lib/native/luna-shell')
+      .then((shell) => shell.setWidgetContext(context))
+      .catch(() => undefined);
+  });
+
   // Product analytics (PostHog plan §1.3): the business group by id, its
   // type and plan tier, and the role here as an event property.
   useBusinessAnalytics(() =>

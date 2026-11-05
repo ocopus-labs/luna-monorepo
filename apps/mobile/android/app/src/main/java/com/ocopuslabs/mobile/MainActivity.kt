@@ -2,6 +2,7 @@ package com.ocopuslabs.mobile
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
@@ -17,6 +18,12 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.getcapacitor.BridgeActivity
 import com.ocopuslabs.capacitor.device.WebViewGate
+import com.ocopuslabs.mobile.shell.LunaChromeClient
+import com.ocopuslabs.mobile.shell.LunaShellPlugin
+import com.ocopuslabs.mobile.shortcuts.LaunchTarget
+import com.ocopuslabs.mobile.shortcuts.LunaShortcuts
+import com.ocopuslabs.mobile.widgets.WidgetRefreshWorker
+import com.ocopuslabs.mobile.widgets.WidgetStore
 
 /**
  * The Luna staff app shell (NAT-03): Capacitor's BridgeActivity around the
@@ -31,6 +38,29 @@ import com.ocopuslabs.capacitor.device.WebViewGate
 class MainActivity : BridgeActivity() {
     private var gated = false
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // The shell's own plugin (permissions, widgets, shortcuts); it lives in
+        // this module, so capacitor.plugins.json doesn't list it.
+        registerPlugin(LunaShellPlugin::class.java)
+        super.onCreate(savedInstanceState)
+        reportLaunchTarget(intent)
+        // Shortcuts: publish the defaults (and the last business) off the first frame.
+        val app = applicationContext
+        Thread({ LunaShortcuts.publish(app, WidgetStore(app).context()?.businessName) }, "luna-shortcuts").start()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        reportLaunchTarget(intent)
+    }
+
+    /** A shortcut, widget or tile opened the app: rank it for the launcher's suggestions. */
+    private fun reportLaunchTarget(launch: Intent?) {
+        val uri = launch?.data ?: return
+        if (uri.scheme != packageName || uri.host != "go") return
+        LaunchTarget.entries.firstOrNull { it.key == uri.lastPathSegment }?.let { LunaShortcuts.reportUsed(this, it) }
+    }
+
     /** BridgeActivity.onCreate calls this to create the bridge and load the SPA. */
     override fun load() {
         val webView = WebViewGate.status(this)
@@ -40,6 +70,9 @@ class MainActivity : BridgeActivity() {
             return
         }
         super.load()
+        // Location for "Use my location": grant the page's request from the
+        // Android permission the web layer already asked for (approximate counts).
+        bridge?.let { it.webView.webChromeClient = LunaChromeClient(it) }
         // The cold-start benchmark build reads its timing mark over DevTools;
         // Capacitor only allows that in debuggable builds.
         if (BuildConfig.BUILD_TYPE == "benchmark") WebView.setWebContentsDebuggingEnabled(true)
@@ -69,6 +102,12 @@ class MainActivity : BridgeActivity() {
 
     override fun onResume() {
         super.onResume()
+        // The widgets show today's figures as of now when the app is opened.
+        // Off the main thread: the first WorkManager.getInstance initialises it.
+        if (!gated) {
+            val app = applicationContext
+            Thread({ WidgetRefreshWorker.refreshSoon(app) }, "luna-widgets").start()
+        }
         // Back from the Play Store after updating: re-check, and start for real.
         if (gated && WebViewGate.status(this).supported) recreate()
     }

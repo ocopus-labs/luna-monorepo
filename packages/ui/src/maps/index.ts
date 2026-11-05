@@ -75,7 +75,9 @@ export {
 export {
   locateDevice,
   locateFailureMessage,
+  setLocateGate,
   type LocateFailure,
+  type LocateGate,
   type LocateResult,
 } from './locate';
 export type { MapboxModule } from './engine';

@@ -46,6 +46,39 @@ class DeviceCredentials(context: Context) {
         0L
     }
 
+    /**
+     * A small value the app module keeps for native code (the home-screen
+     * widgets' last figures), sealed with the same Keystore AES-GCM key as
+     * the offline vault, bound to its entry name. Keys must start with
+     * `app.` so they can never collide with the vault's own entries. A value
+     * that no longer opens reads as null.
+     */
+    fun readSealed(key: String): String? = try {
+        SealedPrefs(app).get(appKey(key))
+    } catch (e: Exception) {
+        null
+    }
+
+    fun writeSealed(key: String, value: String): Boolean = try {
+        SealedPrefs(app).put(appKey(key), value)
+        true
+    } catch (e: Exception) {
+        false
+    }
+
+    fun removeSealed(key: String) {
+        try {
+            SealedPrefs(app).remove(appKey(key))
+        } catch (e: Exception) {
+            // Nothing stored.
+        }
+    }
+
+    private fun appKey(key: String): String {
+        require(key.startsWith("app.") && key.length <= 64) { "sealed app keys start with app." }
+        return key
+    }
+
     companion object {
         internal const val DEVICE_PREFS = "ocopus.device"
         internal const val KEY_DEVICE_ID = "device.id"

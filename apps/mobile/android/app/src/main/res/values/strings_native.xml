@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Native shell words: notification categories, widgets, shortcuts, the
+     Quick Settings tile. hi/mr in values-hi, values-mr (need native review). -->
+<resources>
+    <!-- Notification categories (NotificationChannels.kt; ids in @ocopus/domain push.ts). -->
+    <string name="channel_orders">New orders</string>
+    <string name="channel_orders_description">New QR and online orders, orders waiting for someone to accept them, orders ready and table calls.</string>
+    <string name="channel_approvals">Approvals</string>
+    <string name="channel_approvals_description">A till asks you to approve a discount, void or refund.</string>
+    <string name="channel_stock">Stock alerts</string>
+    <string name="channel_stock_description">Low stock and stock count differences.</string>
+    <string name="channel_summaries">Daily summary</string>
+    <string name="channel_summaries_description">Yesterday\'s summary is ready.</string>
+    <string name="channel_device">General</string>
+    <string name="channel_device_description">A till, printer or the app needs attention, and anything else.</string>
+
+    <!-- Widgets (WidgetRenderer.kt). -->
+    <string name="widget_today_name">Today\'s sales</string>
+    <string name="widget_today_description">Net sales today against the same day last week, bills and average bill. Owners and managers, on their own phone.</string>
+    <string name="widget_orders_name">Orders</string>
+    <string name="widget_orders_description">Open orders and orders waiting to be accepted.</string>
+    <string name="widget_actions_name">Quick actions</string>
+    <string name="widget_actions_description">New sale, scan a barcode, orders.</string>
+    <string name="widget_today_title">Today</string>
+    <string name="widget_orders_title">Orders</string>
+    <string name="widget_title_with_business">%1$s · %2$s</string>
+    <string name="widget_loading">Getting the latest…</string>
+    <string name="widget_signed_out">Sign in to Luna to see this.</string>
+    <string name="widget_no_business">Open a business in Luna to see it here.</string>
+    <string name="widget_today_not_allowed">Sales figures are for owners and managers on their own phone.</string>
+    <string name="widget_orders_not_allowed">You can\'t see orders for this business.</string>
+    <string name="widget_update_app">Update Luna to see the latest.</string>
+    <string name="widget_offline">Offline. Shows when there\'s a connection.</string>
+    <string name="widget_updated">Updated %1$s</string>
+    <string name="widget_updated_offline">Offline · updated %1$s</string>
+    <string name="widget_today_up">▲ %1$s vs last %2$s</string>
+    <string name="widget_today_down">▼ %1$s vs last %2$s</string>
+    <string name="widget_today_flat">Same as last %1$s</string>
+    <string name="widget_today_new">No sales last %1$s</string>
+    <plurals name="widget_today_bills">
+        <item quantity="one">%d bill</item>
+        <item quantity="other">%d bills</item>
+    </plurals>
+    <string name="widget_today_average">Avg %1$s</string>
+    <string name="widget_today_spoken">Net sales today %1$s, %2$s. %3$s. %4$s</string>
+    <string name="widget_orders_open">Open</string>
+    <string name="widget_orders_to_accept">To accept</string>
+    <string name="widget_orders_spoken">%1$d open orders, %2$d waiting to be accepted</string>
+    <string name="widget_preview_today_value" translatable="false">₹24,680</string>
+    <string name="widget_preview_today_delta" translatable="false" formatted="false">▲ 12% vs last Tue</string>
+    <string name="widget_preview_orders_open" translatable="false">8</string>
+    <string name="widget_preview_orders_to_accept" translatable="false">2</string>
+
+    <!-- Launcher shortcuts, the quick actions widget and the Quick Settings tile. -->
+    <string name="shortcut_new_sale">New sale</string>
+    <string name="shortcut_new_sale_long">Start a new sale</string>
+    <string name="shortcut_scan">Scan</string>
+    <string name="shortcut_scan_long">Scan a barcode</string>
+    <string name="shortcut_orders">Orders</string>
+    <string name="shortcut_orders_long">Open orders</string>
+    <string name="shortcut_business_long">Open %1$s</string>
+</resources>

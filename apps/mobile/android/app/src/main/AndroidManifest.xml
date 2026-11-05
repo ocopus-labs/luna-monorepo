@@ -100,6 +100,58 @@
                 tools:node="remove" />
         </provider>
 
+        <!-- Home-screen widgets (WidgetProviders.kt): RemoteViews, refreshed by
+             WidgetRefreshWorker. Not exported beyond the launcher's broadcasts. -->
+        <receiver
+            android:name=".widgets.TodayWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_today_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.OrdersWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_orders_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_orders_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.ActionsWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_actions_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_actions_info" />
+        </receiver>
+
+        <!-- Quick Settings tile "New sale" (NewSaleTileService). The permission
+             here is the one the system holds to bind it; the app asks for nothing. -->
+        <service
+            android:name=".shortcuts.NewSaleTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_action_new_sale"
+            android:label="@string/shortcut_new_sale"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="false" />
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -134,4 +186,13 @@
          Optional: tills without a camera still install. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- "Use my location" on a map pin (MAP-2 PinPicker / LocationField):
+         foreground only, asked from the tap after the app says why
+         ($lib/native/permissions.ts). Never ACCESS_BACKGROUND_LOCATION.
+         Optional: devices without location hardware still install. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
 </manifest>

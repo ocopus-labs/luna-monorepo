@@ -139,15 +139,65 @@ export function resolveDeepLink(raw: string): DeepLinkAction {
       error: url.searchParams.get('error'),
     };
   }
-  // The desktop app's own scheme (TAURI-04): `ocopus://pair/<code>` and
-  // `ocopus://invite/<token>` open those screens; nothing else navigates.
+  const own = appSchemeLink(url);
+  if (own) return own;
+  if (url.protocol !== 'https:') return { kind: 'ignore' };
+  return { kind: 'navigate', path: `${url.pathname}${url.search}${url.hash}` || '/' };
+}
+
+/**
+ * A link on one of the apps' own schemes, or null for anything else:
+ * - the desktop app's (TAURI-04): `ocopus://pair/<code>` and
+ *   `ocopus://invite/<token>` open those screens; nothing else navigates;
+ * - a launcher shortcut, home-screen widget or Quick Settings tile on
+ *   Android: `<applicationId>://go/<target>`, sent explicitly to the app's
+ *   activity. Only the allow-listed targets; `/start` picks the business and
+ *   checks access.
+ */
+const WEB_PROTOCOLS = new Set(['https:', 'http:']);
+
+function appSchemeLink(url: URL): DeepLinkAction | null {
   if (url.protocol === `${DESKTOP_SCHEME}:`) {
     return DESKTOP_LINK_HOSTS.has(url.host)
       ? { kind: 'navigate', path: `/${url.host}${url.pathname}${url.search}` }
       : { kind: 'ignore' };
   }
-  if (url.protocol !== 'https:') return { kind: 'ignore' };
-  return { kind: 'navigate', path: `${url.pathname}${url.search}${url.hash}` || '/' };
+  const goLink = url.host === 'go' && !WEB_PROTOCOLS.has(url.protocol);
+  if (!goLink) return null;
+  const target = url.pathname.replace(/^\/+/, '');
+  return isLaunchTarget(target)
+    ? { kind: 'navigate', path: `/start?go=${target}` }
+    : { kind: 'ignore' };
+}
+
+/**
+ * Where a shortcut, widget or tile may open the app (`LaunchTarget` in
+ * apps/mobile; `apps/mobile/test/native-parity.test.ts` keeps them equal).
+ */
+export const LAUNCH_TARGETS = ['home', 'new-sale', 'scan', 'orders', 'today'] as const;
+export type LaunchTarget = (typeof LAUNCH_TARGETS)[number];
+
+export function isLaunchTarget(value: unknown): value is LaunchTarget {
+  return (LAUNCH_TARGETS as readonly unknown[]).includes(value);
+}
+
+/**
+ * The screen a launch target opens in a business (`base` = its tenant base
+ * path), or null for the business's usual landing screen.
+ */
+export function launchTargetPath(base: string, target: LaunchTarget): string | null {
+  switch (target) {
+    case 'new-sale':
+      return `${base}/pos`;
+    case 'scan':
+      return `${base}/pos?scan=1`;
+    case 'orders':
+      return `${base}/orders`;
+    case 'today':
+      return `${base}/owner`;
+    default:
+      return null;
+  }
 }
 
 /** Whether an API response says this app build is below the minimum (tauri-offline-brief §3.12). */

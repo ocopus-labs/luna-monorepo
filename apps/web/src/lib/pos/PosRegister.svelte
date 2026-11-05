@@ -135,7 +135,7 @@
   } from '@ocopus/ui';
   import { STAFF_MAX_DISCOUNT_PERCENT } from '@ocopus/validation';
   import { onMount, tick, untrack } from 'svelte';
-  import { goto } from '$app/navigation';
+  import { afterNavigate, goto, replaceState } from '$app/navigation';
   import { MediaQuery } from 'svelte/reactivity';
   import type { ShellNav } from '$lib/nav/tenant-nav';
   import { browserStaffClient } from '$lib/session/staff';
@@ -331,6 +331,16 @@
    */
   const posLayout = $derived(posLayoutFor(page.businessType));
   let cameraOpen = $state(false);
+  // A "Scan" shortcut, widget or tile in the Android app (`/start?go=scan`)
+  // lands on `?scan=1`: open the camera once, then drop the flag. On every
+  // arrival, not only mount: the till may already be on screen.
+  afterNavigate(() => {
+    const url = new URL(location.href);
+    if (url.searchParams.get('scan') !== '1') return;
+    url.searchParams.delete('scan');
+    replaceState(url, {});
+    if (posLayout.codeSearch && !readOnly) cameraOpen = true;
+  });
   let returnOpen = $state(false);
   /** RX-48: "Sell gift voucher" from the till's menu (online only). */
   let voucherSaleOpen = $state(false);

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { backAction, hasInAppHistory, isClientTooOld, isRootPath, resolveDeepLink } from './shell';
+import {
+  backAction,
+  hasInAppHistory,
+  isClientTooOld,
+  isRootPath,
+  launchTargetPath,
+  resolveDeepLink,
+} from './shell';
 
 describe('hardware back button (NAT-03)', () => {
   it('treats sign-in, the account home and a business home as roots', () => {
@@ -144,5 +151,35 @@ describe('426 (tauri-offline-brief §3.12)', () => {
   it('only 426 means the app build is too old', () => {
     expect(isClientTooOld(426)).toBe(true);
     expect(isClientTooOld(401)).toBe(false);
+  });
+});
+
+describe('shortcuts, widgets and the Quick Settings tile (go links)', () => {
+  it('sends an allow-listed target to /start, which picks the business', () => {
+    expect(resolveDeepLink('com.ocopuslabs.luna://go/new-sale')).toEqual({
+      kind: 'navigate',
+      path: '/start?go=new-sale',
+    });
+    expect(resolveDeepLink('com.ocopuslabs.luna.spike://go/orders')).toEqual({
+      kind: 'navigate',
+      path: '/start?go=orders',
+    });
+  });
+
+  it('ignores anything else on the go host', () => {
+    expect(resolveDeepLink('com.ocopuslabs.luna://go/admin')).toEqual({ kind: 'ignore' });
+    expect(resolveDeepLink('com.ocopuslabs.luna://go/new-sale/../admin')).toEqual({
+      kind: 'ignore',
+    });
+    expect(resolveDeepLink('com.ocopuslabs.luna://go/')).toEqual({ kind: 'ignore' });
+  });
+
+  it('maps each target to a screen of the business', () => {
+    const base = '/restaurant/cafe-luna';
+    expect(launchTargetPath(base, 'new-sale')).toBe(`${base}/pos`);
+    expect(launchTargetPath(base, 'scan')).toBe(`${base}/pos?scan=1`);
+    expect(launchTargetPath(base, 'orders')).toBe(`${base}/orders`);
+    expect(launchTargetPath(base, 'today')).toBe(`${base}/owner`);
+    expect(launchTargetPath(base, 'home')).toBeNull();
   });
 });

@@ -10,6 +10,7 @@ import com.ocopuslabs.capacitor.hub.HubLinkState
 import com.ocopuslabs.capacitor.hub.HubRuntime
 import com.ocopuslabs.capacitor.store.BackgroundDrain
 import com.ocopuslabs.capacitor.store.DrainCredentials
+import com.ocopuslabs.mobile.notify.NotificationChannels
 
 /**
  * The app process (NAT-12, NAT-13): composes the plugins, which don't depend
@@ -56,6 +57,9 @@ class LunaApplication : Application(), Configuration.Provider {
         HubRuntime.credentials = ::hubCredentials
         // Last, once the drain is wired: a worker WorkManager reschedules can run.
         Thread({ WorkManager.getInstance(this) }, "luna-work-init").start()
+        // Notification categories exist (named in the device's language) before
+        // FCM can deliver anything, even if the WebView never started.
+        Thread({ NotificationChannels.ensure(this) }, "luna-channels").start()
     }
 
     private fun drainCredentials(context: Context): DrainCredentials {

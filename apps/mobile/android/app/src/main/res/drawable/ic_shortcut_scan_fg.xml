@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher shortcut foreground (108dp adaptive canvas, glyph in the 48dp centre). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:translateX="36" android:translateY="36" android:scaleX="1.5" android:scaleY="1.5">
+        <path
+            android:fillColor="#FF151719"
+            android:pathData="M3,5h2v14H3zM6,5h1v14H6zM8,5h3v14H8zM12,5h1v14h-1zM14,5h2v14h-2zM17,5h1v14h-1zM19,5h2v14h-2z" />
+    </group>
+</vector>

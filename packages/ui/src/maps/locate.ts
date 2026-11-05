@@ -9,7 +9,9 @@
  */
 import { m } from '@ocopus/i18n/messages';
 
-export type LocateFailure = 'denied' | 'unavailable' | 'timeout' | 'insecure' | 'unsupported';
+/** `not-allowed`: the app (not a browser site) isn't allowed location; see the app's own settings. */
+export type LocateFailure =
+  'denied' | 'not-allowed' | 'unavailable' | 'timeout' | 'insecure' | 'unsupported';
 
 export type LocateResult =
   { ok: true; lat: number; lng: number; accuracy: number } | { ok: false; reason: LocateFailure };
@@ -48,12 +50,27 @@ function attempt(geo: Geo, options: PositionOptions): Promise<LocateResult> {
   });
 }
 
+/**
+ * Runs before the browser is asked: the Android app shows why it wants the
+ * location and asks Android first (`apps/web` `$lib/native`), so the
+ * WebView's request is already allowed. Resolves null to go on, or why not.
+ */
+export type LocateGate = () => Promise<LocateFailure | null>;
+let gate: LocateGate | null = null;
+
+/** The app shell installs its permission step once; null removes it. */
+export function setLocateGate(next: LocateGate | null): void {
+  gate = next;
+}
+
 export async function locateDevice(
   geo: Geo | undefined = typeof navigator !== 'undefined' ? navigator.geolocation : undefined,
   secure: boolean = typeof window === 'undefined' || window.isSecureContext,
 ): Promise<LocateResult> {
   if (!secure) return { ok: false, reason: 'insecure' };
   if (!geo) return { ok: false, reason: 'unsupported' };
+  const refused = gate ? await gate() : null;
+  if (refused) return { ok: false, reason: refused };
   const precise = await attempt(geo, PRECISE);
   if (precise.ok || precise.reason === 'denied') return precise;
   const coarse = await attempt(geo, COARSE);
@@ -66,6 +83,8 @@ export function locateFailureMessage(reason: LocateFailure): string {
   switch (reason) {
     case 'denied':
       return m.store_location_denied();
+    case 'not-allowed':
+      return m.store_location_not_allowed_app();
     case 'unavailable':
       return m.store_location_unavailable();
     case 'insecure':

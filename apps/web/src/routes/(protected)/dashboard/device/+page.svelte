@@ -273,6 +273,20 @@
     </div>
   </SettingsGroup>
 
+  {#if !desktop}
+    <!-- Android app permissions, each asked only when first needed. -->
+    <SettingsGroup
+      class="pb-8"
+      id="device-permissions"
+      title={m.device_perm_page_title()}
+      description={m.device_perm_group_description()}
+    >
+      <Button href="/dashboard/device/permissions" variant="outline" class="self-start">
+        {m.device_perm_review()}<Icon name="chevron-right" size={16} />
+      </Button>
+    </SettingsGroup>
+  {/if}
+
   {#if shared && kioskMode && kiosk}
     <SettingsGroup
       class="pb-8"

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget colours from packages/brand (ink #151719, chalk, lime) and the web
+     status tokens; dark pairs in values-night/widget_colors.xml. Text pairs
+     are at least 4.5:1 on the surface. -->
+<resources>
+    <color name="widget_surface">#FAFAF7</color>
+    <color name="widget_action">#EEEEE7</color>
+    <color name="widget_ink">#151719</color>
+    <color name="widget_muted">#5B6167</color>
+    <color name="widget_up">#1D6B36</color>
+    <color name="widget_down">#B42318</color>
+    <color name="widget_attention">#9A4A00</color>
+</resources>
