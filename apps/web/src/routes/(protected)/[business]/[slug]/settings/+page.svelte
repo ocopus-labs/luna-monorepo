@@ -12,14 +12,17 @@
     type SettingsBusiness,
   } from '@ocopus/client-core';
   import {
-    INDIAN_PINCODE_PATTERN,
-    INDIAN_STATES,
     RETENTION,
     defaultOrderTypeFor,
     type PosDefaultOrderType,
   } from '@ocopus/domain/browser';
   import { orderTypeLabel } from '$lib/i18n/labels';
   import LocationPicker from '$lib/store/LocationPicker.svelte';
+  import { LocationField, type AddressFields, type LocationValue } from '@ocopus/ui/maps';
+  import { mapboxSetup } from '$lib/maps/provider';
+  import { indianLocationErrors } from '$lib/maps/location-errors';
+  import { recentPlacesStore } from '$lib/maps/recent-places';
+  import { page } from '$app/state';
   import {
     Button,
     Combobox,
@@ -182,8 +185,10 @@
         if (name.length < 2) e.name = m.settings_general_err_name_short();
         else if (name.length > 100) e.name = m.settings_keep_to({ max: 100 });
         if (d.description.length > 500) e.description = m.settings_keep_to({ max: 500 });
-        if (d.postalCode && !INDIAN_PINCODE_PATTERN.test(d.postalCode.trim()))
-          e.postalCode = m.settings_general_err_pincode();
+        // MAP-2: the shared Indian address rules (indianAddressSchema); all optional here.
+        const place = indianLocationErrors(addressOf(d), { required: false });
+        if (place.pincode) e.postalCode = place.pincode;
+        if (place.state) e.state = place.state;
         if (d.email && !EMAIL.test(d.email.trim())) e.email = m.settings_general_err_email();
         if (d.website && !/^https?:\/\/\S+\.\S+/.test(d.website.trim()))
           e.website = m.settings_general_err_url();
@@ -325,7 +330,33 @@
   const re = $derived(returns.visibleErrors);
 
   const zones = $derived(timezoneOptions());
-  const stateOptions = INDIAN_STATES.map((s) => ({ value: s.name, label: s.name }));
+  // MAP-2: the address and pin are one `LocationField` (search → pin →
+  // prefilled parts). The business keeps street/city/state/pincode + pin;
+  // `placeId`/`source`/`accuracyM` live only in the field until MAP-3's
+  // migration stores them.
+  const mapbox = mapboxSetup();
+  const userId = page.data.user?.id as string | undefined;
+  const recentPlaces = userId ? recentPlacesStore(userId, ws.businessId) : null;
+  const ADDRESS_FIELDS = ['line1', 'city', 'state', 'pincode'] as const;
+  let locationMeta = $state<Pick<LocationValue, 'placeId' | 'source' | 'accuracyM'>>({
+    placeId: null,
+    source: 'typed',
+    accuracyM: null,
+  });
+  function addressOf(d: Identity): AddressFields {
+    return { line1: d.street, landmark: '', area: '', city: d.city, state: d.state, pincode: d.postalCode };
+  }
+  const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
+  function setLocation(v: LocationValue) {
+    const d = identity.draft;
+    if (!d) return;
+    d.street = v.address.line1;
+    d.city = v.address.city;
+    d.state = v.address.state;
+    d.postalCode = v.address.pincode;
+    d.pin = v.at ? { lat: round6(v.at.lat), lng: round6(v.at.lng) } : null;
+    locationMeta = { placeId: v.placeId, source: v.source, accuracyM: v.accuracyM };
+  }
   const typeLabel = $derived(business.data ? businessTypeLabel(business.data.type) : '');
 
   // Logo: applied at once (D13), independent of the form.
@@ -431,6 +462,7 @@
             </SettingRow>
           {/if}
         {:else if identity.draft}
+          {@const d = identity.draft}
           <ConflictAlert form={identity} />
           <SettingRow label={m.settings_general_business_name()} layout="stacked" error={ie.name}>
             {#snippet control()}
@@ -457,58 +489,33 @@
               />
             {/snippet}
           </SettingRow>
-          <div class="@container flex flex-col gap-4 py-4">
-            <Field.Root>
-              <Field.Label>{m.settings_general_street()}</Field.Label>
-              <Input
-                bind:value={identity.draft.street}
-                autocomplete="street-address"
-                maxlength={255}
-              />
-            </Field.Root>
-            <div class="grid gap-4 @[30rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_7rem]">
-              <Field.Root>
-                <Field.Label>{m.settings_general_city()}</Field.Label>
-                <Input
-                  bind:value={identity.draft.city}
-                  autocomplete="address-level2"
-                  maxlength={100}
-                />
-              </Field.Root>
-              <Field.Root>
-                <Field.Label>{m.settings_general_state()}</Field.Label>
-                <Select
-                  options={stateOptions}
-                  placeholder={m.settings_general_state_placeholder()}
-                  bind:value={identity.draft.state}
-                />
-              </Field.Root>
-              <Field.Root invalid={!!ie.postalCode}>
-                <Field.Label>{m.settings_general_pincode()}</Field.Label>
-                <Input
-                  bind:value={identity.draft.postalCode}
-                  inputmode="numeric"
-                  maxlength={6}
-                  autocomplete="postal-code"
-                />
-                <Field.Error message={ie.postalCode} />
-              </Field.Root>
-            </div>
-            <p class="text-xs text-muted-foreground">{m.settings_u4_general_country()}</p>
-          </div>
           <div class="flex flex-col gap-2 py-4">
             <p class="text-sm font-medium text-foreground">{m.settings_general_pin()}</p>
             <p class="text-[0.8125rem] leading-5 text-muted-foreground">
               {m.settings_general_pin_hint()}
             </p>
-            <LocationPicker
-              value={identity.draft.pin}
-              onChange={(at) => identity.draft && (identity.draft.pin = at)}
+            <LocationField
+              value={{ address: addressOf(d), at: d.pin, ...locationMeta }}
+              onChange={setLocation}
+              token={mapbox?.token ?? ''}
+              style={mapbox?.style ?? null}
+              bias={{ country: 'IN', proximity: d.pin }}
               label={m.settings_general_pin()}
-              hint={m.settings_u4_general_pin_tap()}
-              class="h-56"
-              mapbox
-            />
+              fields={ADDRESS_FIELDS}
+              errors={{ pincode: ie.postalCode, state: ie.state }}
+              recent={recentPlaces}
+            >
+              {#snippet fallbackMap()}
+                <LocationPicker
+                  value={d.pin}
+                  onChange={(at) => identity.draft && (identity.draft.pin = at)}
+                  label={m.settings_general_pin()}
+                  hint={m.settings_u4_general_pin_tap()}
+                  class="h-56"
+                />
+              {/snippet}
+            </LocationField>
+            <p class="text-xs text-muted-foreground">{m.settings_u4_general_country()}</p>
           </div>
           <SettingRow label={m.common_phone()} error={ie.phone}>
             {#snippet control()}

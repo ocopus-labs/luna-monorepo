@@ -2,19 +2,17 @@
   import { locateDevice, locateFailureMessage } from './locate-device';
   import { Button, Icon } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
-  import { mapboxSetup } from '$lib/maps/provider';
   import LeafletPinMap from './LeafletPinMap.svelte';
-  import MapboxPinMap from './MapboxPinMap.svelte';
 
   /**
    * The location pin (PRD 06 ONL-FR-65, D14): a map with a draggable pin,
    * tap to move it, arrow keys to nudge it, and "Use my location" (asked
    * only on tap). If the map fails, "Use my location" still works.
    *
-   * The map is Leaflet (`LeafletPinMap`) unless the caller opts in with
-   * `mapbox` and a Mapbox token is set (MAP-1: the business location in
-   * Settings; MAP-3/MAP-4 move the other callers): then `MapboxPinMap`,
-   * which loads the map only when the person asks to move the pin.
+   * The map is Leaflet (`LeafletPinMap`; with a Mapbox token it draws
+   * Mapbox raster tiles, MAP-1). The Mapbox surfaces use `LocationField` /
+   * `PinPicker` from `@ocopus/ui/maps` instead (MAP-2: Settings › General;
+   * MAP-4 moves the guest callers).
    */
   interface LatLng {
     lat: number;
@@ -31,8 +29,6 @@
     label?: string;
     /** The line over an empty map (default: the guest's "where we should deliver"). */
     hint?: string;
-    /** Draw with Mapbox when a token is configured (else Leaflet). */
-    mapbox?: boolean;
   }
 
   let {
@@ -42,10 +38,8 @@
     class: className = 'h-56',
     label: labelProp,
     hint,
-    mapbox = false,
   }: Props = $props();
   const label = $derived(labelProp ?? m.store_location_label());
-  const setup = $derived(mapbox ? mapboxSetup() : null);
 
   const NUDGE = 0.00018; // ~20 m
 
@@ -89,27 +83,15 @@
   <!-- Keys from the focused map bubble here: the arrow keys nudge the pin. -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="relative isolate overflow-hidden rounded-2xl border border-border bg-muted" onkeydown={nudge}>
-    {#if setup}
-      <MapboxPinMap
-        {setup}
-        {value}
-        onPick={set}
-        {readonly}
-        class={className}
-        label={readonly ? label : m.store_location_map_keys({ label })}
-        hint={hint ?? m.store_location_tap()}
-      />
-    {:else}
-      <LeafletPinMap
-        {value}
-        onPick={set}
-        {readonly}
-        class={className}
-        label={readonly ? label : m.store_location_help({ label })}
-        hint={hint ?? m.store_location_tap()}
-        onTilesFailed={() => (tilesFailed = true)}
-      />
-    {/if}
+    <LeafletPinMap
+      {value}
+      onPick={set}
+      {readonly}
+      class={className}
+      label={readonly ? label : m.store_location_help({ label })}
+      hint={hint ?? m.store_location_tap()}
+      onTilesFailed={() => (tilesFailed = true)}
+    />
   </div>
   {#if !readonly}
     <div class="flex flex-wrap items-center gap-3">

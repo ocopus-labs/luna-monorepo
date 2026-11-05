@@ -211,6 +211,20 @@ export const STORAGE_KEYS = {
     pii: false,
     clearOn: 'logout',
   },
+  /**
+   * MAP-2: the places this person picked in place search, per business
+   * (`businessScoped`): one-line label, point and Mapbox's place id, at most
+   * 5. Staff only (the business's own addresses; never a guest's or
+   * customer's): cleared on sign-out, 90 days.
+   */
+  mapsRecent: {
+    name: 'maps-recent',
+    storage: 'local',
+    scope: 'user',
+    pii: true,
+    clearOn: 'logout',
+    maxAgeMs: 90 * 24 * 60 * 60 * 1000,
+  },
   /** `?plan=` from pricing (PRD 01 AUTH-FR-10), 7 days. */
   planIntent: {
     name: 'plan-intent',

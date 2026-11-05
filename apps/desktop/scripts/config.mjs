@@ -60,7 +60,9 @@ export function parsePosthogOrigin(key, host) {
 
 /**
  * Mapbox GL JS's origins (maps-plan MAP-1): styles, vector tiles, fonts and
- * sprites from the API host, its event endpoint. Static previews and the
+ * sprites from the API host, its event endpoint. MAP-2's place search
+ * (Search Box, `/search/searchbox/v1`) and reverse geocode (Geocoding v6,
+ * `/search/geocode/v6`) are on the same API host, so nothing more is needed. Static previews and the
  * Leaflet raster tiles are images (`img-src` already allows https); its
  * worker is a blob (`worker-src 'self' blob:`).
  */
