@@ -23,5 +23,5 @@
   />
   <RouteLine path={[PUNE, RIDER]} label="Route from the outlet to the rider, 1.4 km" />
   <MapMarker at={PUNE} label="Outlet" shape="pin" onclick={onMarker} />
-  <MapMarker at={RIDER} label="Rider" tone="info" />
+  <MapMarker at={RIDER} label="Rider" tone="info" pulse />
 </MapView>

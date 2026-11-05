@@ -42,7 +42,7 @@
       />
       <RouteLine path={PATH} label="Route from the outlet to the rider, 1.8 km" />
       <MapMarker at={OUTLET} label="Outlet" shape="pin" onclick={() => {}} />
-      <MapMarker at={RIDER} label="Rider" tone="info" />
+      <MapMarker at={RIDER} label="Rider (live)" pulse />
     </MapView>
   {/snippet}
 </Story>

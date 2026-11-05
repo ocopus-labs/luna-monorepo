@@ -49,7 +49,7 @@
           type: 'line',
           source,
           layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': c.casing, 'line-width': width + 4 },
+          paint: { 'line-color': c.casing, 'line-width': width + 4, 'line-emissive-strength': 1 },
         },
         {
           id: line,
@@ -59,6 +59,8 @@
           paint: {
             'line-color': c.line,
             'line-width': width,
+            // Our token colour as is: Standard's night light would dim it.
+            'line-emissive-strength': 1,
             ...(dashed ? { 'line-dasharray': [1.5, 1.5] } : {}),
           },
         },

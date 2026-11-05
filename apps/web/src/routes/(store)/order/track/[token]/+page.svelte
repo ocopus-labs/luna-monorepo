@@ -1,6 +1,6 @@
 <script lang="ts">
   import { liveOrders } from '$lib/store/live-orders.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { page } from '$app/state';
   import { storePath } from '$lib/guest-host';
   import {
@@ -66,6 +66,9 @@
   } from '@ocopus/client-core';
   import { selfReportSchema } from '@ocopus/validation';
   import TrackerMap from '$lib/store/TrackerMap.svelte';
+  import { DeliveryTracking } from '$lib/store/delivery-tracking.svelte';
+  import { trackingView } from '$lib/store/delivery-tracking';
+  import { mapboxSetup } from '$lib/maps/provider';
   import CallStaffButton from '$lib/store/CallStaffButton.svelte';
   import { guestAnalytics } from '$lib/store/guest-analytics.svelte';
   import CallStrip from '$lib/store/CallStrip.svelte';
@@ -154,6 +157,15 @@
   // Delivery orders put the drop-area map beside the sheet on desktop; every
   // other order is one centred column (brief §5.1, as the waitlist tracker).
   const hasMap = $derived(order?.orderType === 'delivery' && !!order.deliveryArea);
+  // MAP-5: the rider's live part (route, ETA summary, a polite live region),
+  // fed by this page's poll; paused while the tab is hidden.
+  const tracking = new DeliveryTracking({ token: mapboxSetup()?.token ?? null });
+  $effect(() => {
+    const view = order ? trackingView(order) : null;
+    // The update reads and writes the tracker's own state: only `order` drives this.
+    untrack(() => tracking.update(view));
+  });
+  onMount(() => tracking.watchVisibility());
   /** A table-QR order: paid at the end, its own steps and pay section. */
   const tableQr = $derived(!!order && isTableQrOrder(order));
   // Call staff from a table-QR order's tracker (restroiq-gaps-brief §2.5):
@@ -742,23 +754,26 @@
         <TrackerMap
           area={order.deliveryArea}
           outlet={order.outlet}
-          rider={order.isTerminal ? null : order.riderLocation}
+          rider={tracking.view?.rider ?? null}
+          path={tracking.path}
+          summary={tracking.summary}
           class="h-[44dvh] lg:h-dvh"
         />
-        {#if order.riderLocation && !order.isTerminal}
+        <p class="sr-only" role="status" aria-live="polite" data-testid="tracker-live-region">{tracking.announcement}</p>
+        {#if tracking.view?.phase === 'on_the_way' && tracking.view.rider}
+          <!-- MAP-5: the ETA line ("Arriving in about 8 minutes · rider 1.2 km away"); the live region below says it politely. -->
           <p
-            class="absolute top-[max(0.75rem,env(safe-area-inset-top))] left-3 z-[600] flex items-center gap-2 rounded-full bg-background/95 px-3 py-1.5 text-sm font-medium shadow-md"
+            class="absolute top-[max(0.75rem,env(safe-area-inset-top))] right-16 left-3 z-[600] flex w-fit max-w-[calc(100%-5rem)] items-center gap-2 rounded-2xl bg-background/95 px-3 py-1.5 text-sm font-medium text-pretty shadow-md"
             data-testid="rider-live"
           >
-            <span class="size-2 rounded-full bg-success motion-safe:animate-pulse" aria-hidden="true"></span>
-            {m.store_track_rider_live()}
+            <span class="size-2 shrink-0 rounded-full bg-success motion-safe:animate-pulse" aria-hidden="true"></span>
+            {tracking.summary ?? m.store_track_rider_live()}
           </p>
-        {:else if order.riderArriving && !order.isTerminal}
+        {:else if tracking.view?.phase === 'arriving'}
           <!-- CX8: near the drop pin the API stops sending the rider's point. -->
           <p
             class="absolute top-[max(0.75rem,env(safe-area-inset-top))] left-3 z-[600] flex items-center gap-2 rounded-full bg-background/95 px-3 py-1.5 text-sm font-medium shadow-md"
             data-testid="rider-arriving"
-            role="status"
           >
             <span class="size-2 rounded-full bg-success" aria-hidden="true"></span>
             {m.store_track_rider_arriving()}

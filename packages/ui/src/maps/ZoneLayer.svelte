@@ -52,7 +52,12 @@
       source,
       untrack(() => $state.snapshot(data)),
       [
-        { id: fill, type: 'fill', source, paint: { 'fill-color': color, 'fill-opacity': opacity } },
+        {
+          id: fill,
+          type: 'fill',
+          source,
+          paint: { 'fill-color': color, 'fill-opacity': opacity, 'fill-emissive-strength': 1 },
+        },
         {
           id: outline,
           type: 'line',
@@ -60,6 +65,8 @@
           paint: {
             'line-color': color,
             'line-width': 2,
+            // Our token colour as is: Standard's night light would dim it.
+            'line-emissive-strength': 1,
             ...(dashed ? { 'line-dasharray': [2, 2] } : {}),
           },
         },

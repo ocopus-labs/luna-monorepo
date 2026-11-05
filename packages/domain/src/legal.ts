@@ -329,10 +329,11 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
     id: 'mapbox',
     name: 'Mapbox, Inc.',
     purpose:
-      'Draws the maps (an outlet’s location in Settings and setup, a picture of the outlet on its public store page, and the delivery and tracking maps) when a map is shown, finds addresses typed into an address search or near a pin being placed (a delivery address), and finds the map spot of a business address on our request.',
+      'Draws the maps (an outlet’s location in Settings and setup, a picture of the outlet on its public store page, and the delivery and tracking maps) when a map is shown, finds addresses typed into an address search or near a pin being placed (a delivery address), finds the map spot of a business address on our request, and works out the road route and arrival time from a delivery rider to the delivery area while an order is on its way.',
     data: [
       'IP address, device and browser type, and the map area requested',
       'The location being looked at (an outlet’s or a delivery pin), the text typed into an address search, and a business’s own address when we look up its map spot; never a name, phone number or email',
+      'While an order is out for delivery: the rider’s approximate position (rounded to about 100 m) and the delivery area, as coordinates only, to draw the route; never the rider’s name, phone number or the order',
     ],
     region: 'United States',
     status: 'active',
@@ -506,6 +507,16 @@ export const SUBPROCESSOR_CHANGES: readonly SubprocessorChange[] = [
     subprocessor: 'Mapbox, Inc.',
     summary:
       'Draws the maps in place of OpenStreetMap’s public map tiles and finds typed addresses, from the United States: the map area being viewed, the address text searched and the device’s IP address, never names or contact details.',
+    effectiveFrom: '2026-12-07',
+  },
+  {
+    // MAP-5: a new kind of data for an already announced sub-processor, so
+    // its own notice (the add-mapbox one may already have been emailed).
+    id: '2026-12-change-mapbox-directions',
+    kind: 'change',
+    subprocessor: 'Mapbox, Inc.',
+    summary:
+      'Mapbox also works out the road route and arrival time on a guest’s delivery tracker: while an order is on its way it gets the rider’s approximate position (rounded to about 100 m) and the delivery area, as coordinates only, never the rider’s or guest’s name, phone number or the order.',
     effectiveFrom: '2026-12-07',
   },
   {
