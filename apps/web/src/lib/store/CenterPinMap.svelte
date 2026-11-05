@@ -22,13 +22,15 @@
     center: LatLng;
     /** Start zoomed in (a real pin) or out (just the outlet's city). */
     precise?: boolean;
+    /** The zoom when not `precise` (13: the outlet's area; 4–5: the country). */
+    wideZoom?: number;
     outlet?: LatLng | null;
     /** The centre after each move (pan, zoom, keys). */
     onMove: (at: LatLng) => void;
     class?: string;
   }
 
-  let { center, precise = true, outlet = null, onMove, class: className = '' }: Props = $props();
+  let { center, precise = true, wideZoom = 13, outlet = null, onMove, class: className = '' }: Props = $props();
 
   let el = $state<HTMLDivElement | null>(null);
   let map: LeafletMap | undefined;
@@ -60,7 +62,7 @@
         keyboard: true,
         keyboardPanDelta: 60,
         attributionControl: true,
-      }).setView(center, precise ? 17 : 13);
+      }).setView(center, precise ? 17 : wideZoom);
       known = round(center);
       addTiles(L, map, () => (tilesFailed = true));
       if (outlet) {

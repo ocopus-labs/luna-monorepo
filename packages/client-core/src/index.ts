@@ -215,6 +215,7 @@ export * from './storefront/reorder';
 export * from './storefront/delivery';
 export * from './storefront/rider';
 export * from './storefront/notifications';
+export * from './storefront/outlets';
 export * from './settings/model';
 export * from './settings/api';
 export * from './settings/daily-summary';

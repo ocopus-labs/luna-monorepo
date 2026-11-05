@@ -14838,6 +14838,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/business/{slug}/outlets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** MAP-4: the brand's outlets for "Outlets near you" (public parts only). */
+        get: operations["GuestStorefrontController_outlets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/business/{slug}/privacy": {
         parameters: {
             query?: never;
@@ -24531,6 +24548,9 @@ export interface components {
             currency: string;
             trackingToken: string;
         };
+        GuestBrandDto: {
+            name: string;
+        };
         GuestHomeBusinessDto: {
             currency: string;
             description: string | null;
@@ -24550,6 +24570,8 @@ export interface components {
             enabled: boolean;
         };
         GuestHomeResponseDto: {
+            /** @description MAP-4: the brand, when this is one of its outlets (then `outlets` lists them). */
+            brand: components["schemas"]["GuestBrandDto"] | null;
             business: components["schemas"]["GuestHomeBusinessDto"];
             /** @description Weekly hours for the info block; null when hidden or never set. */
             businessHours: {
@@ -24716,6 +24738,24 @@ export interface components {
              * @enum {string}
              */
             type: "reviewReplies";
+        };
+        GuestOutletDto: {
+            /** @description Its city, when its owner shows the address on guest pages. */
+            city: string | null;
+            /** @description The outlet whose page asked. */
+            current: boolean;
+            name: string;
+            /** @description Its pin, when its owner shows the map on guest pages. */
+            pin: components["schemas"]["GuestOutletPinDto"] | null;
+            slug: string;
+        };
+        GuestOutletPinDto: {
+            lat: number;
+            lng: number;
+        };
+        GuestOutletsResponseDto: {
+            brand: components["schemas"]["GuestBrandDto"] | null;
+            outlets: components["schemas"]["GuestOutletDto"][];
         };
         GuestPrivacyBusinessDto: {
             /** @description "City, State" when the address has them; null otherwise. */
@@ -62316,6 +62356,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GuestStorefrontController_outlets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestOutletsResponseDto"];
+                };
             };
         };
     };
