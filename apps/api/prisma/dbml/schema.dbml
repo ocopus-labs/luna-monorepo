@@ -6100,6 +6100,87 @@ when, how it went, by which channels, and the balance and overdue as
 they stood. Ids and amounts only: never a number, an address or words.'
 }
 
+Table estimates {
+  id String [pk]
+  businessId String [not null]
+  number String [not null, note: '`EST2627/000001`.']
+  financialYear String [not null, note: 'FY label of the number (`2026-27`).']
+  status String [not null, default: 'draft']
+  customerId String
+  walkInName String [note: 'Sealed walk-in name (when there is no customer).']
+  issuedOn DateTime [not null, note: 'The estimate date and its last valid day, on the business calendar.']
+  validUntil DateTime [not null]
+  notes String [note: 'Sealed free text printed on the estimate (terms, a note).']
+  lines Json [not null, note: 'The request lines as saved: catalog (menuItemId, variantId, quantity,
+discount) or manual (name, quantity, unitPrice, taxRate, taxCode, discount).']
+  discount Json [note: 'The bill discount asked for ({type, value}), if any.']
+  pricing Json [not null, note: 'The server\'s pricing at the last save: per-line amounts, tax breakdown, totals.']
+  currency String [not null]
+  subtotal Decimal [not null]
+  discountTotal Decimal [not null, default: 0]
+  taxTotal Decimal [not null, default: 0]
+  total Decimal [not null]
+  createdBy String [not null]
+  updatedBy String
+  sentAt DateTime
+  acceptedAt DateTime
+  declinedAt DateTime
+  convertedAt DateTime
+  convertedBy String
+  convertedOrderId String [unique]
+  shareTokenHash String [unique, note: 'SHA-256 of the public link\'s token; null = no live link.']
+  shareExpiresAt DateTime
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+
+  indexes {
+    (businessId, number) [unique]
+    (businessId, id) [unique]
+  }
+
+  Note: 'RX-70: an estimate (quotation) a business gives before a sale. Its own
+number series per business and FY (`EST2627/000001`, `estimate_counters`;
+never the invoice series). Stored statuses ESTIMATE_STORED_STATUSES
+(CHECK); `expired` is worked out on read from `valid_until` (a business
+date). The customer is the per-business `Customer` by id only, or a
+walk-in name (sealed, `sealText`); `notes` are sealed too. `lines` and
+`pricing` are what the server priced with the shared engine (client
+amounts are never stored); the totals are copied out for the list. GST
+is shown, never posted: nothing here is an invoice, a tax point, stock
+or books. `converted_order_id` is the order it became (unique; set in
+the order-creation transaction). The public link stores the token\'s
+SHA-256 only. FKs to `businesses`, `customers` and `orders` are SQL-only
+(no relation fields, so the shared models stay untouched; drift
+allowlist).'
+}
+
+Table estimate_counters {
+  businessId String [not null]
+  financialYear String [not null]
+  lastNumber Int [not null, default: 0]
+  updatedAt DateTime [default: `now()`, not null]
+
+  indexes {
+    (businessId, financialYear) [pk]
+  }
+
+  Note: 'RX-70: the last estimate number used per business and FY. Bumped with an
+atomic upsert-increment in the transaction that creates the estimate.'
+}
+
+Table estimate_settings {
+  businessId String [pk]
+  validityDays Int [not null, default: 15, note: 'Default validity in days (1–365, CHECK).']
+  prefix String [not null, default: 'EST', note: '1–4 letters or digits (CHECK), never the invoice prefix (service).']
+  staffCanCreate Boolean [not null, default: false, note: 'STAFF may make estimates (their own) when on.']
+  updatedBy String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+
+  Note: 'RX-70: Settings › Estimates (one row per business; defaults when absent).
+Business terms only.'
+}
+
 Enum UserRole {
   OWNER
   MANAGER

@@ -102,6 +102,8 @@ export const STORE_ONLY_ROUTE_SEGMENTS: readonly string[] = [
 ];
 
 /**
+  // RX-70: an estimate becomes a sale.
+  'estimates',
  * Assistant and MCP tool scopes a warehouse never gets (RX-08): the tools
  * call the services directly, so the route refusal above can't reach them.
  * Feature-gated ones (tables, loyalty, …) already fall out with their

@@ -119,6 +119,11 @@ export interface PricingLine {
   menuItemId?: string;
   categoryId?: string;
   variantId?: string;
+  /**
+   * RX-70: no scheme applies to the line or counts it (an estimate's
+   * hand-typed line, which is not on the catalog). Absent = schemes may.
+   */
+  noSchemes?: boolean;
 }
 
 export interface TaxContext {
@@ -366,6 +371,7 @@ export function priceOrder(input: PricingInput): PricedOrder {
           ...(l.menuItemId && { menuItemId: l.menuItemId }),
           ...(l.categoryId && { categoryId: l.categoryId }),
           ...(l.variantId && { variantId: l.variantId }),
+          ...(l.noSchemes && { noSchemes: true }),
         })),
         input.promotions,
       )
@@ -852,6 +858,8 @@ export function toPricingLines(
     menuItemId?: string;
     categoryId?: string;
     variantId?: string;
+    /** RX-70: an estimate's hand-typed line: no scheme matches it. */
+    noSchemes?: boolean;
   }>,
   fallbackRate = 0,
 ): PricingLine[] {
@@ -872,6 +880,7 @@ export function toPricingLines(
     ...(typeof i.menuItemId === 'string' && i.menuItemId && { menuItemId: i.menuItemId }),
     ...(typeof i.categoryId === 'string' && i.categoryId && { categoryId: i.categoryId }),
     ...(typeof i.variantId === 'string' && i.variantId && { variantId: i.variantId }),
+    ...(i.noSchemes === true && { noSchemes: true }),
   }));
 }
 

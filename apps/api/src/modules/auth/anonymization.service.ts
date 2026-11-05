@@ -5,6 +5,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { eraseEstimateDetails } from 'src/lib/estimates/estimate-privacy';
 import { PrismaService } from 'src/modules/prisma';
 import { MailService } from 'src/modules/mail';
 import { createHash } from 'crypto';
@@ -262,6 +263,8 @@ export class AnonymizationService {
         // Their reservations and waitlist entries too (compliance PR-2).
         await redactGuestBookings(tx, { businessIds });
         await withdrawAndZeroForErase(tx, { businessIds });
+        // RX-70: their estimates' walk-in names, notes and links.
+        await eraseEstimateDetails(tx, { businessId: { in: businessIds } });
         await eraseCustomerPii(tx, { businessIds }, null);
       }
 

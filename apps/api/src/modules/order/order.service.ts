@@ -146,6 +146,7 @@ import * as tableOps from './table-ops';
 import * as pricingOps from './pricing';
 import { offlineStatusIsNoop as offlineStatusNoop } from './status/offline-noop';
 import type {
+  QuoteExtraLine,
   QuoteOrderResult,
   RepricedWriteResult,
 } from './interfaces/order-pricing.interface';
@@ -1069,10 +1070,12 @@ export class OrderService {
     businessId: BusinessId,
     dto: QuoteOrderDto,
     actor?: OrderActor,
+    extraLines?: QuoteExtraLine[],
   ): Promise<QuoteOrderResult> {
-    // CH-9: the steps live in `order/pricing/quote.ts`.
+    // CH-9: the steps live in `order/pricing/quote.ts`. RX-70: an
+    // estimate's hand-typed lines ride along (`extraLines`, never a body).
     return pricingOps.quoteOrder(
-      { businessId, dto, actor },
+      { businessId, dto, actor, ...(extraLines && { extraLines }) },
       this.pricingDeps(),
     );
   }

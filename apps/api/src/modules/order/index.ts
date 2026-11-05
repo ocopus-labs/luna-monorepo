@@ -16,3 +16,9 @@ export {
 } from './order-line-pricing';
 export { OrderGateway } from './order.gateway';
 export { buildOrderReceipt } from './order-receipt';
+// RX-70: what an estimate prices and converts with.
+export type {
+  QuoteExtraLine,
+  QuoteOrderResult,
+} from './interfaces/order-pricing.interface';
+export type { QuoteLine } from './interfaces/order-service.interface';

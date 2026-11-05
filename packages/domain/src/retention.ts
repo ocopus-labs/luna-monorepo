@@ -125,6 +125,13 @@ export const RETENTION = {
    * reminder log keeps its row without the link.
    */
   statementLinkDays: 90,
+  /**
+   * Estimates (RX-70): a walk-in's name and the notes (sealed), and the
+   * public link's token hash, are cleared this long after the estimate's
+   * validity date; the estimate itself (number, lines, totals, the order it
+   * became) stays as a business record.
+   */
+  estimateDetailDays: YEAR_DAYS,
 } as const;
 
 /** The retention sweeps the API runs (`RetentionService`), by id. */
@@ -147,6 +154,7 @@ export const RETENTION_SWEEPS = [
   'catalog-leftovers',
   'alteration-details',
   'statement-links',
+  'estimate-details',
 ] as const;
 export type RetentionSweepId = (typeof RETENTION_SWEEPS)[number];
 
@@ -316,6 +324,14 @@ export const RETENTION_POLICY: readonly RetentionPolicyRow[] = [
     data: 'Alteration measurements and notes (sealed)',
     rule: `Cleared ${retentionTerm(R.alterationDetailDays)} after the garment is collected or the ticket cancelled (or after its due date, if never collected)`,
     enforcedBy: sweep('alteration-details'),
+  },
+  {
+    // RX-70: a walk-in's name and the notes on an estimate (sealed), and its
+    // public link. A customer's erasure clears the notes and link at once.
+    id: 'estimate-details',
+    data: 'Estimate walk-in names, notes (sealed) and share links (hashed)',
+    rule: `Cleared ${retentionTerm(R.estimateDetailDays)} after the estimate's validity date`,
+    enforcedBy: sweep('estimate-details'),
   },
   {
     // RX-69: the dues reminder's statement link (a bearer token, stored as

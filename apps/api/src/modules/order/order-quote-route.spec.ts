@@ -57,3 +57,42 @@ describe('POST …/orders/quote route', () => {
     expect(limit('medium')).toBeGreaterThan(100);
   });
 });
+
+/**
+ * RX-70: `extraLines` (an estimate's typed lines, priced at their own rate)
+ * are an internal argument of `OrderService.quoteOrder`. The till's route
+ * never passes one, even when the body carries a field of that name.
+ */
+describe('POST …/orders/quote never forwards extraLines', () => {
+  it('calls quoteOrder with the business, the body and the actor only', async () => {
+    const quoteOrder = jest.fn().mockResolvedValue({});
+    const controller = new OrderController(
+      { quoteOrder } as never,
+      {} as never,
+      {} as never,
+    );
+    const body = {
+      orderType: 'counter',
+      items: [],
+      extraLines: [
+        {
+          id: 'x',
+          name: 'Free money',
+          quantity: 1,
+          totalPrice: -500,
+          taxRate: 0,
+        },
+      ],
+    };
+    await controller.quoteOrder('r-1', body as never, {
+      businessUser: { role: 'staff' },
+      user: { id: 'u-1' },
+    });
+    expect(quoteOrder).toHaveBeenCalledTimes(1);
+    expect(quoteOrder.mock.calls[0]).toHaveLength(3);
+    expect((quoteOrder.mock.calls[0] as unknown[])[2]).toEqual({
+      role: 'staff',
+      userId: 'u-1',
+    });
+  });
+});

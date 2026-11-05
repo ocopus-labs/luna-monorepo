@@ -12353,6 +12353,27 @@
         },
         "type": "object"
       },
+      "ConvertEstimateDto": {
+        "properties": {
+          "dropManualLines": {
+            "description": "Leave the hand-typed lines off the order (else 409 `ESTIMATE_MANUAL_LINES`).",
+            "type": "boolean"
+          },
+          "expectedTotal": {
+            "description": "The order total the preview showed; a different total now is a 409 `ESTIMATE_REPRICED`.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "stockOverride": {
+            "description": "Sell lines the stock says are out (after the 409 `ITEM_OUT_OF_STOCK`).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "expectedTotal"
+        ],
+        "type": "object"
+      },
       "CorrectClockShiftDto": {
         "properties": {
           "clockInAt": {
@@ -13729,6 +13750,42 @@
         "required": [
           "name",
           "phone"
+        ],
+        "type": "object"
+      },
+      "CreateEstimateDto": {
+        "properties": {
+          "customerId": {
+            "description": "The per-business customer (id only). Or `walkInName`, never both.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "discount": {
+            "$ref": "#/components/schemas/EstimateDiscountDto"
+          },
+          "issuedOn": {
+            "description": "Business date; default today.",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/EstimateLineInputDto"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "validUntil": {
+            "description": "Last valid day (business date); default from Settings › Estimates.",
+            "type": "string"
+          },
+          "walkInName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "lines"
         ],
         "type": "object"
       },
@@ -22076,6 +22133,866 @@
           "statutoryInvoicesKept",
           "gstinsKept",
           "requestReference"
+        ],
+        "type": "object"
+      },
+      "EstimateAbilitiesDto": {
+        "properties": {
+          "convert": {
+            "type": "boolean"
+          },
+          "create": {
+            "type": "boolean"
+          },
+          "delete": {
+            "type": "boolean"
+          },
+          "seeTotals": {
+            "description": "Totals across estimates (the funnel's value). STAFF never.",
+            "type": "boolean"
+          },
+          "settings": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "create",
+          "convert",
+          "delete",
+          "settings",
+          "seeTotals"
+        ],
+        "type": "object"
+      },
+      "EstimateConvertLineDto": {
+        "properties": {
+          "before": {
+            "description": "On the estimate.",
+            "type": "string"
+          },
+          "beforeUnit": {
+            "type": "string"
+          },
+          "change": {
+            "enum": [
+              "same",
+              "up",
+              "down",
+              "unavailable",
+              "manual"
+            ],
+            "type": "string"
+          },
+          "lineIndex": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "now": {
+            "description": "Today; null when it won't be on the order.",
+            "nullable": true,
+            "type": "string"
+          },
+          "nowUnit": {
+            "nullable": true,
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "change",
+          "lineIndex",
+          "name",
+          "quantity",
+          "before",
+          "now",
+          "beforeUnit",
+          "nowUnit"
+        ],
+        "type": "object"
+      },
+      "EstimateConvertPreviewDto": {
+        "properties": {
+          "changed": {
+            "description": "Any line priced differently from the estimate.",
+            "type": "boolean"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "estimateTotal": {
+            "description": "The estimate's total.",
+            "type": "string"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/EstimateConvertLineDto"
+            },
+            "type": "array"
+          },
+          "manualLines": {
+            "type": "number"
+          },
+          "orderTotal": {
+            "description": "What the order will total today (send as `expectedTotal`).",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/EstimateTotalsDto"
+          },
+          "unavailableLines": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lines",
+          "totals",
+          "currency",
+          "estimateTotal",
+          "orderTotal",
+          "manualLines",
+          "unavailableLines",
+          "changed",
+          "expired"
+        ],
+        "type": "object"
+      },
+      "EstimateConvertResponseDto": {
+        "properties": {
+          "estimate": {
+            "$ref": "#/components/schemas/EstimateDetailDto"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "estimate",
+          "orderId",
+          "orderNumber"
+        ],
+        "type": "object"
+      },
+      "EstimateDeleteResponseDto": {
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "EstimateDetailDto": {
+        "properties": {
+          "acceptedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "can": {
+            "$ref": "#/components/schemas/EstimateAbilitiesDto"
+          },
+          "convertedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "convertedOrderId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "daysLeft": {
+            "description": "Days to the validity date from today (negative once past).",
+            "type": "number"
+          },
+          "declinedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "discount": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EstimateDiscountDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "editable": {
+            "description": "Editable in its status (draft or sent).",
+            "type": "boolean"
+          },
+          "financialYear": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "issuedOn": {
+            "type": "string"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/EstimateLineDto"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "order": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EstimateOrderLinkDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "party": {
+            "$ref": "#/components/schemas/EstimatePartyDto"
+          },
+          "sentAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "shareExpiresAt": {
+            "description": "A live public link exists until then (the URL itself is shown only when shared).",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "sent",
+              "accepted",
+              "declined",
+              "expired",
+              "converted"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "description": "Null when the caller may not see money totals beyond their own (STAFF on another's: never listed).",
+            "nullable": true,
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/EstimateTotalsDto"
+          },
+          "validUntil": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "party",
+          "lines",
+          "totals",
+          "discount",
+          "order",
+          "can",
+          "financialYear",
+          "notes",
+          "sentAt",
+          "acceptedAt",
+          "declinedAt",
+          "convertedAt",
+          "shareExpiresAt",
+          "editable",
+          "id",
+          "number",
+          "issuedOn",
+          "validUntil",
+          "daysLeft",
+          "currency",
+          "total",
+          "lineCount",
+          "createdBy",
+          "createdAt",
+          "convertedOrderId"
+        ],
+        "type": "object"
+      },
+      "EstimateDiscountDto": {
+        "properties": {
+          "type": {
+            "enum": [
+              "fixed",
+              "percentage"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "value"
+        ],
+        "type": "object"
+      },
+      "EstimateFunnelDto": {
+        "properties": {
+          "accepted": {
+            "type": "number"
+          },
+          "converted": {
+            "type": "number"
+          },
+          "convertedValue": {
+            "description": "Converted value this list window (MANAGER+ and ACCOUNTANT only).",
+            "nullable": true,
+            "type": "string"
+          },
+          "declined": {
+            "type": "number"
+          },
+          "everAccepted": {
+            "description": "Ever accepted (accepted or converted).",
+            "type": "number"
+          },
+          "everSent": {
+            "description": "Ever sent to the customer (sent, then accepted, declined or converted).",
+            "type": "number"
+          },
+          "expired": {
+            "type": "number"
+          },
+          "made": {
+            "description": "Every estimate made (the funnel's first step).",
+            "type": "number"
+          },
+          "open": {
+            "type": "number"
+          },
+          "openValue": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "made",
+          "everSent",
+          "everAccepted",
+          "open",
+          "sent",
+          "accepted",
+          "converted",
+          "declined",
+          "expired",
+          "convertedValue",
+          "openValue"
+        ],
+        "type": "object"
+      },
+      "EstimateLineDiscountDto": {
+        "properties": {
+          "type": {
+            "enum": [
+              "fixed",
+              "percentage"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "value"
+        ],
+        "type": "object"
+      },
+      "EstimateLineDto": {
+        "properties": {
+          "amount": {
+            "description": "quantity × unit price.",
+            "type": "string"
+          },
+          "discount": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EstimateLineDiscountDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "discountAmount": {
+            "description": "What the line's own discount and any scheme take off.",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "catalog",
+              "manual"
+            ],
+            "type": "string"
+          },
+          "lineIndex": {
+            "type": "number"
+          },
+          "menuItemId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "promotionName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "taxCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "taxRate": {
+            "description": "The GST rate charged (rate rules applied).",
+            "type": "number"
+          },
+          "unitPrice": {
+            "description": "One unit, before discounts.",
+            "type": "string"
+          },
+          "variantId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "lineIndex",
+          "menuItemId",
+          "variantId",
+          "name",
+          "quantity",
+          "unitPrice",
+          "amount",
+          "discountAmount",
+          "promotionName",
+          "taxRate",
+          "taxCode",
+          "discount"
+        ],
+        "type": "object"
+      },
+      "EstimateLineInputDto": {
+        "properties": {
+          "discount": {
+            "$ref": "#/components/schemas/EstimateLineDiscountDto"
+          },
+          "kind": {
+            "enum": [
+              "catalog",
+              "manual"
+            ],
+            "type": "string"
+          },
+          "menuItemId": {
+            "description": "`catalog`: the catalog item.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "name": {
+            "description": "`manual`: what it is.",
+            "type": "string"
+          },
+          "quantity": {
+            "maximum": 999,
+            "minimum": 1,
+            "type": "number"
+          },
+          "taxCode": {
+            "description": "`manual`: HSN/SAC, 4–8 digits.",
+            "type": "string"
+          },
+          "taxRate": {
+            "description": "`manual`: GST percent (0–100); under a flat rate the business's own rate is used.",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "unitPrice": {
+            "description": "`manual`: the price of one, as the business prices (with or without tax).",
+            "minimum": 0,
+            "type": "number"
+          },
+          "variantId": {
+            "description": "`catalog`: the variant, required when the item has variants.",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "quantity"
+        ],
+        "type": "object"
+      },
+      "EstimateListResponseDto": {
+        "properties": {
+          "can": {
+            "$ref": "#/components/schemas/EstimateAbilitiesDto"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "estimates": {
+            "items": {
+              "$ref": "#/components/schemas/EstimateSummaryDto"
+            },
+            "type": "array"
+          },
+          "funnel": {
+            "$ref": "#/components/schemas/EstimateFunnelDto"
+          },
+          "today": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "estimates",
+          "funnel",
+          "can",
+          "total",
+          "today",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "EstimateOrderLinkDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "status"
+        ],
+        "type": "object"
+      },
+      "EstimatePartyDto": {
+        "properties": {
+          "customerId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "description": "The customer's or the walk-in's name.",
+            "nullable": true,
+            "type": "string"
+          },
+          "phoneLast4": {
+            "description": "The customer's phone, last four digits only.",
+            "nullable": true,
+            "type": "string"
+          },
+          "walkIn": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "customerId",
+          "name",
+          "phoneLast4",
+          "walkIn"
+        ],
+        "type": "object"
+      },
+      "EstimatePriceResponseDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/EstimateLineDto"
+            },
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/EstimateTotalsDto"
+          }
+        },
+        "required": [
+          "lines",
+          "totals",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "EstimateResponseDto": {
+        "properties": {
+          "estimate": {
+            "$ref": "#/components/schemas/EstimateDetailDto"
+          }
+        },
+        "required": [
+          "estimate"
+        ],
+        "type": "object"
+      },
+      "EstimateSettingsResponseDto": {
+        "properties": {
+          "nextNumber": {
+            "description": "The next number as it would print now (not reserved).",
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "staffCanCreate": {
+            "type": "boolean"
+          },
+          "validityDays": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "validityDays",
+          "prefix",
+          "staffCanCreate",
+          "nextNumber"
+        ],
+        "type": "object"
+      },
+      "EstimateShareResponseDto": {
+        "properties": {
+          "estimate": {
+            "$ref": "#/components/schemas/EstimateDetailDto"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "text": {
+            "description": "A message for WhatsApp / SMS / copy (no contact details).",
+            "type": "string"
+          },
+          "url": {
+            "description": "`/e/<token>` on the guest host. Shown once; a new share replaces it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "estimate",
+          "url",
+          "expiresAt",
+          "text"
+        ],
+        "type": "object"
+      },
+      "EstimateStatusDto": {
+        "properties": {
+          "status": {
+            "enum": [
+              "sent",
+              "accepted",
+              "declined"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "EstimateSummaryDto": {
+        "properties": {
+          "convertedOrderId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "daysLeft": {
+            "description": "Days to the validity date from today (negative once past).",
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "issuedOn": {
+            "type": "string"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "party": {
+            "$ref": "#/components/schemas/EstimatePartyDto"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "sent",
+              "accepted",
+              "declined",
+              "expired",
+              "converted"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "description": "Null when the caller may not see money totals beyond their own (STAFF on another's: never listed).",
+            "nullable": true,
+            "type": "string"
+          },
+          "validUntil": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "party",
+          "id",
+          "number",
+          "issuedOn",
+          "validUntil",
+          "daysLeft",
+          "currency",
+          "total",
+          "lineCount",
+          "createdBy",
+          "createdAt",
+          "convertedOrderId"
+        ],
+        "type": "object"
+      },
+      "EstimateTaxRateDto": {
+        "properties": {
+          "rate": {
+            "type": "number"
+          },
+          "tax": {
+            "type": "string"
+          },
+          "taxableValue": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rate",
+          "taxableValue",
+          "tax"
+        ],
+        "type": "object"
+      },
+      "EstimateTotalsDto": {
+        "properties": {
+          "billDiscount": {
+            "description": "The bill discount.",
+            "type": "string"
+          },
+          "gross": {
+            "description": "Σ line amounts before any discount.",
+            "type": "string"
+          },
+          "lineDiscounts": {
+            "description": "Line discounts and schemes.",
+            "type": "string"
+          },
+          "net": {
+            "description": "After every discount (the engine's subtotal less the bill discount).",
+            "type": "string"
+          },
+          "pricesIncludeTax": {
+            "description": "Prices include the tax (the tax is inside the total, shown for information).",
+            "type": "boolean"
+          },
+          "tax": {
+            "type": "string"
+          },
+          "taxHeads": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "CGST/SGST/IGST/… totals.",
+            "type": "object"
+          },
+          "taxRates": {
+            "items": {
+              "$ref": "#/components/schemas/EstimateTaxRateDto"
+            },
+            "type": "array"
+          },
+          "taxRegime": {
+            "description": "No tax regime: no GST lines.",
+            "nullable": true,
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "taxRates",
+          "gross",
+          "lineDiscounts",
+          "billDiscount",
+          "net",
+          "tax",
+          "total",
+          "pricesIncludeTax",
+          "taxRegime",
+          "taxHeads"
         ],
         "type": "object"
       },
@@ -44908,6 +45825,27 @@
         ],
         "type": "object"
       },
+      "PriceEstimateDto": {
+        "properties": {
+          "customerId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "discount": {
+            "$ref": "#/components/schemas/EstimateDiscountDto"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/EstimateLineInputDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "type": "object"
+      },
       "PrivacyRequestClockDto": {
         "properties": {
           "alertAt": {
@@ -46243,6 +47181,131 @@
         "required": [
           "min",
           "max"
+        ],
+        "type": "object"
+      },
+      "PublicEstimateBusinessDto": {
+        "properties": {
+          "addressLines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "gstin": {
+            "nullable": true,
+            "type": "string"
+          },
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "logo",
+          "addressLines",
+          "gstin"
+        ],
+        "type": "object"
+      },
+      "PublicEstimateDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/PublicEstimateBusinessDto"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customerName": {
+            "description": "The customer's or walk-in's name; never contact details.",
+            "nullable": true,
+            "type": "string"
+          },
+          "issuedOn": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PublicEstimateLineDto"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "sent",
+              "accepted",
+              "declined",
+              "expired",
+              "converted"
+            ],
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/EstimateTotalsDto"
+          },
+          "validUntil": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "business",
+          "status",
+          "lines",
+          "totals",
+          "number",
+          "issuedOn",
+          "validUntil",
+          "customerName",
+          "currency",
+          "notes"
+        ],
+        "type": "object"
+      },
+      "PublicEstimateLineDto": {
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "discountAmount": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "taxCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "taxRate": {
+            "type": "number"
+          },
+          "unitPrice": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "quantity",
+          "unitPrice",
+          "amount",
+          "discountAmount",
+          "taxRate",
+          "taxCode"
         ],
         "type": "object"
       },
@@ -64631,6 +65694,54 @@
           "channels",
           "linkDays"
         ],
+        "type": "object"
+      },
+      "UpdateEstimateDto": {
+        "properties": {
+          "customerId": {
+            "description": "The per-business customer (id only). Or `walkInName`, never both.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "discount": {
+            "$ref": "#/components/schemas/EstimateDiscountDto"
+          },
+          "issuedOn": {
+            "description": "Business date; default today.",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/EstimateLineInputDto"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "validUntil": {
+            "description": "Last valid day (business date); default from Settings › Estimates.",
+            "type": "string"
+          },
+          "walkInName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateEstimateSettingsDto": {
+        "properties": {
+          "prefix": {
+            "pattern": "^[A-Za-z1-9][A-Za-z0-9]{0,3}$",
+            "type": "string"
+          },
+          "staffCanCreate": {
+            "type": "boolean"
+          },
+          "validityDays": {
+            "type": "number"
+          }
+        },
         "type": "object"
       },
       "UpdateExpenseCategoryDto": {
@@ -84182,6 +85293,594 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/estimates": {
+      "get": {
+        "operationId": "EstimateController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "expired",
+                "sent",
+                "draft",
+                "accepted",
+                "converted",
+                "declined"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "customerId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The order an estimate became (the order page's link back).",
+            "in": "query",
+            "name": "orderId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expiry",
+            "required": false,
+            "schema": {
+              "enum": [
+                "expired",
+                "expiring"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The number, or part of it.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstimateListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Estimate"
+        ]
+      },
+      "post": {
+        "operationId": "EstimateController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEstimateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstimateResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Estimate"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/estimates/price": {
+      "post": {
+        "operationId": "EstimateController_price",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceEstimateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstimatePriceResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The editor's live pricing (the till's engine; nothing saved).",
+        "tags": [
+          "Estimate"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/estimates/settings": {
+      "get": {
+        "operationId": "EstimateController_settings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstimateSettingsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Estimate"
+        ]
+      },
+      "put": {
+        "operationId": "EstimateController_updateSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEstimateSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstimateSettingsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Estimate"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/estimates/{estimateId}": {
+      "delete": {
+        "operationId": "EstimateController_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "estimateId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstimateDeleteResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Estimate"
+        ]
+      },
+      "get": {
+        "operationId": "EstimateController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "estimateId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstimateResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Estimate"
+        ]
+      },
+      "patch": {
+        "operationId": "EstimateController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "estimateId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEstimateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstimateResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Estimate"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/estimates/{estimateId}/convert": {
+      "post": {
+        "operationId": "EstimateController_convert",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "estimateId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConvertEstimateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstimateConvertResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Estimate"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/estimates/{estimateId}/convert/preview": {
+      "post": {
+        "operationId": "EstimateController_convertPreview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "estimateId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstimateConvertPreviewDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Each line then and now, before converting.",
+        "tags": [
+          "Estimate"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/estimates/{estimateId}/pdf": {
+      "get": {
+        "operationId": "EstimateController_pdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "estimateId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Estimate"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/estimates/{estimateId}/share": {
+      "post": {
+        "operationId": "EstimateController_share",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "estimateId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstimateShareResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "A new public link (the old one stops working) and the share text.",
+        "tags": [
+          "Estimate"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/estimates/{estimateId}/status": {
+      "post": {
+        "operationId": "EstimateController_status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "estimateId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EstimateStatusDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstimateResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Mark it sent, accepted or declined.",
+        "tags": [
+          "Estimate"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/expenses": {
       "get": {
         "operationId": "ExpenseController_findAll",
@@ -85125,7 +86824,8 @@
                       "accounting-ledgers",
                       "einvoice",
                       "promotions",
-                      "alterations"
+                      "alterations",
+                      "estimates"
                     ],
                     "type": "string"
                   }
@@ -85201,7 +86901,8 @@
                       "accounting-ledgers",
                       "einvoice",
                       "promotions",
-                      "alterations"
+                      "alterations",
+                      "estimates"
                     ],
                     "type": "string"
                   }
@@ -114378,6 +116079,36 @@
         },
         "tags": [
           "DeliveryPublic"
+        ]
+      }
+    },
+    "/api/v1/public/estimate/{token}": {
+      "get": {
+        "operationId": "EstimatePublicController_estimate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicEstimateDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "EstimatePublic"
         ]
       }
     },

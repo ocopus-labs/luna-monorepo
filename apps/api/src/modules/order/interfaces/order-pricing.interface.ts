@@ -125,6 +125,26 @@ export interface QuoteOrderInput {
   businessId: BusinessId;
   dto: QuoteOrderDto;
   actor?: OrderActor;
+  /**
+   * RX-70: lines that are not on the catalog (an estimate's hand-typed
+   * lines), priced with the cart by the shared engine at their own rate.
+   * Built by `EstimateService` from validated values; never from a request
+   * body (`OrderController` never passes it). Schemes never match them.
+   */
+  extraLines?: QuoteExtraLine[];
+}
+
+/** RX-70: a line not on the catalog, as the shared engine prices it. */
+export interface QuoteExtraLine {
+  id: string;
+  name: string;
+  quantity: number;
+  /** quantity × unit price, rounded to the paisa. */
+  totalPrice: number;
+  lineDiscount?: PricedLine['lineDiscount'];
+  /** Percent; under a flat rate the business's own rate replaces it. */
+  taxRate: number;
+  taxCode?: string;
 }
 
 /** The arguments of `applyOfflinePriceAdjustmentTx`, as one object. */
@@ -194,6 +214,8 @@ export interface QuotePricingLine {
   taxRate: number;
   taxCode?: string;
   taxInclusive?: boolean;
+  /** RX-70: an estimate's hand-typed line (no scheme matches it). */
+  noSchemes?: boolean;
 }
 
 /** The outlet row a quote reads (tax settings and schemes ride on it). */

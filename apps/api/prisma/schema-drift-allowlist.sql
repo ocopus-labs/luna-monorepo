@@ -114,3 +114,15 @@ ALTER TABLE "receivable_reminders" DROP CONSTRAINT "receivable_reminders_busines
 ALTER TABLE "receivable_reminders" DROP CONSTRAINT "receivable_reminders_customer_fkey";
 
 ALTER TABLE "receivable_reminders" DROP CONSTRAINT "receivable_reminders_link_id_fkey";
+
+-- The estimate tables' SQL-only FKs (rx70_estimates); the models have no
+-- relation fields.
+ALTER TABLE "estimates" DROP CONSTRAINT "estimates_business_id_fkey";
+
+ALTER TABLE "estimates" DROP CONSTRAINT "estimates_customer_fkey";
+
+ALTER TABLE "estimates" DROP CONSTRAINT "estimates_converted_order_id_fkey";
+
+ALTER TABLE "estimate_counters" DROP CONSTRAINT "estimate_counters_business_id_fkey";
+
+ALTER TABLE "estimate_settings" DROP CONSTRAINT "estimate_settings_business_id_fkey";

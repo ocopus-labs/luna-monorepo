@@ -49,6 +49,21 @@ export interface CreateOrderOptions {
    */
   appointmentId?: string;
   /**
+   * RX-70: the estimate this order is converted from. Claimed inside the
+   * order transaction like `appointmentId`: a conditional `updateMany` on
+   * an open, unconverted estimate of this business; the loser of two
+   * conversions matches nothing, throws and rolls its order back. Never
+   * from a request body (`OrderController` doesn't pass options).
+   */
+  estimateId?: string;
+  /**
+   * RX-70: what the conversion confirmed. The claim also requires the
+   * estimate unchanged since it was read (`updatedAt`), and the order's
+   * server-priced total to be the one the manager saw (`total`); otherwise
+   * 409 and the order rolls back.
+   */
+  estimateClaim?: { updatedAt: Date; total: number };
+  /**
    * Who performed each line, as `BusinessUser` ids aligned to `dto.items` by
    * index. Drives commission; a `null` entry earns nothing.
    *

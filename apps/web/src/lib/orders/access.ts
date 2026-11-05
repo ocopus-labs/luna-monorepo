@@ -47,6 +47,22 @@ export interface OrdersAccess {
   readonly alterationsRead: boolean;
   /** RX-49: take a garment on this order in for alteration (STAFF+). */
   readonly alterationsCreate: boolean;
+  /**
+   * RX-70: Orders › Estimates (`estimates` on). STAFF reach the routes; the
+   * list's `can` says whether this business lets them write (server).
+   */
+  readonly estimatesRead: boolean;
+  readonly estimatesCreate: boolean;
+  readonly estimatesUpdate: boolean;
+  readonly estimatesStatus: boolean;
+  readonly estimatesShare: boolean;
+  readonly estimatesPdf: boolean;
+  /** MANAGER+. */
+  readonly estimatesConvert: boolean;
+  readonly estimatesDelete: boolean;
+  readonly estimatesSettings: boolean;
+  /** The estimate editor may search the business's customers. */
+  readonly estimatesCustomers: boolean;
   readonly einvoiceRead: boolean;
   readonly einvoiceWrite: boolean;
   /** RX-25: record an e-way bill number keyed on the portal: MANAGER+, `einvoice` on. */

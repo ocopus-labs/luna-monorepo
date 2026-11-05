@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1117,
+  "routeCount": 1131,
   "routes": [
     {
       "method": "GET",
@@ -8139,6 +8139,392 @@
       "permissions": null,
       "features": [],
       "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/estimates",
+      "routePath": "/business/:businessId/estimates",
+      "controller": "EstimateController",
+      "handler": "list",
+      "file": "src/modules/estimate/estimate.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "estimates"
+      ],
+      "plan": "estimates",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/estimates",
+      "routePath": "/business/:businessId/estimates",
+      "controller": "EstimateController",
+      "handler": "create",
+      "file": "src/modules/estimate/estimate.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "estimates"
+      ],
+      "plan": "estimates",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/business/:businessId/estimates/:estimateId",
+      "routePath": "/business/:businessId/estimates/:estimateId",
+      "controller": "EstimateController",
+      "handler": "remove",
+      "file": "src/modules/estimate/estimate.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "estimates"
+      ],
+      "plan": "estimates",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/estimates/:estimateId",
+      "routePath": "/business/:businessId/estimates/:estimateId",
+      "controller": "EstimateController",
+      "handler": "get",
+      "file": "src/modules/estimate/estimate.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "estimates"
+      ],
+      "plan": "estimates",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/estimates/:estimateId",
+      "routePath": "/business/:businessId/estimates/:estimateId",
+      "controller": "EstimateController",
+      "handler": "update",
+      "file": "src/modules/estimate/estimate.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "estimates"
+      ],
+      "plan": "estimates",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/estimates/:estimateId/convert",
+      "routePath": "/business/:businessId/estimates/:estimateId/convert",
+      "controller": "EstimateController",
+      "handler": "convert",
+      "file": "src/modules/estimate/estimate.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "estimates"
+      ],
+      "plan": "estimates",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/estimates/:estimateId/convert/preview",
+      "routePath": "/business/:businessId/estimates/:estimateId/convert/preview",
+      "controller": "EstimateController",
+      "handler": "convertPreview",
+      "file": "src/modules/estimate/estimate.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "estimates"
+      ],
+      "plan": "estimates",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/estimates/:estimateId/pdf",
+      "routePath": "/business/:businessId/estimates/:estimateId/pdf",
+      "controller": "EstimateController",
+      "handler": "pdf",
+      "file": "src/modules/estimate/estimate.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "estimates"
+      ],
+      "plan": "estimates",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/estimates/:estimateId/share",
+      "routePath": "/business/:businessId/estimates/:estimateId/share",
+      "controller": "EstimateController",
+      "handler": "share",
+      "file": "src/modules/estimate/estimate.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "estimates"
+      ],
+      "plan": "estimates",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/estimates/:estimateId/status",
+      "routePath": "/business/:businessId/estimates/:estimateId/status",
+      "controller": "EstimateController",
+      "handler": "status",
+      "file": "src/modules/estimate/estimate.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "estimates"
+      ],
+      "plan": "estimates",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/estimates/price",
+      "routePath": "/business/:businessId/estimates/price",
+      "controller": "EstimateController",
+      "handler": "price",
+      "file": "src/modules/estimate/estimate.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "estimates"
+      ],
+      "plan": "estimates",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "actorThrottle": {
+        "scope": "estimates-price",
+        "limits": {
+          "minute": {
+            "ttl": 60000,
+            "limit": 120
+          }
+        }
+      },
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/estimates/settings",
+      "routePath": "/business/:businessId/estimates/settings",
+      "controller": "EstimateController",
+      "handler": "settings",
+      "file": "src/modules/estimate/estimate.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "estimates"
+      ],
+      "plan": "estimates",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/estimates/settings",
+      "routePath": "/business/:businessId/estimates/settings",
+      "controller": "EstimateController",
+      "handler": "updateSettings",
+      "file": "src/modules/estimate/estimate.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "estimates"
+      ],
+      "plan": "estimates",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -27585,6 +27971,41 @@
       "controller": "DeliveryPublicController",
       "handler": "trackDelivery",
       "file": "src/modules/delivery/delivery-tracking.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 3,
+          "getTracker": "ip+route-param"
+        },
+        "medium": {
+          "ttl": 10000,
+          "limit": 300
+        },
+        "long": {
+          "ttl": 60000,
+          "limit": 1200
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/estimate/:token",
+      "routePath": "/public/estimate/:token",
+      "controller": "EstimatePublicController",
+      "handler": "estimate",
+      "file": "src/modules/estimate/estimate.controller.ts",
       "mounted": true,
       "public": true,
       "optionalAuth": false,

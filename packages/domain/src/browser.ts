@@ -26,6 +26,7 @@ export * from './receivables';
 export * from './dues-reminders';
 export * from './stored-value';
 export * from './alterations';
+export * from './estimates';
 export * from './statuses';
 export * from './misc';
 export * from './legal';

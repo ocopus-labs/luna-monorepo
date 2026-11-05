@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { eraseEstimateDetails } from 'src/lib/estimates/estimate-privacy';
 import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
 import {
@@ -170,6 +171,13 @@ export class EndCustomerAnonymizationService {
               invoiceCutoff,
             )),
           );
+        }
+        // RX-70: the notes on their estimates and the estimates' links go.
+        for (const [businessId, ids] of [...linkedIds, ...walkInIds]) {
+          await eraseEstimateDetails(tx, {
+            businessId,
+            customerId: { in: ids },
+          });
         }
         await redactCustomerCopies(tx, { endCustomerId }, { keepStatutory });
         // Reservations and waitlist entries, by phone index, before
