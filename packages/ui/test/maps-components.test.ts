@@ -426,7 +426,7 @@ describe('PinPicker', () => {
     expect(near.map((el) => el.id)).toContain(map.canvas.getAttribute('aria-describedby'));
     expect(onAddress).toHaveBeenLastCalledWith({ place: expect.anything(), moved: false });
 
-    map.pan(18.559, 73.7868);
+    map.pan({ lat: 18.559, lng: 73.7868 });
     await waitFor(() =>
       expect(onSettle).toHaveBeenLastCalledWith({
         at: { lat: 18.559, lng: 73.7868 },
@@ -568,7 +568,7 @@ describe('LocationField', () => {
     const line1 = screen.getByLabelText('House, building and street');
     await user.clear(line1);
     await user.type(line1, 'Shop 4');
-    FakeMap.instances[0]!.pan(18.559, 73.7868);
+    FakeMap.instances[0]!.pan({ lat: 18.559, lng: 73.7868 });
     await waitFor(() =>
       expect(onValue).toHaveBeenLastCalledWith(
         expect.objectContaining({ source: 'pin', placeId: null }),

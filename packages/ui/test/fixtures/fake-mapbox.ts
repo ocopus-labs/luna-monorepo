@@ -5,16 +5,24 @@ import { vi } from 'vitest';
  * `Marker` for MapView, PinPicker and the primitives, recording what they do.
  */
 type Handler = (...args: unknown[]) => void;
+/** A map event name ('load', 'moveend', 'error', 'click'). */
+type MapEvent = 'load' | 'moveend' | 'error' | 'click' | (string & {});
+/** A source or layer id. */
+type GeoId = `ocopus-${string}` | (string & {});
+interface Point {
+  lat: number;
+  lng: number;
+}
 
 export class FakeMap {
   static instances: FakeMap[] = [];
   options: Record<string, unknown>;
-  handlers = new Map<string, Set<Handler>>();
+  handlers = new Map<MapEvent, Set<Handler>>();
   canvas = document.createElement('canvas');
   center = { lat: 0, lng: 0 };
   zoom = 0;
-  sources = new Map<string, unknown>();
-  layers = new Map<string, Record<string, unknown>>();
+  sources = new Map<GeoId, unknown>();
+  layers = new Map<GeoId, Record<string, unknown>>();
   touchZoomRotate = { disableRotation: vi.fn() };
   keyboard = { disableRotation: vi.fn(), enable: vi.fn(), disable: vi.fn() };
   setConfigProperty = vi.fn();
@@ -28,24 +36,24 @@ export class FakeMap {
     (options.container as HTMLElement).append(this.canvas);
     FakeMap.instances.push(this);
   }
-  on(name: string, fn: Handler) {
+  on(name: MapEvent, fn: Handler) {
     if (!this.handlers.has(name)) this.handlers.set(name, new Set());
     this.handlers.get(name)!.add(fn);
     return this;
   }
-  once(name: string, fn: Handler) {
+  once(name: MapEvent, fn: Handler) {
     return this.on(name, fn);
   }
-  off(name: string, fn: Handler) {
+  off(name: MapEvent, fn: Handler) {
     this.handlers.get(name)?.delete(fn);
     return this;
   }
-  fire(name: string, ...args: unknown[]) {
+  fire(name: MapEvent, ...args: unknown[]) {
     for (const fn of this.handlers.get(name) ?? []) fn(...args);
   }
   /** The person moved the map here. */
-  pan(lat: number, lng: number) {
-    this.center = { lat, lng };
+  pan(to: Point) {
+    this.center = { lat: to.lat, lng: to.lng };
     this.fire('moveend');
   }
   addControl() {
@@ -69,24 +77,24 @@ export class FakeMap {
     this.fire('moveend');
   });
   easeTo = vi.fn((t: { center: [number, number]; zoom: number }) => this.jumpTo(t));
-  addSource(id: string, s: unknown) {
+  addSource(id: GeoId, s: unknown) {
     if (this.sources.has(id)) throw new Error(`source ${id} exists`);
     this.sources.set(id, { ...(s as object), setData: vi.fn() });
   }
-  getSource(id: string) {
+  getSource(id: GeoId) {
     return this.sources.get(id);
   }
-  removeSource(id: string) {
+  removeSource(id: GeoId) {
     this.sources.delete(id);
   }
   addLayer(l: Record<string, unknown>) {
-    if (this.layers.has(l.id as string)) throw new Error(`layer ${String(l.id)} exists`);
-    this.layers.set(l.id as string, l);
+    if (this.layers.has(l.id as GeoId)) throw new Error(`layer ${String(l.id)} exists`);
+    this.layers.set(l.id as GeoId, l);
   }
-  getLayer(id: string) {
+  getLayer(id: GeoId) {
     return this.layers.get(id);
   }
-  removeLayer(id: string) {
+  removeLayer(id: GeoId) {
     this.layers.delete(id);
   }
 }
