@@ -18,6 +18,12 @@ model Business {
   logo                    String? // Cloudinary URL for business logo
   description             String? // Business description
   address                 Json
+  /// MAP-3: how the pin (`address.coordinates`) was set: search | gps | pin | typed,
+  /// or geocoded (the re-geocode script). NULL = unknown (set before MAP-3, or no pin).
+  /// No Mapbox place id is stored (temporary-use results; see the MAP-3 PR). CHECK in SQL.
+  locationSource          String?                      @map("location_source")
+  /// MAP-3: a GPS fix's accuracy in metres (0..100000); NULL for any other source. CHECK in SQL.
+  locationAccuracyM       Int?                         @map("location_accuracy_m")
   contact                 Json
   ownerId                 String                       @map("owner_id")
   businessInfo            Json                         @map("business_info")

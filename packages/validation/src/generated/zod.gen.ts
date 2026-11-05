@@ -146,11 +146,19 @@ export const zAddToWaitlistDto = z.object({
 });
 
 export const zAddressDto = z.object({
+    accuracyM: z.number().gte(0).optional(),
     city: z.string().max(100).optional(),
     country: z.string().max(100),
     lat: z.number().gte(-90).lte(90).optional(),
     lng: z.number().gte(-180).lte(180).optional(),
     postalCode: z.string().max(20).optional(),
+    source: z.enum([
+        'search',
+        'gps',
+        'pin',
+        'typed',
+        'geocoded'
+    ]).optional(),
     state: z.string().max(100).optional(),
     street: z.string().max(255).optional()
 });

@@ -219,6 +219,20 @@ describe('settings parsers', () => {
     expect(b.website).toBe('https://acme.in');
   });
 
+  it('reads the pin and how it was set (MAP-3)', () => {
+    const b = parseSettingsBusiness({
+      business: {
+        id: 'b-1',
+        address: { city: 'Pune', coordinates: { lat: 18.55, lng: 73.78 } },
+        locationSource: 'gps',
+        locationAccuracyM: 18,
+      },
+    });
+    expect(b.address).toMatchObject({ lat: 18.55, lng: 73.78, source: 'gps', accuracyM: 18 });
+    const legacy = parseSettingsBusiness({ business: { id: 'b-1', address: {} } });
+    expect(legacy.address).toMatchObject({ lat: null, source: null, accuracyM: null });
+  });
+
   it('reads whether the UPI QR can be drawn and the invoice series (QA-F2 POS-5/7)', () => {
     const none = parseSettingsBusiness({ business: { id: 'b-1', settings: {} } });
     expect(none.upiQrReady).toBe(false);
@@ -343,7 +357,8 @@ describe('parseLoyaltyProgramme (customers-brief §2.4)', () => {
   it('"show points on guest pages" defaults on and reads an off (CX13)', () => {
     expect(parseLoyaltyProgramme({ settings: { enabled: true } }).showOnGuestPages).toBe(true);
     expect(
-      parseLoyaltyProgramme({ settings: { enabled: true, showOnGuestPages: false } }).showOnGuestPages,
+      parseLoyaltyProgramme({ settings: { enabled: true, showOnGuestPages: false } })
+        .showOnGuestPages,
     ).toBe(false);
   });
 

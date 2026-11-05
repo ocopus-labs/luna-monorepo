@@ -13,7 +13,11 @@ import { initialOnboardingState } from 'src/modules/onboarding';
 import { USER_ROLES, getRolePermissions } from 'src/lib/auth/roles.constants';
 import { CreateBusinessDto } from './dto';
 import { Business } from './interfaces';
-import { addressRecord, contactRecord } from './business-records';
+import {
+  addressRecord,
+  contactRecord,
+  locationColumns,
+} from './business-records';
 
 /**
  * CH-3: the steps of `BusinessService.create`: validate the kind, work out
@@ -187,6 +191,7 @@ export function newBusinessData(
       defaultFeatures,
     ) as Prisma.InputJsonValue,
     address: addressRecord(dto.address),
+    ...locationColumns(dto.address),
     contact: contactRecord(dto.contact),
     businessInfo: {
       type: dto.type,

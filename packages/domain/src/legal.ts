@@ -329,10 +329,10 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
     id: 'mapbox',
     name: 'Mapbox, Inc.',
     purpose:
-      'Draws the maps (an outlet’s location in Settings, and the delivery and tracking maps) when a map is opened, and finds addresses typed into an address search.',
+      'Draws the maps (an outlet’s location in Settings and setup, a picture of the outlet on its public store page, and the delivery and tracking maps) when a map is shown, finds addresses typed into an address search, and finds the map spot of a business address on our request.',
     data: [
       'IP address, device and browser type, and the map area requested',
-      'The location being looked at (an outlet’s or a delivery pin), and the text typed into an address search; never a name, phone number or email',
+      'The location being looked at (an outlet’s or a delivery pin), the text typed into an address search, and a business’s own address when we look up its map spot; never a name, phone number or email',
     ],
     region: 'United States',
     status: 'active',
@@ -340,9 +340,9 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
     when: 'Only when a map is opened or an address is searched; pages without either send nothing.',
     dpaUrl: null,
     // A browser-side public token (the web app's PUBLIC_MAPBOX_TOKEN), also
-    // for address search and reverse geocoding (MAP-2); the API has no Mapbox
-    // settings yet (a server token comes with the geocode cache, MAP-3).
-    envPrefixes: [],
+    // for address search and reverse geocoding (MAP-2); MAP-3's secret
+    // MAPBOX_SECRET_TOKEN is read only by the re-geocode script.
+    envPrefixes: ['MAPBOX_'],
   },
   {
     id: 'posthog',

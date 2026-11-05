@@ -1,8 +1,10 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import {
   INDIAN_PINCODE_PATTERN,
+  isStoredLocationSource,
   isWarehouse,
   resolveBusinessPalette,
+  storedAccuracyM,
 } from '@ocopus/domain';
 import { CloudinaryService } from 'src/lib/common/upload';
 
@@ -45,6 +47,9 @@ export interface AddressInput {
   postalCode?: string;
   lat?: number;
   lng?: number;
+  /** MAP-3: how the pin was set; see `locationColumns`. */
+  source?: string;
+  accuracyM?: number;
 }
 
 /** The contact fields the create and update DTOs carry. */
@@ -73,6 +78,27 @@ export function addressRecord(address: AddressInput) {
     country: address.country,
     postalCode: address.postalCode || '',
     coordinates: coordinatesOf(address),
+  };
+}
+
+/**
+ * MAP-3: the `location_source` / `location_accuracy_m` columns written with
+ * every address, so they always describe the pin the same write stores: no
+ * pin = both null; a pin without a known source = null ("unknown"); an
+ * accuracy only for a GPS fix. Writing the address without them (an older
+ * caller) resets them, which is right: the pin may have changed.
+ */
+export function locationColumns(address: AddressInput): {
+  locationSource: string | null;
+  locationAccuracyM: number | null;
+} {
+  if (!coordinatesOf(address)) {
+    return { locationSource: null, locationAccuracyM: null };
+  }
+  const source = isStoredLocationSource(address.source) ? address.source : null;
+  return {
+    locationSource: source,
+    locationAccuracyM: storedAccuracyM(source, address.accuracyM),
   };
 }
 

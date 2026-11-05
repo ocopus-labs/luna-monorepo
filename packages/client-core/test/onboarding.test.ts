@@ -331,6 +331,24 @@ describe('business palette (FND-FR-120)', () => {
   });
 });
 
+describe('business address pin (MAP-3)', () => {
+  it('reads the pin and its source so a revisit keeps them', async () => {
+    const { parseBusinessRecord } = await import('../src');
+    const base = { id: 'b1', name: 'A', slug: 'a', type: 'cafe' };
+    const r = parseBusinessRecord({
+      ...base,
+      address: { coordinates: { lat: 18.5, lng: 73.8 } },
+      locationSource: 'search',
+    });
+    expect(r.address).toMatchObject({
+      pin: { lat: 18.5, lng: 73.8 },
+      source: 'search',
+      accuracyM: null,
+    });
+    expect(parseBusinessRecord(base).address).toMatchObject({ pin: null, source: null });
+  });
+});
+
 describe('tax settings for setup (QA ONB-4)', () => {
   it('keeps a stored prices-include-GST choice, either way', () => {
     expect(parseTaxSettings({ settings: { pricesIncludeTax: true } }).pricesIncludeTax).toBe(true);

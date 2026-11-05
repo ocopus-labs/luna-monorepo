@@ -13,7 +13,10 @@ import {
   type BusinessPalette,
   type FeatureTier,
   businessKindOf,
+  businessPinMeta,
+  storefrontMapPoint,
   type BusinessKind,
+  type StoredLocationSource,
 } from '@ocopus/domain/browser';
 
 /** Server onboarding state (`OnboardingStateDto`). */
@@ -31,6 +34,11 @@ export interface BusinessAddress {
   readonly state: string;
   readonly postalCode: string;
   readonly country: string;
+  /** MAP-3: the pin (`address.coordinates`), or null. */
+  readonly pin: { readonly lat: number; readonly lng: number } | null;
+  /** MAP-3: how the pin was set (`locationSource`); null = unknown or no pin. */
+  readonly source: StoredLocationSource | null;
+  readonly accuracyM: number | null;
 }
 
 export interface DayHours {
@@ -176,7 +184,9 @@ const strMap = (v: unknown): Record<string, string> =>
       >)
     : {};
 const tier = (v: unknown): FeatureTier =>
-  typeof v === 'string' && (FEATURE_TIERS as readonly string[]).includes(v) ? (v as FeatureTier) : 'FREE';
+  typeof v === 'string' && (FEATURE_TIERS as readonly string[]).includes(v)
+    ? (v as FeatureTier)
+    : 'FREE';
 
 function parseHours(raw: unknown): Record<string, DayHours> | null {
   if (!isRecord(raw)) return null;
@@ -227,6 +237,8 @@ export function parseBusinessRecord(raw: unknown): BusinessRecord {
       state: str(address.state),
       postalCode: str(address.postalCode),
       country: str(address.country),
+      pin: storefrontMapPoint(address),
+      ...businessPinMeta(b),
     },
     phone: str(contact.phone),
     email: str(contact.email),

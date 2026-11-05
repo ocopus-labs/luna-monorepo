@@ -16186,6 +16186,8 @@ export interface components {
             partySize: number;
         };
         AddressDto: {
+            /** @description MAP-3: a GPS fix's accuracy in metres; kept only when `source` is `gps`. */
+            accuracyM?: number;
             city?: string;
             country: string;
             /** @description Latitude in degrees, −90 to 90 (CH-3b: 0 is a real coordinate). */
@@ -16193,6 +16195,15 @@ export interface components {
             /** @description Longitude in degrees, −180 to 180. */
             lng?: number;
             postalCode?: string;
+            /**
+             * @description MAP-3: how the pin was set: search | gps | pin | typed from the
+             *     location field, or `geocoded` echoed back unchanged for a pin the
+             *     re-geocode script set. Stored only with a pin; without one (or without
+             *     this field) the stored source is null ("unknown"). Metadata only, never
+             *     trusted for anything. No Mapbox place id is accepted or stored.
+             * @enum {string}
+             */
+            source?: "search" | "gps" | "pin" | "typed" | "geocoded";
             state?: string;
             street?: string;
         };

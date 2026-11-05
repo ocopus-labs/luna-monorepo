@@ -11,23 +11,20 @@
     toPresentedError,
     type SettingsBusiness,
   } from '@ocopus/client-core';
-  import {
-    RETENTION,
-    defaultOrderTypeFor,
-    type PosDefaultOrderType,
-  } from '@ocopus/domain/browser';
+  import { RETENTION, defaultOrderTypeFor, type PosDefaultOrderType } from '@ocopus/domain/browser';
   import { orderTypeLabel } from '$lib/i18n/labels';
-  import LocationPicker from '$lib/store/LocationPicker.svelte';
-  import { LocationField, type AddressFields, type LocationValue } from '@ocopus/ui/maps';
-  import { mapboxSetup } from '$lib/maps/provider';
+  import BusinessLocationField from '$lib/maps/BusinessLocationField.svelte';
+  import {
+    addressBody,
+    businessLocationOf,
+    locationAddress,
+    type BusinessLocation,
+  } from '$lib/maps/business-location';
   import { indianLocationErrors } from '$lib/maps/location-errors';
-  import { recentPlacesStore } from '$lib/maps/recent-places';
-  import { page } from '$app/state';
   import {
     Button,
     Combobox,
     ErrorState,
-    Field,
     FileButton,
     FormSkeleton,
     Icon,
@@ -75,12 +72,11 @@
   interface Identity {
     name: string;
     description: string;
-    street: string;
-    city: string;
-    state: string;
-    postalCode: string;
-    /** CX6: the outlet's map pin (distance bands are measured from it). */
-    pin: { lat: number; lng: number } | null;
+    /**
+     * The address parts, the pin (CX6: distance bands are measured from it)
+     * and how the pin was set (MAP-3).
+     */
+    location: BusinessLocation;
     phone: string;
     email: string;
     website: string;
@@ -108,14 +104,7 @@
   const toIdentity = (b: SettingsBusiness): Identity => ({
     name: b.name,
     description: b.description,
-    street: b.address.street,
-    city: b.address.city,
-    state: b.address.state,
-    postalCode: b.address.postalCode,
-    pin:
-      b.address.lat !== null && b.address.lng !== null
-        ? { lat: b.address.lat, lng: b.address.lng }
-        : null,
+    location: businessLocationOf(b.address),
     phone: b.phone,
     email: b.email,
     website: b.website,
@@ -186,7 +175,7 @@
         else if (name.length > 100) e.name = m.settings_keep_to({ max: 100 });
         if (d.description.length > 500) e.description = m.settings_keep_to({ max: 500 });
         // MAP-2: the shared Indian address rules (indianAddressSchema); all optional here.
-        const place = indianLocationErrors(addressOf(d), { required: false });
+        const place = indianLocationErrors(locationAddress(d.location), { required: false });
         if (place.pincode) e.postalCode = place.pincode;
         if (place.state) e.state = place.state;
         if (d.email && !EMAIL.test(d.email.trim())) e.email = m.settings_general_err_email();
@@ -201,15 +190,8 @@
         const saved = await saveIdentity(ws.client, ws.businessId, {
           name: d.name.trim(),
           description: d.description.trim(),
-          address: {
-            street: d.street.trim(),
-            city: d.city.trim(),
-            state: d.state,
-            postalCode: d.postalCode.trim(),
-            country: 'IN',
-            // The API rewrites the whole address: send the pin back or it is dropped.
-            ...(d.pin ? { lat: d.pin.lat, lng: d.pin.lng } : {}),
-          },
+          // The API rewrites the whole address: the pin and its source go back with it.
+          address: addressBody(d.location),
           contact: {
             ...(d.email.trim() ? { email: d.email.trim() } : {}),
             ...(d.phone.trim() ? { phone: d.phone.trim() } : {}),
@@ -330,33 +312,9 @@
   const re = $derived(returns.visibleErrors);
 
   const zones = $derived(timezoneOptions());
-  // MAP-2: the address and pin are one `LocationField` (search → pin →
-  // prefilled parts). The business keeps street/city/state/pincode + pin;
-  // `placeId`/`source`/`accuracyM` live only in the field until MAP-3's
-  // migration stores them.
-  const mapbox = mapboxSetup();
-  const userId = page.data.user?.id as string | undefined;
-  const recentPlaces = userId ? recentPlacesStore(userId, ws.businessId) : null;
-  const ADDRESS_FIELDS = ['line1', 'city', 'state', 'pincode'] as const;
-  let locationMeta = $state<Pick<LocationValue, 'placeId' | 'source' | 'accuracyM'>>({
-    placeId: null,
-    source: 'typed',
-    accuracyM: null,
-  });
-  function addressOf(d: Identity): AddressFields {
-    return { line1: d.street, landmark: '', area: '', city: d.city, state: d.state, pincode: d.postalCode };
-  }
-  const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
-  function setLocation(v: LocationValue) {
-    const d = identity.draft;
-    if (!d) return;
-    d.street = v.address.line1;
-    d.city = v.address.city;
-    d.state = v.address.state;
-    d.postalCode = v.address.pincode;
-    d.pin = v.at ? { lat: round6(v.at.lat), lng: round6(v.at.lng) } : null;
-    locationMeta = { placeId: v.placeId, source: v.source, accuracyM: v.accuracyM };
-  }
+  // MAP-2/3: the address and pin are one `LocationField` (search → pin →
+  // prefilled parts); the business keeps street/city/state/pincode, the pin
+  // and how it was set (`location_source`, `location_accuracy_m`).
   const typeLabel = $derived(business.data ? businessTypeLabel(business.data.type) : '');
 
   // Logo: applied at once (D13), independent of the form.
@@ -442,7 +400,9 @@
           </SettingRow>
           <SettingRow label={m.settings_general_address()}>
             {#snippet control()}{@render value(
-                [d.street, d.city, d.state, d.postalCode].filter(Boolean).join(', '),
+                [d.location.street, d.location.city, d.location.state, d.location.postalCode]
+                  .filter(Boolean)
+                  .join(', '),
               )}{/snippet}
           </SettingRow>
           <SettingRow label={m.common_phone()}>
@@ -494,27 +454,13 @@
             <p class="text-[0.8125rem] leading-5 text-muted-foreground">
               {m.settings_general_pin_hint()}
             </p>
-            <LocationField
-              value={{ address: addressOf(d), at: d.pin, ...locationMeta }}
-              onChange={setLocation}
-              token={mapbox?.token ?? ''}
-              style={mapbox?.style ?? null}
-              bias={{ country: 'IN', proximity: d.pin }}
+            <BusinessLocationField
+              value={d.location}
+              onChange={(next) => identity.draft && (identity.draft.location = next)}
               label={m.settings_general_pin()}
-              fields={ADDRESS_FIELDS}
               errors={{ pincode: ie.postalCode, state: ie.state }}
-              recent={recentPlaces}
-            >
-              {#snippet fallbackMap()}
-                <LocationPicker
-                  value={d.pin}
-                  onChange={(at) => identity.draft && (identity.draft.pin = at)}
-                  label={m.settings_general_pin()}
-                  hint={m.settings_u4_general_pin_tap()}
-                  class="h-56"
-                />
-              {/snippet}
-            </LocationField>
+              businessId={ws.businessId}
+            />
             <p class="text-xs text-muted-foreground">{m.settings_u4_general_country()}</p>
           </div>
           <SettingRow label={m.common_phone()} error={ie.phone}>

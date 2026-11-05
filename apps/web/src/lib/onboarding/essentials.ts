@@ -7,6 +7,7 @@ import {
   offeredBusinessTypes,
   type BusinessType,
   type LaunchFlags,
+  type StoredLocationSource,
 } from '@ocopus/domain/browser';
 import { m } from '@ocopus/i18n/messages';
 import { businessTypeLabel as typeLabel } from '$lib/settings/feature-labels';
@@ -70,6 +71,10 @@ export interface EssentialsDraft {
   city: string;
   state: string;
   pincode: string;
+  /** MAP-3: the outlet's pin and how it was set (the draft keeps them too). */
+  pin: { lat: number; lng: number } | null;
+  pinSource: StoredLocationSource | null;
+  pinAccuracyM: number | null;
   phone: string;
   timezone: string;
 }
@@ -84,6 +89,9 @@ export function emptyEssentials(): EssentialsDraft {
     city: '',
     state: '',
     pincode: '',
+    pin: null,
+    pinSource: null,
+    pinAccuracyM: null,
     phone: '',
     timezone: LAUNCH_CONFIG.defaultTimezone,
   };

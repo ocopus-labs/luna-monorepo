@@ -32,6 +32,7 @@
   import { publicEnv } from '$lib/env';
   import AddOwnBusinessDialog from '$lib/hq/AddOwnBusinessDialog.svelte';
   import JoinCodes from '$lib/hq/JoinCodes.svelte';
+  import OutletLocationDialog from '$lib/hq/OutletLocationDialog.svelte';
   import {
     hqAccessLabel,
     hqLocked,
@@ -75,6 +76,8 @@
   let addOpen = $state(false);
   let removing = $state<BrandOutlet | null>(null);
   let removeOpen = $state(false);
+  let locating = $state<BrandOutlet | null>(null);
+  let locationOpen = $state(false);
   let busy = $state(false);
   let failure = $state<HqWriteFailure | null>(null);
 
@@ -128,6 +131,12 @@
   const canOpen = (o: BrandOutlet) =>
     !!brand && brand.role !== 'viewer' && o.hqAccess === 'manager' && o.status === 'active';
 
+  /**
+   * MAP-3: owners set a company outlet's address and map pin from here (a
+   * franchisee's outlet keeps its own; the API checks the role there too).
+   */
+  const canLocate = (o: BrandOutlet) => owner && o.relation === 'company' && o.status === 'active';
+
   /** HQ access is a column only when it differs between outlets (no dead columns). */
   const sameAccess = $derived.by(() => {
     const first = list[0];
@@ -140,13 +149,25 @@
     const open: RowAction[] = canOpen(o)
       ? [{ label: m.hq_outlets_open_outlet(), icon: 'store', href: tenantBase(o.type, o.slug) }]
       : [];
+    const locate: RowAction[] = canLocate(o)
+      ? [
+          {
+            label: m.hq_outlet_location_action(),
+            icon: 'map-point',
+            onSelect: () => {
+              locating = o;
+              locationOpen = true;
+            },
+          },
+        ]
+      : [];
     const removal: RowAction[] = owner
       ? [
           {
             label: m.hq_outlets_remove_named({ name: o.name }),
             icon: 'trash',
             variant: 'destructive',
-            separatorBefore: open.length > 0,
+            separatorBefore: open.length + locate.length > 0,
             onSelect: () => {
               removing = o;
               removeOpen = true;
@@ -154,7 +175,7 @@
           },
         ]
       : [];
-    return [...open, ...removal];
+    return [...open, ...locate, ...removal];
   }
 
   // `createDataTable` reads its columns once, so the two shapes (with and
@@ -281,6 +302,8 @@
       onAdded={refresh}
     />
   {/if}
+
+  <OutletLocationDialog bind:open={locationOpen} outlet={locating} />
 
   <ConfirmDialog
     bind:open={removeOpen}

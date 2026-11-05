@@ -808,6 +808,11 @@
       },
       "AddressDto": {
         "properties": {
+          "accuracyM": {
+            "description": "MAP-3: a GPS fix's accuracy in metres; kept only when `source` is `gps`.",
+            "minimum": 0,
+            "type": "number"
+          },
           "city": {
             "maxLength": 100,
             "type": "string"
@@ -830,6 +835,17 @@
           },
           "postalCode": {
             "maxLength": 20,
+            "type": "string"
+          },
+          "source": {
+            "description": "MAP-3: how the pin was set: search | gps | pin | typed from the\nlocation field, or `geocoded` echoed back unchanged for a pin the\nre-geocode script set. Stored only with a pin; without one (or without\nthis field) the stored source is null (\"unknown\"). Metadata only, never\ntrusted for anything. No Mapbox place id is accepted or stored.",
+            "enum": [
+              "search",
+              "gps",
+              "pin",
+              "typed",
+              "geocoded"
+            ],
             "type": "string"
           },
           "state": {

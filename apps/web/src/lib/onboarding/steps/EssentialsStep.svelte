@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Icon } from '@ocopus/ui';
-  import { INDIAN_STATES, LAUNCH_CONFIG, findCountry } from '@ocopus/domain/browser';
+  import { LAUNCH_CONFIG, findCountry } from '@ocopus/domain/browser';
   import {
     ApiError,
     STORAGE_KEYS,
@@ -27,6 +27,8 @@
     Textarea,
   } from '@ocopus/ui';
   import { FormField, validateFields } from '$lib/forms/field.svelte';
+  import BusinessLocationField from '$lib/maps/BusinessLocationField.svelte';
+  import { addressBody, type BusinessLocation } from '$lib/maps/business-location';
   import { browserStaffClient } from '$lib/session/staff';
   import {
     businessTypeLabel,
@@ -84,6 +86,9 @@
         city: existing.address.city,
         state: existing.address.state,
         pincode: existing.address.postalCode,
+        pin: existing.address.pin,
+        pinSource: existing.address.pin ? existing.address.source : null,
+        pinAccuracyM: existing.address.pin ? existing.address.accuracyM : null,
         phone: existing.phone,
         timezone: existing.timezone,
       }
@@ -105,6 +110,33 @@
   const city = new FormField(draft.city, rules.city);
   const region = new FormField(draft.state, rules.state);
   const pincode = new FormField(draft.pincode, rules.pincode);
+  let pin = $state(draft.pin ?? null);
+  let pinSource = $state(draft.pinSource ?? null);
+  let pinAccuracyM = $state(draft.pinAccuracyM ?? null);
+  /**
+   * MAP-3: the address parts and the pin are one location field (search →
+   * confirm the pin → prefilled parts; typed parts with the Leaflet map when
+   * the deploy has no Mapbox token). City, state and pincode keep their own
+   * validation.
+   */
+  const location = $derived<BusinessLocation>({
+    street,
+    city: city.value,
+    state: region.value,
+    postalCode: pincode.value,
+    pin,
+    source: pinSource,
+    accuracyM: pinAccuracyM,
+  });
+  function setLocation(next: BusinessLocation) {
+    street = next.street;
+    city.value = next.city;
+    region.value = next.state;
+    pincode.value = next.postalCode;
+    pin = next.pin;
+    pinSource = next.source;
+    pinAccuracyM = next.accuracyM;
+  }
   const phone = new FormField(draft.phone, rules.phone);
   const timezone = new FormField(draft.timezone, rules.timezone);
   let logo = $state<string | null>(existing?.logo ?? null);
@@ -116,13 +148,6 @@
   const readOnly = $derived(!!existing && !canEdit);
   const locked = $derived(readOnly || busy);
   const zones = $derived(timezoneOptions());
-  const stateOptions = $derived(
-    INDIAN_STATES.map((s) => ({
-      value: s.name,
-      label: s.name,
-      ...(s.kind === 'ut' ? { hint: m.onboarding_ess_union_territory() } : {}),
-    })),
-  );
 
   // Preview the steps for the chosen type before the business exists.
   $effect.pre(() => {
@@ -141,6 +166,9 @@
       city: city.value,
       state: region.value,
       pincode: pincode.value,
+      pin,
+      pinSource,
+      pinAccuracyM,
       phone: phone.value,
       timezone: timezone.value,
     };
@@ -223,13 +251,8 @@
     const fields = [name, type, description, city, region, pincode, phone, timezone];
     if (!validateFields(fields)) return;
     busy = true;
-    const address = {
-      ...(street.trim() ? { street: street.trim() } : {}),
-      city: city.value.trim(),
-      state: region.value,
-      postalCode: pincode.value.trim(),
-      country: country.id,
-    };
+    // The API rewrites the whole address: the pin and its source go with it.
+    const address = addressBody(location, country.id);
     const contact = {
       email: userEmail,
       ...(phone.value.trim() ? { phone: phone.value.trim() } : {}),
@@ -441,46 +464,20 @@
     title={m.onboarding_ess_where()}
     description={m.onboarding_ess_where_desc()}
   >
-    <Field.Root disabled={locked}>
-      <Field.Label>{m.onboarding_ess_street()}</Field.Label>
-      <Input name="street" autocomplete="street-address" bind:value={street} />
-    </Field.Root>
+    <BusinessLocationField
+      value={location}
+      onChange={setLocation}
+      label={m.onboarding_ess_location()}
+      errors={{
+        city: city.error ?? undefined,
+        state: region.error ?? undefined,
+        pincode: pincode.error ?? undefined,
+      }}
+      disabled={locked}
+      businessId={existing?.id ?? null}
+      fallbackHint={m.onboarding_ess_location_hint()}
+    />
     <div class="grid gap-5 sm:grid-cols-2">
-      <Field.Root required disabled={locked}>
-        <Field.Label>{m.onboarding_ess_city()}</Field.Label>
-        <Input
-          name="city"
-          autocomplete="address-level2"
-          bind:value={city.value}
-          bind:ref={city.ref}
-          onblur={city.blur}
-        />
-        <Field.Error message={city.error} />
-      </Field.Root>
-      <Field.Root required disabled={locked}>
-        <Field.Label>{m.onboarding_ess_state()}</Field.Label>
-        <Combobox
-          options={stateOptions}
-          placeholder={m.onboarding_ess_type_to_search()}
-          bind:value={region.value}
-          onClose={() => (region.touched = true)}
-        />
-        <Field.Error message={region.error} />
-      </Field.Root>
-      <Field.Root required disabled={locked}>
-        <Field.Label>{m.onboarding_ess_pincode()}</Field.Label>
-        <Input
-          name="pincode"
-          autocomplete="postal-code"
-          inputmode="numeric"
-          maxlength={6}
-          class="tabular-nums"
-          bind:value={pincode.value}
-          bind:ref={pincode.ref}
-          onblur={pincode.blur}
-        />
-        <Field.Error message={pincode.error} />
-      </Field.Root>
       <Field.Root disabled={locked}>
         <Field.Label>{m.onboarding_ess_country()}</Field.Label>
         <Input value={country.name} readonly aria-readonly="true" class="bg-muted/60" />
