@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
-  import { Button, Icon, Img, Skeleton, cn } from '@ocopus/ui';
+  import { onMount, type Snippet } from 'svelte';
+  import { Button, Icon, Img, cn } from '@ocopus/ui';
   import type {
     GuestDayHours,
     MenuItem,
@@ -18,6 +18,8 @@
   import { EXTERNAL_REL } from './social';
   import StoreAnnouncement from './StoreAnnouncement.svelte';
   import StoreCover from './StoreCover.svelte';
+  import StoreLocationMap from './StoreLocationMap.svelte';
+  import { directionsHref, mapsAppFor, opensInNewTab, type MapsApp } from './directions';
   import StoreFooter from './StoreFooter.svelte';
   import StoreHeader from './StoreHeader.svelte';
   import StoreHours from './StoreHours.svelte';
@@ -102,12 +104,16 @@
     hours && (!storefront.configured || storefront.showHours) ? hours : null,
   );
   const can = $derived(new Set(actions));
+  // MAP-3: the device's own maps app (Apple Maps, `geo:` on Android, else
+  // Google Maps), picked after hydration so the server render matches.
+  let mapsApp = $state<MapsApp>('google');
+  onMount(() => (mapsApp = mapsAppFor(navigator.userAgent)));
   const directions = $derived(
-    contact.map
-      ? `https://www.google.com/maps/dir/?api=1&destination=${contact.map.lat},${contact.map.lng}`
-      : contact.address
-        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name}, ${contact.address}`)}`
-        : null,
+    directionsHref(mapsApp, {
+      point: contact.map ?? null,
+      name,
+      address: contact.address ?? null,
+    }),
   );
   const telHref = (phone: string) => `tel:${phone.replace(/[^+\d]/g, '')}`;
   const host = (url: string) => {
@@ -134,24 +140,6 @@
       !!contact.email ||
       !!contact.website,
   );
-
-  // The map (Leaflet + tiles) loads only once its box scrolls near view.
-  let mapBox = $state<HTMLDivElement | null>(null);
-  let Picker = $state<typeof import('./LocationPicker.svelte').default | null>(null);
-  $effect(() => {
-    if (!mapBox || Picker || !contact.map) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          io.disconnect();
-          void import('./LocationPicker.svelte').then((mod) => (Picker = mod.default));
-        }
-      },
-      { rootMargin: '200px' },
-    );
-    io.observe(mapBox);
-    return () => io.disconnect();
-  });
 
   /** The first action's ink: the dark hero button (the accent in dark mode). */
   const heroInk =
@@ -313,8 +301,8 @@
                 <a
                   class={row}
                   href={directions}
-                  target="_blank"
-                  rel={EXTERNAL_REL}
+                  target={opensInNewTab(directions) ? '_blank' : undefined}
+                  rel={opensInNewTab(directions) ? EXTERNAL_REL : undefined}
                   data-testid="home-directions"
                 >
                   <span
@@ -331,7 +319,9 @@
                     {/if}
                   </span>
                   <Icon name="arrow-up-right" size={16} class="text-muted-foreground" />
-                  <span class="sr-only">{m.store_link_new_tab()}</span>
+                  {#if opensInNewTab(directions)}<span class="sr-only"
+                      >{m.store_link_new_tab()}</span
+                    >{/if}
                 </a>
               </li>
             {/if}
@@ -439,22 +429,28 @@
                 <p class="mt-2 text-[0.9375rem] leading-6 text-pretty">{contact.address}</p>
               {/if}
               {#if contact.map}
-                <div
-                  bind:this={mapBox}
-                  class="mt-3 h-44 overflow-hidden rounded-2xl border border-border bg-muted"
-                >
-                  {#if Picker}
-                    <Picker
-                      value={contact.map}
-                      onChange={() => {}}
-                      readonly
-                      class="h-44"
-                      label={m.store_info_map({ name })}
-                    />
-                  {:else}
-                    <Skeleton class="h-full w-full rounded-none" />
-                  {/if}
-                </div>
+                <StoreLocationMap
+                  point={contact.map}
+                  {name}
+                  address={contact.address ?? null}
+                  class="mt-3 h-44"
+                />
+                {#if directions && !showDirections}
+                  <Button
+                    href={directions}
+                    target={opensInNewTab(directions) ? '_blank' : undefined}
+                    rel={opensInNewTab(directions) ? EXTERNAL_REL : undefined}
+                    variant="outline"
+                    class="mt-3 rounded-full"
+                    data-testid="home-map-directions"
+                  >
+                    <Icon name="map-point" />
+                    {m.store_info_directions()}
+                    {#if opensInNewTab(directions)}<span class="sr-only"
+                        >{m.store_link_new_tab()}</span
+                      >{/if}
+                  </Button>
+                {/if}
               {/if}
             </section>
           {/if}

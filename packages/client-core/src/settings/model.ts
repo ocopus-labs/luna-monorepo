@@ -1,5 +1,7 @@
 import type { Schema } from '@ocopus/contract';
 import {
+  businessPinMeta,
+  type StoredLocationSource,
   staffLanguageOf,
   storedDefaultOrderTypeOf,
   staffReturnLimitOf,
@@ -85,6 +87,10 @@ export interface SettingsBusiness {
      */
     readonly lat: number | null;
     readonly lng: number | null;
+    /** MAP-3: how the pin was set (`locationSource`); null = unknown or no pin. */
+    readonly source: StoredLocationSource | null;
+    /** MAP-3: a GPS fix's accuracy in metres. */
+    readonly accuracyM: number | null;
   };
   readonly phone: string;
   readonly email: string;
@@ -149,6 +155,7 @@ export function parseSettingsBusiness(raw: unknown): SettingsBusiness {
       country: str(address.country, 'IN'),
       lat: storefrontMapPoint(address)?.lat ?? null,
       lng: storefrontMapPoint(address)?.lng ?? null,
+      ...businessPinMeta(b),
     },
     phone: str(contact.phone),
     email: str(contact.email),

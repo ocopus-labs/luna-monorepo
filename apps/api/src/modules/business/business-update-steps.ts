@@ -12,6 +12,7 @@ import {
   addressRecord,
   assertIndianPincode,
   contactRecord,
+  locationColumns,
   settingsColumns,
 } from './business-records';
 
@@ -56,7 +57,10 @@ export function updateColumns(
   if (dto.type) data.type = dto.type;
   if (dto.description !== undefined) data.description = dto.description;
   if (logo) data.logo = logo;
-  if (dto.address) data.address = addressRecord(dto.address);
+  if (dto.address) {
+    data.address = addressRecord(dto.address);
+    Object.assign(data, locationColumns(dto.address));
+  }
   if (dto.contact) data.contact = contactRecord(dto.contact);
   return data;
 }

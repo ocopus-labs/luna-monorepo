@@ -10,6 +10,10 @@ Table businesses {
   logo String
   description String
   address Json [not null]
+  locationSource String [note: 'MAP-3: how the pin (`address.coordinates`) was set: search | gps | pin | typed,
+or geocoded (the re-geocode script). NULL = unknown (set before MAP-3, or no pin).
+No Mapbox place id is stored (temporary-use results; see the MAP-3 PR). CHECK in SQL.']
+  locationAccuracyM Int [note: 'MAP-3: a GPS fix\'s accuracy in metres (0..100000); NULL for any other source. CHECK in SQL.']
   contact Json [not null]
   ownerId String [not null]
   businessInfo Json [not null]

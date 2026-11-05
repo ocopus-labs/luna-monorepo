@@ -4,7 +4,9 @@
   import { formatPhone, type GuestDayHours, type PublicStorefront } from '@ocopus/client-core';
   import { Button, Icon, Sheet, cn } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
-  import LocationPicker from './LocationPicker.svelte';
+  import { onMount } from 'svelte';
+  import StoreLocationMap from './StoreLocationMap.svelte';
+  import { directionsHref, mapsAppFor, opensInNewTab, type MapsApp } from './directions';
   import StoreSocialLinks from './StoreSocialLinks.svelte';
   import { i18n } from '$lib/i18n/locale.svelte';
   import { EXTERNAL_REL } from './social';
@@ -41,25 +43,34 @@
   // Local day names, Western digits (`dateLocale`: never Devanagari digits).
   const tag = $derived(dateLocale(i18n.locale));
   const dayFormat = $derived(new Intl.DateTimeFormat(tag, { weekday: 'long', timeZone: 'UTC' }));
-  const timeFormat = $derived(new Intl.DateTimeFormat(tag, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }));
+  const timeFormat = $derived(
+    new Intl.DateTimeFormat(tag, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }),
+  );
   const minuteFormat = $derived(new Intl.DateTimeFormat(tag, { hour: 'numeric', timeZone: 'UTC' }));
   const DAY_INDEX = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   /** 2024-01-01 was a Monday. */
-  const dayName = (day: string) => dayFormat.format(new Date(Date.UTC(2024, 0, 1 + DAY_INDEX.indexOf(day))));
+  const dayName = (day: string) =>
+    dayFormat.format(new Date(Date.UTC(2024, 0, 1 + DAY_INDEX.indexOf(day))));
 
   /** "11:00" → "11 am", "13:30" → "1:30 pm" (in the guest's language). */
   function clock(t: string): string {
     const [h = 0, min = 0] = t.split(':').map(Number);
     const at = new Date(Date.UTC(2024, 0, 1, h, min));
-    return (min ? timeFormat : minuteFormat).format(at).replace(/\s?([AaPp])\.?\s?[Mm]\.?$/, (_, x) => ` ${x.toLowerCase()}m`);
+    return (min ? timeFormat : minuteFormat)
+      .format(at)
+      .replace(/\s?([AaPp])\.?\s?[Mm]\.?$/, (_, x) => ` ${x.toLowerCase()}m`);
   }
 
+  // MAP-3: the device's own maps app (Apple Maps, `geo:` on Android, else
+  // Google Maps), picked after hydration so the server render matches.
+  let mapsApp = $state<MapsApp>('google');
+  onMount(() => (mapsApp = mapsAppFor(navigator.userAgent)));
   const directions = $derived(
-    contact.map
-      ? `https://www.google.com/maps/dir/?api=1&destination=${contact.map.lat},${contact.map.lng}`
-      : contact.address
-        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name}, ${contact.address}`)}`
-        : null,
+    directionsHref(mapsApp, {
+      point: contact.map ?? null,
+      name,
+      address: contact.address ?? null,
+    }),
   );
 
   const telHref = (phone: string) => `tel:${phone.replace(/[^+\d]/g, '')}`;
@@ -101,7 +112,7 @@
       {#if storefront.about}
         <section aria-labelledby="info-about" class="py-5">
           <h3 id="info-about" class="sr-only">{m.store_info_about()}</h3>
-          <p class="text-[0.9375rem] leading-6 whitespace-pre-line text-pretty text-foreground">
+          <p class="text-[0.9375rem] leading-6 text-pretty whitespace-pre-line text-foreground">
             {ownerText(storefront.about, storefront.aboutTranslations, i18n.locale)}
           </p>
         </section>
@@ -109,7 +120,9 @@
 
       {#if shownHours}
         <section aria-labelledby="info-hours" class="py-5">
-          <h3 id="info-hours" class="text-sm font-semibold text-foreground">{m.store_info_hours()}</h3>
+          <h3 id="info-hours" class="text-sm font-semibold text-foreground">
+            {m.store_info_hours()}
+          </h3>
           <dl class="mt-2 text-[0.9375rem]">
             {#each shownHours as d (d.day)}
               <div
@@ -119,10 +132,14 @@
                 )}
               >
                 <dt>
-                  {dayName(d.day)}{#if d.day === today}<span class="sr-only">, {m.store_info_today()}</span>{/if}
+                  {dayName(d.day)}{#if d.day === today}<span class="sr-only"
+                      >, {m.store_info_today()}</span
+                    >{/if}
                 </dt>
                 <dd class="tabular-nums">
-                  {d.open && d.close ? `${clock(d.open)} – ${clock(d.close)}` : m.store_info_closed()}
+                  {d.open && d.close
+                    ? `${clock(d.open)} – ${clock(d.close)}`
+                    : m.store_info_closed()}
                 </dd>
               </div>
             {/each}
@@ -136,30 +153,30 @@
             {m.store_info_address()}
           </h3>
           {#if contact.address}
-            <p class="mt-2 text-[0.9375rem] leading-6 text-pretty text-foreground">{contact.address}</p>
+            <p class="mt-2 text-[0.9375rem] leading-6 text-pretty text-foreground">
+              {contact.address}
+            </p>
           {/if}
           {#if contact.map}
-            <div class="mt-3 overflow-hidden rounded-2xl border border-border">
-              <LocationPicker
-                value={contact.map}
-                onChange={() => {}}
-                readonly
-                class="h-44"
-                label={m.store_info_map({ name })}
-              />
-            </div>
+            <StoreLocationMap
+              point={contact.map}
+              {name}
+              address={contact.address ?? null}
+              class="mt-3 h-44"
+            />
           {/if}
           {#if directions}
             <Button
               href={directions}
-              target="_blank"
-              rel={EXTERNAL_REL}
+              target={opensInNewTab(directions) ? '_blank' : undefined}
+              rel={opensInNewTab(directions) ? EXTERNAL_REL : undefined}
               variant="outline"
               class="mt-3 rounded-full"
             >
               <Icon name="map-point" />
               {m.store_info_directions()}
-              <span class="sr-only">{m.store_link_new_tab()}</span>
+              {#if opensInNewTab(directions)}<span class="sr-only">{m.store_link_new_tab()}</span
+                >{/if}
             </Button>
           {/if}
         </section>

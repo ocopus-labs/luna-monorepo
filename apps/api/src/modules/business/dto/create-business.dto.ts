@@ -21,7 +21,10 @@ import {
 import {
   BUSINESS_KINDS,
   BUSINESS_PALETTES,
+  LOCATION_ACCURACY_MAX_M,
+  STORED_LOCATION_SOURCES,
   PAYMENT_TENDERS,
+  type StoredLocationSource,
   type BusinessKind,
   type BusinessPalette,
 } from '@ocopus/domain';
@@ -70,6 +73,24 @@ export class AddressDto {
   @Min(-180)
   @Max(180)
   lng?: number;
+
+  /**
+   * MAP-3: how the pin was set: search | gps | pin | typed from the
+   * location field, or `geocoded` echoed back unchanged for a pin the
+   * re-geocode script set. Stored only with a pin; without one (or without
+   * this field) the stored source is null ("unknown"). Metadata only, never
+   * trusted for anything. No Mapbox place id is accepted or stored.
+   */
+  @IsOptional()
+  @IsIn(STORED_LOCATION_SOURCES)
+  source?: StoredLocationSource;
+
+  /** MAP-3: a GPS fix's accuracy in metres; kept only when `source` is `gps`. */
+  @IsNumber()
+  @IsOptional()
+  @Min(0)
+  @Max(LOCATION_ACCURACY_MAX_M)
+  accuracyM?: number;
 }
 
 export class ContactDto {

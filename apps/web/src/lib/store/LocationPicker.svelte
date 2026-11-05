@@ -21,7 +21,11 @@
 
   interface Props {
     value: LatLng | null;
-    onChange: (at: LatLng) => void;
+    /**
+     * The new pin; `how` says whether it came from "Use my location" (`gps`,
+     * with the fix's accuracy) or a tap, drag or nudge (`pin`). MAP-3 stores it.
+     */
+    onChange: (at: LatLng, how: { source: 'gps' | 'pin'; accuracyM: number | null }) => void;
     /** Read-only (the tracker): no dragging, no controls. */
     readonly?: boolean;
     /** Map height class. */
@@ -42,13 +46,14 @@
   const label = $derived(labelProp ?? m.store_location_label());
 
   const NUDGE = 0.00018; // ~20 m
+  const PINNED = { source: 'pin', accuracyM: null } as const;
 
   let tilesFailed = $state(false);
   let locating = $state(false);
   let locateError = $state<string | null>(null);
 
-  function set(at: LatLng) {
-    onChange({ lat: Math.round(at.lat * 1e6) / 1e6, lng: Math.round(at.lng * 1e6) / 1e6 });
+  function set(at: LatLng, how: { source: 'gps' | 'pin'; accuracyM: number | null } = PINNED) {
+    onChange({ lat: Math.round(at.lat * 1e6) / 1e6, lng: Math.round(at.lng * 1e6) / 1e6 }, how);
   }
 
   async function locate() {
@@ -60,7 +65,7 @@
       locateError = locateFailureMessage(r.reason);
       return;
     }
-    set({ lat: r.lat, lng: r.lng });
+    set({ lat: r.lat, lng: r.lng }, { source: 'gps', accuracyM: r.accuracy });
   }
 
   function nudge(e: KeyboardEvent) {
@@ -82,7 +87,10 @@
 <div class="flex flex-col gap-3">
   <!-- Keys from the focused map bubble here: the arrow keys nudge the pin. -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="relative isolate overflow-hidden rounded-2xl border border-border bg-muted" onkeydown={nudge}>
+  <div
+    class="relative isolate overflow-hidden rounded-2xl border border-border bg-muted"
+    onkeydown={nudge}
+  >
     <LeafletPinMap
       {value}
       onPick={set}
