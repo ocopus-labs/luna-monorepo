@@ -1,8 +1,6 @@
 package com.ocopuslabs.mobile.widgets
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WidgetFormatTest {
@@ -23,10 +21,11 @@ class WidgetFormatTest {
     }
 
     @Test
-    fun compact() {
-        assertTrue(WidgetFormat.compact(60))
-        assertFalse(WidgetFormat.compact(140))
+    fun room() {
+        assertEquals(WidgetFormat.Room.COMPACT, WidgetFormat.room(60))
+        assertEquals(WidgetFormat.Room.MEDIUM, WidgetFormat.room(120))
+        assertEquals(WidgetFormat.Room.FULL, WidgetFormat.room(180))
         // Unknown size (0): the full layout.
-        assertFalse(WidgetFormat.compact(0))
+        assertEquals(WidgetFormat.Room.FULL, WidgetFormat.room(0))
     }
 }

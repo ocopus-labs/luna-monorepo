@@ -38,16 +38,16 @@ object WidgetRenderer {
         val options = manager.getAppWidgetOptions(id)
         val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
         val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-        val compact = WidgetFormat.compact(minHeight)
+        val room = WidgetFormat.room(minHeight)
         val views = when (provider) {
-            TodayWidgetProvider::class.java -> data(context, WidgetKind.TODAY, compact)
-            OrdersWidgetProvider::class.java -> data(context, WidgetKind.ORDERS, compact)
+            TodayWidgetProvider::class.java -> data(context, WidgetKind.TODAY, room)
+            OrdersWidgetProvider::class.java -> data(context, WidgetKind.ORDERS, room)
             else -> actions(context, minWidth == 0 || minWidth >= WidgetFormat.ACTION_LABELS_MIN_WIDTH_DP)
         }
         manager.updateAppWidget(id, views)
     }
 
-    private fun data(context: Context, kind: WidgetKind, compact: Boolean): RemoteViews {
+    private fun data(context: Context, kind: WidgetKind, room: WidgetFormat.Room): RemoteViews {
         val store = WidgetStore(context)
         val ctx = store.context()
         val view = WidgetView.of(kind, store.signedIn(), ctx, store.snapshot(kind))
@@ -57,7 +57,7 @@ object WidgetRenderer {
         rv.setTextViewText(R.id.widget_title, ctx?.businessName?.takeIf { it.isNotEmpty() }
             ?.let { context.getString(R.string.widget_title_with_business, context.getString(title), it) }
             ?: context.getString(title))
-        rv.setViewVisibility(R.id.widget_title, if (compact) View.GONE else View.VISIBLE)
+        rv.setViewVisibility(R.id.widget_title, if (room == WidgetFormat.Room.COMPACT) View.GONE else View.VISIBLE)
         val target = when (view) {
             is WidgetView.Today -> LaunchTarget.TODAY
             is WidgetView.Orders, WidgetView.Loading, WidgetView.Offline ->
@@ -66,8 +66,8 @@ object WidgetRenderer {
         }
         rv.setOnClickPendingIntent(R.id.widget_root, pending(context, target))
         when (view) {
-            is WidgetView.Today -> today(context, rv, view, compact)
-            is WidgetView.Orders -> orders(context, rv, view, compact)
+            is WidgetView.Today -> today(context, rv, view, room)
+            is WidgetView.Orders -> orders(context, rv, view)
             else -> message(context, rv, messageFor(view, kind))
         }
         return rv
@@ -89,18 +89,19 @@ object WidgetRenderer {
         rv.setTextViewText(R.id.widget_message, context.getString(text))
     }
 
-    private fun showFigures(context: Context, rv: RemoteViews, view: WidgetView.WithFigures, compact: Boolean) {
+    private fun showFigures(context: Context, rv: RemoteViews, view: WidgetView.WithFigures) {
         rv.setViewVisibility(R.id.widget_message, View.GONE)
         rv.setViewVisibility(R.id.widget_figures, View.VISIBLE)
         val time = DateFormat.getTimeFormat(context).format(Date(view.fetchedAt))
         val updated = context.getString(if (view.stale) R.string.widget_updated_offline else R.string.widget_updated, time)
         rv.setTextViewText(R.id.widget_updated, updated)
-        rv.setViewVisibility(R.id.widget_updated, if (compact && !view.stale) View.GONE else View.VISIBLE)
+        // Always: the figures are only as good as their time.
+        rv.setViewVisibility(R.id.widget_updated, View.VISIBLE)
     }
 
-    private fun today(context: Context, rv: RemoteViews, view: WidgetView.Today, compact: Boolean) {
+    private fun today(context: Context, rv: RemoteViews, view: WidgetView.Today, room: WidgetFormat.Room) {
         val f = view.figures
-        showFigures(context, rv, view, compact)
+        showFigures(context, rv, view)
         val net = money(f.netSales, f.currency)
         rv.setTextViewText(R.id.widget_value, net)
         val trend = WidgetFormat.trend(f.changePct)
@@ -123,16 +124,16 @@ object WidgetRenderer {
         val average = f.averageBill?.let { context.getString(R.string.widget_today_average, money(it, f.currency)) }
         rv.setTextViewText(R.id.widget_bills, bills)
         rv.setTextViewText(R.id.widget_average, average ?: "")
-        rv.setViewVisibility(R.id.widget_details, if (compact) View.GONE else View.VISIBLE)
+        rv.setViewVisibility(R.id.widget_details, if (room == WidgetFormat.Room.FULL) View.VISIBLE else View.GONE)
         rv.setContentDescription(
             R.id.widget_figures,
             context.getString(R.string.widget_today_spoken, net, delta, bills, average ?: ""),
         )
     }
 
-    private fun orders(context: Context, rv: RemoteViews, view: WidgetView.Orders, compact: Boolean) {
+    private fun orders(context: Context, rv: RemoteViews, view: WidgetView.Orders) {
         val c = view.counts
-        showFigures(context, rv, view, compact)
+        showFigures(context, rv, view)
         rv.setTextViewText(R.id.widget_open, c.open.toString())
         rv.setTextViewText(R.id.widget_to_accept, c.toAccept.toString())
         rv.setTextColor(

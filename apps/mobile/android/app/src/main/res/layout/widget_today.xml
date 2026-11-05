@@ -10,50 +10,57 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:gravity="center_vertical"
         android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/widget_title"
-            style="@style/LunaWidget.Title"
-            android:text="@string/widget_today_title" />
-
+        <!-- Everything but the time takes what's left, so "Updated …" is never clipped. -->
         <LinearLayout
-            android:id="@+id/widget_figures"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:focusable="true"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
             android:orientation="vertical">
 
             <TextView
-                android:id="@+id/widget_value"
-                style="@style/LunaWidget.Value" />
-
-            <TextView
-                android:id="@+id/widget_delta"
-                style="@style/LunaWidget.Line" />
+                android:id="@+id/widget_title"
+                style="@style/LunaWidget.Title"
+                android:text="@string/widget_today_title" />
 
             <LinearLayout
-                android:id="@+id/widget_details"
+                android:id="@+id/widget_figures"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:orientation="horizontal">
+                android:focusable="true"
+                android:orientation="vertical">
 
                 <TextView
-                    android:id="@+id/widget_bills"
-                    style="@style/LunaWidget.Line"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:textColor="@color/widget_ink" />
+                    android:id="@+id/widget_value"
+                    style="@style/LunaWidget.Value" />
 
                 <TextView
-                    android:id="@+id/widget_average"
-                    style="@style/LunaWidget.Line"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:textColor="@color/widget_ink" />
-            </LinearLayout>
+                    android:id="@+id/widget_delta"
+                    style="@style/LunaWidget.Line" />
+
+                <LinearLayout
+                    android:id="@+id/widget_details"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/widget_bills"
+                        style="@style/LunaWidget.Line"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:textColor="@color/widget_ink" />
+
+                    <TextView
+                        android:id="@+id/widget_average"
+                        style="@style/LunaWidget.Line"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:textColor="@color/widget_ink" />
+                </LinearLayout>
         </LinearLayout>
 
         <TextView
@@ -61,6 +68,7 @@
             style="@style/LunaWidget.Message"
             android:text="@string/widget_loading"
             android:visibility="gone" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/widget_updated"
