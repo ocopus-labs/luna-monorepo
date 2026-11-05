@@ -21,7 +21,10 @@ export interface Period {
 }
 
 /** `label` is a getter: each read is in the current UI language. */
-export const PERIOD_PRESETS: readonly { id: Exclude<PeriodPreset, 'custom'>; readonly label: string }[] = [
+export const PERIOD_PRESETS: readonly {
+  id: Exclude<PeriodPreset, 'custom'>;
+  readonly label: string;
+}[] = [
   {
     id: 'today',
     get label() {
@@ -196,7 +199,8 @@ export const shortDay = (key: string) => fmt(key, { day: 'numeric', month: 'shor
 export function periodLabel(p: { from: string; to: string }, today: string): string {
   if (p.from === p.to) {
     if (p.from === today) return m.finance_cc_period_today({ day: shortDay(p.from) });
-    if (p.from === addDays(today, -1)) return m.finance_cc_period_yesterday({ day: shortDay(p.from) });
+    if (p.from === addDays(today, -1))
+      return m.finance_cc_period_yesterday({ day: shortDay(p.from) });
     const sameYear = p.from.slice(0, 4) === today.slice(0, 4);
     return fmt(p.from, {
       weekday: 'short',

@@ -469,6 +469,8 @@ export const ERROR_MESSAGES = {
   RECEIVABLE_OVER_ALLOCATED: m.err_receivable_over_allocated,
   RECEIVABLE_RANGE_INVALID: m.err_receivable_range_invalid,
   RECEIVABLE_STATEMENT_EMAIL_REQUIRED: m.err_receivable_statement_email_required,
+  DUES_REMINDER_SELECTION_INVALID: m.err_dues_reminder_selection_invalid,
+  STATEMENT_LINK_NOT_FOUND: m.err_statement_link_not_found,
   // RX-48: store credit wallets and gift vouchers.
   WALLET_CUSTOMER_REQUIRED: m.err_wallet_customer_required,
   WALLET_NOT_FOUND: m.err_wallet_not_found,

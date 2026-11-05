@@ -4464,6 +4464,120 @@ export const zDeliveryFeedbackListResponseDto = z.object({
     total: z.number()
 });
 
+export const zDuesReminderChannelStateDto = z.object({
+    available: z.boolean(),
+    channel: z.enum([
+        'email',
+        'whatsapp',
+        'sms'
+    ])
+});
+
+export const zDuesReminderLogEntryDto = z.object({
+    balance: z.string(),
+    channels: z.array(z.enum([
+        'email',
+        'whatsapp',
+        'sms'
+    ])),
+    createdAt: z.string(),
+    currency: z.string(),
+    id: z.string(),
+    openedAt: z.string().nullable(),
+    overdue: z.string(),
+    sentByName: z.string().nullable(),
+    status: z.enum([
+        'pending',
+        'failed',
+        'sent',
+        'suppressed',
+        'no_contact',
+        'opted_out'
+    ]),
+    trigger: z.enum(['manual', 'scheduled'])
+});
+
+export const zDuesReminderLogDto = z.object({
+    reminders: z.array(zDuesReminderLogEntryDto)
+});
+
+export const zDuesReminderMessageDto = z.object({
+    actionLabel: z.string(),
+    footer: z.string(),
+    heading: z.string(),
+    locale: z.string(),
+    paragraphs: z.array(z.string()),
+    sms: z.string().nullable(),
+    subject: z.string()
+});
+
+export const zDuesReminderResultDto = z.object({
+    channels: z.array(z.enum([
+        'email',
+        'whatsapp',
+        'sms'
+    ])),
+    customerId: z.string(),
+    skip: z.string().nullable(),
+    status: z.string()
+});
+
+export const zDuesReminderRouteDto = z.object({
+    channel: z.enum([
+        'email',
+        'whatsapp',
+        'sms'
+    ]),
+    to: z.string()
+});
+
+export const zDuesReminderRecipientDto = z.object({
+    balance: z.string(),
+    currency: z.string(),
+    customerId: z.string(),
+    lastRemindedAt: z.string().nullable(),
+    name: z.string(),
+    overdue: z.string(),
+    routes: z.array(zDuesReminderRouteDto),
+    skip: z.string().nullable()
+});
+
+export const zDuesReminderPreviewDto = z.object({
+    message: zDuesReminderMessageDto,
+    recipients: z.array(zDuesReminderRecipientDto),
+    sendable: z.number()
+});
+
+export const zDuesReminderSelectionDto = z.object({
+    customerIds: z.array(z.uuid()).min(1)
+});
+
+export const zDuesReminderSendResponseDto = z.object({
+    failed: z.number(),
+    results: z.array(zDuesReminderResultDto),
+    sent: z.number(),
+    skipped: z.number()
+});
+
+export const zDuesReminderSettingsDto = z.object({
+    channels: z.array(z.enum([
+        'email',
+        'whatsapp',
+        'sms'
+    ])),
+    enabled: z.boolean(),
+    linkDays: z.number(),
+    overdueDays: z.number(),
+    quietEnd: z.string(),
+    quietStart: z.string()
+});
+
+export const zDuesReminderSettingsResponseDto = z.object({
+    channels: z.array(zDuesReminderChannelStateDto),
+    settings: zDuesReminderSettingsDto,
+    version: z.number()
+});
+
 export const zDuplicateCustomerRefDto = z.object({
     createdAt: z.string(),
     id: z.string(),
@@ -11711,6 +11825,37 @@ export const zPublicReviewRowDto = z.object({
     text: z.string().nullable()
 });
 
+export const zPublicStatementBillDto = z.object({
+    daysPastDue: z.number(),
+    docDate: z.string(),
+    dueDate: z.string(),
+    kind: z.enum(['invoice', 'opening']),
+    label: z.string(),
+    outstanding: z.string()
+});
+
+export const zPublicStatementBusinessDto = z.object({
+    logo: z.string().nullable(),
+    name: z.string()
+});
+
+export const zPublicStatementCustomerDto = z.object({
+    name: z.string()
+});
+
+export const zPublicStatementDto = z.object({
+    asOf: z.string(),
+    balance: z.string(),
+    business: zPublicStatementBusinessDto,
+    credit: z.string(),
+    currency: z.string(),
+    customer: zPublicStatementCustomerDto,
+    expiresAt: z.string(),
+    openBills: z.array(zPublicStatementBillDto),
+    overdue: z.string(),
+    upiPayUrl: z.string().nullable()
+});
+
 export const zPublishBrandCatalogDto = z.object({
     businessIds: z.array(z.string().min(1).max(64)).min(1).max(200).optional()
 });
@@ -12600,12 +12745,14 @@ export const zCustomerReceivableDto = z.object({
     creditLimit: z.string().nullable(),
     currency: z.string(),
     customerId: z.string(),
+    lastRemindedAt: z.string().nullable(),
     name: z.string(),
     oldestDue: z.string().nullable(),
     open: z.string(),
     overdue: z.string(),
     received: z.string(),
-    refunded: z.string()
+    refunded: z.string(),
+    remindDue: z.boolean()
 });
 
 export const zReceivableOpenInvoiceDto = z.object({
@@ -17490,6 +17637,20 @@ export const zUpdateDriverDto = z.object({
     name: z.string().optional(),
     phone: z.string().max(32).optional(),
     vehicleType: z.string().optional()
+});
+
+export const zUpdateDuesReminderSettingsDto = z.object({
+    channels: z.array(z.enum([
+        'email',
+        'whatsapp',
+        'sms'
+    ])).min(1),
+    enabled: z.boolean(),
+    expectedVersion: z.number().gte(0).optional(),
+    linkDays: z.number(),
+    overdueDays: z.number(),
+    quietEnd: z.string(),
+    quietStart: z.string()
 });
 
 export const zUpdateExpenseCategoryDto = z.object({
@@ -24292,8 +24453,8 @@ export const zPayablesControllerListQuery = z.object({
     filter: z.enum([
         'all',
         'credit',
-        'owing',
-        'overdue'
+        'overdue',
+        'owing'
     ]).optional(),
     limit: z.string().optional(),
     offset: z.string().optional()
@@ -25103,8 +25264,9 @@ export const zReceivablesControllerListQuery = z.object({
     filter: z.enum([
         'all',
         'credit',
+        'overdue',
         'owing',
-        'overdue'
+        'remind'
     ]).optional(),
     limit: z.number().optional(),
     offset: z.number().optional()
@@ -25138,6 +25300,13 @@ export const zReceivablesControllerCreditCheckQuery = z.object({
 });
 
 export const zReceivablesControllerCreditCheckResponse = zCustomerCreditCheckDto;
+
+export const zDuesReminderControllerLogPath = z.object({
+    businessId: z.string(),
+    customerId: z.string()
+});
+
+export const zDuesReminderControllerLogResponse = zDuesReminderLogDto;
 
 export const zReceivablesControllerStatementPath = z.object({
     businessId: z.string(),
@@ -25234,6 +25403,36 @@ export const zReceivablesControllerVoidReceiptPath = z.object({
 });
 
 export const zReceivablesControllerVoidReceiptResponse = zCustomerReceiptResponseDto;
+
+export const zDuesReminderControllerSendBody = zDuesReminderSelectionDto;
+
+export const zDuesReminderControllerSendPath = z.object({
+    businessId: z.string()
+});
+
+export const zDuesReminderControllerSendResponse = zDuesReminderSendResponseDto;
+
+export const zDuesReminderControllerPreviewBody = zDuesReminderSelectionDto;
+
+export const zDuesReminderControllerPreviewPath = z.object({
+    businessId: z.string()
+});
+
+export const zDuesReminderControllerPreviewResponse = zDuesReminderPreviewDto;
+
+export const zDuesReminderControllerSettingsPath = z.object({
+    businessId: z.string()
+});
+
+export const zDuesReminderControllerSettingsResponse = zDuesReminderSettingsResponseDto;
+
+export const zDuesReminderControllerUpdateSettingsBody = zUpdateDuesReminderSettingsDto;
+
+export const zDuesReminderControllerUpdateSettingsPath = z.object({
+    businessId: z.string()
+});
+
+export const zDuesReminderControllerUpdateSettingsResponse = zDuesReminderSettingsResponseDto;
 
 export const zReplenishmentControllerDraftsBody = zCreateReplenishmentDraftsDto;
 
@@ -27923,6 +28122,12 @@ export const zDeliveryRiderControllerMovePath = z.object({
 });
 
 export const zDeliveryRiderControllerMoveResponse = zRiderJobDto;
+
+export const zStatementPublicControllerStatementPath = z.object({
+    token: z.string()
+});
+
+export const zStatementPublicControllerStatementResponse = zPublicStatementDto;
 
 export const zUnsubscribeControllerViewPath = z.object({
     token: z.string()

@@ -11,7 +11,7 @@
  *   `/<slug>` (online menu), `/<slug>/<page>` (checkout, account, and the
  *   customer app's home, menu, …: `GUEST_BUSINESS_PAGES`), `/<slug>/i/<id>`
  *   (a dish), `/<slug>/<table>[/checkout]` (table menu), `/track/<token>`
- *   and the other token links (`/r/`, `/w/`, `/b/`). The app's
+ *   and the other token links (`/r/`, `/w/`, `/b/`, `/s/`). The app's
  *   own paths (`/order/…`, `/order-online/…`, `/privacy/<slug>`) are served
  *   there too, so links already printed or sent keep working.
  * - **app**: any other host while a guest origin is configured (the staff
@@ -61,7 +61,7 @@ export function resolveHost(url: URL, config: HostConfig): ResolvedHost {
  * First path segments that are never a business slug on the guest host
  * (`GUEST_RESERVED_SEGMENTS` in `@ocopus/domain`, consumer-pages-plan v2
  * §5.3): the guest routes' own prefixes, the short links (`/t/`, `/track/`,
- * `/r/`, `/w/`, `/b/`), the customer app (`/account`, `/hub`), the guest
+ * `/r/`, `/w/`, `/b/`, `/s/`), the customer app (`/account`, `/hub`), the guest
  * pages the host also serves, and SvelteKit's assets. A business whose slug
  * is one of these keeps the long `/order-online/<slug>` form there (new
  * businesses can't get one: the API skips `RESERVED_BUSINESS_SLUGS`).
@@ -85,13 +85,15 @@ const ITEM_PAGE = 'i';
 /**
  * Token short links: `/<prefix>/<token>` ↔ the app's route path. The order
  * tracker and the waitlist tracker (CX3) today; the rider link (CX7) and the
- * booking tracker (CX12) once their pages exist on the guest host.
+ * booking tracker (CX12) once their pages exist on the guest host, and the
+ * customer's statement link (RX-69, `/s/<token>`).
  */
 const TOKEN_LINKS: readonly (readonly [short: string, route: string])[] = [
   ['track', '/order/track'],
   ['r', '/rider'],
   ['w', '/waitlist/track'],
   ['b', '/booking'],
+  ['s', '/statement'],
 ];
 
 /**

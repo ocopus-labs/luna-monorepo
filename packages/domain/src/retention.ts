@@ -118,6 +118,13 @@ export const RETENTION = {
    * cancelled; the ticket itself (work, dates, ids) stays with the sale.
    */
   alterationDetailDays: YEAR_DAYS,
+  /**
+   * Customer statement links (RX-69): a link (its token hash and when it
+   * was last opened) is deleted this long after it stopped working
+   * (expired, replaced by a newer reminder, the balance cleared). The
+   * reminder log keeps its row without the link.
+   */
+  statementLinkDays: 90,
 } as const;
 
 /** The retention sweeps the API runs (`RetentionService`), by id. */
@@ -139,6 +146,7 @@ export const RETENTION_SWEEPS = [
   'booking-trackers',
   'catalog-leftovers',
   'alteration-details',
+  'statement-links',
 ] as const;
 export type RetentionSweepId = (typeof RETENTION_SWEEPS)[number];
 
@@ -308,6 +316,27 @@ export const RETENTION_POLICY: readonly RetentionPolicyRow[] = [
     data: 'Alteration measurements and notes (sealed)',
     rule: `Cleared ${retentionTerm(R.alterationDetailDays)} after the garment is collected or the ticket cancelled (or after its due date, if never collected)`,
     enforcedBy: sweep('alteration-details'),
+  },
+  {
+    // RX-69: the dues reminder's statement link (a bearer token, stored as
+    // its hash) and when it was opened.
+    id: 'statement-links',
+    data: 'Customer statement links (hashed) and when they were opened',
+    rule: `Deleted ${retentionTerm(R.statementLinkDays)} after the link stops working (expired, replaced or paid)`,
+    enforcedBy: sweep('statement-links'),
+  },
+  {
+    // RX-69: the reminder log (ids, channels and the amount owed then; no
+    // contact details or words).
+    id: 'dues-reminders',
+    data: 'Dues reminders sent to a customer (when, how, the amount owed then)',
+    rule:
+      'Kept with the business’s receivables records while the business uses Luna. ' +
+      'Removed when a closed business’s data is erased (above)',
+    enforcedBy: {
+      kind: 'none',
+      why: 'ids, channels and amounts only (no contact details): part of the business’s collection record, like its receipts',
+    },
   },
   {
     id: 'platform-invoices',

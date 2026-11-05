@@ -736,3 +736,34 @@ export async function sweepAlterationDetails(
   );
   return result('alteration-details', opts, o);
 }
+
+// ── Statement links: deleted 90 days after they stop working (RX-69) ─────
+
+/**
+ * `customer_statement_links` (a customer's dues statement link: the token
+ * hash, its expiry and when it was opened) are deleted
+ * `statementLinkDays` after the link stopped working: its expiry, or its
+ * revocation (replaced, cleared, erased, merged) if that came first.
+ * `receivable_reminders.link_id` is `ON DELETE SET NULL`: the log keeps
+ * its row.
+ */
+export async function sweepStatementLinks(
+  db: Db,
+  now: Date,
+  opts: SweepOptions,
+): Promise<SweepResult> {
+  const cut = daysBefore(now, RETENTION.statementLinkDays).toISOString();
+  const due = Prisma.sql`LEAST(coalesce("revoked_at", "expires_at"), "expires_at") < ${cut}::timestamptz`;
+  const o = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "customer_statement_links" WHERE ${due}`,
+      ),
+    (limit) => db.$executeRaw`
+      DELETE FROM "customer_statement_links" WHERE "id" IN (
+        SELECT "id" FROM "customer_statement_links" WHERE ${due} LIMIT ${limit})`,
+  );
+  return result('statement-links', opts, o);
+}

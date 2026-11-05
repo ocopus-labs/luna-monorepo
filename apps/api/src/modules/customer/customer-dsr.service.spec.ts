@@ -113,6 +113,14 @@ function makeMocks(
     customerWallet: { findFirst: jest.fn().mockResolvedValue(null) },
     customerOpeningBalance: { findFirst: jest.fn().mockResolvedValue(null) },
     walletEntry: { findMany: jest.fn().mockResolvedValue([]) },
+    receivableReminder: {
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    customerStatementLink: {
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     alterationTicket: {
       findMany: jest.fn().mockResolvedValue([]),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -249,6 +257,14 @@ function makeMocks(
     customerWallet: { findFirst: jest.fn().mockResolvedValue(null) },
     customerOpeningBalance: { findFirst: jest.fn().mockResolvedValue(null) },
     walletEntry: { findMany: jest.fn().mockResolvedValue([]) },
+    receivableReminder: {
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    customerStatementLink: {
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     alterationTicket: {
       findMany: jest.fn().mockResolvedValue([]),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),

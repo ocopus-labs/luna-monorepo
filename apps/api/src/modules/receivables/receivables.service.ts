@@ -48,6 +48,7 @@ import {
   invoiceOutstanding,
   loadReceiptTotals,
   loadReceivableInvoices,
+  loadReceivableSummaries,
   lockCustomerForCredit,
   NO_RECEIPTS,
   nothingToApply,
@@ -59,6 +60,7 @@ import {
   type ReceiptAllocationPlan,
   type ReceiptAllocationRequest,
   type ReceivableBuckets,
+  type ReceivableInvoice,
   type ReceivableStatementEntry,
   type ReceivableSummary,
 } from 'src/lib/receivables';
@@ -67,6 +69,12 @@ import { MailService } from 'src/modules/mail';
 import { PrismaService } from 'src/modules/prisma';
 import { addressLinesOf } from 'src/modules/purchase-order';
 import { customerStatementPdfDoc } from './customer-statement-pdf';
+import {
+  customerReminder,
+  matchesFilter,
+  reminderStateOf,
+  zeroSummary,
+} from './reminder-state';
 import { customerReceiptPdfDoc } from './customer-receipt-pdf';
 import {
   receiptListWhere,
@@ -100,6 +108,7 @@ import type {
   ReceivableFilter,
   ReceivableStatementDto,
   ReceivablesResponseDto,
+  ReceivableTotalsDto,
   UpdateCustomerCreditDto,
   CustomerReceiptMethodTotalDto,
 } from './dto/receivables.dto';
@@ -276,20 +285,23 @@ export class ReceivablesService {
   ): Promise<ReceivablesResponseDto> {
     const { timeZone, currency } = await this.businessOf(businessId);
     const today = formatDateOnlyInTz(new Date(), timeZone);
-    const [invoices, receipts] = await Promise.all([
-      loadReceivableInvoices(this.prisma, businessId, null, timeZone, currency),
-      loadReceiptTotals(this.prisma, businessId, null, currency),
+    const [summaries, credited, reminding] = await Promise.all([
+      loadReceivableSummaries(
+        this.prisma,
+        businessId,
+        null,
+        timeZone,
+        currency,
+        today,
+      ),
+      this.prisma.customer.findMany({
+        where: { businessId, creditLimit: { not: null } },
+        select: { id: true },
+      }),
+      reminderStateOf(this.prisma, businessId),
     ]);
-    const credited = await this.prisma.customer.findMany({
-      where: { businessId, creditLimit: { not: null } },
-      select: { id: true },
-    });
     const ids = [
-      ...new Set([
-        ...invoices.keys(),
-        ...receipts.keys(),
-        ...credited.map((c) => c.id),
-      ]),
+      ...new Set([...summaries.keys(), ...credited.map((c) => c.id)]),
     ];
     const q = options.q?.trim();
     const customers = ids.length
@@ -302,19 +314,15 @@ export class ReceivablesService {
           select: { id: true, name: true, creditLimit: true, creditDays: true },
         })
       : [];
+    const last = await reminding.lastSent(customers.map((c) => c.id));
     const filter = options.filter ?? 'all';
     const rows: Array<{ dto: CustomerReceivableDto; s: ReceivableSummary }> =
       [];
     for (const c of customers) {
-      const s = receivableSummary({
-        invoices: invoices.get(c.id) ?? [],
-        ...(receipts.get(c.id) ?? NO_RECEIPTS),
-        today,
-      });
-      if (filter === 'owing' && !s.balance.gt(0)) continue;
-      if (filter === 'overdue' && !s.overdue.gt(0)) continue;
-      if (filter === 'credit' && !s.balance.lt(0)) continue;
-      rows.push({ dto: this.receivableDto(c, s, currency), s });
+      const s = summaries.get(c.id) ?? zeroSummary(today);
+      const reminder = reminding.reminderOf(last, c.id, s, today);
+      if (!matchesFilter(filter, s, reminder.remindDue)) continue;
+      rows.push({ dto: this.receivableDto(c, s, currency, reminder), s });
     }
     rows.sort(
       (a, b) =>
@@ -322,32 +330,44 @@ export class ReceivablesService {
         b.s.balance.cmp(a.s.balance) ||
         a.dto.name.localeCompare(b.dto.name),
     );
-    const sum = (f: (s: ReceivableSummary) => Decimal) =>
-      money(rows.reduce((t, r) => t.add(f(r.s)), ZERO));
-    const buckets = rows.reduce((t, r) => {
-      for (const b of PAYABLE_AGEING_BUCKETS) t[b] = t[b].add(r.s.buckets[b]);
-      return t;
-    }, emptyReceivableBuckets());
     return {
       customers: rows
         .slice(options.offset, options.offset + options.limit)
         .map((r) => r.dto),
       total: rows.length,
-      totals: rows.length
-        ? [
-            {
-              currency,
-              customers: rows.length,
-              balance: sum((s) => s.balance),
-              open: sum((s) => s.open),
-              credit: sum((s) => s.credit),
-              overdue: sum((s) => s.overdue),
-              ageing: ageingDto(buckets),
-            },
-          ]
-        : [],
+      totals: receivableTotals(
+        rows.map((r) => r.s),
+        currency,
+      ),
       asOf: today,
     };
+  }
+
+  /**
+   * RX-69: the receivable summaries of these customers (or everyone on
+   * account), exactly as {@link list} computes them: what a dues reminder
+   * and its statement link quote.
+   */
+  async summariesOf(
+    businessId: string,
+    customerIds: readonly string[] | null,
+  ): Promise<{
+    summaries: Map<string, ReceivableSummary>;
+    currency: string;
+    timeZone: string;
+    today: string;
+  }> {
+    const { timeZone, currency } = await this.businessOf(businessId);
+    const today = formatDateOnlyInTz(new Date(), timeZone);
+    const summaries = await loadReceivableSummaries(
+      this.prisma,
+      businessId,
+      customerIds,
+      timeZone,
+      currency,
+      today,
+    );
+    return { summaries, currency, timeZone, today };
   }
 
   async customerDetail(
@@ -381,24 +401,7 @@ export class ReceivablesService {
       .filter((i) =>
         invoiceOutstanding(i.charged, i.refunded, i.allocated).gt(0),
       )
-      .map((i) => {
-        const days = daysBetween(i.dueDate, today);
-        return {
-          orderId: i.orderId,
-          kind: i.kind ?? ('invoice' as const),
-          label: i.label,
-          docDate: i.docDate,
-          dueDate: i.dueDate,
-          charged: money(i.charged),
-          refunded: money(i.refunded),
-          allocated: money(i.allocated),
-          outstanding: money(
-            invoiceOutstanding(i.charged, i.refunded, i.allocated),
-          ),
-          daysPastDue: days,
-          bucket: payableAgeingBucket(days),
-        };
-      })
+      .map((i) => openInvoiceDto(i, today))
       .sort(
         (a, b) =>
           a.dueDate.localeCompare(b.dueDate) ||
@@ -418,8 +421,12 @@ export class ReceivablesService {
        WHERE "business_id" = ${businessId} AND "customer_id" = ${customerId}
          AND "allocated_amount" < "amount" AND "voided_at" IS NULL
        ORDER BY "received_on", "number"`;
+    const reminder = await customerReminder(this.prisma, businessId, c.id, {
+      s,
+      today,
+    });
     return {
-      receivable: this.receivableDto(c, s, currency),
+      receivable: this.receivableDto(c, s, currency, reminder),
       openInvoices,
       advances: advances.map((a) => ({
         receiptId: a.id,
@@ -1217,21 +1224,15 @@ export class ReceivablesService {
     currency: string,
     today: string,
   ): Promise<ReceivableSummary> {
-    const [invoices, receipts] = await Promise.all([
-      loadReceivableInvoices(
-        this.prisma,
-        businessId,
-        [customerId],
-        timeZone,
-        currency,
-      ),
-      loadReceiptTotals(this.prisma, businessId, [customerId], currency),
-    ]);
-    return receivableSummary({
-      invoices: invoices.get(customerId) ?? [],
-      ...(receipts.get(customerId) ?? NO_RECEIPTS),
+    const map = await loadReceivableSummaries(
+      this.prisma,
+      businessId,
+      [customerId],
+      timeZone,
+      currency,
       today,
-    });
+    );
+    return map.get(customerId) ?? zeroSummary(today);
   }
 
   /** The customer's invoices that still owe, read after the customer's lock. */
@@ -1412,6 +1413,10 @@ export class ReceivablesService {
     },
     s: ReceivableSummary,
     currency: string,
+    reminder: { lastRemindedAt: Date | null; remindDue: boolean } = {
+      lastRemindedAt: null,
+      remindDue: false,
+    },
   ): CustomerReceivableDto {
     const limit = c.creditLimit == null ? null : dec(c.creditLimit);
     return {
@@ -1431,6 +1436,8 @@ export class ReceivablesService {
       overdue: money(s.overdue),
       oldestDue: s.oldestDue,
       ageing: ageingDto(s.buckets),
+      lastRemindedAt: reminder.lastRemindedAt?.toISOString() ?? null,
+      remindDue: reminder.remindDue,
     };
   }
 
@@ -1487,6 +1494,49 @@ export class ReceivablesService {
       voidReason: r.voidReason,
     };
   }
+}
+
+/** One unpaid bill on the customer page, aged against today. */
+function openInvoiceDto(i: ReceivableInvoice, today: string) {
+  const days = daysBetween(i.dueDate, today);
+  return {
+    orderId: i.orderId,
+    kind: i.kind ?? ('invoice' as const),
+    label: i.label,
+    docDate: i.docDate,
+    dueDate: i.dueDate,
+    charged: money(i.charged),
+    refunded: money(i.refunded),
+    allocated: money(i.allocated),
+    outstanding: money(invoiceOutstanding(i.charged, i.refunded, i.allocated)),
+    daysPastDue: days,
+    bucket: payableAgeingBucket(days),
+  };
+}
+
+/** The list's one-currency totals row (none for an empty list). */
+function receivableTotals(
+  summaries: ReceivableSummary[],
+  currency: string,
+): ReceivableTotalsDto[] {
+  if (!summaries.length) return [];
+  const sum = (f: (s: ReceivableSummary) => Decimal) =>
+    money(summaries.reduce((t, s) => t.add(f(s)), ZERO));
+  const buckets = summaries.reduce((t, s) => {
+    for (const b of PAYABLE_AGEING_BUCKETS) t[b] = t[b].add(s.buckets[b]);
+    return t;
+  }, emptyReceivableBuckets());
+  return [
+    {
+      currency,
+      customers: summaries.length,
+      balance: sum((s) => s.balance),
+      open: sum((s) => s.open),
+      credit: sum((s) => s.credit),
+      overdue: sum((s) => s.overdue),
+      ageing: ageingDto(buckets),
+    },
+  ];
 }
 
 function ageingDto(b: ReceivableBuckets): ReceivableAgeingDto {

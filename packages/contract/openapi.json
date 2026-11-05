@@ -18004,6 +18004,11 @@
           "customerId": {
             "type": "string"
           },
+          "lastRemindedAt": {
+            "description": "RX-69: when the last dues reminder went (ISO), or null.",
+            "nullable": true,
+            "type": "string"
+          },
           "name": {
             "description": "The customer's name (never phone, email or address).",
             "type": "string"
@@ -18023,6 +18028,10 @@
           },
           "refunded": {
             "type": "string"
+          },
+          "remindDue": {
+            "description": "RX-69: late past the schedule's days and not reminded in a week.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -18040,7 +18049,9 @@
           "credit",
           "overdue",
           "oldestDue",
-          "ageing"
+          "ageing",
+          "lastRemindedAt",
+          "remindDue"
         ],
         "type": "object"
       },
@@ -20532,6 +20543,378 @@
           "count",
           "down",
           "reasons"
+        ],
+        "type": "object"
+      },
+      "DuesReminderChannelStateDto": {
+        "properties": {
+          "available": {
+            "description": "The DLT / Meta template is registered and switched on here.",
+            "type": "boolean"
+          },
+          "channel": {
+            "enum": [
+              "email",
+              "whatsapp",
+              "sms"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "available"
+        ],
+        "type": "object"
+      },
+      "DuesReminderLogDto": {
+        "properties": {
+          "reminders": {
+            "items": {
+              "$ref": "#/components/schemas/DuesReminderLogEntryDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "reminders"
+        ],
+        "type": "object"
+      },
+      "DuesReminderLogEntryDto": {
+        "properties": {
+          "balance": {
+            "type": "string"
+          },
+          "channels": {
+            "items": {
+              "enum": [
+                "email",
+                "whatsapp",
+                "sms"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "openedAt": {
+            "description": "When the customer last opened that reminder's statement link.",
+            "nullable": true,
+            "type": "string"
+          },
+          "overdue": {
+            "type": "string"
+          },
+          "sentByName": {
+            "description": "The member who sent it (display name), null for the schedule.",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "failed",
+              "sent",
+              "suppressed",
+              "no_contact",
+              "opted_out"
+            ],
+            "type": "string"
+          },
+          "trigger": {
+            "enum": [
+              "manual",
+              "scheduled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "trigger",
+          "sentByName",
+          "status",
+          "channels",
+          "currency",
+          "balance",
+          "overdue",
+          "openedAt"
+        ],
+        "type": "object"
+      },
+      "DuesReminderMessageDto": {
+        "properties": {
+          "actionLabel": {
+            "type": "string"
+          },
+          "footer": {
+            "type": "string"
+          },
+          "heading": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "paragraphs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sms": {
+            "description": "The SMS / WhatsApp text, when either channel is on.",
+            "nullable": true,
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "locale",
+          "subject",
+          "heading",
+          "paragraphs",
+          "actionLabel",
+          "footer",
+          "sms"
+        ],
+        "type": "object"
+      },
+      "DuesReminderPreviewDto": {
+        "properties": {
+          "message": {
+            "$ref": "#/components/schemas/DuesReminderMessageDto"
+          },
+          "recipients": {
+            "items": {
+              "$ref": "#/components/schemas/DuesReminderRecipientDto"
+            },
+            "type": "array"
+          },
+          "sendable": {
+            "description": "How many would get one.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "message",
+          "recipients",
+          "sendable"
+        ],
+        "type": "object"
+      },
+      "DuesReminderRecipientDto": {
+        "properties": {
+          "balance": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "lastRemindedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "string"
+          },
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/DuesReminderRouteDto"
+            },
+            "type": "array"
+          },
+          "skip": {
+            "description": "Why nothing would go: `nothing_owed`, `no_contact`, `opted_out`,\n`recent` (reminded in the last hour), `not_found`; null when it goes.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "customerId",
+          "name",
+          "currency",
+          "balance",
+          "overdue",
+          "lastRemindedAt",
+          "routes",
+          "skip"
+        ],
+        "type": "object"
+      },
+      "DuesReminderResultDto": {
+        "properties": {
+          "channels": {
+            "items": {
+              "enum": [
+                "email",
+                "whatsapp",
+                "sms"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "skip": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "description": "A DUES_REMINDER_STATUSES value, or `skipped`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customerId",
+          "status",
+          "channels",
+          "skip"
+        ],
+        "type": "object"
+      },
+      "DuesReminderRouteDto": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "email",
+              "whatsapp",
+              "sms"
+            ],
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "to"
+        ],
+        "type": "object"
+      },
+      "DuesReminderSelectionDto": {
+        "properties": {
+          "customerIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "customerIds"
+        ],
+        "type": "object"
+      },
+      "DuesReminderSendResponseDto": {
+        "properties": {
+          "failed": {
+            "type": "number"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/DuesReminderResultDto"
+            },
+            "type": "array"
+          },
+          "sent": {
+            "type": "number"
+          },
+          "skipped": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sent",
+          "skipped",
+          "failed",
+          "results"
+        ],
+        "type": "object"
+      },
+      "DuesReminderSettingsDto": {
+        "properties": {
+          "channels": {
+            "items": {
+              "enum": [
+                "email",
+                "whatsapp",
+                "sms"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "linkDays": {
+            "type": "number"
+          },
+          "overdueDays": {
+            "type": "number"
+          },
+          "quietEnd": {
+            "type": "string"
+          },
+          "quietStart": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "overdueDays",
+          "quietStart",
+          "quietEnd",
+          "channels",
+          "linkDays"
+        ],
+        "type": "object"
+      },
+      "DuesReminderSettingsResponseDto": {
+        "properties": {
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/DuesReminderChannelStateDto"
+            },
+            "type": "array"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/DuesReminderSettingsDto"
+          },
+          "version": {
+            "description": "0 until first saved.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "settings",
+          "version",
+          "channels"
         ],
         "type": "object"
       },
@@ -45959,6 +46342,125 @@
         ],
         "type": "object"
       },
+      "PublicStatementBillDto": {
+        "properties": {
+          "daysPastDue": {
+            "type": "number"
+          },
+          "docDate": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "invoice",
+              "opening"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "description": "Invoice number, else the order number; `Opening balance`.",
+            "type": "string"
+          },
+          "outstanding": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "kind",
+          "docDate",
+          "dueDate",
+          "outstanding",
+          "daysPastDue"
+        ],
+        "type": "object"
+      },
+      "PublicStatementBusinessDto": {
+        "properties": {
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "logo"
+        ],
+        "type": "object"
+      },
+      "PublicStatementCustomerDto": {
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "PublicStatementDto": {
+        "properties": {
+          "asOf": {
+            "description": "Business date the figures are for.",
+            "type": "string"
+          },
+          "balance": {
+            "description": "The account balance (charged − refunded − received), the Receivables figure.",
+            "type": "string"
+          },
+          "business": {
+            "$ref": "#/components/schemas/PublicStatementBusinessDto"
+          },
+          "credit": {
+            "description": "Advances and credit notes not yet set against a bill (the open bills less this = the balance).",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/PublicStatementCustomerDto"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "openBills": {
+            "items": {
+              "$ref": "#/components/schemas/PublicStatementBillDto"
+            },
+            "type": "array"
+          },
+          "overdue": {
+            "description": "Past due, never more than the balance (an advance lowers both).",
+            "type": "string"
+          },
+          "upiPayUrl": {
+            "description": "`upi://pay?…` for the balance when the business takes UPI; else null.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "business",
+          "customer",
+          "currency",
+          "asOf",
+          "balance",
+          "overdue",
+          "credit",
+          "openBills",
+          "expiresAt",
+          "upiPayUrl"
+        ],
+        "type": "object"
+      },
       "PublicStorefrontThemeDto": {
         "properties": {
           "accent": {
@@ -64067,6 +64569,52 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "UpdateDuesReminderSettingsDto": {
+        "properties": {
+          "channels": {
+            "items": {
+              "enum": [
+                "email",
+                "whatsapp",
+                "sms"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "expectedVersion": {
+            "description": "The version the form was read at (409 SETTINGS_CONFLICT when stale).",
+            "minimum": 0,
+            "type": "number"
+          },
+          "linkDays": {
+            "type": "number"
+          },
+          "overdueDays": {
+            "type": "number"
+          },
+          "quietEnd": {
+            "type": "string"
+          },
+          "quietStart": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "overdueDays",
+          "quietStart",
+          "quietEnd",
+          "channels",
+          "linkDays"
+        ],
         "type": "object"
       },
       "UpdateExpenseCategoryDto": {
@@ -95838,8 +96386,8 @@
               "enum": [
                 "all",
                 "credit",
-                "owing",
-                "overdue"
+                "overdue",
+                "owing"
               ],
               "type": "string"
             }
@@ -99719,8 +100267,9 @@
               "enum": [
                 "all",
                 "credit",
+                "overdue",
                 "owing",
-                "overdue"
+                "remind"
               ],
               "type": "string"
             }
@@ -99892,6 +100441,44 @@
         "summary": "The till's check before it offers \"On account\": STAFF too (they take\npayments), but only MANAGER+ / ACCOUNTANT get the room left.",
         "tags": [
           "Receivables"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/receivables/customers/{customerId}/reminders": {
+      "get": {
+        "operationId": "DuesReminderController_log",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesReminderLogDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "DuesReminder"
         ]
       }
     },
@@ -100376,6 +100963,155 @@
         "summary": "RX-31b: void a receipt entered by mistake (MANAGER+, reason required).\nIts bills owe again, its advance is gone, drawer cash comes back out of\nthe same open session and the books reverse it. Voiding twice is a 409.",
         "tags": [
           "Receivables"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/receivables/reminders": {
+      "post": {
+        "operationId": "DuesReminderController_send",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuesReminderSelectionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesReminderSendResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "DuesReminder"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/receivables/reminders/preview": {
+      "post": {
+        "operationId": "DuesReminderController_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuesReminderSelectionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesReminderPreviewDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "What would go to whom (masked hints only), and the message itself.",
+        "tags": [
+          "DuesReminder"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/receivables/reminders/settings": {
+      "get": {
+        "operationId": "DuesReminderController_settings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesReminderSettingsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "DuesReminder"
+        ]
+      },
+      "put": {
+        "operationId": "DuesReminderController_updateSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDuesReminderSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesReminderSettingsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "DuesReminder"
         ]
       }
     },
@@ -114521,6 +115257,36 @@
         },
         "tags": [
           "DeliveryRider"
+        ]
+      }
+    },
+    "/api/v1/public/statement/{token}": {
+      "get": {
+        "operationId": "StatementPublicController_statement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicStatementDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "StatementPublic"
         ]
       }
     },

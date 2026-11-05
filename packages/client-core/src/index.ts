@@ -245,6 +245,7 @@ export * from './finance/gstr3b';
 export * from './finance/gstr2b';
 export * from './finance/books';
 export * from './finance/receivables';
+export * from './finance/dues-reminders';
 export * from './finance/stored-value';
 export * from './analytics/api';
 export * from './analytics/home';

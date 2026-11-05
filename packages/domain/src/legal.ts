@@ -444,6 +444,8 @@ export const NON_PROVIDER_ENV: readonly string[] = [
   'BOOKING_SMS_ENABLE',
   // RX-49: alteration-ready texts, off until the DLT template is registered.
   'ALTERATION_SMS_ENABLE',
+  // RX-69: dues reminder texts, off until the DLT template is registered.
+  'DUES_SMS_ENABLE',
   // Our own retention sweeps (compliance PR-3).
   'RETENTION_',
   'SECURITY_CONTACT_EMAIL',

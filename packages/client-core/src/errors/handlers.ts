@@ -271,6 +271,11 @@ export const ERROR_HANDLERS = {
   RECEIVABLE_OVER_ALLOCATED: { kind: 'validation' },
   RECEIVABLE_RANGE_INVALID: { kind: 'inline', message: m.err_receivable_range_invalid },
   RECEIVABLE_STATEMENT_EMAIL_REQUIRED: { kind: 'validation' },
+  DUES_REMINDER_SELECTION_INVALID: {
+    kind: 'inline',
+    message: m.err_dues_reminder_selection_invalid,
+  },
+  STATEMENT_LINK_NOT_FOUND: { kind: 'not-found', message: m.err_statement_link_not_found },
   // RX-48: store credit wallets and gift vouchers.
   WALLET_CUSTOMER_REQUIRED: { kind: 'inline', message: m.err_wallet_customer_required },
   WALLET_NOT_FOUND: { kind: 'not-found', message: m.err_wallet_not_found },

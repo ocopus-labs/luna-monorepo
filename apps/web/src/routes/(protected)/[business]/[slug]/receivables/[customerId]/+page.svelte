@@ -47,6 +47,8 @@
   import { absMoney, ageingBucketLabel, isNegative, isZero } from '$lib/inventory/payables';
   import { statementKindLabel } from '$lib/receivables/format';
   import ReceivePaymentDialog from '$lib/receivables/ReceivePaymentDialog.svelte';
+  import DuesReminderDialog from '$lib/receivables/DuesReminderDialog.svelte';
+  import DuesReminderLog from '$lib/receivables/DuesReminderLog.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { saveFile } from '$lib/files/save';
   import type { PageProps } from './$types';
@@ -81,6 +83,8 @@
     isNegative(v) ? m.finance_recv_credit_of({ amount: money(absMoney(v)) }) : money(v);
   const summary = (v: string) => moneyText(v, cur);
   const owes = $derived(!!r && !isNegative(r.balance) && !isZero(r.balance));
+  // RX-69: a dues reminder (preview, then send their statement link).
+  let remindOpen = $state(false);
 
   const facts = $derived<Fact[]>(
     r
@@ -514,6 +518,11 @@
             >{m.finance_ui_recv_edit_terms()}</Button
           >
         {/if}
+        {#if access.remind && r && owes}
+          <Button variant="outline" onclick={() => (remindOpen = true)} data-remind-open
+            ><Icon name="bell" size={16} />{m.finance_dues_remind()}</Button
+          >
+        {/if}
         {#if access.receive && r && owes}
           <Button onclick={() => (receiveOpen = true)} data-receive-open
             ><Icon name="plus" size={16} />{m.finance_recv_receive()}</Button
@@ -641,7 +650,25 @@
         {/if}
       </Section>
     {/if}
+
+    {#if access.reminderLog}
+      <DuesReminderLog
+        {client}
+        businessId={p.businessId}
+        {customerId}
+        due={r?.remindDue ?? false}
+      />
+    {/if}
   </div>
+
+  {#if access.remind && r}
+    <DuesReminderDialog
+      bind:open={remindOpen}
+      {client}
+      businessId={p.businessId}
+      customerIds={[customerId]}
+    />
+  {/if}
 
   {#if access.setCredit && r}
     <Dialog.Root bind:open={termsOpen}>

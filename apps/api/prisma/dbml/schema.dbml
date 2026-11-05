@@ -6039,6 +6039,63 @@ list, so the same URLs again never fetch or upload twice. Product data
 only (URLs, the item\'s name, the sheet row): no person\'s data.'
 }
 
+Table receivable_reminder_settings {
+  businessId String [pk]
+  enabled Boolean [not null, default: false]
+  overdueDays Int [not null, default: 7, note: 'Days past the due date of the oldest unpaid bill (1–365, CHECK).']
+  quietStart String [not null, default: '21:00', note: '`HH:mm` on the business clock (CHECK).']
+  quietEnd String [not null, default: '09:00']
+  channels String[] [not null, note: 'DUES_REMINDER_CHANNELS the schedule uses.']
+  linkDays Int [not null, default: 14, note: 'How long a statement link opens for (1–60, CHECK).']
+  version Int [not null, default: 1, note: 'Optimistic concurrency: bumped on every save.']
+  updatedBy String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+
+  Note: 'RX-69: a business\'s dues reminder schedule (one row; off by default).
+Business terms only, no personal data.'
+}
+
+Table customer_statement_links {
+  id String [pk]
+  businessId String [not null]
+  customerId String [not null]
+  tokenHash String [unique, not null]
+  expiresAt DateTime [not null]
+  revokedAt DateTime
+  revokedReason String [note: 'replaced | cleared | erased | merged (CHECK).']
+  createdBy String [note: 'Who sent the reminder that made it; null = the schedule.']
+  createdAt DateTime [default: `now()`, not null]
+  lastOpenedAt DateTime
+  openCount Int [not null, default: 0]
+
+  Note: 'RX-69: a customer\'s public statement link (`/s/<token>`). Only the
+token\'s SHA-256 is kept; it opens until `expires_at` and stops at
+`revoked_at` (replaced by a newer link, the balance cleared, the
+customer erased or merged). FKs to businesses and customers are SQL-only.'
+}
+
+Table receivable_reminders {
+  id String [pk]
+  businessId String [not null]
+  customerId String [not null]
+  linkId String
+  trigger String [not null, note: 'manual | scheduled (CHECK).']
+  sentBy String [note: 'Who pressed Send; null for the schedule.']
+  status String [not null, default: 'pending', note: 'DUES_REMINDER_STATUSES (CHECK).']
+  channels String[] [not null, note: 'The channels it went by (`email`, `sms`, `whatsapp`).']
+  balance Decimal [not null, note: 'Receivable balance and overdue at send time (the Receivables figures).']
+  overdue Decimal [not null]
+  currency String [not null]
+  weekKey String [note: 'Scheduled only: the ISO week on the business clock (one per customer a week).']
+  createdAt DateTime [default: `now()`, not null]
+  sentAt DateTime
+
+  Note: 'RX-69: one dues reminder sent to a customer (by hand or the schedule):
+when, how it went, by which channels, and the balance and overdue as
+they stood. Ids and amounts only: never a number, an address or words.'
+}
+
 Enum UserRole {
   OWNER
   MANAGER

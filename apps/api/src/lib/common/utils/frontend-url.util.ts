@@ -153,6 +153,14 @@ export function guestBookingPageUrl(slug: string): string {
   return `${guestOrigin()}${guestOriginConfigured() ? `/${s}/book` : `/order-online/${s}/book`}`;
 }
 
+/**
+ * A customer's statement link (RX-69): `/s/<token>` on the guest host, else
+ * the app's `/statement/<token>`.
+ */
+export function guestStatementUrl(token: string): string {
+  return `${guestOrigin()}${guestOriginConfigured() ? '/s/' : '/statement/'}${encodeURIComponent(token)}`;
+}
+
 /** The printable receipt / tax invoice behind a tracking token (CX4 page). */
 export function guestReceiptUrl(token: string): string {
   return `${guestTrackUrl(token)}/receipt`;

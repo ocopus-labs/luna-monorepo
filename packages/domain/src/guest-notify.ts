@@ -143,6 +143,8 @@ export const GUEST_CHANNEL_FLAGS = {
   whatsappGuest: 'WHATSAPP_GUEST_ENABLE',
   /** "Your alteration is ready" texts (RX-49). */
   alterationSms: 'ALTERATION_SMS_ENABLE',
+  /** Dues reminders with a statement link (RX-69). */
+  duesSms: 'DUES_SMS_ENABLE',
 } as const;
 export type GuestChannelFlag = keyof typeof GUEST_CHANNEL_FLAGS;
 
@@ -157,6 +159,9 @@ export const GUEST_SMS_TEMPLATES = {
   booking_confirmed: { flag: 'bookingSms', env: 'SMS_DLT_TEMPLATE_BOOKING_CONFIRMED' },
   booking_cancelled: { flag: 'bookingSms', env: 'SMS_DLT_TEMPLATE_BOOKING_CANCELLED' },
   alteration_ready: { flag: 'alterationSms', env: 'SMS_DLT_TEMPLATE_ALTERATION_READY' },
+  // RX-69: the dues reminder with the statement link. Each language is its
+  // own DLT template: `<env>_HI` / `<env>_MR` (see guestSmsTemplateFor).
+  dues_reminder: { flag: 'duesSms', env: 'SMS_DLT_TEMPLATE_DUES_REMINDER' },
 } as const satisfies Record<string, { flag: GuestChannelFlag; env: string }>;
 export type GuestSmsTemplateKey = keyof typeof GUEST_SMS_TEMPLATES;
 
@@ -179,6 +184,8 @@ export const GUEST_WHATSAPP_TEMPLATES = {
   },
   // RX-49: the garment left for alteration is ready to collect.
   alteration_ready: { env: 'WHATSAPP_TEMPLATE_GUEST_ALTERATION_READY', params: ['business', 'ticketNumber'] },
+  // RX-69: what is owed and the statement link (a utility template).
+  dues_reminder: { env: 'WHATSAPP_TEMPLATE_GUEST_DUES_REMINDER', params: ['business', 'amount', 'statementUrl'] },
 } as const satisfies Record<string, { env: string; params: readonly string[] }>;
 export type GuestWhatsappTemplateKey = keyof typeof GUEST_WHATSAPP_TEMPLATES;
 
@@ -203,4 +210,24 @@ export function guestWhatsappTemplate(key: GuestWhatsappTemplateKey, env: Env): 
   if (!guestChannelOn('whatsappGuest', env)) return null;
   const name = env[GUEST_WHATSAPP_TEMPLATES[key].env]?.trim();
   return name ? name : null;
+}
+
+/**
+ * RX-69: a DLT template is registered per text, so a Hindi or Marathi text
+ * needs its own id (`<env>_HI`, `<env>_MR`). Returns the id and the language
+ * the text must be written in: the asked language when its id is set, else
+ * English on the base id, else null (flag off or nothing registered).
+ */
+export function guestSmsTemplateFor(
+  key: GuestSmsTemplateKey,
+  locale: string,
+  env: Env,
+): { id: string; locale: string } | null {
+  const base = guestSmsTemplateId(key, env);
+  if (!base) return null;
+  if (locale !== 'en') {
+    const local = env[`${GUEST_SMS_TEMPLATES[key].env}_${locale.toUpperCase()}`]?.trim();
+    if (local) return { id: local, locale };
+  }
+  return { id: base, locale: 'en' };
 }

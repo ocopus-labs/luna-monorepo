@@ -22,6 +22,7 @@ export * from './table-flow';
 export * from './floor-plan';
 export * from './payments';
 export * from './receivables';
+export * from './dues-reminders';
 export * from './stored-value';
 export * from './alterations';
 export * from './statuses';

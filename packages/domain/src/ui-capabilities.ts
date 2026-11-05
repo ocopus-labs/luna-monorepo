@@ -330,6 +330,11 @@ export const UI_CAPABILITIES = {
   // RX-31b: Finance › Receivables › Receipts; void one entered by mistake (MANAGER+).
   'receivables.receipts.list': op('receivables/receipts'),
   'receivables.receipts.void': op('receivables/receipts/:receiptId/void', 'POST'),
+  // RX-69: dues reminders (send and preview: bookkeeping roles; the schedule: MANAGER+).
+  'receivables.reminders.send': op('receivables/reminders', 'POST'),
+  'receivables.reminders.log': op('receivables/customers/:customerId/reminders'),
+  'receivables.reminders.settings': op('receivables/reminders/settings'),
+  'receivables.reminders.schedule': op('receivables/reminders/settings', 'PUT'),
   /**
    * RX-48: gift vouchers and store credit (lists, statements, liability:
    * MANAGER+ and ACCOUNTANT; void and replace MANAGER+). STAFF never see totals.

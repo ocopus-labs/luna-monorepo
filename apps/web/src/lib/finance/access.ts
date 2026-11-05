@@ -167,6 +167,14 @@ export interface ReceivablesAccess {
   readonly receipts: boolean;
   /** RX-31b: MANAGER+: void a receipt entered by mistake. */
   readonly voidReceipt: boolean;
+  /** RX-69: preview and send a dues reminder (MANAGER+ and ACCOUNTANT). */
+  readonly remind: boolean;
+  /** RX-69: a customer's reminder log. */
+  readonly reminderLog: boolean;
+  /** RX-69: read the reminder schedule. */
+  readonly reminderSettings: boolean;
+  /** RX-69: change the schedule (MANAGER+). */
+  readonly reminderSchedule: boolean;
 }
 
 export interface FinancePage {

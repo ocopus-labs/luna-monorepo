@@ -9760,6 +9760,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/receivables/customers/{customerId}/reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DuesReminderController_log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/receivables/customers/{customerId}/statement": {
         parameters: {
             query?: never;
@@ -9891,6 +9907,55 @@ export interface paths {
          *     the same open session and the books reverse it. Voiding twice is a 409.
          */
         post: operations["ReceivablesController_voidReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/receivables/reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DuesReminderController_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/receivables/reminders/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What would go to whom (masked hints only), and the message itself. */
+        post: operations["DuesReminderController_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/receivables/reminders/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DuesReminderController_settings"];
+        put: operations["DuesReminderController_updateSettings"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -15074,6 +15139,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["DeliveryRiderController_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/statement/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StatementPublicController_statement"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -21422,6 +21503,8 @@ export interface components {
             creditLimit: string | null;
             currency: string;
             customerId: string;
+            /** @description RX-69: when the last dues reminder went (ISO), or null. */
+            lastRemindedAt: string | null;
             /** @description The customer's name (never phone, email or address). */
             name: string;
             oldestDue: string | null;
@@ -21429,6 +21512,8 @@ export interface components {
             overdue: string;
             received: string;
             refunded: string;
+            /** @description RX-69: late past the schedule's days and not reminded in a week. */
+            remindDue: boolean;
         };
         CustomerRecordDto: {
             address: components["schemas"]["CustomerAddressDto"] | null;
@@ -22155,6 +22240,96 @@ export interface components {
             driverId: string;
             name: string;
             reasons: components["schemas"]["DeliveryReasonCountsDto"];
+        };
+        DuesReminderChannelStateDto: {
+            /** @description The DLT / Meta template is registered and switched on here. */
+            available: boolean;
+            /** @enum {string} */
+            channel: "email" | "whatsapp" | "sms";
+        };
+        DuesReminderLogDto: {
+            reminders: components["schemas"]["DuesReminderLogEntryDto"][];
+        };
+        DuesReminderLogEntryDto: {
+            balance: string;
+            channels: ("email" | "whatsapp" | "sms")[];
+            createdAt: string;
+            currency: string;
+            id: string;
+            /** @description When the customer last opened that reminder's statement link. */
+            openedAt: string | null;
+            overdue: string;
+            /** @description The member who sent it (display name), null for the schedule. */
+            sentByName: string | null;
+            /** @enum {string} */
+            status: "pending" | "failed" | "sent" | "suppressed" | "no_contact" | "opted_out";
+            /** @enum {string} */
+            trigger: "manual" | "scheduled";
+        };
+        DuesReminderMessageDto: {
+            actionLabel: string;
+            footer: string;
+            heading: string;
+            locale: string;
+            paragraphs: string[];
+            /** @description The SMS / WhatsApp text, when either channel is on. */
+            sms: string | null;
+            subject: string;
+        };
+        DuesReminderPreviewDto: {
+            message: components["schemas"]["DuesReminderMessageDto"];
+            recipients: components["schemas"]["DuesReminderRecipientDto"][];
+            /** @description How many would get one. */
+            sendable: number;
+        };
+        DuesReminderRecipientDto: {
+            balance: string;
+            currency: string;
+            customerId: string;
+            lastRemindedAt: string | null;
+            name: string;
+            overdue: string;
+            routes: components["schemas"]["DuesReminderRouteDto"][];
+            /**
+             * @description Why nothing would go: `nothing_owed`, `no_contact`, `opted_out`,
+             *     `recent` (reminded in the last hour), `not_found`; null when it goes.
+             */
+            skip: string | null;
+        };
+        DuesReminderResultDto: {
+            channels: ("email" | "whatsapp" | "sms")[];
+            customerId: string;
+            skip: string | null;
+            /** @description A DUES_REMINDER_STATUSES value, or `skipped`. */
+            status: string;
+        };
+        DuesReminderRouteDto: {
+            /** @enum {string} */
+            channel: "email" | "whatsapp" | "sms";
+            to: string;
+        };
+        DuesReminderSelectionDto: {
+            customerIds: string[];
+        };
+        DuesReminderSendResponseDto: {
+            failed: number;
+            results: components["schemas"]["DuesReminderResultDto"][];
+            sent: number;
+            skipped: number;
+        };
+        DuesReminderSettingsDto: {
+            channels: ("email" | "whatsapp" | "sms")[];
+            enabled: boolean;
+            linkDays: number;
+            overdueDays: number;
+            quietEnd: string;
+            quietStart: string;
+        };
+        DuesReminderSettingsResponseDto: {
+            channels: components["schemas"]["DuesReminderChannelStateDto"][];
+            settings: components["schemas"]["DuesReminderSettingsDto"];
+            /** @description 0 until first saved. */
+            version: number;
         };
         DuplicateCustomerRefDto: {
             createdAt: string;
@@ -29608,6 +29783,40 @@ export interface components {
             count: number;
             distribution: components["schemas"]["StarDistributionDto"];
         };
+        PublicStatementBillDto: {
+            daysPastDue: number;
+            docDate: string;
+            dueDate: string;
+            /** @enum {string} */
+            kind: "invoice" | "opening";
+            /** @description Invoice number, else the order number; `Opening balance`. */
+            label: string;
+            outstanding: string;
+        };
+        PublicStatementBusinessDto: {
+            logo: string | null;
+            name: string;
+        };
+        PublicStatementCustomerDto: {
+            name: string;
+        };
+        PublicStatementDto: {
+            /** @description Business date the figures are for. */
+            asOf: string;
+            /** @description The account balance (charged − refunded − received), the Receivables figure. */
+            balance: string;
+            business: components["schemas"]["PublicStatementBusinessDto"];
+            /** @description Advances and credit notes not yet set against a bill (the open bills less this = the balance). */
+            credit: string;
+            currency: string;
+            customer: components["schemas"]["PublicStatementCustomerDto"];
+            expiresAt: string;
+            openBills: components["schemas"]["PublicStatementBillDto"][];
+            /** @description Past due, never more than the balance (an advance lowers both). */
+            overdue: string;
+            /** @description `upi://pay?…` for the balance when the business takes UPI; else null. */
+            upiPayUrl: string | null;
+        };
         PublicStorefrontThemeDto: {
             /** @description AA-checked tokens; null = the base palette's own primary. */
             accent: components["schemas"]["StorefrontAccentTokensDto"] | null;
@@ -34850,6 +35059,16 @@ export interface components {
             name?: string;
             phone?: string;
             vehicleType?: string;
+        };
+        UpdateDuesReminderSettingsDto: {
+            channels: ("email" | "whatsapp" | "sms")[];
+            enabled: boolean;
+            /** @description The version the form was read at (409 SETTINGS_CONFLICT when stale). */
+            expectedVersion?: number;
+            linkDays: number;
+            overdueDays: number;
+            quietEnd: string;
+            quietStart: string;
         };
         UpdateExpenseCategoryDto: {
             color?: string;
@@ -51048,7 +51267,7 @@ export interface operations {
                 /** @description Supplier name or code (contains). */
                 q?: string;
                 /** @description `owing` (balance above zero), `overdue`, `credit` (below zero). */
-                filter?: "all" | "credit" | "owing" | "overdue";
+                filter?: "all" | "credit" | "overdue" | "owing";
                 limit?: string;
                 offset?: string;
             };
@@ -53096,7 +53315,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
-                filter?: "all" | "credit" | "owing" | "overdue";
+                filter?: "all" | "credit" | "overdue" | "owing" | "remind";
                 limit?: number;
                 offset?: number;
             };
@@ -53186,6 +53405,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerCreditCheckDto"];
+                };
+            };
+        };
+    };
+    DuesReminderController_log: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuesReminderLogDto"];
                 };
             };
         };
@@ -53418,6 +53659,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerReceiptResponseDto"];
+                };
+            };
+        };
+    };
+    DuesReminderController_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuesReminderSelectionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuesReminderSendResponseDto"];
+                };
+            };
+        };
+    };
+    DuesReminderController_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuesReminderSelectionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuesReminderPreviewDto"];
+                };
+            };
+        };
+    };
+    DuesReminderController_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuesReminderSettingsResponseDto"];
+                };
+            };
+        };
+    };
+    DuesReminderController_updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDuesReminderSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuesReminderSettingsResponseDto"];
                 };
             };
         };
@@ -61830,6 +62167,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RiderJobDto"];
+                };
+            };
+        };
+    };
+    StatementPublicController_statement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicStatementDto"];
                 };
             };
         };

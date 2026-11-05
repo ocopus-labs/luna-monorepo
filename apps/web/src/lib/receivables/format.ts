@@ -28,6 +28,8 @@ export const RECEIVABLE_FILTERS = [
   { id: 'owing', label: () => m.finance_recv_filter_owing() },
   { id: 'overdue', label: () => m.finance_recv_filter_overdue() },
   { id: 'credit', label: () => m.finance_recv_filter_credit() },
+  // RX-69: late past the reminder days and not reminded this week.
+  { id: 'remind', label: () => m.finance_dues_filter_remind() },
 ] as const;
 export type ReceivableFilterId = (typeof RECEIVABLE_FILTERS)[number]['id'];
 
