@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1131,
+  "routeCount": 1132,
   "routes": [
     {
       "method": "GET",
@@ -27862,6 +27862,42 @@
       "routePath": "/public/business/:slug/menu",
       "controller": "GuestStorefrontController",
       "handler": "menu",
+      "file": "src/modules/customer-order/guest-storefront.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 5,
+          "getTracker": "ip+route-param+guest-device"
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 600,
+          "getTracker": "ip+route-param"
+        },
+        "long": {
+          "ttl": 60000,
+          "limit": 1800
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/business/:slug/outlets",
+      "routePath": "/public/business/:slug/outlets",
+      "controller": "GuestStorefrontController",
+      "handler": "outlets",
       "file": "src/modules/customer-order/guest-storefront.controller.ts",
       "mounted": true,
       "public": true,

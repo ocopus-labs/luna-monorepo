@@ -8,6 +8,7 @@
   import StoreLocationMap from './StoreLocationMap.svelte';
   import { directionsHref, mapsAppFor, opensInNewTab, type MapsApp } from './directions';
   import StoreSocialLinks from './StoreSocialLinks.svelte';
+  import BrandOutlets from './BrandOutlets.svelte';
   import { i18n } from '$lib/i18n/locale.svelte';
   import { EXTERNAL_REL } from './social';
 
@@ -24,9 +25,13 @@
     storefront: PublicStorefront;
     hours: readonly GuestDayHours[] | null;
     timeZone: string;
+    /** MAP-4: list the brand's other outlets (this business is one of them). */
+    brandSlug?: string | null;
+    /** The guest's delivery spot, to put the nearest outlet first. */
+    from?: { lat: number; lng: number } | null;
   }
 
-  let { open = $bindable(), name, storefront, hours, timeZone }: Props = $props();
+  let { open = $bindable(), name, storefront, hours, timeZone, brandSlug = null, from = null }: Props = $props();
 
   const contact = $derived(storefront.contact);
   const shownHours = $derived(storefront.showHours ? hours : null);
@@ -180,6 +185,10 @@
             </Button>
           {/if}
         </section>
+      {/if}
+
+      {#if brandSlug}
+        <div class="py-5"><BrandOutlets slug={brandSlug} {from} level={3} /></div>
       {/if}
 
       {#if contact.phone || contact.email || contact.website}

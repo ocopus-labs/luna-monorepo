@@ -67,6 +67,8 @@
     coverPriority?: boolean;
     /** CX13: the signed-in guest's points line (the live page only). */
     points?: Snippet;
+    /** MAP-4: the brand's other outlets (live page, brand outlets only). */
+    outlets?: Snippet;
   }
 
   let {
@@ -94,6 +96,7 @@
     onCart,
     coverPriority = false,
     points,
+    outlets,
   }: Props = $props();
 
   /** Identity data shows once the owner set Guest pages up (GC2 rule). */
@@ -454,6 +457,8 @@
               {/if}
             </section>
           {/if}
+
+          {@render outlets?.()}
 
           {#if contact.phone || contact.email || contact.website}
             <section aria-labelledby="home-contact">

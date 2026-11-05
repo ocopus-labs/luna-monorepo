@@ -36,6 +36,7 @@ import {
   type TrackedOrder,
   type TrackedReceipt,
 } from './model';
+import { parseGuestOutlets, type GuestOutlets } from './outlets';
 
 /**
  * Storefront, QR and customer-account calls (PRD 06 §6). Every one goes
@@ -67,6 +68,13 @@ export async function fetchStoreMenu(c: PolicyClient, slug: string): Promise<Sto
 export async function fetchStoreHome(c: PolicyClient, slug: string): Promise<StoreHome> {
   return parseStoreHome(
     await unwrap(c.api.GET('/api/v1/public/business/{slug}/home', { params: slugPath(slug) })),
+  );
+}
+
+/** MAP-4: the brand's other outlets ("Outlets near you"); empty unless this is a brand outlet. */
+export async function fetchGuestOutlets(c: PolicyClient, slug: string): Promise<GuestOutlets> {
+  return parseGuestOutlets(
+    await unwrap(c.api.GET('/api/v1/public/business/{slug}/outlets', { params: slugPath(slug) })),
   );
 }
 

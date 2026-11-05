@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { locateDevice, locateFailureMessage } from './locate-device';
   import { untrack } from 'svelte';
-  import { Button, Icon, Sheet, cn } from '@ocopus/ui';
+  import { Button, Icon, Sheet, Skeleton, cn } from '@ocopus/ui';
+  import type { GeocodedAddress } from '@ocopus/ui/maps';
   import {
     ApiError,
     addressText,
@@ -17,7 +17,8 @@
   import { m } from '@ocopus/i18n/messages';
   import { INDIA } from '$lib/delivery/leaflet';
   import AddressFields, { type AddressDraft } from './AddressFields.svelte';
-  import CenterPinMap from './CenterPinMap.svelte';
+  import type { GuestPinMove } from './GuestAddressMap.svelte';
+  import { prefillGuestAddress, type GuestAutoFill } from './guest-address';
   import DeliveryCheckLine from './DeliveryCheckLine.svelte';
   import { onlineStore } from './context.svelte';
   import { customer, storeClient } from './customer.svelte';
@@ -33,6 +34,12 @@
    * guest picks a saved address in one tap; a new one is saved to their
    * address book with its pin. Out of area: the way out is Pickup, and the
    * menu stays open behind.
+   *
+   * MAP-4: with Mapbox the map is MAP-2's `PinPicker` and "Search for your
+   * address" is one tap away (`GuestAddressMap`, its own chunk, loaded when
+   * the sheet opens); the address near the pin fills area, landmark, city,
+   * state and pincode (never the house or flat, never over typing).
+   * Without a token, the Leaflet centre-pin map as before.
    */
   interface Props {
     /** The outlet pin (the map's start and a store marker), when public. */
@@ -59,8 +66,8 @@
   let errors = $state<Record<string, string>>({});
   let saving = $state(false);
   let saveError = $state<string | null>(null);
-  let locating = $state(false);
-  let locateError = $state<string | null>(null);
+  /** What the map's geocode last wrote into the form (MAP-2 prefill rules). */
+  let auto: GuestAutoFill = {};
   let saved = $state<CustomerAddress[] | null>(null);
   let check = $state<DeliveryCheck | null>(null);
   let checkStatus = $state<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -84,6 +91,7 @@
       precise = true;
     }
     errors = {};
+    auto = {};
   }
 
   function fromSpot(s: DeliverySpot) {
@@ -92,6 +100,7 @@
     draft = { line1: s.line1, line2: s.line2, landmark: s.landmark, city: s.city, state: s.state, pincode: s.pincode, pin: s.pin };
     center = s.pin;
     precise = true;
+    auto = {};
   }
 
   // Each opening starts from the saved spot, else the default address, else the outlet.
@@ -101,7 +110,7 @@
       opening += 1;
       errors = {};
       saveError = null;
-      locateError = null;
+      auto = {};
       check = null;
       checkStatus = 'idle';
       if (delivery.spot) fromSpot(delivery.spot);
@@ -153,27 +162,16 @@
     }, delay);
   }
 
-  function moved(at: { lat: number; lng: number }) {
+  /** The pin settled somewhere new: the one delivery check (400 ms after it stops). */
+  function moved({ at }: GuestPinMove) {
     draft = { ...draft, pin: at };
-    precise = true;
     runCheck(at);
   }
 
-  async function locate() {
-    locating = true;
-    locateError = null;
-    const r = await locateDevice();
-    locating = false;
-    if (!r.ok) {
-      locateError = locateFailureMessage(r.reason);
-      return;
-    }
-        const at = {
-          lat: Math.round(r.lat * 1e6) / 1e6,
-          lng: Math.round(r.lng * 1e6) / 1e6,
-        };
-        center = at;
-        moved(at);
+  function addressed(address: GeocodedAddress, mode: 'replace' | 'refresh' | 'fill-empty') {
+    const r = prefillGuestAddress(draft, address, auto, mode);
+    auto = r.auto;
+    if (r.changed) draft = r.draft;
   }
 
   function pickup() {
@@ -302,22 +300,14 @@
         </div>
       {/if}
 
-      <div class="relative">
+      <!-- The map's own chunk (and Mapbox's), fetched when the sheet opens. -->
+      {#await import('./GuestAddressMap.svelte')}
+        <Skeleton class="h-[42dvh] min-h-64 rounded-none md:h-80" />
+      {:then { default: GuestAddressMap }}
         {#key opening}
-          <CenterPinMap {center} {precise} {outlet} onMove={moved} class="h-[42dvh] min-h-64 md:h-80" />
+          <GuestAddressMap {center} {precise} {outlet} onMove={moved} onAddress={addressed} inset="px-5" />
         {/key}
-        <Button
-          variant="secondary"
-          size="sm"
-          class="absolute right-3 bottom-3 z-[600] gap-2 rounded-full shadow-md"
-          onclick={locate}
-          disabled={locating}
-        >
-          <Icon name="locate" size={16} />
-          {locating ? m.store_location_finding() : m.store_location_use_mine()}
-        </Button>
-      </div>
-      {#if locateError}<p class="px-5 pt-2 text-sm text-destructive" role="alert">{locateError}</p>{/if}
+      {/await}
 
       <div class="border-b border-border px-5 py-4">
         <DeliveryCheckLine
@@ -334,7 +324,7 @@
       </div>
 
       <div class="px-5 py-5">
-        <AddressFields bind:value={draft} {errors} showPin={false} />
+        <AddressFields bind:value={draft} {errors} />
         <p class="mt-4 flex gap-2 text-xs text-muted-foreground">
           <Icon name="privacy" size={16} class="shrink-0" />
           {m.store_dlv_shared_with_rider()}

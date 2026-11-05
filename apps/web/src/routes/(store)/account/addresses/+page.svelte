@@ -24,8 +24,13 @@
   } from '@ocopus/client-core';
   import { indianAddressSchema } from '@ocopus/validation';
   import { m } from '@ocopus/i18n/messages';
+  import { StaticMap, type GeocodedAddress } from '@ocopus/ui/maps';
   import { publicEnv } from '$lib/env';
+  import { INDIA } from '$lib/delivery/leaflet';
+  import { mapboxSetup } from '$lib/maps/provider';
   import AddressFields, { type AddressDraft } from '$lib/store/AddressFields.svelte';
+  import type { GuestPinMove } from '$lib/store/GuestAddressMap.svelte';
+  import { prefillGuestAddress, type GuestAutoFill } from '$lib/store/guest-address';
   import { guestFieldError } from '$lib/store/field-error';
   import { storeClient } from '$lib/store/customer.svelte';
 
@@ -34,8 +39,15 @@
    * labelled Home / Work / Other, one default. Add and edit in one sheet:
    * the pin first (drag the map or "Use my location"), then the lines the
    * rider reads. Used at checkout by every Luna business.
+   *
+   * MAP-4: the pin is the same `GuestAddressMap` as the delivery sheet
+   * (Mapbox `PinPicker` + optional search, or the Leaflet fallback), and
+   * the address near the pin fills the lines the guest hasn't typed. With
+   * Mapbox a saved address shows a small static map of its pin (lazy, one
+   * Static Images request; the address is its alt text, never sent).
    */
   const appName = publicEnv().PUBLIC_APP_NAME;
+  const mapbox = mapboxSetup();
   const c = storeClient();
 
   type Load = { state: 'loading' } | { state: 'ready'; value: CustomerAddress[] } | { state: 'error' };
@@ -80,6 +92,26 @@
   let errors = $state<Record<string, string>>({});
   let saving = $state(false);
   let saveError = $state<string | null>(null);
+  /** Where the editor's map opens: the address's pin, else near the default address, else all of India. */
+  let center = $state<{ lat: number; lng: number }>(INDIA);
+  let wideZoom = $state(4);
+
+  function defaultPin(): { lat: number; lng: number } | null {
+    if (addresses.state !== 'ready') return null;
+    const a = addresses.value.find((x) => x.isDefault && x.lat !== null) ?? addresses.value.find((x) => x.lat !== null);
+    return a && a.lat !== null && a.lng !== null ? { lat: a.lat, lng: a.lng } : null;
+  }
+  let auto: GuestAutoFill = {};
+
+  function moved({ at }: GuestPinMove) {
+    draft = { ...draft, pin: at };
+  }
+
+  function addressed(address: GeocodedAddress, mode: 'replace' | 'refresh' | 'fill-empty') {
+    const r = prefillGuestAddress(draft, address, auto, mode);
+    auto = r.auto;
+    if (r.changed) draft = r.draft;
+  }
 
   function openNew() {
     editing = null;
@@ -87,6 +119,10 @@
     label = 'home';
     makeDefault = addresses.state === 'ready' && addresses.value.length === 0;
     errors = {};
+    const near = defaultPin();
+    center = near ?? INDIA;
+    wideZoom = near ? 13 : 4;
+    auto = {};
     editorOpen = true;
   }
 
@@ -104,6 +140,8 @@
     label = labelOf(a.label) ?? 'other';
     makeDefault = a.isDefault;
     errors = {};
+    center = draft.pin ?? INDIA;
+    auto = {};
     editorOpen = true;
   }
 
@@ -199,7 +237,17 @@
     <ul class="divide-y divide-border border-t border-border" data-testid="address-list">
       {#each addresses.value as a (a.id)}
         <li class="flex items-start gap-4 py-4">
-          <Icon name={iconOf(a.label)} size={24} class="mt-0.5 shrink-0 text-muted-foreground" />
+          {#if mapbox && a.lat !== null && a.lng !== null}
+            <StaticMap
+              token={mapbox.token}
+              center={{ lat: a.lat, lng: a.lng }}
+              zoom={16}
+              address={addressText(a)}
+              class="size-24 shrink-0 overflow-hidden rounded-xl border border-border"
+            />
+          {:else}
+            <Icon name={iconOf(a.label)} size={24} class="mt-0.5 shrink-0 text-muted-foreground" />
+          {/if}
           <div class="min-w-0 flex-1">
             <p class="flex flex-wrap items-center gap-x-2 font-medium">
               {labelText(a.label)}
@@ -252,7 +300,22 @@
               size="touch"
             />
           </div>
-          <AddressFields bind:value={draft} {errors} idPrefix="acct-addr" />
+          <div class="flex flex-col gap-2">
+            {#await import('$lib/store/GuestAddressMap.svelte')}
+              <Skeleton class="h-64 rounded-2xl" />
+            {:then { default: GuestAddressMap }}
+              <GuestAddressMap
+                {center}
+                precise={!!draft.pin}
+                onMove={moved}
+                onAddress={addressed}
+                {wideZoom}
+                class="h-64 overflow-hidden rounded-2xl"
+              />
+            {/await}
+            {#if errors.pin}<p class="text-sm text-destructive" role="alert">{errors.pin}</p>{/if}
+          </div>
+          <AddressFields bind:value={draft} {errors} />
           <Field.Root orientation="horizontal">
             <Checkbox bind:checked={makeDefault} disabled={editing?.isDefault} />
             <Field.Label class="font-normal">{m.store_acct_use_as_default()}</Field.Label>

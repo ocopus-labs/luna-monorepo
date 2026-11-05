@@ -1,12 +1,12 @@
 <script lang="ts">
   import { Field, Input } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
-  import LocationPicker from './LocationPicker.svelte';
 
   /**
-   * Indian address fields with the map pin (ONL-FR-65): house / street, area
-   * (optional), landmark (optional), city, state, 6-digit pincode, and the
-   * pin. Errors come from `packages/validation` via the caller.
+   * Indian address fields (ONL-FR-65): house / street, area (optional),
+   * landmark (optional), city, state, 6-digit pincode. The pin is the
+   * caller's map (`GuestAddressMap`, MAP-4). Errors come from
+   * `packages/validation` via the caller.
    */
   export interface AddressDraft {
     line1: string;
@@ -21,21 +21,12 @@
   interface Props {
     value: AddressDraft;
     errors?: Partial<Record<keyof AddressDraft, string>>;
-    /** Unused since CX3 (the field names its inputs); kept for callers. */
-    idPrefix?: string;
-    /** CX7: the address sheet has its own centre-pin map; hide this one. */
-    showPin?: boolean;
   }
 
-  let { value = $bindable(), errors = {}, showPin = true }: Props = $props();
+  let { value = $bindable(), errors = {} }: Props = $props();
 </script>
 
 <div class="flex flex-col gap-4">
-  {#if showPin}
-    <LocationPicker value={value.pin} onChange={(at) => (value = { ...value, pin: at })} />
-    {#if errors.pin}<p class="-mt-2 text-sm text-destructive" role="alert">{errors.pin}</p>{/if}
-  {/if}
-
   <Field.Root invalid={!!errors.line1} required>
     <Field.Label>{m.store_address_line1()}</Field.Label>
     <!-- No own id: the field gives it one, which is what names it (CX3 fix). -->

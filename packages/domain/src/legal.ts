@@ -329,7 +329,7 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
     id: 'mapbox',
     name: 'Mapbox, Inc.',
     purpose:
-      'Draws the maps (an outlet’s location in Settings and setup, a picture of the outlet on its public store page, and the delivery and tracking maps) when a map is shown, finds addresses typed into an address search, and finds the map spot of a business address on our request.',
+      'Draws the maps (an outlet’s location in Settings and setup, a picture of the outlet on its public store page, and the delivery and tracking maps) when a map is shown, finds addresses typed into an address search or near a pin being placed (a delivery address), and finds the map spot of a business address on our request.',
     data: [
       'IP address, device and browser type, and the map area requested',
       'The location being looked at (an outlet’s or a delivery pin), the text typed into an address search, and a business’s own address when we look up its map spot; never a name, phone number or email',
