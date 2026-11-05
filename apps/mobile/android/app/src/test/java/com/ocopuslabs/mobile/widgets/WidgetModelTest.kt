@@ -8,8 +8,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WidgetModelTest {
+    private val base = WidgetContext("user_1", "biz_1", "Cafe Luna", "/restaurant/cafe-luna", "manager", false)
+
     private fun ctx(role: String = "manager", shared: Boolean = false, business: String = "biz_1", user: String = "user_1") =
-        WidgetContext.of(user, business, "Cafe Luna", "/restaurant/cafe-luna", role, shared)!!
+        base.copy(userId = user, businessId = business, role = role, shared = shared)
 
     private val todayBody = """
         {"asOf":"2026-11-05T10:00:00Z","currency":"INR",
@@ -35,7 +37,7 @@ class WidgetModelTest {
 
     @Test
     fun aCachedSnapshotIsNotShownOnceTheRoleIsStaff() {
-        val snap = WidgetSnapshot.next(null, ctx(role = "manager"), FetchOutcome.OK, 1000L, today = WidgetParser.today(todayBody))
+        val snap = WidgetSnapshot.next(null, ctx(role = "manager"), FetchResult(FetchOutcome.OK, 1000L, today = WidgetParser.today(todayBody)))
         assertEquals(WidgetView.NotAllowed, WidgetView.of(WidgetKind.TODAY, true, ctx(role = "staff"), snap))
     }
 
@@ -72,8 +74,8 @@ class WidgetModelTest {
     @Test
     fun offlineKeepsTheLastFiguresAsStale() {
         val c = ctx()
-        val ok = WidgetSnapshot.next(null, c, FetchOutcome.OK, 1000L, counts = OrderCounts(3, 1))
-        val failed = WidgetSnapshot.next(ok, c, FetchOutcome.FAILED, 2000L)
+        val ok = WidgetSnapshot.next(null, c, FetchResult(FetchOutcome.OK, 1000L, counts = OrderCounts(3, 1)))
+        val failed = WidgetSnapshot.next(ok, c, FetchResult(FetchOutcome.FAILED, 2000L))
         assertTrue(failed.stale)
         assertEquals(1000L, failed.fetchedAt)
         assertEquals(WidgetView.Orders(OrderCounts(3, 1), 1000L, true), WidgetView.of(WidgetKind.ORDERS, true, c, failed))
@@ -82,21 +84,21 @@ class WidgetModelTest {
     @Test
     fun refusalDropsTheFigures() {
         val c = ctx()
-        val ok = WidgetSnapshot.next(null, c, FetchOutcome.OK, 1000L, today = WidgetParser.today(todayBody))
-        val refused = WidgetSnapshot.next(ok, c, FetchOutcome.NOT_ALLOWED, 2000L)
+        val ok = WidgetSnapshot.next(null, c, FetchResult(FetchOutcome.OK, 1000L, today = WidgetParser.today(todayBody)))
+        val refused = WidgetSnapshot.next(ok, c, FetchResult(FetchOutcome.NOT_ALLOWED, 2000L))
         assertNull(refused.today)
         assertEquals(WidgetView.NotAllowed, WidgetView.of(WidgetKind.TODAY, true, c, refused))
-        val out = WidgetSnapshot.next(ok, c, FetchOutcome.SIGNED_OUT, 2000L)
+        val out = WidgetSnapshot.next(ok, c, FetchResult(FetchOutcome.SIGNED_OUT, 2000L))
         assertEquals(WidgetView.SignedOut, WidgetView.of(WidgetKind.TODAY, true, c, out))
     }
 
     @Test
     fun anotherBusinessOrPersonNeverSeesTheSnapshot() {
-        val snap = WidgetSnapshot.next(null, ctx(), FetchOutcome.OK, 1000L, counts = OrderCounts(3, 1))
+        val snap = WidgetSnapshot.next(null, ctx(), FetchResult(FetchOutcome.OK, 1000L, counts = OrderCounts(3, 1)))
         assertEquals(WidgetView.Loading, WidgetView.of(WidgetKind.ORDERS, true, ctx(business = "biz_2"), snap))
         assertEquals(WidgetView.Loading, WidgetView.of(WidgetKind.ORDERS, true, ctx(user = "user_2"), snap))
         // A failure before any success for the new business never borrows the old figures.
-        val failed = WidgetSnapshot.next(snap, ctx(business = "biz_2"), FetchOutcome.FAILED, 2000L)
+        val failed = WidgetSnapshot.next(snap, ctx(business = "biz_2"), FetchResult(FetchOutcome.FAILED, 2000L))
         assertEquals(WidgetView.Offline, WidgetView.of(WidgetKind.ORDERS, true, ctx(business = "biz_2"), failed))
     }
 
@@ -108,7 +110,7 @@ class WidgetModelTest {
 
     @Test
     fun snapshotRoundTrips() {
-        val snap = WidgetSnapshot.next(null, ctx(), FetchOutcome.OK, 1234L, today = WidgetParser.today(todayBody))
+        val snap = WidgetSnapshot.next(null, ctx(), FetchResult(FetchOutcome.OK, 1234L, today = WidgetParser.today(todayBody)))
         assertEquals(snap, WidgetSnapshot.parse(snap.toJson()))
         assertNull(WidgetSnapshot.parse("{}"))
     }
@@ -116,9 +118,10 @@ class WidgetModelTest {
     @Test
     fun contextFromTheWebViewIsValidated() {
         assertNotNull(WidgetContext.parse(ctx().toJson()))
-        assertNull(WidgetContext.of("u", "b", "x", "https://evil.example/x", "manager", false))
-        assertNull(WidgetContext.of("u 1", "b", "x", "/restaurant/a", "manager", false))
+        assertNull(base.copy(basePath = "https://evil.example/x").validated())
+        assertNull(base.copy(userId = "u 1").validated())
+        assertNotNull(base.copy(basePath = "/food_truck/a").validated())
         assertNull(WidgetContext.parse("""{"userId":"u"}"""))
-        assertEquals(60, WidgetContext.of("u", "b", "x".repeat(200), "/restaurant/a", "manager", false)!!.businessName.length)
+        assertEquals(60, base.copy(businessName = "x".repeat(200)).validated()!!.businessName.length)
     }
 }

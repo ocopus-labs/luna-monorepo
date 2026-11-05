@@ -36,12 +36,17 @@ import type { PageLoad } from './$types';
  * there, except for someone who works at exactly one business they don't
  * own (QA DSH-7), who opens it directly.
  */
+/** A shortcut's, widget's or tile's screen (`?go=`), when it names one. */
+function openLaunchTarget(base: string, go: string | null): void {
+  const path = isLaunchTarget(go) ? launchTargetPath(base, go) : null;
+  if (path) redirect(307, path);
+}
+
 export const load: PageLoad = async (event) => {
   // The app's cold start: the likely screen's code loads while we ask.
   preloadLanding();
   const { user, offline } = await event.parent();
   const go = event.url.searchParams.get('go');
-  const direct = (base: string) => (isLaunchTarget(go) ? launchTargetPath(base, go) : null);
   // A cold offline start (READ-08): open the remembered business in its
   // mode from what this device saved; the server isn't asked.
   if (offline) {
@@ -52,8 +57,7 @@ export const load: PageLoad = async (event) => {
       (saved && known.find((b) => b.id === saved.id)) ?? (known.length === 1 ? known[0] : null);
     if (!business) redirect(307, '/dashboard');
     const base = tenantBase(business.type, business.slug);
-    const wanted = direct(base);
-    if (wanted) redirect(307, wanted);
+    openLaunchTarget(base, go);
     const shell = await offlineShell(offline.session, business.slug);
     const path = shell
       ? landingPath(
@@ -92,8 +96,7 @@ export const load: PageLoad = async (event) => {
   if (!business) redirect(307, '/dashboard');
 
   const base = tenantBase(business.type, business.slug);
-  const wanted = direct(base);
-  if (wanted) redirect(307, wanted);
+  openLaunchTarget(base, go);
   let target = `${base}/dashboard`;
   try {
     // One round trip for both on the app's cold start (perf PR 5, §2.1.5).

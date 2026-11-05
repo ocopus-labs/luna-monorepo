@@ -139,24 +139,35 @@ export function resolveDeepLink(raw: string): DeepLinkAction {
       error: url.searchParams.get('error'),
     };
   }
-  // The desktop app's own scheme (TAURI-04): `ocopus://pair/<code>` and
-  // `ocopus://invite/<token>` open those screens; nothing else navigates.
+  const own = appSchemeLink(url);
+  if (own) return own;
+  if (url.protocol !== 'https:') return { kind: 'ignore' };
+  return { kind: 'navigate', path: `${url.pathname}${url.search}${url.hash}` || '/' };
+}
+
+/**
+ * A link on one of the apps' own schemes, or null for anything else:
+ * - the desktop app's (TAURI-04): `ocopus://pair/<code>` and
+ *   `ocopus://invite/<token>` open those screens; nothing else navigates;
+ * - a launcher shortcut, home-screen widget or Quick Settings tile on
+ *   Android: `<applicationId>://go/<target>`, sent explicitly to the app's
+ *   activity. Only the allow-listed targets; `/start` picks the business and
+ *   checks access.
+ */
+const WEB_PROTOCOLS = new Set(['https:', 'http:']);
+
+function appSchemeLink(url: URL): DeepLinkAction | null {
   if (url.protocol === `${DESKTOP_SCHEME}:`) {
     return DESKTOP_LINK_HOSTS.has(url.host)
       ? { kind: 'navigate', path: `/${url.host}${url.pathname}${url.search}` }
       : { kind: 'ignore' };
   }
-  // A launcher shortcut, home-screen widget or Quick Settings tile:
-  // `<applicationId>://go/<target>`, sent explicitly to the app's activity.
-  // Only the allow-listed targets; `/start` picks the business and checks access.
-  if (url.protocol !== 'https:' && url.protocol !== 'http:' && url.host === 'go') {
-    const target = url.pathname.replace(/^\/+/, '');
-    return isLaunchTarget(target)
-      ? { kind: 'navigate', path: `/start?go=${target}` }
-      : { kind: 'ignore' };
-  }
-  if (url.protocol !== 'https:') return { kind: 'ignore' };
-  return { kind: 'navigate', path: `${url.pathname}${url.search}${url.hash}` || '/' };
+  const goLink = url.host === 'go' && !WEB_PROTOCOLS.has(url.protocol);
+  if (!goLink) return null;
+  const target = url.pathname.replace(/^\/+/, '');
+  return isLaunchTarget(target)
+    ? { kind: 'navigate', path: `/start?go=${target}` }
+    : { kind: 'ignore' };
 }
 
 /**
@@ -166,8 +177,8 @@ export function resolveDeepLink(raw: string): DeepLinkAction {
 export const LAUNCH_TARGETS = ['home', 'new-sale', 'scan', 'orders', 'today'] as const;
 export type LaunchTarget = (typeof LAUNCH_TARGETS)[number];
 
-export function isLaunchTarget(value: string | null | undefined): value is LaunchTarget {
-  return (LAUNCH_TARGETS as readonly string[]).includes(value ?? '');
+export function isLaunchTarget(value: unknown): value is LaunchTarget {
+  return (LAUNCH_TARGETS as readonly unknown[]).includes(value);
 }
 
 /**

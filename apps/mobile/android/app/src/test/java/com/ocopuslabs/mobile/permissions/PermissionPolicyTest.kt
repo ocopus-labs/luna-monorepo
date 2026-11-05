@@ -6,28 +6,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PermissionPolicyTest {
-    private fun status(
-        granted: Boolean = false,
-        runtime: Boolean = true,
-        refused: Boolean = false,
-        rationale: Boolean = false,
-        hardware: Boolean = true,
-        enabled: Boolean = true,
-    ) = PermissionPolicy.status(PermissionFacts(hardware, runtime, granted, refused, rationale, enabled))
+    /** Never asked, runtime permission, hardware present, not granted. */
+    private val fresh = PermissionFacts(runtime = true, granted = false)
+
+    private fun status(facts: PermissionFacts) = PermissionPolicy.status(facts)
 
     @Test
-    fun neverAskedIsPrompt() = assertEquals(PermissionStatus.PROMPT, status())
+    fun neverAskedIsPrompt() = assertEquals(PermissionStatus.PROMPT, status(fresh))
 
     @Test
-    fun refusedOnceCanBeAskedAgain() = assertEquals(PermissionStatus.DENIED, status(rationale = true))
+    fun refusedOnceCanBeAskedAgain() = assertEquals(PermissionStatus.DENIED, status(fresh.copy(showRationale = true)))
 
     @Test
-    fun refusedForGoodNeedsSettings() = assertEquals(PermissionStatus.BLOCKED, status(refused = true, rationale = false))
+    fun refusedForGoodNeedsSettings() = assertEquals(PermissionStatus.BLOCKED, status(fresh.copy(refusedForGood = true, showRationale = false)))
 
     @Test
     fun revokedLaterInSettingsIsAskedAgain() =
         // Android shows no rationale after a settings revoke; our last ask was granted.
-        assertEquals(PermissionStatus.PROMPT, status(refused = false, rationale = false))
+        assertEquals(PermissionStatus.PROMPT, status(fresh.copy(refusedForGood = false, showRationale = false)))
 
     @Test
     fun theAnswerDecidesForGood() {
@@ -38,18 +34,18 @@ class PermissionPolicyTest {
     }
 
     @Test
-    fun grantedIsGranted() = assertEquals(PermissionStatus.GRANTED, status(granted = true, refused = true))
+    fun grantedIsGranted() = assertEquals(PermissionStatus.GRANTED, status(fresh.copy(granted = true, refusedForGood = true)))
 
     @Test
     fun notificationsSwitchedOffInSettingsAreBlocked() =
-        assertEquals(PermissionStatus.BLOCKED, status(granted = true, enabled = false))
+        assertEquals(PermissionStatus.BLOCKED, status(fresh.copy(granted = true, enabledInSettings = false)))
 
     @Test
     fun belowAndroid13NotificationsOffHaveNoDialog() =
-        assertEquals(PermissionStatus.BLOCKED, status(granted = false, runtime = false))
+        assertEquals(PermissionStatus.BLOCKED, status(fresh.copy(granted = false, runtime = false)))
 
     @Test
-    fun noHardwareIsUnavailable() = assertEquals(PermissionStatus.UNAVAILABLE, status(hardware = false, granted = true))
+    fun noHardwareIsUnavailable() = assertEquals(PermissionStatus.UNAVAILABLE, status(fresh.copy(hardware = false, granted = true)))
 
     @Test
     fun namesPerAndroidVersion() {

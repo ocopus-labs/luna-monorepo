@@ -23,35 +23,38 @@ class WidgetRefresher(
     private val app = context.applicationContext
 
     fun refresh() {
-        val ctx = store.context()
-        val base = store.apiBase()
-        if (ctx != null && base != null && store.signedIn()) {
+        target()?.let { (ctx, base) ->
             val client = HttpSyncClient(base, credentials(), store.clientVersion())
-            for (kind in WidgetKind.entries) {
-                if (kind == WidgetKind.TODAY && !WidgetAccess.todayAllowed(ctx)) continue
-                fetch(client, base, ctx, kind)
-            }
+            WidgetKind.entries
+                .filter { it != WidgetKind.TODAY || WidgetAccess.todayAllowed(ctx) }
+                .forEach { fetch(client, base, ctx, it) }
         }
         WidgetRenderer.updateAll(app)
     }
 
+    /** The business and API origin to read, or null when signed out or nothing is set. */
+    private fun target(): Pair<WidgetContext, String>? {
+        if (!store.signedIn()) return null
+        val ctx = store.context() ?: return null
+        val base = store.apiBase() ?: return null
+        return ctx to base
+    }
+
     private fun fetch(client: HttpSyncClient, base: String, ctx: WidgetContext, kind: WidgetKind) {
-        val path = "/api/v1/business/${ctx.businessId}/${kind.path}"
-        val (status, body) = get(client, base, path)
-        val outcome = FetchOutcome.of(status)
-        val previous = store.snapshot(kind)
-        val snapshot = when (kind) {
-            WidgetKind.TODAY -> {
-                val figures = if (outcome == FetchOutcome.OK) WidgetParser.today(body) else null
-                WidgetSnapshot.next(previous, ctx, if (outcome == FetchOutcome.OK && figures == null) FetchOutcome.FAILED else outcome, now(), today = figures)
-            }
-            WidgetKind.ORDERS -> {
-                val counts = if (outcome == FetchOutcome.OK) WidgetParser.counts(body) else null
-                WidgetSnapshot.next(previous, ctx, if (outcome == FetchOutcome.OK && counts == null) FetchOutcome.FAILED else outcome, now(), counts = counts)
-            }
-        }
+        val (status, body) = get(client, base, "/api/v1/business/${ctx.businessId}/${kind.path}")
+        val snapshot = WidgetSnapshot.next(store.snapshot(kind), ctx, read(kind, FetchOutcome.of(status), body))
         store.save(kind, snapshot)
         Log.i(TAG, "${kind.key}: ${status ?: "network"} -> ${snapshot.outcome}")
+    }
+
+    /** The fetch's result; a 2xx body that doesn't parse counts as a failure. */
+    private fun read(kind: WidgetKind, outcome: FetchOutcome, body: String?): FetchResult {
+        if (outcome != FetchOutcome.OK) return FetchResult(outcome, now())
+        val result = when (kind) {
+            WidgetKind.TODAY -> WidgetParser.today(body)?.let { FetchResult(outcome, now(), today = it) }
+            WidgetKind.ORDERS -> WidgetParser.counts(body)?.let { FetchResult(outcome, now(), counts = it) }
+        }
+        return result ?: FetchResult(FetchOutcome.FAILED, now())
     }
 
     private fun get(client: HttpSyncClient, base: String, path: String): Pair<Int?, String?> {

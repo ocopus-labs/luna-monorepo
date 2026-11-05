@@ -39,28 +39,29 @@ data class WidgetContext(
         .toString()
 
     companion object {
-        private val ID = Regex("^[A-Za-z0-9_-]{1,64}$")
-        private val BASE = Regex("^/[A-Za-z0-9_%.-]{1,60}/[A-Za-z0-9_%.-]{1,120}$")
+        internal val ID = Regex("^[A-Za-z0-9_-]{1,64}$")
+        internal val BASE = Regex("^/[A-Za-z0-9_%.-]{1,60}/[A-Za-z0-9_%.-]{1,120}$")
 
         /** Null unless every field is well formed (it comes from the WebView). */
         fun parse(raw: String?): WidgetContext? = try {
             val o = JSONObject(raw ?: return null)
-            of(
-                o.getString("userId"),
-                o.getString("businessId"),
-                o.optString("businessName", ""),
-                o.getString("basePath"),
-                o.optString("role", ""),
-                o.optBoolean("shared", false),
-            )
+            WidgetContext(
+                userId = o.getString("userId"),
+                businessId = o.getString("businessId"),
+                businessName = o.optString("businessName", ""),
+                basePath = o.getString("basePath"),
+                role = o.optString("role", ""),
+                shared = o.optBoolean("shared", false),
+            ).validated()
         } catch (e: Exception) {
             null
         }
+    }
 
-        fun of(userId: String, businessId: String, name: String, basePath: String, role: String, shared: Boolean): WidgetContext? {
-            if (!ID.matches(userId) || !ID.matches(businessId) || !BASE.matches(basePath)) return null
-            return WidgetContext(userId, businessId, name.trim().take(60), basePath, role.take(32), shared)
-        }
+    /** This context with its free text trimmed, or null when an id or the path is malformed. */
+    fun validated(): WidgetContext? {
+        val wellFormed = listOf(ID.matches(userId), ID.matches(businessId), BASE.matches(basePath)).all { it }
+        return if (wellFormed) copy(businessName = businessName.trim().take(60), role = role.take(32)) else null
     }
 }
 
@@ -200,25 +201,25 @@ data class WidgetSnapshot(
          * The snapshot after one fetch: a failure keeps the last figures and
          * marks them stale; a refusal (signed out, not allowed) drops them.
          */
-        fun next(
-            previous: WidgetSnapshot?,
-            context: WidgetContext,
-            outcome: FetchOutcome,
-            now: Long,
-            today: TodayFigures? = null,
-            counts: OrderCounts? = null,
-        ): WidgetSnapshot {
+        fun next(previous: WidgetSnapshot?, context: WidgetContext, result: FetchResult): WidgetSnapshot {
             val mine = previous?.takeIf { it.belongsTo(context) }
-            return when (outcome) {
-                FetchOutcome.OK -> WidgetSnapshot(context.userId, context.businessId, now, false, outcome, today, counts)
-                FetchOutcome.FAILED, FetchOutcome.UPDATE_APP ->
-                    mine?.copy(stale = true)
-                        ?: WidgetSnapshot(context.userId, context.businessId, 0L, true, outcome)
-                else -> WidgetSnapshot(context.userId, context.businessId, now, false, outcome)
+            val fresh = WidgetSnapshot(context.userId, context.businessId, result.at, false, result.outcome)
+            return when (result.outcome) {
+                FetchOutcome.OK -> fresh.copy(today = result.today, counts = result.counts)
+                FetchOutcome.FAILED, FetchOutcome.UPDATE_APP -> mine?.copy(stale = true) ?: fresh.copy(fetchedAt = 0L, stale = true)
+                else -> fresh
             }
         }
     }
 }
+
+/** One fetch's outcome, when it happened and what it read. */
+data class FetchResult(
+    val outcome: FetchOutcome,
+    val at: Long,
+    val today: TodayFigures? = null,
+    val counts: OrderCounts? = null,
+)
 
 /** What a widget shows, decided from the context and snapshot (no Android types). */
 sealed interface WidgetView {
@@ -229,25 +230,31 @@ sealed interface WidgetView {
     data object Loading : WidgetView
     /** Never fetched successfully and the last try failed. */
     data object Offline : WidgetView
-    data class Today(val figures: TodayFigures, val fetchedAt: Long, val stale: Boolean) : WidgetView
-    data class Orders(val counts: OrderCounts, val fetchedAt: Long, val stale: Boolean) : WidgetView
+    /** A view with figures: when they were read, and whether the last refresh failed since. */
+    sealed interface WithFigures : WidgetView {
+        val fetchedAt: Long
+        val stale: Boolean
+    }
+    data class Today(val figures: TodayFigures, override val fetchedAt: Long, override val stale: Boolean) : WithFigures
+    data class Orders(val counts: OrderCounts, override val fetchedAt: Long, override val stale: Boolean) : WithFigures
 
     companion object {
-        fun of(kind: WidgetKind, signedIn: Boolean, context: WidgetContext?, snapshot: WidgetSnapshot?): WidgetView {
-            if (!signedIn) return SignedOut
-            if (context == null) return NoBusiness
-            if (kind == WidgetKind.TODAY && !WidgetAccess.todayAllowed(context)) return NotAllowed
-            val s = snapshot?.takeIf { it.belongsTo(context) } ?: return Loading
-            return when (s.outcome) {
-                FetchOutcome.SIGNED_OUT -> SignedOut
-                FetchOutcome.NOT_ALLOWED -> NotAllowed
-                else -> when {
-                    kind == WidgetKind.TODAY && s.today != null -> Today(s.today, s.fetchedAt, s.stale)
-                    kind == WidgetKind.ORDERS && s.counts != null -> Orders(s.counts, s.fetchedAt, s.stale)
-                    s.outcome == FetchOutcome.UPDATE_APP -> UpdateApp
-                    else -> Offline
-                }
-            }
+        fun of(kind: WidgetKind, signedIn: Boolean, context: WidgetContext?, snapshot: WidgetSnapshot?): WidgetView = when {
+            !signedIn -> SignedOut
+            context == null -> NoBusiness
+            kind == WidgetKind.TODAY && !WidgetAccess.todayAllowed(context) -> NotAllowed
+            else -> snapshot?.takeIf { it.belongsTo(context) }?.let { fromSnapshot(kind, it) } ?: Loading
+        }
+
+        private fun fromSnapshot(kind: WidgetKind, s: WidgetSnapshot): WidgetView = when (s.outcome) {
+            FetchOutcome.SIGNED_OUT -> SignedOut
+            FetchOutcome.NOT_ALLOWED -> NotAllowed
+            else -> figures(kind, s) ?: if (s.outcome == FetchOutcome.UPDATE_APP) UpdateApp else Offline
+        }
+
+        private fun figures(kind: WidgetKind, s: WidgetSnapshot): WidgetView? = when (kind) {
+            WidgetKind.TODAY -> s.today?.let { Today(it, s.fetchedAt, s.stale) }
+            WidgetKind.ORDERS -> s.counts?.let { Orders(it, s.fetchedAt, s.stale) }
         }
     }
 }

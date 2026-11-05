@@ -95,14 +95,8 @@ class LunaShellPlugin : Plugin() {
     /** The business on screen, for the widgets and the "open <business>" shortcut. */
     @PluginMethod
     fun setWidgetContext(call: PluginCall) {
-        val next = WidgetContext.of(
-            call.getString("userId") ?: "",
-            call.getString("businessId") ?: "",
-            call.getString("businessName") ?: "",
-            call.getString("basePath") ?: "",
-            call.getString("role") ?: "",
-            call.getBoolean("shared", false) ?: false,
-        ) ?: return call.reject("Bad widget context", "BAD_REQUEST")
+        val next = WidgetContext.parse(call.data.toString())
+            ?: return call.reject("Bad widget context", "BAD_REQUEST")
         val store = WidgetStore(context)
         val changed = store.setContext(next, getConfig().getString("apiBase"), versionName())
         LunaShortcuts.publish(context, next.businessName)

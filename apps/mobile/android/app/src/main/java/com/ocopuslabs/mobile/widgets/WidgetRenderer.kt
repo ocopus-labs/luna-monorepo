@@ -88,18 +88,18 @@ object WidgetRenderer {
         rv.setTextViewText(R.id.widget_message, context.getString(text))
     }
 
-    private fun showFigures(context: Context, rv: RemoteViews, fetchedAt: Long, stale: Boolean, compact: Boolean) {
+    private fun showFigures(context: Context, rv: RemoteViews, view: WidgetView.WithFigures, compact: Boolean) {
         rv.setViewVisibility(R.id.widget_message, View.GONE)
         rv.setViewVisibility(R.id.widget_figures, View.VISIBLE)
-        val time = DateFormat.getTimeFormat(context).format(Date(fetchedAt))
-        val updated = context.getString(if (stale) R.string.widget_updated_offline else R.string.widget_updated, time)
+        val time = DateFormat.getTimeFormat(context).format(Date(view.fetchedAt))
+        val updated = context.getString(if (view.stale) R.string.widget_updated_offline else R.string.widget_updated, time)
         rv.setTextViewText(R.id.widget_updated, updated)
-        rv.setViewVisibility(R.id.widget_updated, if (compact && !stale) View.GONE else View.VISIBLE)
+        rv.setViewVisibility(R.id.widget_updated, if (compact && !view.stale) View.GONE else View.VISIBLE)
     }
 
     private fun today(context: Context, rv: RemoteViews, view: WidgetView.Today, compact: Boolean) {
         val f = view.figures
-        showFigures(context, rv, view.fetchedAt, view.stale, compact)
+        showFigures(context, rv, view, compact)
         val net = money(f.netSales, f.currency)
         rv.setTextViewText(R.id.widget_value, net)
         val trend = WidgetFormat.trend(f.changePct)
@@ -131,7 +131,7 @@ object WidgetRenderer {
 
     private fun orders(context: Context, rv: RemoteViews, view: WidgetView.Orders, compact: Boolean) {
         val c = view.counts
-        showFigures(context, rv, view.fetchedAt, view.stale, compact)
+        showFigures(context, rv, view, compact)
         rv.setTextViewText(R.id.widget_open, c.open.toString())
         rv.setTextViewText(R.id.widget_to_accept, c.toAccept.toString())
         rv.setTextColor(
