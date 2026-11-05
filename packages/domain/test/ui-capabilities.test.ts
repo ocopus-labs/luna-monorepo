@@ -212,7 +212,13 @@ describe('@ocopus/domain/browser', () => {
   it('exports every main-entry module except the server-only ones', () => {
     const main = runtimeImports(source('index'));
     const browser = runtimeImports(source('browser'));
-    expect(main.filter((m) => !SERVER_ONLY.includes(m)).sort()).toEqual(
+    // RX-71: the starter library's item data is its own entry
+    // (`@ocopus/domain/starter-library`), loaded only by the picker; the
+    // browser entry carries just its data-free `starter-library/offer`.
+    const OWN_ENTRY = ['starter-library'];
+    expect(
+      main.filter((m) => !SERVER_ONLY.includes(m) && !OWN_ENTRY.includes(m)).sort(),
+    ).toEqual(
       [...browser].sort(),
     );
   });

@@ -30,6 +30,16 @@
         "default": "./dist/browser.cjs"
       }
     },
+    "./starter-library": {
+      "import": {
+        "types": "./dist/starter-library.d.ts",
+        "default": "./dist/starter-library.js"
+      },
+      "require": {
+        "types": "./dist/starter-library.d.cts",
+        "default": "./dist/starter-library.cjs"
+      }
+    },
     "./capabilities.json": "./generated/capabilities.json",
     "./package.json": "./package.json"
   },

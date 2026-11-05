@@ -246,7 +246,7 @@ d('CAT-9 variants on pos_test', () => {
   });
 
   it('2. an old client gets variant items unavailable and without variants', async () => {
-    const controller = new MenuController(s.menu);
+    const controller = new MenuController(s.menu, {} as never);
     const req = (v?: string) =>
       ({ headers: v ? { 'x-ocopus-app-version': v } : {} }) as never;
     const old = await controller.getMenu(businessId, owner, req());

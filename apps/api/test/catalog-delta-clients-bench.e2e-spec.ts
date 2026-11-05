@@ -122,7 +122,7 @@ d('RX-18 delta catalog clients benchmark (retail demo, pos_test)', () => {
       new AuditLogService(prisma),
       emitter,
     );
-    controller = new MenuController(menu);
+    controller = new MenuController(menu, {} as never);
   });
 
   afterAll(async () => {
@@ -164,6 +164,7 @@ d('RX-18 delta catalog clients benchmark (retail demo, pos_test)', () => {
             new CatalogRepository(prisma),
             new CatalogReader(prisma),
           ),
+          {} as never,
         ).getMenu(shop.id, staff, req),
       5,
     );

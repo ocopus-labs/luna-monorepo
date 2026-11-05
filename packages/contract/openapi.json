@@ -780,6 +780,21 @@
         ],
         "type": "object"
       },
+      "AddStarterItemsDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StarterLibraryPickDto"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "AddToWaitlistDto": {
         "properties": {
           "customerName": {
@@ -12937,10 +12952,10 @@
                 "length",
                 "other",
                 "zip",
+                "waist",
                 "hem",
                 "taper",
                 "sleeves",
-                "waist",
                 "fitting",
                 "buttons"
               ],
@@ -58670,6 +58685,62 @@
         ],
         "type": "object"
       },
+      "StarterLibraryPickDto": {
+        "properties": {
+          "id": {
+            "maxLength": 80,
+            "pattern": "^[a-z]+\\.[a-z0-9-]+$",
+            "type": "string"
+          },
+          "price": {
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "StarterLibraryResultDto": {
+        "properties": {
+          "categoriesCreated": {
+            "type": "number"
+          },
+          "itemsCreated": {
+            "type": "number"
+          },
+          "message": {
+            "type": "string"
+          },
+          "needsPrice": {
+            "description": "Created without a price: ₹0 and hidden until priced.",
+            "type": "number"
+          },
+          "skipped": {
+            "description": "Already in the catalog by name, so not added again.",
+            "type": "number"
+          },
+          "variantsCreated": {
+            "type": "number"
+          },
+          "version": {
+            "description": "The library version the items were made from.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "message",
+          "version",
+          "categoriesCreated",
+          "itemsCreated",
+          "needsPrice",
+          "skipped",
+          "variantsCreated"
+        ],
+        "type": "object"
+      },
       "StepUpDto": {
         "properties": {
           "code": {
@@ -64936,10 +65007,10 @@
                 "length",
                 "other",
                 "zip",
+                "waist",
                 "hem",
                 "taper",
                 "sleeves",
-                "waist",
                 "fitting",
                 "buttons"
               ],
@@ -95253,6 +95324,47 @@
             "description": ""
           }
         },
+        "tags": [
+          "Menu"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/menu/starter-library": {
+      "post": {
+        "operationId": "MenuController_addStarterItems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddStarterItemsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarterLibraryResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-71 (K6): add picked starter-library items (ids + optional prices).\nHSN and GST come from `@ocopus/domain`, never the body; unpriced items\nare created at ₹0 and hidden until priced.",
         "tags": [
           "Menu"
         ]

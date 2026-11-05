@@ -1500,6 +1500,12 @@ export const ERROR_CODES = {
     description:
       "CAT-3: an item, category, modifier group or quick group was edited with an `expectedVersion` older than the stored row (someone else saved it first). Nothing was written. `details` = `{ kind, id, currentVersion }`; reload the row and reapply, or resend without `expectedVersion` to overwrite.",
   },
+  ITEM_NEEDS_PRICE: {
+    httpStatus: 400,
+    area: "catalog",
+    description:
+      "RX-71: the write would show on the till an item that still needs a price (₹0 and hidden, as the starter library creates an unpriced item: `catalogItemNeedsPrice`). Nothing was written. Give it a price above zero (which shows it) instead. `details.itemIds`.",
+  },
   CATALOG_CODE_TAKEN: {
     httpStatus: 409,
     area: "catalog",

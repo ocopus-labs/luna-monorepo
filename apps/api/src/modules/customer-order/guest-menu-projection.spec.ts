@@ -330,4 +330,36 @@ describe('guest menu projection (CAT-5)', () => {
     expect(r.mismatches).toBe(0);
     expect(r.checks).toBeGreaterThan(corpus.cases.length);
   });
+
+  it('leaves out an item that needs a price (RX-71), but keeps a sold-out one', () => {
+    const base = fromCopy();
+    const [first] = base.items as unknown as Record<string, unknown>[];
+    const waiting = {
+      ...first,
+      id: 'i-waiting',
+      name: 'Atta 5 kg',
+      price: 0,
+      isAvailable: false,
+    };
+    const soldOut = {
+      ...first,
+      id: 'i-sold-out',
+      name: 'Ghee 1 L',
+      price: 650,
+      isAvailable: false,
+    };
+    const m = {
+      ...base,
+      items: [...base.items, waiting, soldOut],
+    } as typeof base;
+    const ids = (cats: { items: { id: string }[] }[]) =>
+      cats.flatMap((c) => c.items.map((i) => i.id));
+    for (const out of [
+      ids(publicMenuCategories(m)),
+      ids(qrMenuCategories(m)),
+    ]) {
+      expect(out).not.toContain('i-waiting');
+      expect(out).toContain('i-sold-out');
+    }
+  });
 });

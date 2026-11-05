@@ -468,3 +468,164 @@ describe('MenuService: the multilingual menu (i18n PR 4)', () => {
     expect(cleared).not.toHaveProperty('translations');
   });
 });
+
+describe('MenuService: "needs a price" (RX-71)', () => {
+  it('pricing an item that waited for a price shows it on the till', async () => {
+    const { service } = makeService();
+    await service.updateItem(
+      'r-1',
+      'item-1',
+      { price: 0, isAvailable: false },
+      'u-1',
+    );
+    const priced = await service.updateItem(
+      'r-1',
+      'item-1',
+      { price: 149 },
+      'u-1',
+    );
+    expect(priced).toMatchObject({ price: 149, isAvailable: true });
+  });
+
+  it('a price that also says "hidden", or a price of zero, keeps it hidden', async () => {
+    const { service } = makeService();
+    await service.updateItem(
+      'r-1',
+      'item-1',
+      { price: 0, isAvailable: false },
+      'u-1',
+    );
+    const stillHidden = await service.updateItem(
+      'r-1',
+      'item-1',
+      { price: 149, isAvailable: false },
+      'u-1',
+    );
+    expect(stillHidden.isAvailable).toBe(false);
+    await service.updateItem('r-1', 'item-1', { price: 0 }, 'u-1');
+    const zero = await service.updateItem('r-1', 'item-1', { price: 0 }, 'u-1');
+    expect(zero.isAvailable).toBe(false);
+  });
+
+  it('an item hidden on purpose stays hidden when its price changes', async () => {
+    const { service } = makeService();
+    await service.updateItem('r-1', 'item-1', { isAvailable: false }, 'u-1');
+    const repriced = await service.updateItem(
+      'r-1',
+      'item-1',
+      { price: 12 },
+      'u-1',
+    );
+    expect(repriced.isAvailable).toBe(false);
+  });
+
+  it('bulk price does the same', async () => {
+    const { service } = makeService();
+    await service.updateItem(
+      'r-1',
+      'item-1',
+      { price: 0, isAvailable: false },
+      'u-1',
+    );
+    const { items } = await service.bulkUpdatePrices('r-1', 'u-1', [
+      { itemId: 'item-1', newPrice: 75 },
+    ]);
+    expect(items[0]).toMatchObject({ price: 75, isAvailable: true });
+  });
+});
+
+describe('MenuService: an item that needs a price stays off the till (RX-71)', () => {
+  const waiting = async () => {
+    const made = makeService();
+    await made.service.updateItem(
+      'r-1',
+      'item-1',
+      { price: 0, isAvailable: false },
+      'u-1',
+    );
+    return made;
+  };
+  const refused = {
+    response: expect.objectContaining({ code: 'ITEM_NEEDS_PRICE' }),
+  };
+
+  it('refuses the till toggle, an edit that only shows it, and bulk show', async () => {
+    const { service, db } = await waiting();
+    await expect(
+      service.toggleItemAvailability('r-1', 'item-1', 'u-1'),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      service.updateItem('r-1', 'item-1', { isAvailable: true }, 'u-1'),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      service.updateItem(
+        'r-1',
+        'item-1',
+        { isAvailable: true, price: 0 },
+        'u-1',
+      ),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      service.bulkUpdateAvailability('r-1', ['item-1'], true, 'u-1'),
+    ).rejects.toMatchObject(refused);
+    expect(db.row.categories.items[0]).toMatchObject({
+      price: 0,
+      isAvailable: false,
+    });
+  });
+
+  it('a price and "show" in one edit is fine; hiding it again is fine', async () => {
+    const { service } = await waiting();
+    await expect(
+      service.bulkUpdateAvailability('r-1', ['item-1'], false, 'u-1'),
+    ).resolves.toBeDefined();
+    const shown = await service.updateItem(
+      'r-1',
+      'item-1',
+      { isAvailable: true, price: 99 },
+      'u-1',
+    );
+    expect(shown).toMatchObject({ price: 99, isAvailable: true });
+  });
+});
+
+describe('MenuService.createInOneWrite skipExistingItemNames (RX-71)', () => {
+  it('skips names the catalog or the same write already has, under the write lock', async () => {
+    const { service, db } = makeService();
+    const out = await service.createInOneWrite(
+      'r-1',
+      'u-1',
+      [
+        {
+          category: { name: 'Staples' },
+          items: [
+            { name: ' burger ', price: 0, isAvailable: false },
+            { name: 'Atta 5 kg', price: 0, isAvailable: false },
+            { name: 'ATTA 5 KG', price: 0, isAvailable: false },
+          ],
+        },
+        { category: { name: 'Empty' }, items: [{ name: 'Burger', price: 1 }] },
+      ],
+      { reuseByName: true, skipExistingItemNames: true },
+    );
+    expect(out.items.map((i) => i.name)).toEqual(['Atta 5 kg']);
+    expect(out.categories.map((c) => c.name)).toEqual(['Staples']);
+    expect(out.skipped).toBe(3);
+    expect(db.row.categories.categories.map((c) => c.name)).not.toContain(
+      'Empty',
+    );
+    // Again: everything is there now, nothing is written.
+    const again = await service.createInOneWrite(
+      'r-1',
+      'u-1',
+      [
+        {
+          category: { name: 'Staples' },
+          items: [{ name: 'Atta 5 kg', price: 0 }],
+        },
+      ],
+      { reuseByName: true, skipExistingItemNames: true },
+    );
+    expect(again).toMatchObject({ items: [], categories: [], skipped: 1 });
+  });
+});

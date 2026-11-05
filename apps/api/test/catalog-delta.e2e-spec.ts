@@ -678,7 +678,7 @@ d('RX-17 delta catalog on pos_test', () => {
   });
 
   it('6. the controller projects like GET menu: old wire levels get variant items masked', async () => {
-    const controller = new MenuController(menu);
+    const controller = new MenuController(menu, {} as never);
     const member = { role: 'staff' } as never;
     const old = { headers: {} } as never;
     const held = clone(await controller.getMenu(shop, member, old)) as Menu;
@@ -724,7 +724,7 @@ d('RX-17 delta catalog on pos_test', () => {
   });
 
   it('7. RX-18: both reads name their projection; a copy held under another one resyncs (Q10)', async () => {
-    const controller = new MenuController(menu);
+    const controller = new MenuController(menu, {} as never);
     const staff = { role: 'staff' } as never;
     const manager = { role: 'manager' } as never;
     const old = { headers: {} } as never;

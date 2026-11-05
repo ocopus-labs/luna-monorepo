@@ -7601,6 +7601,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/menu/starter-library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * RX-71 (K6): add picked starter-library items (ids + optional prices).
+         *     HSN and GST come from `@ocopus/domain`, never the body; unpriced items
+         *     are created at ₹0 and hidden until priced.
+         */
+        post: operations["MenuController_addStarterItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/menu/stock-summary": {
         parameters: {
             query?: never;
@@ -16357,6 +16378,9 @@ export interface components {
             /** @description With country code (+91 when left out). */
             address: string;
         };
+        AddStarterItemsDto: {
+            items: components["schemas"]["StarterLibraryPickDto"][];
+        };
         AddToWaitlistDto: {
             /** @description Guest name, trimmed (required). */
             customerName: string;
@@ -19964,7 +19988,7 @@ export interface components {
             tailorName?: string;
             /** @description A team member doing the work (or `tailorName`, not both). */
             tailorUserId?: string;
-            work: ("length" | "other" | "zip" | "hem" | "taper" | "sleeves" | "waist" | "fitting" | "buttons")[];
+            work: ("length" | "other" | "zip" | "waist" | "hem" | "taper" | "sleeves" | "fitting" | "buttons")[];
         };
         CreateAnnouncementDto: {
             content: string;
@@ -33484,6 +33508,22 @@ export interface components {
              */
             email: string;
         };
+        StarterLibraryPickDto: {
+            id: string;
+            price?: number | null;
+        };
+        StarterLibraryResultDto: {
+            categoriesCreated: number;
+            itemsCreated: number;
+            message: string;
+            /** @description Created without a price: ₹0 and hidden until priced. */
+            needsPrice: number;
+            /** @description Already in the catalog by name, so not added again. */
+            skipped: number;
+            variantsCreated: number;
+            /** @description The library version the items were made from. */
+            version: number;
+        };
         StepUpDto: {
             /** @description A 6-digit authenticator code or a backup code. */
             code: string;
@@ -35296,7 +35336,7 @@ export interface components {
             tailorName?: string;
             /** @description Send both empty to unassign; one of them to assign. */
             tailorUserId?: string;
-            work?: ("length" | "other" | "zip" | "hem" | "taper" | "sleeves" | "waist" | "fitting" | "buttons")[];
+            work?: ("length" | "other" | "zip" | "waist" | "hem" | "taper" | "sleeves" | "fitting" | "buttons")[];
         };
         UpdateAnnouncementDto: {
             content?: string;
@@ -50441,6 +50481,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MenuSeedResponseDto"];
+                };
+            };
+        };
+    };
+    MenuController_addStarterItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddStarterItemsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterLibraryResultDto"];
                 };
             };
         };

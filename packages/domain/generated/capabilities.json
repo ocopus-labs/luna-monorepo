@@ -14286,6 +14286,35 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/menu/starter-library",
+      "routePath": "/business/:businessId/menu/starter-library",
+      "controller": "MenuController",
+      "handler": "addStarterItems",
+      "file": "src/modules/menu/menu.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "menu",
+        "services"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/business/:businessId/menu/stock-summary",
       "routePath": "/business/:businessId/menu/stock-summary",

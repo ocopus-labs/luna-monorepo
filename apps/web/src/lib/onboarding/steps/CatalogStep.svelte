@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Icon } from '@ocopus/ui';
-  import { menuTemplatesFor, verticalOf } from '@ocopus/domain/browser';
+  import { menuTemplatesFor, offersStarterLibrary, verticalOf } from '@ocopus/domain/browser';
   import {
     createCatalogItem,
     createMenuCategory,
@@ -24,6 +24,7 @@
   import { slot } from '$lib/i18n/rich';
   import { csvErrorText, templateLabel } from '../labels';
   import { styleFromName } from '$lib/catalog/variant-matrix';
+  import StarterLibraryPicker from '$lib/catalog/starter/StarterLibraryPicker.svelte';
 
   /**
    * Step 3, the menu (PRD 02 §5.4, ONB-FR-14..17): a template, a spreadsheet
@@ -47,6 +48,9 @@
   // svelte-ignore state_referenced_locally
   const vertical = verticalOf(wizard.business!.type);
   const retail = vertical === 'retail';
+  // RX-71: an Indian shop or cafe starts from the starter library.
+  // svelte-ignore state_referenced_locally
+  const library = offersStarterLibrary(wizard.business!, wizard.business!.subType);
 
   const CSV_PLACEHOLDER = [
     'name,price,category,description',
@@ -54,7 +58,7 @@
       ? 'Cotton T-shirt,499,Men,"Round neck, 100% cotton"'
       : 'Masala dosa,120,Breakfast,"Crisp, with chutney"',
   ].join(String.fromCharCode(10));
-  let mode = $state<string>('template');
+  let mode = $state<string>(library ? 'library' : 'template');
   let template = $state(templates[0]?.key ?? '');
   let csvText = $state('');
   let failure = $state<string | null>(null);
@@ -249,6 +253,15 @@
   }
 
   const modeOptions = $derived([
+    ...(library
+      ? [
+          {
+            value: 'library',
+            label: m.onboarding_cat_mode_library(),
+            description: m.onboarding_cat_mode_library_desc(),
+          },
+        ]
+      : []),
     {
       value: 'template',
       label: m.onboarding_cat_mode_template(),
@@ -297,7 +310,22 @@
     <RadioGroup options={modeOptions} bind:value={mode} />
   </Field.Root>
 
-  {#if mode === 'template'}
+  {#if mode === 'library'}
+    <section aria-label={m.catalog_starter_title()}>
+      <StarterLibraryPicker
+        {businessId}
+        businessType={wizard.business!.type}
+        subType={wizard.business!.subType}
+        currency={wizard.business!.currency}
+        {canWrite}
+        bind:busy
+        onAdded={(r) => {
+          if (r.itemsCreated > 0)
+            record({ items: r.itemsCreated, categories: r.categoriesCreated });
+        }}
+      />
+    </section>
+  {:else if mode === 'template'}
     <section class="flex flex-col gap-4" aria-label={m.onboarding_cat_templates()}>
       {#if closed}
         <p class="text-sm text-muted-foreground">
