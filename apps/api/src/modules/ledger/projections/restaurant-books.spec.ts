@@ -247,18 +247,20 @@ describe('restaurant order kinds in the books', () => {
 });
 
 describe('restaurant COGS from recipe consumption', () => {
+  /** A stock ledger row of the order: a sale unless `over` says otherwise. */
   const row = (
-    id: string,
-    kind: string,
-    value: string,
-    when: string,
-    reasonCode: string | null = null,
+    value: number,
+    minute: number,
+    over: Partial<StockRowSnapshot> = {},
   ): StockRowSnapshot => ({
-    id,
-    kind,
-    value,
-    reasonCode,
-    performedAt: at(when),
+    id: `row-${value}-${minute}-${over.kind ?? 'sale'}`,
+    kind: 'sale',
+    value: value.toFixed(2),
+    reasonCode: null,
+    performedAt: new Date(
+      at('2026-11-05T20:00:00').getTime() + minute * 60_000,
+    ),
+    ...over,
   });
 
   it('each ingredient the recipes took is COGS at its value, dated on the invoice; a void after prep is wastage, not COGS', () => {
@@ -266,13 +268,13 @@ describe('restaurant COGS from recipe consumption', () => {
     // (₹14.40) + 30 ml cream (₹7.50). Naan voided after the tandoor started:
     // its flour comes back as a reversal and goes out again as waste.
     const rows = [
-      row('s1', 'sale', '-54.00', '2026-11-05T20:12:00'),
-      row('s2', 'sale', '-6.00', '2026-11-05T20:12:00'),
-      row('s3', 'sale', '-14.40', '2026-11-05T20:12:00'),
-      row('s4', 'sale', '-7.50', '2026-11-05T20:12:00'),
-      row('s5', 'sale', '-9.00', '2026-11-05T20:40:00'),
-      row('r5', 'sale_reversal', '9.00', '2026-11-05T20:45:00'),
-      row('w5', 'waste', '-9.00', '2026-11-05T20:45:00', 'void_after_prep'),
+      row(-54, 12),
+      row(-6, 12),
+      row(-14.4, 12),
+      row(-7.5, 12),
+      row(-9, 40),
+      row(9, 45, { kind: 'sale_reversal' }),
+      row(-9, 45, { kind: 'waste', reasonCode: 'void_after_prep' }),
     ];
     const entries = projectOrderStock(
       { id: 'o1', label: 'order INV2627/000101', rows },
@@ -291,7 +293,7 @@ describe('restaurant COGS from recipe consumption', () => {
       {
         id: 'o1',
         label: 'order INV2627/000102',
-        rows: [row('s1', 'sale', '-40.00', '2026-11-05T23:50:00')],
+        rows: [row(-40, 230)],
       },
       { currency: 'INR', timeZone: TZ, taxPoint: '2026-11-06' },
     );

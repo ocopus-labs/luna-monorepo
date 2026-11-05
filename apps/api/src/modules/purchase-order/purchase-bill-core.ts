@@ -229,16 +229,21 @@ function matchStatusOf(
   return 'matched';
 }
 
+/** The reason the server blocks every line of the bill by itself, in order; null = none. */
+function serverItcBlock(ctx: BillContext): ItcBlockReason | null {
+  if (!ctx.gst) return 'not_on_gst';
+  if (!ctx.claimsItc) return 'no_itc_scheme';
+  if (!ctx.supplierRegistered) return 'no_supplier_gstin';
+  return ctx.itcTimeBarred ? 'time_barred' : null;
+}
+
 function itcOf(
   ctx: BillContext,
   input: BillLineInput,
   index: number,
 ): { eligible: boolean; reason: ItcBlockReason | null } {
-  if (!ctx.gst) return { eligible: false, reason: 'not_on_gst' };
-  if (!ctx.claimsItc) return { eligible: false, reason: 'no_itc_scheme' };
-  if (!ctx.supplierRegistered)
-    return { eligible: false, reason: 'no_supplier_gstin' };
-  if (ctx.itcTimeBarred) return { eligible: false, reason: 'time_barred' };
+  const blocked = serverItcBlock(ctx);
+  if (blocked) return { eligible: false, reason: blocked };
   if (input.itcEligible === false) {
     const r = input.itcBlockReason;
     if (!r || !(ITC_USER_BLOCK_REASONS as readonly string[]).includes(r)) {

@@ -13,7 +13,6 @@ import {
   canEnterPurchaseBill,
   canReleasePurchaseBill,
   checkGstin,
-  claimsInputTaxCredit,
   formatGoodsReceiptNumber,
   formatPurchaseBillNumber,
   inventorySettingsOf,
@@ -926,16 +925,13 @@ export class PurchaseBillService {
       dto.supplierInvoiceDate,
       timeZone,
     );
-    const tax = purchaseTaxContextOf(biz?.settings);
+    const tax = purchaseTaxContextOf(biz?.settings, biz?.type);
     const inv = inventorySettingsOf(biz?.settings);
     const gstin = checkGstin(supplier.taxId);
     const creditDays = supplier.creditDays ?? 0;
     const ctx: BillContext = {
       gst: tax.gst,
-      claimsItc: claimsInputTaxCredit(
-        (biz?.settings as { tax?: unknown } | null)?.tax,
-        biz?.type,
-      ),
+      claimsItc: tax.claimsItc,
       supplyType: purchaseSupplyType(tax, supplier.stateCode),
       supplierRegistered: gstin.valid,
       itcTimeBarred: itcTimeBarredOn(key, timeZone),

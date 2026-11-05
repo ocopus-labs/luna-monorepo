@@ -79,19 +79,20 @@ const outTax = (t: TaxD): TaxN => ({
 export type ItcTreatment =
   'eligible' | 'blocked_17_5' | 'blocked_other' | 'lapsed_16_4' | 'not_itc';
 
+/** Block reasons whose tax is not ITC at all (outside Table 4). */
+const NOT_ITC_REASONS: ReadonlySet<string> = new Set([
+  'no_supplier_gstin',
+  'not_on_gst',
+  'no_itc_scheme',
+]);
+
 /** A bill line's block reason (RX-05) → its GSTR-3B treatment. */
 /** `reason` is an `ItcBlockReason` (`@ocopus/domain`) or null. */
 export function itcTreatmentOf(reason: string | null): ItcTreatment {
   if (!reason) return 'eligible';
   if (reason.startsWith('s17_5_')) return 'blocked_17_5';
   if (reason === 'time_barred') return 'lapsed_16_4';
-  if (
-    reason === 'no_supplier_gstin' ||
-    reason === 'not_on_gst' ||
-    reason === 'no_itc_scheme'
-  ) {
-    return 'not_itc';
-  }
+  if (NOT_ITC_REASONS.has(reason)) return 'not_itc';
   return 'blocked_other';
 }
 
