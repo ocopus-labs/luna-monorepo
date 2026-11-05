@@ -6161,6 +6161,7 @@
   "err_drawer_note_required": "Say what happened: the count is off by enough to need a note",
   "err_driver_busy": "This rider is on another delivery. Choose someone else.",
   "err_driver_phone_invalid": "Enter the rider’s mobile number.",
+  "err_dues_reminder_selection_invalid": "Pick between 1 and 100 customers to remind.",
   "err_einvoice_cancel_window_closed": "The portal cancels an IRN only within 24 hours. Issue a credit note instead.",
   "err_einvoice_document_not_found": "This e-invoice document was not found.",
   "err_einvoice_import_too_large": "This file is too large. The maximum is 5 MB.",
@@ -6630,6 +6631,7 @@
   "err_split_lines_invalid": "Choose items that are still unpaid on this bill.",
   "err_split_mode_mismatch": "This bill is already being split another way. Keep to the same split.",
   "err_split_not_available": "This bill already has a payment that isn’t part of a split. Take the rest as a normal payment.",
+  "err_statement_link_not_found": "This statement link has expired or is no longer valid. Ask the shop for a new one.",
   "err_status_failed": "That didn't work. Try again.",
   "err_status_network": "Can't reach the server. Check your connection and try again.",
   "err_status_server": "Something went wrong on our side. Try again.",
@@ -7307,6 +7309,153 @@
   "finance_drawer_title": "Cash drawer",
   "finance_drawer_updated": "Updated {time}",
   "finance_drawer_you_counted": "You counted {amount}. A manager reviews the count.",
+  "finance_dues_channel_email": "Email",
+  "finance_dues_channel_sms": "SMS",
+  "finance_dues_channel_whatsapp": "WhatsApp",
+  "finance_dues_col_reminded": "Last reminded",
+  "finance_dues_due_now": "Due a reminder",
+  "finance_dues_err_channel": "Pick at least one channel.",
+  "finance_dues_err_days": "Enter whole days from {min} to {max}.",
+  "finance_dues_err_time": "Enter both times.",
+  "finance_dues_filter_remind": "Due a reminder",
+  "finance_dues_last_reminded": "Last reminded {when}",
+  "finance_dues_log_by": "Sent by {name}",
+  "finance_dues_log_desc": "Statement links sent to this customer, and what they owed then.",
+  "finance_dues_log_empty": "No reminders sent yet.",
+  "finance_dues_log_error": "Couldn’t load the reminders.",
+  "finance_dues_log_opened": "opened {when}",
+  "finance_dues_log_owed": "{amount} owed",
+  "finance_dues_log_scheduled": "Scheduled",
+  "finance_dues_log_someone": "a team member",
+  "finance_dues_log_title": "Reminders",
+  "finance_dues_never": "Never",
+  "finance_dues_preview_desc": "Each customer gets their own statement link by the channels below. This sends real messages.",
+  "finance_dues_preview_error": "Couldn’t prepare the reminder.",
+  "finance_dues_preview_link_note": "“[statement link]” becomes each customer’s own link. It shows their open bills and balance, nothing else.",
+  "finance_dues_preview_message": "Message",
+  "finance_dues_preview_nobody": "Nobody here can be reminded.",
+  "finance_dues_preview_skipped": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 customer skipped",
+        "countPlural=other": "{count} customers skipped"
+      }
+    }
+  ],
+  "finance_dues_preview_sms": "Text message",
+  "finance_dues_preview_title": "Send a reminder",
+  "finance_dues_preview_to": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "To 1 customer",
+        "countPlural=other": "To {count} customers"
+      }
+    }
+  ],
+  "finance_dues_remind": "Remind",
+  "finance_dues_schedule_button": "Reminders",
+  "finance_dues_send_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Send to 1 customer",
+        "countPlural=other": "Send to {count} customers"
+      }
+    }
+  ],
+  "finance_dues_send_selected": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Remind 1 customer",
+        "countPlural=other": "Remind {count} customers"
+      }
+    }
+  ],
+  "finance_dues_settings_after": "Days late",
+  "finance_dues_settings_after_help": "Remind once the oldest unpaid bill is this many days past due.",
+  "finance_dues_settings_channel_waiting": "Not available yet: the message template is waiting for approval.",
+  "finance_dues_settings_channels": "Send by",
+  "finance_dues_settings_channels_help": "Used for scheduled reminders and the ones you send by hand.",
+  "finance_dues_settings_desc": "When it’s on, customers who owe past the due date get their statement link, at most once every {days} days.",
+  "finance_dues_settings_enabled": "Send reminders automatically",
+  "finance_dues_settings_enabled_help": "Off until you turn it on. A reminder you send by hand counts toward the week.",
+  "finance_dues_settings_error": "Couldn’t load the reminder settings.",
+  "finance_dues_settings_link_days": "Link works for",
+  "finance_dues_settings_link_days_help": "Days. It also stops once the balance is cleared.",
+  "finance_dues_settings_quiet_from": "Quiet from",
+  "finance_dues_settings_quiet_help": "No scheduled reminder goes out between these times (your business’s time).",
+  "finance_dues_settings_quiet_to": "Quiet until",
+  "finance_dues_settings_read_only": "Only a manager can change the schedule.",
+  "finance_dues_settings_saved_off": "Automatic reminders are off",
+  "finance_dues_settings_saved_on": "Automatic reminders are on",
+  "finance_dues_settings_title": "Dues reminders",
+  "finance_dues_skip_no_contact": "No email or phone to send to",
+  "finance_dues_skip_nothing_owed": "Owes nothing",
+  "finance_dues_skip_opted_out": "Unsubscribed from these messages",
+  "finance_dues_skip_other": "Can’t be reminded",
+  "finance_dues_skip_recent": "Reminded in the last hour",
+  "finance_dues_status_failed": "Not sent",
+  "finance_dues_status_pending": "Sending",
+  "finance_dues_status_sent": "Sent",
+  "finance_dues_status_suppressed": "Held (email is off)",
+  "finance_dues_toast_failed": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 reminder couldn’t be sent",
+        "countPlural=other": "{count} reminders couldn’t be sent"
+      }
+    }
+  ],
+  "finance_dues_toast_none": "Nobody needed a reminder just now",
+  "finance_dues_toast_sent": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Reminder sent to 1 customer",
+        "countPlural=other": "Reminders sent to {count} customers"
+      }
+    }
+  ],
   "finance_einvoice_ack": "Acknowledgement number (optional)",
   "finance_einvoice_ack_no": "Ack No. {ack}",
   "finance_einvoice_back_to_gst": "GST",
@@ -21525,6 +21674,45 @@
   "store_social_google_reviews": "Google reviews",
   "store_social_link": "{platform}, opens in a new tab",
   "store_social_title": "Follow {name}",
+  "store_statement_as_of": "As of {date}",
+  "store_statement_balance": "Balance",
+  "store_statement_balance_due": "Balance due",
+  "store_statement_bill_dates": "Billed {billed} · Due {due}",
+  "store_statement_credit": "Paid in advance",
+  "store_statement_days_late": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} day late",
+        "countPlural=other": "{count} days late"
+      }
+    }
+  ],
+  "store_statement_due_on": "Due {date}",
+  "store_statement_expires": "This link works until {date}.",
+  "store_statement_for": "Statement for {name}",
+  "store_statement_load_failed": "We couldn’t load your statement",
+  "store_statement_missing_body": "Statement links stop working after a while, or when the shop sends a newer one. Ask the shop to send you a fresh link.",
+  "store_statement_missing_title": "This link has expired",
+  "store_statement_nothing_due": "You have nothing to pay right now.",
+  "store_statement_open_bills": "Unpaid bills",
+  "store_statement_opening": "Opening balance",
+  "store_statement_past_due": "{amount} past due",
+  "store_statement_pay_at_shop": "Pay at the shop or ask them how to pay.",
+  "store_statement_pay_heading": "How to pay",
+  "store_statement_pay_note": "This opens your UPI app on a phone. {business} records the payment when it reaches them, so this page may not change straight away.",
+  "store_statement_pay_upi": "Pay {amount} by UPI",
+  "store_statement_private": "Only someone with this link can see this page.",
+  "store_statement_qr_label": "UPI QR code to pay {amount} to {business}",
+  "store_statement_scan_hint": "On a computer? Scan this code with a UPI app on your phone, or open this link on your phone to pay.",
+  "store_statement_title": "Statement · {business}",
+  "store_statement_title_plain": "Your statement",
   "store_table_ask_staff": "Ask staff to order",
   "store_table_browse_only": "Just browse the menu",
   "store_table_can_browse": "You can still browse the menu.",

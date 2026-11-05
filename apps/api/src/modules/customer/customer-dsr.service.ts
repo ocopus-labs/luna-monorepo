@@ -30,6 +30,10 @@ import {
 } from 'src/lib/retention';
 import { roundMoney } from 'src/lib/payments/order-payment.util';
 import { parseSealedMeasurements } from 'src/lib/alterations';
+import {
+  exportDuesReminders,
+  revokeStatementLinks,
+} from 'src/lib/receivables/dues-privacy';
 import { CustomerConsentService } from './customer-consent.service';
 import type { CustomerViewer } from './customer-view';
 
@@ -561,21 +565,9 @@ export class CustomerDsrService {
             }
           : null,
       // RX-49: alteration tickets, measurements and notes opened.
-      alterations: alterations.map((a) => ({
-        ticketNumber: a.ticketNumber,
-        orderId: a.orderId,
-        item: a.itemName,
-        work: a.work,
-        description: a.description,
-        measurements: parseSealedMeasurements(a.measurements),
-        notes: openText(a.notes),
-        dueDate: a.dueDate.toISOString().slice(0, 10),
-        status: a.status,
-        readyAt: a.readyAt,
-        collectedAt: a.collectedAt,
-        cancelledAt: a.cancelledAt,
-        createdAt: a.createdAt,
-      })),
+      alterations: alterations.map(alterationExportRow),
+      // RX-69: dues reminders and statement links (ids, dates, amounts).
+      ...(await exportDuesReminders(this.prisma, businessId, customerId)),
       marketingEmails: sends.map((r) => ({
         campaign: r.campaign.name,
         status: r.status,
@@ -728,6 +720,8 @@ export class CustomerDsrService {
             notifyCustomer: false,
           },
         });
+        // RX-69: their statement links stop answering.
+        await revokeStatementLinks(tx, { businessId, customerId }, 'erased');
         await eraseCustomerPii(
           tx,
           { businessId, customerIds: [customerId] },
@@ -913,4 +907,37 @@ function guestContact(info: unknown): Record<string, unknown> | null {
   const rest = { ...(opened as Record<string, unknown>) };
   delete rest.phoneIndex;
   return rest;
+}
+
+/** RX-49: one alteration ticket in the guest export, measurements and notes opened. */
+function alterationExportRow(a: {
+  ticketNumber: number;
+  orderId: string;
+  itemName: string;
+  work: string[];
+  description: string | null;
+  measurements: string | null;
+  notes: string | null;
+  dueDate: Date;
+  status: string;
+  readyAt: Date | null;
+  collectedAt: Date | null;
+  cancelledAt: Date | null;
+  createdAt: Date;
+}) {
+  return {
+    ticketNumber: a.ticketNumber,
+    orderId: a.orderId,
+    item: a.itemName,
+    work: a.work,
+    description: a.description,
+    measurements: parseSealedMeasurements(a.measurements),
+    notes: openText(a.notes),
+    dueDate: a.dueDate.toISOString().slice(0, 10),
+    status: a.status,
+    readyAt: a.readyAt,
+    collectedAt: a.collectedAt,
+    cancelledAt: a.cancelledAt,
+    createdAt: a.createdAt,
+  };
 }

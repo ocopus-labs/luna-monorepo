@@ -14,7 +14,8 @@ export type SmsTemplateKey =
   | 'booking_requested'
   | 'booking_confirmed'
   | 'booking_cancelled'
-  | 'alteration_ready';
+  | 'alteration_ready'
+  | 'dues_reminder';
 
 export interface SmsJobRefs {
   /** `order_status`: the order and the status the text is about. */
@@ -26,6 +27,8 @@ export interface SmsJobRefs {
   readonly deliveryId?: string;
   /** `alteration_ready` (RX-49): the alteration ticket. */
   readonly ticketId?: string;
+  /** `dues_reminder` (RX-69): the reminder (its link is re-checked at send time). */
+  readonly reminderId?: string;
 }
 
 export interface SmsJobData {
@@ -37,7 +40,7 @@ export interface SmsJobData {
   template: SmsTemplateKey;
   refs: SmsJobRefs;
   /**
-   * `rider_link` only: the rider token sealed with the field key
+   * `rider_link` and `dues_reminder` (RX-69): the link's token sealed with the field key
    * (`sealText`). Only its SHA-256 is stored on the delivery, so it can't be
    * re-read at send time; the worker opens it, checks it still matches the
    * delivery's current link (a rotated link is not sent) and builds the URL.

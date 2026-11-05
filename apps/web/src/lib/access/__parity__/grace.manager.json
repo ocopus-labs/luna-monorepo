@@ -726,7 +726,11 @@
     "receive": true,
     "drawerCash": true,
     "receipts": true,
-    "voidReceipt": true
+    "voidReceipt": true,
+    "remind": true,
+    "reminderLog": true,
+    "reminderSettings": true,
+    "reminderSchedule": true
   },
   "exports": {
     "read": true,

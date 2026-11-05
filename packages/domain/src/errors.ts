@@ -4271,6 +4271,18 @@ export const ERROR_CODES = {
     description:
       "QA ACC-5: emailing a customer statement needs an address: the customer has none on file and none was given (details: field).",
   },
+  DUES_REMINDER_SELECTION_INVALID: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "RX-69: a reminder send or preview names no customer, or more than DUES_REMINDER_BULK_MAX (details: max).",
+  },
+  STATEMENT_LINK_NOT_FOUND: {
+    httpStatus: 404,
+    area: "finance",
+    description:
+      "RX-69: the public statement link is wrong, expired, replaced by a newer one, or the balance was cleared (one answer for all, so a link can't be probed).",
+  },
 
   // ── Lane T: store credit wallet and gift vouchers (RX-48) ────────────
   WALLET_CUSTOMER_REQUIRED: {

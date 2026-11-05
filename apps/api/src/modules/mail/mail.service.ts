@@ -121,12 +121,12 @@ export class MailService implements OnModuleInit {
       `Email suppressed (MAIL_DELIVERY=off): "${options.subject}" to ${maskEmail(options.to)}`,
     );
     if (!this.mailConfigService.isProduction && options.text) {
-      // Unsubscribe links are live credentials (they never expire): redact.
+      // Unsubscribe links are live credentials (they never expire), and a
+      // statement link (RX-69) opens a customer's account: redact both.
       this.logger.debug(
-        options.text.replace(
-          /\/unsubscribe\/[A-Za-z0-9._-]+/g,
-          '/unsubscribe/[redacted]',
-        ),
+        options.text
+          .replace(/\/unsubscribe\/[A-Za-z0-9._-]+/g, '/unsubscribe/[redacted]')
+          .replace(/\/(statement|s)\/[A-Za-z0-9_%-]{20,}/g, '/$1/[redacted]'),
       );
     }
     return {

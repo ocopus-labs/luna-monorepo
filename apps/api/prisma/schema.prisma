@@ -7599,3 +7599,79 @@ model ImportImageTask {
   @@index([businessId, runId, status])
   @@map("import_image_tasks")
 }
+
+/// RX-69: a business's dues reminder schedule (one row; off by default).
+/// Business terms only, no personal data.
+model ReceivableReminderSettings {
+  businessId  String   @id @map("business_id")
+  enabled     Boolean  @default(false)
+  /// Days past the due date of the oldest unpaid bill (1–365, CHECK).
+  overdueDays Int      @default(7) @map("overdue_days")
+  /// `HH:mm` on the business clock (CHECK).
+  quietStart  String   @default("21:00") @map("quiet_start")
+  quietEnd    String   @default("09:00") @map("quiet_end")
+  /// DUES_REMINDER_CHANNELS the schedule uses.
+  channels    String[] @default(["email"])
+  /// How long a statement link opens for (1–60, CHECK).
+  linkDays    Int      @default(14) @map("link_days")
+  /// Optimistic concurrency: bumped on every save.
+  version     Int      @default(1)
+  updatedBy   String?  @map("updated_by")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("receivable_reminder_settings")
+}
+
+/// RX-69: a customer's public statement link (`/s/<token>`). Only the
+/// token's SHA-256 is kept; it opens until `expires_at` and stops at
+/// `revoked_at` (replaced by a newer link, the balance cleared, the
+/// customer erased or merged). FKs to businesses and customers are SQL-only.
+model CustomerStatementLink {
+  id            String    @id @default(uuid())
+  businessId    String    @map("business_id")
+  customerId    String    @map("customer_id")
+  tokenHash     String    @unique @map("token_hash")
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
+  /// replaced | cleared | erased | merged (CHECK).
+  revokedReason String?   @map("revoked_reason")
+  /// Who sent the reminder that made it; null = the schedule.
+  createdBy     String?   @map("created_by")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastOpenedAt  DateTime? @map("last_opened_at") @db.Timestamptz(3)
+  openCount     Int       @default(0) @map("open_count")
+
+  @@index([businessId, customerId, createdAt(sort: Desc)])
+  @@map("customer_statement_links")
+}
+
+/// RX-69: one dues reminder sent to a customer (by hand or the schedule):
+/// when, how it went, by which channels, and the balance and overdue as
+/// they stood. Ids and amounts only: never a number, an address or words.
+model ReceivableReminder {
+  id         String    @id @default(uuid())
+  businessId String    @map("business_id")
+  customerId String    @map("customer_id")
+  linkId     String?   @map("link_id")
+  /// manual | scheduled (CHECK).
+  trigger    String
+  /// Who pressed Send; null for the schedule.
+  sentBy     String?   @map("sent_by")
+  /// DUES_REMINDER_STATUSES (CHECK).
+  status     String    @default("pending")
+  /// The channels it went by (`email`, `sms`, `whatsapp`).
+  channels   String[]  @default([])
+  /// Receivable balance and overdue at send time (the Receivables figures).
+  balance    Decimal   @db.Decimal(14, 2)
+  overdue    Decimal   @db.Decimal(14, 2)
+  currency   String
+  /// Scheduled only: the ISO week on the business clock (one per customer a week).
+  weekKey    String?   @map("week_key")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  sentAt     DateTime? @map("sent_at") @db.Timestamptz(3)
+
+  @@index([businessId, customerId, createdAt(sort: Desc)])
+  @@index([businessId, createdAt(sort: Desc)])
+  @@map("receivable_reminders")
+}

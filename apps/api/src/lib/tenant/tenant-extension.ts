@@ -78,6 +78,10 @@ export const TENANT_MODELS = new Set<string>([
   'GiftVoucherEntry',
   // RX-49: alteration tickets per outlet.
   'AlterationTicket',
+  // RX-69: dues reminders, their schedule and the statement links.
+  'ReceivableReminderSettings',
+  'CustomerStatementLink',
+  'ReceivableReminder',
   // RX-51: a warehouse PO's branch allocation and the transfers made from it.
   'PurchaseOrderAllocation',
   'PurchaseOrderTransfer',

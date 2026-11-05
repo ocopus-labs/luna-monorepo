@@ -2,6 +2,7 @@
   import {
     fetchReceivables,
     formatDateKey,
+    formatDateTime,
     receivableKeys,
     toSectionState,
     type CustomerReceivable,
@@ -36,6 +37,8 @@
   import { ageingBuckets } from '$lib/inventory/purchasing-figures';
   import { RECEIVABLE_FILTERS, type ReceivableFilterId } from '$lib/receivables/format';
   import { browserStaffClient } from '$lib/session/staff';
+  import DuesReminderDialog from '$lib/receivables/DuesReminderDialog.svelte';
+  import DuesReminderSettingsDialog from '$lib/receivables/DuesReminderSettingsDialog.svelte';
   import type { PageProps } from './$types';
 
   /**
@@ -44,7 +47,9 @@
    * the due date, business calendar), then what is past due and the
    * credits; the customers below on the shared server `DataTable`, most
    * overdue first. MANAGER+ and the accountant; STAFF never (money). Search,
-   * filter and page live in the URL.
+   * filter and page live in the URL. RX-69: who to remind (the "Due a
+   * reminder" filter, last reminded per customer), a reminder by hand per
+   * customer or for the ticked rows (preview first), and the schedule.
    */
   let { data }: PageProps = $props();
   const p = $derived(financePage(data));
@@ -104,6 +109,17 @@
 
   const detail = (r: CustomerReceivable) => `${p!.tenant}/receivables/${r.customerId}`;
 
+  // ── RX-69: dues reminders ──────────────────────────────────────────────
+  let remindIds = $state<string[]>([]);
+  let remindOpen = $state(false);
+  let scheduleOpen = $state(false);
+  function remind(ids: readonly string[]) {
+    remindIds = [...ids];
+    remindOpen = true;
+  }
+  const owesSomething = (r: CustomerReceivable) => !isNegative(r.balance) && !isZero(r.balance);
+  const remindedSub = (r: CustomerReceivable) => (r.remindDue ? m.finance_dues_due_now() : null);
+
   /** Owed, or "Credit ₹500" when the business owes the customer. */
   const owedSub = (r: CustomerReceivable) =>
     r.oldestDue && !isZero(r.overdue)
@@ -144,6 +160,18 @@
       tone: (r) => (isZero(r.overdue) ? 'default' : 'warning'),
       def: { enableSorting: false },
     }),
+    ...(access?.reminderLog
+      ? [
+          textColumn<CustomerReceivable>({
+            id: 'reminded',
+            header: m.finance_dues_col_reminded(),
+            value: (r) =>
+              r.lastRemindedAt ? formatDateTime(r.lastRemindedAt) : m.finance_dues_never(),
+            sub: remindedSub,
+            def: { enableSorting: false, meta: { hideOnMobile: true } },
+          }),
+        ]
+      : []),
     moneyColumn<CustomerReceivable>({
       id: 'available',
       header: m.finance_ui_recv_col_credit_left(),
@@ -156,6 +184,9 @@
       label: (r) => r.name,
       actions: (r) => [
         { label: m.finance_ui_recv_open_account(), href: detail(r) },
+        ...(access?.remind && owesSomething(r)
+          ? [{ label: m.finance_dues_remind(), onSelect: () => remind([r.customerId]) }]
+          : []),
         {
           label: m.finance_recv_receipts_link(),
           href: `${p!.tenant}/receivables/receipts?customer=${encodeURIComponent(r.customerId)}`,
@@ -177,6 +208,7 @@
     features: {
       globalFilter: { placeholder: m.finance_recv_search() },
       pagination: { pageSizes: [PAGE_SIZE] },
+      selection: !!access?.remind,
     },
     state: {
       get globalFilter() {
@@ -221,6 +253,11 @@
         {#if list.data}{m.finance_ui_recv_as_of({ date: formatDateKey(list.data.asOf) })}{/if}
       {/snippet}
       {#snippet actions()}
+        {#if access.reminderSettings}
+          <Button variant="outline" onclick={() => (scheduleOpen = true)} data-dues-schedule-open
+            ><Icon name="bell" size={16} />{m.finance_dues_schedule_button()}</Button
+          >
+        {/if}
         <Button variant="outline" href={`${p.tenant}/receivables/receipts`} data-receipts-link
           ><Icon name="receipts" size={16} />{m.finance_recv_receipts_title()}</Button
         >
@@ -321,6 +358,17 @@
         skeletonRows={6}
         exportFilename={null}
       >
+        {#snippet selectionBar({ count, ids, clear })}
+          <Button
+            size="sm"
+            onclick={() => {
+              remind(ids);
+              clear();
+            }}
+            data-dues-bulk
+            ><Icon name="bell" size={16} />{m.finance_dues_send_selected({ count })}</Button
+          >
+        {/snippet}
         {#snippet toolbarEnd()}
           <Select
             aria-label={`${m.finance_recv_filter()}: ${filterOptions.find((o) => o.value === filter)?.label ?? ''}`}
@@ -355,4 +403,21 @@
       </DataTable>
     {/if}
   </div>
+
+  {#if access.remind}
+    <DuesReminderDialog
+      bind:open={remindOpen}
+      {client}
+      businessId={p.businessId}
+      customerIds={remindIds}
+    />
+  {/if}
+  {#if access.reminderSettings}
+    <DuesReminderSettingsDialog
+      bind:open={scheduleOpen}
+      {client}
+      businessId={p.businessId}
+      canEdit={access.reminderSchedule}
+    />
+  {/if}
 {/if}

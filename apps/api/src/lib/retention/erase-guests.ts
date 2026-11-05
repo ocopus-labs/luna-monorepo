@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { revokeStatementLinks } from 'src/lib/receivables/dues-privacy';
 import {
   eraseCustomerPii,
   redactCustomerCopies,
@@ -185,6 +186,8 @@ export async function eraseGuestsForRetention(
     where: { ...customerWhere, voidedAt: { not: null } },
     data: { voidReason: 'Removed on erasure' },
   });
+  // RX-69: their statement links stop answering.
+  await revokeStatementLinks(tx, customerWhere, 'erased');
 
   const customers = await eraseCustomerPii(tx, scope, null);
   await restoreStatutoryTaxIds(tx, keepTaxId);

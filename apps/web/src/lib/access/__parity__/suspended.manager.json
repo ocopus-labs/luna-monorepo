@@ -299,7 +299,11 @@
     "receive": false,
     "drawerCash": false,
     "receipts": false,
-    "voidReceipt": false
+    "voidReceipt": false,
+    "remind": false,
+    "reminderLog": false,
+    "reminderSettings": false,
+    "reminderSchedule": false
   },
   "exports": {
     "read": false,

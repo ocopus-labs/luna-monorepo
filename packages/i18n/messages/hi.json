@@ -6161,6 +6161,7 @@
   "err_drawer_note_required": "बताएँ क्या हुआ: गिनती में इतना फ़र्क है कि नोट लिखना ज़रूरी है",
   "err_driver_busy": "यह राइडर दूसरी डिलीवरी पर है। किसी और को चुनें।",
   "err_driver_phone_invalid": "राइडर का मोबाइल नंबर डालें।",
+  "err_dues_reminder_selection_invalid": "रिमाइंड करने के लिए 1 से 100 ग्राहक चुनें।",
   "err_einvoice_cancel_window_closed": "पोर्टल IRN को केवल 24 घंटे के भीतर रद्द करता है। इसकी जगह क्रेडिट नोट जारी करें।",
   "err_einvoice_document_not_found": "यह ई-इनवॉइस दस्तावेज़ नहीं मिला।",
   "err_einvoice_import_too_large": "यह फ़ाइल बहुत बड़ी है। अधिकतम 5 MB।",
@@ -6630,6 +6631,7 @@
   "err_split_lines_invalid": "इस बिल पर जो आइटम अभी बाकी हैं, वही चुनें।",
   "err_split_mode_mismatch": "यह बिल पहले से दूसरे तरीके से स्प्लिट हो रहा है। उसी तरीके से जारी रखें।",
   "err_split_not_available": "इस बिल पर पहले से एक ऐसा पेमेंट है जो स्प्लिट का हिस्सा नहीं है। बाकी रकम सामान्य पेमेंट से लें।",
+  "err_statement_link_not_found": "यह स्टेटमेंट लिंक खत्म हो गया है या अब मान्य नहीं है। दुकान से नया लिंक माँगें।",
   "err_status_failed": "यह नहीं हो पाया। फिर से कोशिश करें।",
   "err_status_network": "सर्वर से कनेक्ट नहीं हो पा रहा। अपना इंटरनेट देखें और फिर से कोशिश करें।",
   "err_status_server": "हमारी तरफ़ कुछ गड़बड़ हो गई। फिर से कोशिश करें।",
@@ -7307,6 +7309,153 @@
   "finance_drawer_title": "कैश ड्रॉअर",
   "finance_drawer_updated": "{time} पर अपडेट",
   "finance_drawer_you_counted": "आपने {amount} गिने। मैनेजर गिनती जाँचेंगे।",
+  "finance_dues_channel_email": "ईमेल",
+  "finance_dues_channel_sms": "SMS",
+  "finance_dues_channel_whatsapp": "WhatsApp",
+  "finance_dues_col_reminded": "पिछला रिमाइंडर",
+  "finance_dues_due_now": "रिमाइंडर भेजने का समय",
+  "finance_dues_err_channel": "कम से कम एक तरीका चुनें।",
+  "finance_dues_err_days": "{min} से {max} तक पूरे दिन डालें।",
+  "finance_dues_err_time": "दोनों समय डालें।",
+  "finance_dues_filter_remind": "रिमाइंडर बाकी",
+  "finance_dues_last_reminded": "पिछला रिमाइंडर {when}",
+  "finance_dues_log_by": "{name} ने भेजा",
+  "finance_dues_log_desc": "इस ग्राहक को भेजे गए स्टेटमेंट लिंक, और तब का बकाया।",
+  "finance_dues_log_empty": "अभी तक कोई रिमाइंडर नहीं भेजा।",
+  "finance_dues_log_error": "रिमाइंडर लोड नहीं हो सके।",
+  "finance_dues_log_opened": "{when} को खोला",
+  "finance_dues_log_owed": "{amount} बकाया",
+  "finance_dues_log_scheduled": "शेड्यूल से",
+  "finance_dues_log_someone": "टीम के सदस्य",
+  "finance_dues_log_title": "रिमाइंडर",
+  "finance_dues_never": "कभी नहीं",
+  "finance_dues_preview_desc": "हर ग्राहक को नीचे दिए तरीकों से उसका अपना स्टेटमेंट लिंक मिलेगा। इससे असली संदेश जाते हैं।",
+  "finance_dues_preview_error": "रिमाइंडर तैयार नहीं हो सका।",
+  "finance_dues_preview_link_note": "“[statement link]” की जगह हर ग्राहक का अपना लिंक होगा। उसमें सिर्फ़ उनके खुले बिल और बकाया दिखते हैं।",
+  "finance_dues_preview_message": "संदेश",
+  "finance_dues_preview_nobody": "यहाँ किसी को रिमाइंडर नहीं भेजा जा सकता।",
+  "finance_dues_preview_skipped": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 ग्राहक छोड़ा गया",
+        "countPlural=other": "{count} ग्राहक छोड़े गए"
+      }
+    }
+  ],
+  "finance_dues_preview_sms": "टेक्स्ट संदेश",
+  "finance_dues_preview_title": "रिमाइंडर भेजें",
+  "finance_dues_preview_to": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 ग्राहक को",
+        "countPlural=other": "{count} ग्राहकों को"
+      }
+    }
+  ],
+  "finance_dues_remind": "रिमाइंड करें",
+  "finance_dues_schedule_button": "रिमाइंडर",
+  "finance_dues_send_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 ग्राहक को भेजें",
+        "countPlural=other": "{count} ग्राहकों को भेजें"
+      }
+    }
+  ],
+  "finance_dues_send_selected": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 ग्राहक को रिमाइंड करें",
+        "countPlural=other": "{count} ग्राहकों को रिमाइंड करें"
+      }
+    }
+  ],
+  "finance_dues_settings_after": "कितने दिन देर",
+  "finance_dues_settings_after_help": "जब सबसे पुराना बकाया बिल इतने दिन देर हो जाए, तब रिमाइंड करें।",
+  "finance_dues_settings_channel_waiting": "अभी उपलब्ध नहीं: संदेश टेम्पलेट की मंज़ूरी बाकी है।",
+  "finance_dues_settings_channels": "किस तरीके से भेजें",
+  "finance_dues_settings_channels_help": "शेड्यूल वाले और हाथ से भेजे गए, दोनों रिमाइंडर के लिए।",
+  "finance_dues_settings_desc": "चालू होने पर, जिन ग्राहकों का बकाया देय तारीख से निकल गया है उन्हें उनका स्टेटमेंट लिंक मिलेगा, {days} दिन में ज़्यादा से ज़्यादा एक बार।",
+  "finance_dues_settings_enabled": "रिमाइंडर अपने-आप भेजें",
+  "finance_dues_settings_enabled_help": "जब तक आप चालू न करें, बंद रहेगा। हाथ से भेजा रिमाइंडर भी हफ़्ते में गिना जाता है।",
+  "finance_dues_settings_error": "रिमाइंडर सेटिंग लोड नहीं हो सकी।",
+  "finance_dues_settings_link_days": "लिंक कितने दिन चले",
+  "finance_dues_settings_link_days_help": "दिन। बकाया चुकने पर भी बंद हो जाता है।",
+  "finance_dues_settings_quiet_from": "शांत समय शुरू",
+  "finance_dues_settings_quiet_help": "इन समयों के बीच कोई शेड्यूल रिमाइंडर नहीं जाता (आपके बिज़नेस का समय)।",
+  "finance_dues_settings_quiet_to": "शांत समय खत्म",
+  "finance_dues_settings_read_only": "शेड्यूल सिर्फ़ मैनेजर बदल सकते हैं।",
+  "finance_dues_settings_saved_off": "अपने-आप रिमाइंडर बंद हैं",
+  "finance_dues_settings_saved_on": "अपने-आप रिमाइंडर चालू हैं",
+  "finance_dues_settings_title": "बकाया रिमाइंडर",
+  "finance_dues_skip_no_contact": "भेजने के लिए ईमेल या फ़ोन नहीं",
+  "finance_dues_skip_nothing_owed": "कुछ बकाया नहीं",
+  "finance_dues_skip_opted_out": "इन संदेशों से सदस्यता हटाई",
+  "finance_dues_skip_other": "रिमाइंडर नहीं भेजा जा सकता",
+  "finance_dues_skip_recent": "पिछले एक घंटे में रिमाइंड किया",
+  "finance_dues_status_failed": "नहीं भेजा",
+  "finance_dues_status_pending": "भेजा जा रहा है",
+  "finance_dues_status_sent": "भेजा",
+  "finance_dues_status_suppressed": "रोका (ईमेल बंद है)",
+  "finance_dues_toast_failed": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 रिमाइंडर नहीं भेजा जा सका",
+        "countPlural=other": "{count} रिमाइंडर नहीं भेजे जा सके"
+      }
+    }
+  ],
+  "finance_dues_toast_none": "अभी किसी को रिमाइंडर की ज़रूरत नहीं थी",
+  "finance_dues_toast_sent": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 ग्राहक को रिमाइंडर भेजा",
+        "countPlural=other": "{count} ग्राहकों को रिमाइंडर भेजे"
+      }
+    }
+  ],
   "finance_einvoice_ack": "Acknowledgement नंबर (वैकल्पिक)",
   "finance_einvoice_ack_no": "पावती सं. {ack}",
   "finance_einvoice_back_to_gst": "GST",
@@ -21441,6 +21590,31 @@
   "store_social_google_reviews": "Google समीक्षाएँ",
   "store_social_link": "{platform}, नए टैब में खुलता है",
   "store_social_title": "{name} को फ़ॉलो करें",
+  "store_statement_as_of": "{date} तक",
+  "store_statement_balance": "बैलेंस",
+  "store_statement_balance_due": "बकाया राशि",
+  "store_statement_bill_dates": "बिल {billed} · भरने की तारीख {due}",
+  "store_statement_credit": "पहले से जमा",
+  "store_statement_days_late": "{count} दिन देर",
+  "store_statement_due_on": "भरने की तारीख {date}",
+  "store_statement_expires": "यह लिंक {date} तक काम करेगा।",
+  "store_statement_for": "{name} का स्टेटमेंट",
+  "store_statement_load_failed": "आपका स्टेटमेंट लोड नहीं हो सका",
+  "store_statement_missing_body": "स्टेटमेंट लिंक कुछ समय बाद, या दुकान के नया लिंक भेजने पर, काम करना बंद कर देते हैं। दुकान से नया लिंक भेजने को कहें।",
+  "store_statement_missing_title": "यह लिंक अब काम नहीं करता",
+  "store_statement_nothing_due": "अभी आपको कुछ भी नहीं भरना है।",
+  "store_statement_open_bills": "बकाया बिल",
+  "store_statement_opening": "पिछला बकाया",
+  "store_statement_past_due": "{amount} की तारीख निकल चुकी है",
+  "store_statement_pay_at_shop": "दुकान पर भुगतान करें या उनसे पूछें कि कैसे भरें।",
+  "store_statement_pay_heading": "भुगतान कैसे करें",
+  "store_statement_pay_note": "फ़ोन पर इससे आपका UPI ऐप खुलेगा। पैसे पहुँचने पर {business} भुगतान दर्ज करता है, इसलिए यह पेज तुरंत नहीं बदल सकता।",
+  "store_statement_pay_upi": "UPI से {amount} भरें",
+  "store_statement_private": "यह पेज सिर्फ़ वही देख सकता है जिसके पास यह लिंक है।",
+  "store_statement_qr_label": "{business} को {amount} भरने का UPI QR कोड",
+  "store_statement_scan_hint": "कंप्यूटर पर हैं? अपने फ़ोन के UPI ऐप से यह कोड स्कैन करें, या भुगतान के लिए यह लिंक फ़ोन पर खोलें।",
+  "store_statement_title": "स्टेटमेंट · {business}",
+  "store_statement_title_plain": "आपका स्टेटमेंट",
   "store_table_ask_staff": "ऑर्डर के लिए स्टाफ़ से कहें",
   "store_table_browse_only": "सिर्फ़ मेन्यू देखें",
   "store_table_can_browse": "आप फिर भी मेन्यू देख सकते हैं।",

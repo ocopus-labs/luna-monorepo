@@ -96,3 +96,21 @@ DROP INDEX "alteration_tickets_one_per_charge_line";
 ALTER TABLE "alteration_tickets" DROP CONSTRAINT "alteration_tickets_business_id_fkey";
 
 ALTER TABLE "alteration_tickets" DROP CONSTRAINT "alteration_tickets_customer_fkey";
+
+-- One scheduled dues reminder per customer per week (rx69_dues_reminders).
+-- Prisma 7 has no syntax for a partial unique index.
+DROP INDEX "receivable_reminders_one_scheduled_per_week";
+
+-- The dues reminder tables' SQL-only FKs (rx69_dues_reminders); the models
+-- have no relation fields.
+ALTER TABLE "customer_statement_links" DROP CONSTRAINT "customer_statement_links_business_id_fkey";
+
+ALTER TABLE "customer_statement_links" DROP CONSTRAINT "customer_statement_links_customer_fkey";
+
+ALTER TABLE "receivable_reminder_settings" DROP CONSTRAINT "receivable_reminder_settings_business_id_fkey";
+
+ALTER TABLE "receivable_reminders" DROP CONSTRAINT "receivable_reminders_business_id_fkey";
+
+ALTER TABLE "receivable_reminders" DROP CONSTRAINT "receivable_reminders_customer_fkey";
+
+ALTER TABLE "receivable_reminders" DROP CONSTRAINT "receivable_reminders_link_id_fkey";

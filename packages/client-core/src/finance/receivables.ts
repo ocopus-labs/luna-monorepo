@@ -26,7 +26,7 @@ export type CustomerCreditCheck = Schema<'CustomerCreditCheckDto'>;
 export type UpdateCustomerCreditInput = Schema<'UpdateCustomerCreditDto'>;
 export type CustomerCreditTerms = Schema<'CustomerCreditTermsDto'>;
 
-export type ReceivableFilter = 'all' | 'owing' | 'overdue' | 'credit';
+export type ReceivableFilter = 'all' | 'owing' | 'overdue' | 'credit' | 'remind';
 
 export interface ReceivableFilters {
   readonly q?: string;

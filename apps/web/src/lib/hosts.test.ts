@@ -60,10 +60,11 @@ describe('fromGuestPath: the reroute table on the guest host', () => {
     ['/cafe-one/book', '/order-online/cafe-one/book'],
     ['/cafe-one/cart', '/order-online/cafe-one/cart'],
     ['/cafe-one/i/item-42', '/order-online/cafe-one/i/item-42'],
-    // Token short links: rider, waitlist, booking.
+    // Token short links: rider, waitlist, booking, statement (RX-69).
     ['/r/RiderTok_1', '/rider/RiderTok_1'],
     ['/w/WaitTok-2', '/waitlist/track/WaitTok-2'],
     ['/b/BookTok3', '/booking/BookTok3'],
+    ['/s/StmtTok_4-x', '/statement/StmtTok_4-x'],
     // CX4: the printable receipt under the order tracker.
     ['/track/abc_DEF-123/receipt', '/order/track/abc_DEF-123/receipt'],
   ])('%s → %s', (path, route) => {
@@ -103,11 +104,15 @@ describe('fromGuestPath: the reroute table on the guest host', () => {
     ['/hub'],
     ['/rider/tok'],
     ['/booking/tok'],
+    ['/statement/tok'],
     ['/waitlist/track/tok'],
     // A token link needs exactly one token.
     ['/r'],
     ['/w/a/b'],
     ['/b/'],
+    ['/s'],
+    ['/s/a/b'],
+    ['/s/a/receipt'],
     // The dish page needs an id, and only one.
     ['/cafe-one/i'],
     ['/cafe-one/i/x/y'],
@@ -134,6 +139,7 @@ describe('toGuestPath: links handed out on the guest host', () => {
     ['/rider/tok', '/r/tok'],
     ['/waitlist/track/tok', '/w/tok'],
     ['/booking/tok', '/b/tok'],
+    ['/statement/tok', '/s/tok'],
     ['/order/track/abc/receipt', '/track/abc/receipt'],
     // CX3: the hub is the guest host's root.
     ['/hub', '/'],
@@ -211,6 +217,8 @@ describe('guestHostServes: what renders on the guest host', () => {
     '/(store)/t/[code]',
     // CX7: the rider link (`/r/<token>`).
     '/(store)/rider/[token]',
+    // RX-69: the customer's statement link (`/s/<token>`).
+    '/(store)/statement/[token]',
     '/(public)/maintenance',
     '/(public)/credits',
     '/(public)/privacy',

@@ -107,6 +107,10 @@ export const DSR_EXPORT_MAP: Readonly<Record<string, readonly CoverageRef[]>> =
     WalletEntry: [r(GUEST_EXPORT)],
     // RX-49: alteration tickets (work, dates, sealed measurements and notes).
     AlterationTicket: [r(GUEST_EXPORT)],
+    // RX-69: dues reminders sent to the customer (ids, channels, amounts).
+    ReceivableReminder: [r(GUEST_EXPORT, 'exportDuesReminders')],
+    // RX-69: their statement links' dates and opens (never the token hash).
+    CustomerStatementLink: [r(GUEST_EXPORT, 'exportDuesReminders')],
 
     EndCustomer: [r(END_CUSTOMER_EXPORT)],
     EndCustomerSession: [r(END_CUSTOMER_EXPORT)],
@@ -132,6 +136,11 @@ export const DSR_ERASE_MAP: Readonly<Record<string, readonly CoverageRef[]>> = {
   AlterationTicket: [
     r(GUEST_ERASE, '.alterationTicket.updateMany'),
     r(RETENTION, 'alteration_tickets'),
+  ],
+  // RX-69: a statement link (token hash only) is revoked at the erase.
+  CustomerStatementLink: [
+    r(GUEST_ERASE, 'revokeStatementLinks'),
+    r(RETENTION, 'customer_statement_links'),
   ],
   User: [r(STAFF_ERASE)],
   ConsentRecord: [r(STAFF_ERASE), r(RETENTION, 'consent_records')],

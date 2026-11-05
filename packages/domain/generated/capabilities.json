@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1111,
+  "routeCount": 1117,
   "routes": [
     {
       "method": "GET",
@@ -18248,6 +18248,33 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/receivables/customers/:customerId/reminders",
+      "routePath": "/business/:businessId/receivables/customers/:customerId/reminders",
+      "controller": "DuesReminderController",
+      "handler": "log",
+      "file": "src/modules/receivables/dues-reminder.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/receivables/customers/:customerId/statement",
       "routePath": "/business/:businessId/receivables/customers/:customerId/statement",
       "controller": "ReceivablesController",
@@ -18469,6 +18496,135 @@
       "controller": "ReceivablesController",
       "handler": "voidReceipt",
       "file": "src/modules/receivables/receivables.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/receivables/reminders",
+      "routePath": "/business/:businessId/receivables/reminders",
+      "controller": "DuesReminderController",
+      "handler": "send",
+      "file": "src/modules/receivables/dues-reminder.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "actorThrottle": {
+        "scope": "receivables-dues-reminders",
+        "limits": {
+          "minute": {
+            "ttl": 60000,
+            "limit": 6
+          },
+          "hour": {
+            "ttl": 3600000,
+            "limit": 60
+          }
+        }
+      },
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/receivables/reminders/preview",
+      "routePath": "/business/:businessId/receivables/reminders/preview",
+      "controller": "DuesReminderController",
+      "handler": "preview",
+      "file": "src/modules/receivables/dues-reminder.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "actorThrottle": {
+        "scope": "receivables-dues-preview",
+        "limits": {
+          "minute": {
+            "ttl": 60000,
+            "limit": 30
+          }
+        }
+      },
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/receivables/reminders/settings",
+      "routePath": "/business/:businessId/receivables/reminders/settings",
+      "controller": "DuesReminderController",
+      "handler": "settings",
+      "file": "src/modules/receivables/dues-reminder.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/receivables/reminders/settings",
+      "routePath": "/business/:businessId/receivables/reminders/settings",
+      "controller": "DuesReminderController",
+      "handler": "updateSettings",
+      "file": "src/modules/receivables/dues-reminder.controller.ts",
       "mounted": true,
       "public": false,
       "optionalAuth": false,
@@ -28315,6 +28471,41 @@
         "long": {
           "ttl": 60000,
           "limit": 600
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/statement/:token",
+      "routePath": "/public/statement/:token",
+      "controller": "StatementPublicController",
+      "handler": "statement",
+      "file": "src/modules/receivables/dues-reminder.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 3,
+          "getTracker": "ip+route-param"
+        },
+        "medium": {
+          "ttl": 10000,
+          "limit": 300
+        },
+        "long": {
+          "ttl": 60000,
+          "limit": 1200
         }
       },
       "skipThrottle": false,

@@ -105,6 +105,13 @@ function makeMocks(w: World = {}) {
       updateMany: jest.fn().mockResolvedValue({ count: 4 }),
     },
     appointment: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    receivableReminder: {
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    customerStatementLink: {
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     alterationTicket: {
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },

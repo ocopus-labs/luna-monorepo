@@ -203,5 +203,10 @@ export function receivablesAccess(set: UiCapabilitySet): ReceivablesAccess {
     // RX-31b: the receipts list (bookkeeping roles) and voiding one (MANAGER+).
     receipts: caps.allowed('receivables.receipts.list'),
     voidReceipt: caps.allowed('receivables.receipts.void'),
+    // RX-69: dues reminders.
+    remind: caps.allowed('receivables.reminders.send'),
+    reminderLog: caps.allowed('receivables.reminders.log'),
+    reminderSettings: caps.allowed('receivables.reminders.settings'),
+    reminderSchedule: caps.allowed('receivables.reminders.schedule'),
   };
 }

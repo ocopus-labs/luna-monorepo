@@ -145,6 +145,8 @@ export const RECEIVABLE_FILTERS = [
   'owing',
   'overdue',
   'credit',
+  // RX-69: due a dues reminder (late past the schedule's days, not reminded this week).
+  'remind',
 ] as const;
 export type ReceivableFilter = (typeof RECEIVABLE_FILTERS)[number];
 
@@ -289,6 +291,10 @@ export class CustomerReceivableDto {
   overdue: string;
   oldestDue: string | null;
   ageing: ReceivableAgeingDto;
+  /** RX-69: when the last dues reminder went (ISO), or null. */
+  lastRemindedAt: string | null;
+  /** RX-69: late past the schedule's days and not reminded in a week. */
+  remindDue: boolean;
 }
 
 export class ReceivableTotalsDto {
