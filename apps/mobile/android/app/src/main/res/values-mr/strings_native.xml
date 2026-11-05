@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marathi. First draft: needs native-speaker review (packages/i18n/glossary.md). -->
+<resources>
+    <string name="channel_orders">नवीन ऑर्डर</string>
+    <string name="channel_orders_description">नवीन QR आणि ऑनलाइन ऑर्डर, स्वीकारण्याची वाट पाहणारे ऑर्डर, तयार ऑर्डर आणि टेबल कॉल.</string>
+    <string name="channel_approvals">मंजुरी</string>
+    <string name="channel_approvals_description">एखादा काउंटर सूट, व्हॉइड किंवा परताव्याची मंजुरी मागतो.</string>
+    <string name="channel_stock">स्टॉक सूचना</string>
+    <string name="channel_stock_description">कमी स्टॉक आणि स्टॉक मोजणीतील फरक.</string>
+    <string name="channel_summaries">रोजचा सारांश</string>
+    <string name="channel_summaries_description">कालचा सारांश तयार आहे.</string>
+    <string name="channel_device">सामान्य</string>
+    <string name="channel_device_description">एखादा काउंटर, प्रिंटर किंवा ॲपकडे लक्ष हवे, आणि इतर सर्व.</string>
+
+    <string name="widget_today_name">आजची विक्री</string>
+    <string name="widget_today_description">आजची निव्वळ विक्री मागच्या आठवड्यातील याच दिवसाशी तुलना, बिले आणि सरासरी बिल. मालक आणि मॅनेजर, स्वतःच्या फोनवर.</string>
+    <string name="widget_orders_name">ऑर्डर</string>
+    <string name="widget_orders_description">उघडे ऑर्डर आणि स्वीकारण्याची वाट पाहणारे ऑर्डर.</string>
+    <string name="widget_actions_name">झटपट कामे</string>
+    <string name="widget_actions_description">नवीन विक्री, बारकोड स्कॅन, ऑर्डर.</string>
+    <string name="widget_today_title">आज</string>
+    <string name="widget_orders_title">ऑर्डर</string>
+    <string name="widget_title_with_business">%1$s · %2$s</string>
+    <string name="widget_loading">नवीन माहिती आणत आहोत…</string>
+    <string name="widget_signed_out">हे पाहण्यासाठी Luna मध्ये साइन इन करा.</string>
+    <string name="widget_no_business">हे इथे पाहण्यासाठी Luna मध्ये एखादा व्यवसाय उघडा.</string>
+    <string name="widget_today_not_allowed">विक्रीचे आकडे मालक आणि मॅनेजरच्या स्वतःच्या फोनसाठी आहेत.</string>
+    <string name="widget_orders_not_allowed">तुम्ही या व्यवसायाचे ऑर्डर पाहू शकत नाही.</string>
+    <string name="widget_update_app">नवीन माहिती पाहण्यासाठी Luna अपडेट करा.</string>
+    <string name="widget_offline">ऑफलाइन. कनेक्शन मिळाल्यावर दिसेल.</string>
+    <string name="widget_updated">%1$s ला अपडेट</string>
+    <string name="widget_updated_offline">ऑफलाइन · %1$s ला अपडेट</string>
+    <string name="widget_today_up">▲ %1$s, मागच्या %2$s पेक्षा</string>
+    <string name="widget_today_down">▼ %1$s, मागच्या %2$s पेक्षा</string>
+    <string name="widget_today_flat">मागच्या %1$s इतकीच</string>
+    <string name="widget_today_new">मागच्या %1$s विक्री नाही</string>
+    <plurals name="widget_today_bills">
+        <item quantity="one">%d बिल</item>
+        <item quantity="other">%d बिले</item>
+    </plurals>
+    <string name="widget_today_average">सरासरी %1$s</string>
+    <string name="widget_today_spoken">आजची निव्वळ विक्री %1$s, %2$s. %3$s. %4$s</string>
+    <string name="widget_orders_open">उघडे</string>
+    <string name="widget_orders_to_accept">स्वीकारायचे</string>
+    <string name="widget_orders_spoken">%1$d उघडे ऑर्डर, %2$d स्वीकारण्याची वाट पाहत आहेत</string>
+
+    <string name="shortcut_new_sale">नवीन विक्री</string>
+    <string name="shortcut_new_sale_long">नवीन विक्री सुरू करा</string>
+    <string name="shortcut_scan">स्कॅन</string>
+    <string name="shortcut_scan_long">बारकोड स्कॅन करा</string>
+    <string name="shortcut_orders">ऑर्डर</string>
+    <string name="shortcut_orders_long">ऑर्डर उघडा</string>
+    <string name="shortcut_business_long">%1$s उघडा</string>
+</resources>

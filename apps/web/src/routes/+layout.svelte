@@ -25,6 +25,7 @@
   import { i18n } from '$lib/i18n/locale.svelte';
 
   let { children }: { children: Snippet } = $props();
+  const androidApp = browser && IS_SPA && detectRuntime() === 'capacitor-android';
 
   // One client per browser tab; on the server every request renders with its
   // own, so nothing is shared between users (no shared GET cache, §6).
@@ -48,7 +49,10 @@
       void import('$lib/store/guest-theme').then(({ syncGuestRoot }) =>
         syncGuestRoot(root, page.data.guestTheme, () => {
           const mode = themeMode();
-          return mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+          return (
+            mode === 'dark' ||
+            (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+          );
         }),
       );
     }
@@ -129,4 +133,10 @@
   {/if}
   <Toaster />
   {#if IS_SPA}<ClientTooOld />{/if}
+  {#if androidApp}
+    <!-- Why a permission is needed, before Android's own dialog (lazy: app only). -->
+    {#await import('$lib/native/PermissionPrompt.svelte') then { default: PermissionPrompt }}
+      <PermissionPrompt />
+    {/await}
+  {/if}
 </QueryClientProvider>

@@ -3,6 +3,8 @@ import { OcopusDevice, type AppInfo, type SavedFile } from '@ocopus/capacitor-de
 import { kioskState, startKiosk, type KioskBridge } from '$lib/device/kiosk.svelte';
 import type { NativeDeviceBridge, OfflinePinBridge } from '@ocopus/client-core';
 import { goto } from '$app/navigation';
+import { setLocateGate } from '@ocopus/ui/maps/locate';
+import { nativePermission } from './permission-prompt.svelte';
 import {
   SVELTEKIT_HISTORY_INDEX,
   backAction,
@@ -256,6 +258,15 @@ export async function startCapacitorShell(): Promise<void> {
   // and again when the app comes back (a reboot launch, an OS unpin).
   startKiosk(kioskBridge());
   await App.addListener('resume', () => void kioskState.refresh(true));
+
+  // "Use my location" (MAP-2 pickers): say why, then ask Android, before the
+  // WebView's geolocation request (which LunaChromeClient then allows).
+  setLocateGate(async () => {
+    const answer = await nativePermission('location');
+    if (answer === 'granted') return null;
+    if (answer === 'off') return 'unavailable';
+    return answer === 'unavailable' ? 'unsupported' : 'not-allowed';
+  });
 
   // Not awaited (perf plan §2.6.12): push setup never holds up the shell.
   void import('./push').then((push) => push.startNativePush()).catch(() => undefined);

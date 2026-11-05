@@ -20,12 +20,12 @@ import {
   type PushConfig,
   type PushPermission,
 } from '@ocopus/client-core';
-import { ANDROID_NOTIFICATION_CHANNELS } from '@ocopus/domain/browser';
 import { toast } from '@ocopus/ui';
 import { goto } from '$app/navigation';
 import { publicEnv } from '$lib/env';
 import { browserStaffClient } from '$lib/session/staff';
 import { appInfo } from './capacitor';
+import { nativePermission } from './permission-prompt.svelte';
 import { foregroundPushAction, pushTapPath } from './push-routing';
 
 /**
@@ -33,8 +33,8 @@ import { foregroundPushAction, pushTapPath } from './push-routing';
  * with a dynamic `import()` only inside the app, like `capacitor.ts`, so the
  * web build never ships `@capacitor/push-notifications`.
  *
- * - Android notification channels are created at first run with the ids the
- *   server targets (`ANDROID_NOTIFICATION_CHANNELS`).
+ * - Android notification channels are created natively at process start
+ *   (`NotificationChannels.kt`, the ids in `ANDROID_NOTIFICATION_CHANNELS`).
  * - Registration is client-core's state machine (`createNativePushRegistration`)
  *   over the plugin and the push endpoints: permission at a useful moment,
  *   token, `PUT /push/subscriptions`, the business turned on with role
@@ -97,13 +97,27 @@ function pushConfig(): Promise<PushConfig> {
   return configMemo;
 }
 
+/**
+ * The registration's own ask (at a useful moment: the orders, POS, tables or
+ * dashboard screens, never on first launch) goes through the explanation
+ * screen first. "Not now" leaves Android's permission unasked, so it reads
+ * `prompt` again and Account › Notifications can still turn alerts on.
+ */
+const promptingPlatform: NativePushPlatform = {
+  ...platform,
+  requestPermission: async () => {
+    if ((await nativePermission('notifications')) === 'granted') return 'granted';
+    return platform.checkPermission();
+  },
+};
+
 function nativeRegistration(): NativePushRegistration {
   if (registration) return registration;
   const areas = browserStorage();
   const client = browserStaffClient();
   registration = createNativePushRegistration({
     channel: 'fcm',
-    platform,
+    platform: promptingPlatform,
     backend: {
       config: pushConfig,
       register: (input) => upsertPushSubscription(client, input),
@@ -153,11 +167,10 @@ function onTapped(action: ActionPerformed): void {
 }
 
 /**
- * Channels and listeners, once per page load (from `startCapacitorShell`).
- * The four listeners are added together and the channels are created
- * without waiting (perf plan §2.6.12): at boot each was a bridge round trip
- * in a row. Capacitor keeps a launch tap until its listener is added, so
- * nothing is lost; the channels exist long before any token is registered.
+ * The push listeners, once per page load (from `startCapacitorShell`). The
+ * four are added together (perf plan §2.6.12): at boot each was a bridge
+ * round trip in a row. Capacitor keeps a launch tap until its listener is added, so
+ * nothing is lost.
  */
 let starting: Promise<void> | null = null;
 export function startNativePush(): Promise<void> {
@@ -181,18 +194,9 @@ export function startNativePush(): Promise<void> {
         for (const w of waiters) w.reject(new Error(err.error));
       }),
     ]);
-    for (const channel of ANDROID_NOTIFICATION_CHANNELS) {
-      void PushNotifications.createChannel({
-        id: channel.id,
-        name: channel.name,
-        description: channel.description,
-        importance: channel.importance,
-        // The copy never carries money or customer data (native-apps-brief §6.4).
-        visibility: 1,
-        vibration: channel.importance >= 4,
-        lights: channel.importance >= 4,
-      }).catch(() => undefined);
-    }
+    // The notification channels are created natively at process start, with
+    // names in the device's language (apps/mobile NotificationChannels.kt,
+    // the same ids as ANDROID_NOTIFICATION_CHANNELS).
   })();
   return starting;
 }
@@ -232,7 +236,8 @@ export interface NativePushSnapshot {
 export async function nativePushSnapshot(userId: string): Promise<NativePushSnapshot> {
   await startNativePush();
   const config = await pushConfig();
-  if (!config.enabled || !config.channels.fcm) return { status: 'unavailable', subscriptionId: null };
+  if (!config.enabled || !config.channels.fcm)
+    return { status: 'unavailable', subscriptionId: null };
   const permission = await platform.checkPermission();
   if (permission !== 'granted') return { status: permission, subscriptionId: null };
   const state = await storageNativePushStore(browserStorage()).get();

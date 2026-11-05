@@ -72,6 +72,9 @@ const config: CapacitorConfig = {
     // NAT-13: the only origin the hub client reads the trust list
     // (`devices/keys`: who the hub is, which key to pin) from.
     ...(apiBase && { OcopusHub: { apiBase } }),
+    // The home-screen widgets read today's counts (and, for a manager's own
+    // phone, figures) only from this origin (MainActivity's LunaShell plugin).
+    ...(apiBase && { LunaShell: { apiBase } }),
   },
 };
 

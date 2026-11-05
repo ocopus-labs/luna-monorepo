@@ -7,7 +7,7 @@
  *          and link the Capacitor plugins.
  *   build  sync, then Gradle: a debug APK, plus with --release an unsigned
  *          release AAB (NAT-07 signs it). Copied to apps/mobile/dist/.
- *   test   the plugins' JVM unit tests (Gradle testDebugUnitTest).
+ *   test   the app's and plugins' JVM unit tests (Gradle testDebugUnitTest).
  *
  * Flags: --release (build), --benchmark (build: also the `benchmark` APK, the
  * release build signed with the debug key plus WebView debugging, for
@@ -239,9 +239,10 @@ try {
           'Run `pnpm --filter mobile mobile:sync` once first (it links the plugin projects).',
         );
       }
-      step('Gradle: plugin unit tests');
+      step('Gradle: app + plugin unit tests');
       gradle(
         [
+          ':app:testDebugUnitTest',
           ':ocopus-capacitor-device:testDebugUnitTest',
           ':ocopus-capacitor-hub:testDebugUnitTest',
           ':ocopus-capacitor-print:testDebugUnitTest',

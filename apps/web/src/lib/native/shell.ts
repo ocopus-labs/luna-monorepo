@@ -146,8 +146,47 @@ export function resolveDeepLink(raw: string): DeepLinkAction {
       ? { kind: 'navigate', path: `/${url.host}${url.pathname}${url.search}` }
       : { kind: 'ignore' };
   }
+  // A launcher shortcut, home-screen widget or Quick Settings tile:
+  // `<applicationId>://go/<target>`, sent explicitly to the app's activity.
+  // Only the allow-listed targets; `/start` picks the business and checks access.
+  if (url.protocol !== 'https:' && url.protocol !== 'http:' && url.host === 'go') {
+    const target = url.pathname.replace(/^\/+/, '');
+    return isLaunchTarget(target)
+      ? { kind: 'navigate', path: `/start?go=${target}` }
+      : { kind: 'ignore' };
+  }
   if (url.protocol !== 'https:') return { kind: 'ignore' };
   return { kind: 'navigate', path: `${url.pathname}${url.search}${url.hash}` || '/' };
+}
+
+/**
+ * Where a shortcut, widget or tile may open the app (`LaunchTarget` in
+ * apps/mobile; `apps/mobile/test/native-parity.test.ts` keeps them equal).
+ */
+export const LAUNCH_TARGETS = ['home', 'new-sale', 'scan', 'orders', 'today'] as const;
+export type LaunchTarget = (typeof LAUNCH_TARGETS)[number];
+
+export function isLaunchTarget(value: string | null | undefined): value is LaunchTarget {
+  return (LAUNCH_TARGETS as readonly string[]).includes(value ?? '');
+}
+
+/**
+ * The screen a launch target opens in a business (`base` = its tenant base
+ * path), or null for the business's usual landing screen.
+ */
+export function launchTargetPath(base: string, target: LaunchTarget): string | null {
+  switch (target) {
+    case 'new-sale':
+      return `${base}/pos`;
+    case 'scan':
+      return `${base}/pos?scan=1`;
+    case 'orders':
+      return `${base}/orders`;
+    case 'today':
+      return `${base}/owner`;
+    default:
+      return null;
+  }
 }
 
 /** Whether an API response says this app build is below the minimum (tauri-offline-brief §3.12). */

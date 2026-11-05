@@ -29,6 +29,7 @@
   import { IS_SPA } from '$lib/platform';
   import { browserStaffClient } from '$lib/session/staff';
   import DevicePushBusiness from './DevicePushBusiness.svelte';
+  import NotificationChannels from '$lib/native/NotificationChannels.svelte';
   import { createDeviceAlerts, lastAlertsBusiness } from './device-alerts.svelte';
   import { currentInstallAction, startInstall } from './install.svelte';
   import { installInstructions } from './platform';
@@ -116,6 +117,13 @@
       toast.success(m.pwa_alerts_on_toast());
       await refreshDevices();
     }
+  }
+
+  /** Android app: alerts refused for good can only be turned on in Android settings. */
+  function openSystemSettings() {
+    void import('$lib/native/luna-shell')
+      .then((shell) => shell.openNotificationSettings())
+      .catch(() => undefined);
   }
 
   let testing = $state(false);
@@ -296,6 +304,10 @@
                   disabled={alerts.status === 'requesting'}
                   onclick={turnOn}>{m.pwa_turn_on()}</Button
                 >
+              {:else if alerts.status === 'denied' && native}
+                <Button variant="outline" size="sm" onclick={openSystemSettings}
+                  >{m.device_perm_open_settings()}</Button
+                >
               {:else if alerts.status === 'subscribed'}
                 <Button variant="outline" size="sm" loading={testing} onclick={sendTest}
                   >{m.pwa_send_test()}</Button
@@ -320,6 +332,10 @@
         </li>
       {/if}
     </ul>
+
+    {#if native && alerts.status === 'subscribed'}
+      <NotificationChannels />
+    {/if}
 
     {#if alerts.status === 'subscribed' && alerts.subscriptionId}
       <div class="flex flex-col gap-2" data-testid="device-push-businesses">

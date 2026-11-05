@@ -62,3 +62,19 @@ describe('locateDevice', () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe('locateDevice with the app permission step', () => {
+  it('asks the gate first and never touches geolocation when it refuses', async () => {
+    const { setLocateGate } = await import('@ocopus/ui/maps/locate');
+    const { geo } = fakeGeo([{ lat: 1, lng: 2 }]);
+    setLocateGate(async () => 'denied');
+    try {
+      expect(await locateDevice(geo, true)).toEqual({ ok: false, reason: 'denied' });
+      expect(geo.getCurrentPosition).not.toHaveBeenCalled();
+      setLocateGate(async () => null);
+      expect((await locateDevice(geo, true)).ok).toBe(true);
+    } finally {
+      setLocateGate(null);
+    }
+  });
+});

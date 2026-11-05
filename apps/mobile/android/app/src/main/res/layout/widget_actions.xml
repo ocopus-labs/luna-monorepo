@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Quick actions widget: New sale, Scan barcode, Orders (LaunchTarget). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:gravity="center"
+    android:orientation="horizontal"
+    android:padding="6dp">
+
+    <LinearLayout
+        android:id="@+id/widget_action_sale"
+        style="@style/LunaWidget.Action"
+        android:contentDescription="@string/shortcut_new_sale_long">
+
+        <ImageView
+            style="@style/LunaWidget.ActionIcon"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_action_new_sale" />
+
+        <TextView
+            android:id="@+id/widget_action_sale_label"
+            style="@style/LunaWidget.ActionLabel"
+            android:text="@string/shortcut_new_sale" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/widget_action_scan"
+        style="@style/LunaWidget.Action"
+        android:contentDescription="@string/shortcut_scan_long">
+
+        <ImageView
+            style="@style/LunaWidget.ActionIcon"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_action_scan" />
+
+        <TextView
+            android:id="@+id/widget_action_scan_label"
+            style="@style/LunaWidget.ActionLabel"
+            android:text="@string/shortcut_scan" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/widget_action_orders"
+        style="@style/LunaWidget.Action"
+        android:contentDescription="@string/shortcut_orders_long">
+
+        <ImageView
+            style="@style/LunaWidget.ActionIcon"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_action_orders" />
+
+        <TextView
+            android:id="@+id/widget_action_orders_label"
+            style="@style/LunaWidget.ActionLabel"
+            android:text="@string/shortcut_orders" />
+    </LinearLayout>
+</LinearLayout>

@@ -29,6 +29,10 @@
       "svelte": "./src/maps/index.ts",
       "default": "./src/maps/index.ts"
     },
+    "./maps/locate": {
+      "types": "./src/maps/locate.ts",
+      "default": "./src/maps/locate.ts"
+    },
     "./styles.css": "./src/styles.css",
     "./utils": {
       "types": "./src/utils.ts",

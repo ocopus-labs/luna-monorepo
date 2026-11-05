@@ -9,6 +9,11 @@
     type CameraProblem,
     type CodeReader,
   } from './camera-scan';
+  import {
+    inAndroidApp,
+    nativeHaptic,
+    nativePermission,
+  } from '$lib/native/permission-prompt.svelte';
 
   /**
    * RX-19: scan with the device camera (a tablet or phone till with no USB
@@ -80,6 +85,7 @@
         const code = el.readyState >= 2 ? await reader.read(el) : null;
         if (code && !stopped) {
           stopped = true;
+          nativeHaptic('success');
           onCode(code.trim());
           onOpenChange(false);
           return;
@@ -94,6 +100,12 @@
       try {
         if (!navigator.mediaDevices?.getUserMedia)
           throw Object.assign(new Error(), { name: 'NotFoundError' });
+        // The Android app says why first, then asks Android (never at app start).
+        const allowed = await nativePermission('camera');
+        if (allowed !== 'granted')
+          throw Object.assign(new Error(), {
+            name: allowed === 'unavailable' ? 'NotFoundError' : 'NotAllowedError',
+          });
         const [s, r] = await Promise.all([openCamera(navigator.mediaDevices), createCodeReader()]);
         if (stopped) {
           for (const t of s.getTracks()) t.stop();
@@ -120,6 +132,11 @@
       el.srcObject = null;
     };
   });
+
+  /** Camera refused for good in the Android app: Android settings is the only way back. */
+  function openSettings() {
+    void import('$lib/native/luna-shell').then((s) => s.openAppSettings()).catch(() => undefined);
+  }
 
   const problemText = $derived(
     problem === 'denied'
@@ -182,6 +199,11 @@
     {/if}
     {@render extra?.()}
     <Dialog.Footer>
+      {#if problem === 'denied' && inAndroidApp()}
+        <Button variant="outline" size="touch" onclick={openSettings}
+          >{m.device_perm_open_settings()}</Button
+        >
+      {/if}
       {#if problem && problem !== 'none'}
         <Button variant="outline" size="touch" onclick={() => attempt++}>{m.common_retry()}</Button>
       {/if}

@@ -130,6 +130,10 @@ export async function stopDeviceAlerts(): Promise<void> {
     await import('$lib/native/push')
       .then((push) => push.nativePushSignOut())
       .catch(() => undefined);
+    // The home-screen widgets forget the business and every saved figure.
+    await import('$lib/native/luna-shell')
+      .then((shell) => shell.clearWidgetContext())
+      .catch(() => undefined);
     return;
   }
   await import('$lib/pwa/web-push').then((push) => push.webPushSignOut()).catch(() => undefined);
