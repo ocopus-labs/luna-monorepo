@@ -55,7 +55,9 @@ import { AuditLogService } from 'src/lib/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   catalogScopesForSections,
+  pricedLeavesNeedsPrice,
   requiresKitchenByDefault,
+  showsUnpriced,
 } from '@ocopus/domain';
 import { emitCatalogChanged } from 'src/lib/events/catalog.events';
 import {
@@ -1020,7 +1022,7 @@ export class MenuService {
           );
         }
         const previous = draft.items[index];
-        const updated = applyDiff({ ...previous }, dto, ITEM_PLAIN_FIELDS);
+        const updated = editedItem(previous, dto);
         this.applyItemFields(updated, dto, prepared, {
           items: draft.items,
           modifierGroups: draft.modifierGroups,
@@ -1119,6 +1121,9 @@ export class MenuService {
           throw new NotFoundException(`Menu item with ID ${itemId} not found`);
         }
         isAvailable = !draft.items[index].isAvailable;
+        if (showsUnpriced(draft.items[index], { isAvailable })) {
+          throw needsPriceError([itemId]);
+        }
         draft.items[index] = {
           ...draft.items[index],
           isAvailable,
@@ -1157,6 +1162,10 @@ export class MenuService {
             `Menu items not found: ${missingIds.join(', ')}`,
           );
         }
+        const unpriced = draft.items
+          .filter((i) => wanted.has(i.id) && showsUnpriced(i, { isAvailable }))
+          .map((i) => i.id);
+        if (unpriced.length) throw needsPriceError(unpriced);
         const now = new Date().toISOString();
         for (const item of draft.items) {
           if (!wanted.has(item.id)) continue;
@@ -1212,6 +1221,10 @@ export class MenuService {
           const newPrice = updateMap.get(item.id);
           if (newPrice === undefined) continue;
           changes.push({ itemId: item.id, oldPrice: item.price, newPrice });
+          // RX-71: an item that waited for a price goes on the till with it.
+          if (pricedLeavesNeedsPrice(item, { price: newPrice })) {
+            item.isAvailable = true;
+          }
           item.price = newPrice;
           item.updatedAt = now;
         }
@@ -1620,20 +1633,30 @@ export class MenuService {
   /**
    * Create categories (by name, reused case-insensitively when `reuse`) and
    * their items in ONE catalog write, then audit each created row. Used by
-   * the template seed, the CSV import and the default categories.
+   * the template seed, the CSV import, the default categories and the
+   * starter library (RX-71, `MenuStarterLibraryService`).
    */
-  private async createInOneWrite(
+  async createInOneWrite(
     businessId: string,
     userId: string,
     groups: {
       category: CreateCategoryDto;
       items: Omit<CreateMenuItemDto, 'categoryId'>[];
     }[],
-    opts: { reuseByName: boolean },
+    opts: {
+      reuseByName: boolean;
+      /**
+       * RX-71: leave out items whose name the catalog (or this write) already
+       * has, case-insensitively, decided under the catalog write lock so a
+       * retried request adds nothing twice. A group left empty adds nothing.
+       */
+      skipExistingItemNames?: boolean;
+    },
   ): Promise<{
     categories: MenuCategory[];
     items: MenuItem[];
     reused: number;
+    skipped: number;
   }> {
     const requiresKitchen = await this.defaultRequiresKitchen(businessId);
     const prepared = new Map<object, PreparedItemFields>();
@@ -1642,6 +1665,7 @@ export class MenuService {
         prepared.set(item, await this.prepareItemFields(businessId, item));
       }
     }
+    let skippedOnly = 0;
     const { result, menu } = await this.writeCatalog(
       businessId,
       ['categories', 'items'],
@@ -1658,7 +1682,21 @@ export class MenuService {
           >;
         }[] = [];
         let reused = 0;
+        let skipped = 0;
+        const taken = opts.skipExistingItemNames
+          ? new Set(draft.items.map((i) => i.name.trim().toLowerCase()))
+          : null;
         for (const g of groups) {
+          const bodies = taken
+            ? g.items.filter((body) => {
+                const name = body.name.trim().toLowerCase();
+                if (taken.has(name)) return false;
+                taken.add(name);
+                return true;
+              })
+            : g.items;
+          skipped += g.items.length - bodies.length;
+          if (taken && !bodies.length) continue;
           let category = opts.reuseByName
             ? byName.get(g.category.name.toLowerCase())
             : undefined;
@@ -1673,7 +1711,7 @@ export class MenuService {
             byName.set(category.name.toLowerCase(), category);
             categoryIds.push(category.id);
           }
-          for (const body of g.items) {
+          for (const body of bodies) {
             const { item, ingredients: list } = this.addItem(
               draft,
               { ...body, categoryId: category.id },
@@ -1683,11 +1721,16 @@ export class MenuService {
             if (list?.length) ingredients.push({ id: item.id, list });
           }
         }
-        if (!categoryIds.length && !itemIds.length) return NO_CATALOG_CHANGE;
-        return { categoryIds, itemIds, ingredients, reused };
+        if (!categoryIds.length && !itemIds.length) {
+          skippedOnly = skipped;
+          return NO_CATALOG_CHANGE;
+        }
+        return { categoryIds, itemIds, ingredients, reused, skipped };
       },
     );
-    if (!result) return { categories: [], items: [], reused: 0 };
+    if (!result) {
+      return { categories: [], items: [], reused: 0, skipped: skippedOnly };
+    }
     for (const r of result.ingredients) {
       await this.recipeService.saveLegacyIngredients(
         businessId,
@@ -1720,7 +1763,12 @@ export class MenuService {
         { itemId: i.id, name: i.name },
       );
     }
-    return { categories, items, reused: result.reused };
+    return {
+      categories,
+      items,
+      reused: result.reused,
+      skipped: result.skipped,
+    };
   }
 
   /**
@@ -1788,10 +1836,10 @@ export class MenuService {
    * a plain item: the template still seeds, and its variants can be made on
    * the item. Returns how many variants were made.
    */
-  private async seedTemplateVariants(
+  async seedTemplateVariants(
     businessId: string,
     userId: string,
-    templateItems: readonly TemplateItem[],
+    templateItems: readonly Pick<TemplateItem, 'name' | 'variants'>[],
     created: readonly MenuItem[],
   ): Promise<number> {
     const styles = templateItems.filter((t) => t.variants);
@@ -2196,4 +2244,28 @@ function codeTakenBy(
         : `SKU "${code}" is already used by "${item}"`,
     details: { field, codes: [code], code, item },
   });
+}
+
+/** RX-71: showing an item that still needs a price is refused (nothing written). */
+function needsPriceError(itemIds: string[]): BadRequestException {
+  return new BadRequestException({
+    code: 'ITEM_NEEDS_PRICE',
+    message:
+      itemIds.length === 1
+        ? 'Give this item a price before showing it on the till.'
+        : 'Give these items a price before showing them on the till.',
+    details: { itemIds },
+  });
+}
+
+/**
+ * An item with an edit's plain fields applied. RX-71 "needs a price":
+ * showing it still unpriced is refused; giving it a price (without saying
+ * anything about availability) shows it on the till.
+ */
+function editedItem(previous: MenuItem, dto: UpdateMenuItemDto): MenuItem {
+  if (showsUnpriced(previous, dto)) throw needsPriceError([previous.id]);
+  const updated = applyDiff({ ...previous }, dto, ITEM_PLAIN_FIELDS);
+  if (pricedLeavesNeedsPrice(previous, dto)) updated.isAvailable = true;
+  return updated;
 }

@@ -226,6 +226,53 @@ export async function updateItemPrices(
   return { updatedCount: typeof count === 'number' ? count : updates.length };
 }
 
+/** RX-71: one starter-library pick (no price = created hidden, "needs a price"). */
+export interface StarterPick {
+  readonly id: string;
+  readonly price?: number;
+}
+
+export interface StarterAddResult {
+  readonly itemsCreated: number;
+  readonly categoriesCreated: number;
+  readonly needsPrice: number;
+  readonly skipped: number;
+  readonly variantsCreated: number;
+}
+
+/**
+ * Add starter-library items (`POST …/menu/starter-library`). Only ids and
+ * prices go up: the API takes each item's name, HSN and GST rate from
+ * `@ocopus/domain`.
+ */
+export async function addStarterItems(
+  client: PolicyClient,
+  businessId: string,
+  picks: readonly StarterPick[],
+): Promise<StarterAddResult> {
+  const raw = await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/menu/starter-library', {
+      ...biz(businessId),
+      body: {
+        items: picks.map((p) =>
+          p.price !== undefined ? { id: p.id, price: p.price } : { id: p.id },
+        ),
+      },
+    }),
+  );
+  const n = (k: keyof StarterAddResult) => {
+    const v = (raw as unknown as Record<string, unknown> | null)?.[k];
+    return typeof v === 'number' && Number.isFinite(v) ? v : 0;
+  };
+  return {
+    itemsCreated: n('itemsCreated'),
+    categoriesCreated: n('categoriesCreated'),
+    needsPrice: n('needsPrice'),
+    skipped: n('skipped'),
+    variantsCreated: n('variantsCreated'),
+  };
+}
+
 /** The item using a barcode, or `null` (CAT-FR-19). */
 export async function lookupBarcode(
   client: PolicyClient,

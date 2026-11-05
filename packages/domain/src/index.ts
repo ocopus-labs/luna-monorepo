@@ -42,6 +42,8 @@ export * from './reviews';
 export * from './guest-notify';
 export * from './online-booking';
 export * from './menu-translations';
+export * from './catalog-needs-price';
+export * from './starter-library';
 export * from './preferences';
 export * from './tables';
 export * from './floor-geometry';

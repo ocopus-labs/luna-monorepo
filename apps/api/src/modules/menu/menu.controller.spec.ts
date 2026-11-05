@@ -5,6 +5,7 @@ import request from 'supertest';
 import { FeatureAccessGuard } from 'src/lib/common/guards/feature-access.guard';
 import { MenuController } from './menu.controller';
 import { MenuService } from './menu.service';
+import { MenuStarterLibraryService } from './menu-starter-library.service';
 
 /**
  * HTTP-level checks for the catalog controller, through Nest's real router,
@@ -31,6 +32,17 @@ const service = {
   getPOSLayout: jest.fn().mockResolvedValue({ posLayout: null }),
   getItemById: jest.fn(),
   getItemByBarcode: jest.fn(),
+};
+
+const starter = {
+  add: jest.fn().mockResolvedValue({
+    version: 1,
+    categoriesCreated: 1,
+    itemsCreated: 1,
+    needsPrice: 0,
+    skipped: 0,
+    variantsCreated: 0,
+  }),
 };
 
 let enabledFeatures: string[] = ['pos', 'menu'];
@@ -64,6 +76,7 @@ describe('MenuController over HTTP', () => {
       controllers: [MenuController],
       providers: [
         { provide: MenuService, useValue: service },
+        { provide: MenuStarterLibraryService, useValue: starter },
         { provide: APP_GUARD, useClass: FeatureAccessGuard },
       ],
     }).compile();
@@ -177,6 +190,47 @@ describe('MenuController over HTTP', () => {
       0,
       'user-1',
     );
+  });
+
+  describe('POST starter-library (RX-71)', () => {
+    it('passes ids and prices only: an HSN or rate in the body never reaches the service', async () => {
+      const res = await request(app.getHttpServer())
+        .post(`${base}/starter-library`)
+        .send({
+          items: [
+            { id: 'kirana.atta-5kg', price: 310, hsn: '0000', gst: 0 },
+            { id: 'kirana.salt-1kg' },
+          ],
+        })
+        .expect(200);
+      expect(starter.add).toHaveBeenCalledWith('biz-1', 'user-1', [
+        { id: 'kirana.atta-5kg', price: 310 },
+        { id: 'kirana.salt-1kg' },
+      ]);
+      expect(res.body).toMatchObject({ itemsCreated: 1, version: 1 });
+    });
+
+    it.each([
+      [{ items: [] }],
+      [{ items: [{ id: 'Not An Id' }] }],
+      [{ items: [{ id: 'kirana.atta-5kg', price: -1 }] }],
+      [{ items: [{ id: 'kirana.atta-5kg', price: 1.234 }] }],
+    ])('refuses %j', async (body) => {
+      await request(app.getHttpServer())
+        .post(`${base}/starter-library`)
+        .send(body)
+        .expect(400);
+      expect(starter.add).not.toHaveBeenCalled();
+    });
+
+    it('is closed when the catalog feature is off', async () => {
+      enabledFeatures = ['pos'];
+      await request(app.getHttpServer())
+        .post(`${base}/starter-library`)
+        .send({ items: [{ id: 'kirana.atta-5kg' }] })
+        .expect(403);
+      expect(starter.add).not.toHaveBeenCalled();
+    });
   });
 
   describe('feature gate: menu | services', () => {

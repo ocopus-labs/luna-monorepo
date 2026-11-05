@@ -8,6 +8,7 @@ import {
 import type { Schema } from '@ocopus/contract';
 import {
   canAddItems,
+  catalogItemNeedsPrice,
   invoiceIssued,
   menuSearchNames,
   normaliseMenuSearch,
@@ -186,6 +187,10 @@ function groupRule(
   return { min, max };
 }
 
+/** RX-71: the raw items the till may show: one waiting for its first price isn't there at all. */
+const tillItems = (raw: unknown): unknown[] =>
+  (Array.isArray(raw) ? raw : []).filter((i) => !isRecord(i) || !catalogItemNeedsPrice(i));
+
 /** `GET …/menu` (`MenuResponseDto`) as the till reads it. */
 export function parsePosMenu(raw: Schema<'MenuResponseDto'> | unknown, currency: string): PosMenu {
   const r = isRecord(raw) ? raw : {};
@@ -213,7 +218,7 @@ export function parsePosMenu(raw: Schema<'MenuResponseDto'> | unknown, currency:
     for (const o of g.options) optionPrices.set(o.id, o.priceMinor);
 
   const items: PosItem[] = [];
-  for (const rawItem of Array.isArray(r.items) ? r.items : []) {
+  for (const rawItem of tillItems(r.items)) {
     let item: CatalogItem;
     try {
       item = parseCatalogItem(rawItem);
@@ -291,7 +296,10 @@ function posVariants(
   if (rawVariants.length === 0) return { variantAxes: [], variants: [] };
   const axes = (Array.isArray(r.variantAxes) ? r.variantAxes.filter(isRecord) : [])
     .filter((a) => typeof a.key === 'string')
-    .map((a) => ({ key: a.key as string, label: typeof a.label === 'string' ? a.label : (a.key as string) }));
+    .map((a) => ({
+      key: a.key as string,
+      label: typeof a.label === 'string' ? a.label : (a.key as string),
+    }));
   const variants = rawVariants
     .filter((v) => typeof v.id === 'string')
     .map((v): PosVariant & { sortOrder: number } => {
@@ -470,7 +478,9 @@ export function searchPosItems(
   if (!opts.codes) return byName;
   const upper = raw.toUpperCase();
   const exact = findByCode(menu, raw)?.item ?? null;
-  const styled = menu.items.filter((i) => !!i.styleCode && i.styleCode.toUpperCase().startsWith(upper));
+  const styled = menu.items.filter(
+    (i) => !!i.styleCode && i.styleCode.toUpperCase().startsWith(upper),
+  );
   const seen = new Set<string>();
   const out: PosItem[] = [];
   for (const i of [...(exact ? [exact] : []), ...styled, ...byName]) {
@@ -749,10 +759,7 @@ export function parsePosOrder(raw: unknown): PosOrder {
  */
 export function onAccountMinor(order: Pick<PosOrder, 'payments'>): bigint {
   return order.payments
-    .filter(
-      (p) =>
-        isOnAccountMethod(p.method) && p.status !== 'failed' && p.status !== 'cancelled',
-    )
+    .filter((p) => isOnAccountMethod(p.method) && p.status !== 'failed' && p.status !== 'cancelled')
     .reduce((sum, p) => sum + p.amountMinor, 0n);
 }
 
@@ -876,46 +883,48 @@ export interface PosOpenOrder {
 export function parseOpenOrders(raw: unknown): PosOpenOrder[] {
   const list =
     isRecord(raw) && Array.isArray(raw.orders) ? raw.orders : Array.isArray(raw) ? raw : [];
-  return list
-    .flatMap((o): PosOpenOrder[] => {
-      if (!isRecord(o) || typeof o.id !== 'string') return [];
-      const currency = s(o.currency) || 'INR';
-      const pricing = isRecord(o.pricing) ? o.pricing : {};
-      const table = isRecord(o.table) ? o.table : null;
-      const items = Array.isArray(o.items) ? o.items : [];
-      return [
-        {
-          id: o.id,
-          orderNumber: s(o.orderNumber),
-          dailyNumber: dailyOf(o.dailyNumber),
-          orderType: s(o.orderType),
-          status: s(o.status),
-          paymentStatus: s(o.paymentStatus),
-          tableNumber: sn(o.tableNumber) ?? (table ? sn(table.tableNumber) : null),
-          itemCount: items.filter((i) => !isRecord(i) || i.status !== 'cancelled').length,
-          canAddRound: canAddItems({
+  return (
+    list
+      .flatMap((o): PosOpenOrder[] => {
+        if (!isRecord(o) || typeof o.id !== 'string') return [];
+        const currency = s(o.currency) || 'INR';
+        const pricing = isRecord(o.pricing) ? o.pricing : {};
+        const table = isRecord(o.table) ? o.table : null;
+        const items = Array.isArray(o.items) ? o.items : [];
+        return [
+          {
+            id: o.id,
+            orderNumber: s(o.orderNumber),
+            dailyNumber: dailyOf(o.dailyNumber),
+            orderType: s(o.orderType),
             status: s(o.status),
-            items: items.filter(isRecord).map((i) => ({
-              status: s(i.status),
-              readyToServe: i.readyToServe === true,
-            })),
-            invoiced: invoiceIssued({
-              invoiceNumber: sn(o.invoiceNumber),
-              invoicedAt: sn(o.invoicedAt),
-              total: Number(pricing.total ?? 0),
-              paymentStatus: s(o.paymentStatus),
+            paymentStatus: s(o.paymentStatus),
+            tableNumber: sn(o.tableNumber) ?? (table ? sn(table.tableNumber) : null),
+            itemCount: items.filter((i) => !isRecord(i) || i.status !== 'cancelled').length,
+            canAddRound: canAddItems({
+              status: s(o.status),
+              items: items.filter(isRecord).map((i) => ({
+                status: s(i.status),
+                readyToServe: i.readyToServe === true,
+              })),
+              invoiced: invoiceIssued({
+                invoiceNumber: sn(o.invoiceNumber),
+                invoicedAt: sn(o.invoicedAt),
+                total: Number(pricing.total ?? 0),
+                paymentStatus: s(o.paymentStatus),
+              }),
             }),
-          }),
-          createdAt: s(o.createdAt),
-          currency,
-          totalMinor: minorFromApi(pricing.total, currency),
-          balanceDueMinor: minorFromApi(o.balanceDue ?? pricing.total, currency),
-        },
-      ];
-    })
-    // Driven by money due, not kitchen status or a payment label (QA P0-1,
-    // P1-11): a kitchen-done bill with money due stays here until it is paid;
-    // a part-refunded bill with nothing due never shows at ₹0.00.
-    .filter((o) => o.balanceDueMinor > 0n)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+            createdAt: s(o.createdAt),
+            currency,
+            totalMinor: minorFromApi(pricing.total, currency),
+            balanceDueMinor: minorFromApi(o.balanceDue ?? pricing.total, currency),
+          },
+        ];
+      })
+      // Driven by money due, not kitchen status or a payment label (QA P0-1,
+      // P1-11): a kitchen-done bill with money due stays here until it is paid;
+      // a part-refunded bill with nothing due never shows at ₹0.00.
+      .filter((o) => o.balanceDueMinor > 0n)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  );
 }

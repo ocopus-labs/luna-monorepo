@@ -4,7 +4,12 @@ import { defineConfig } from 'tsup';
 // .d.cts so both resolution modes get types.
 export default defineConfig({
   // `browser` is the client-safe entry (no capability manifest, TAURI-01).
-  entry: ['src/index.ts', 'src/browser.ts'],
+  entry: {
+    index: 'src/index.ts',
+    browser: 'src/browser.ts',
+    // RX-71: the starter library's data, its own chunk for the web picker.
+    'starter-library': 'src/starter-library/index.ts',
+  },
   format: ['cjs', 'esm'],
   // tsup injects `baseUrl` into its declaration build, which TypeScript 6
   // deprecates; silence that until tsup stops setting it.

@@ -45,6 +45,7 @@
     type RowAction,
     type TableUrlOptions,
   } from '@ocopus/ui';
+  import { catalogItemNeedsPrice, offersStarterLibrary } from '@ocopus/domain/browser';
   import { noun } from '@ocopus/i18n/nouns';
   import { m } from '@ocopus/i18n/messages';
   import { goto } from '$app/navigation';
@@ -252,8 +253,12 @@
     }
   }
 
+  // RX-71: an item that needs a price goes on the till by getting one, not by a toggle.
   const canToggle = (item: CatalogItem) =>
-    access.toggleAvailability && brand.isSuccess && (!brandIds.has(item.id) || access.editItems);
+    access.toggleAvailability &&
+    brand.isSuccess &&
+    !catalogItemNeedsPrice(item) &&
+    (!brandIds.has(item.id) || access.editItems);
 
   function actionsFor(item: CatalogItem): RowAction[] {
     const own = !brandIds.has(item.id);
@@ -465,13 +470,15 @@
     <Cell
       strong
       value={item.name}
-      tag={!item.isAvailable
-        ? m.catalog_list_tag_hidden()
-        : brandIds.has(item.id)
-          ? m.catalog_brand_item()
-          : kitchen && coverage.get(item.id)?.stockState === 'out'
-            ? m.catalog_out_stock()
-            : null}
+      tag={catalogItemNeedsPrice(item)
+        ? m.catalog_starter_needs_price()
+        : !item.isAvailable
+          ? m.catalog_list_tag_hidden()
+          : brandIds.has(item.id)
+            ? m.catalog_brand_item()
+            : kitchen && coverage.get(item.id)?.stockState === 'out'
+              ? m.catalog_out_stock()
+              : null}
       sub={[
         code,
         variants > 1 ? m.catalog_list_variants_count({ vertical, count: variants }) : null,
@@ -538,6 +545,13 @@
         <Button variant="outline" href="{catalog.tenant}/settings/import?kind=items">
           <Icon name="upload" size={16} />
           {m.import_products_button()}
+        </Button>
+      {/if}
+      {#if access.editItems && offersStarterLibrary( { type: catalog.businessType, currency: catalog.currency } )}
+        <!-- RX-71: common items with HSN and GST filled in. -->
+        <Button variant="outline" href="{catalog.base}/items/starter">
+          <Icon name="template" size={16} />
+          {m.catalog_starter_open()}
         </Button>
       {/if}
       {#if access.editItems && !noCategories}

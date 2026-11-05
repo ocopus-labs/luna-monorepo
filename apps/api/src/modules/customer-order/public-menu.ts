@@ -2,6 +2,7 @@ import type { BusinessId } from '@ocopus/domain';
 import {
   DISH_LIKED_MIN_RATING,
   averageStars,
+  catalogItemNeedsPrice,
   likedPercent,
   wireItemHasVariants,
   menuNameTranslations,
@@ -199,7 +200,8 @@ export function publicMenuCategories(
     onlyItemId?: string;
   } = {},
 ): PublicMenuCategory[] {
-  const all = objects(menu.items);
+  // RX-71: an item waiting for its first price isn't on any guest menu.
+  const all = objects(menu.items).filter((i) => !catalogItemNeedsPrice(i));
   const items =
     opts.onlyItemId === undefined
       ? all
@@ -234,6 +236,8 @@ export function qrMenuCategories(
   stock?: StockView,
 ): PublicMenuCategory[] {
   const items = objects(menu.items)
+    // RX-71: an item waiting for its first price isn't on the menu at all.
+    .filter((item) => !catalogItemNeedsPrice(item))
     // Sold-out items stay, flagged (BE-OO-17); place still refuses them.
     .map((item) => ({
       ...guestItem(item, menu.modifierGroups),

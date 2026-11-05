@@ -293,6 +293,7 @@ export const ERROR_MESSAGES = {
   CATALOG_VERSION_CONFLICT: m.err_catalog_version_conflict,
   CATALOG_ID_COLLISION: m.err_catalog_id_collision,
   CATALOG_CODE_TAKEN: m.err_catalog_code_taken,
+  ITEM_NEEDS_PRICE: m.err_item_needs_price,
   CATALOG_OVERRIDE_LOCKED: m.err_catalog_override_locked,
   CATALOG_PRICE_OUT_OF_BAND: m.err_catalog_price_out_of_band,
   CATALOG_PRICE_ABOVE_MRP: m.err_catalog_price_above_mrp,

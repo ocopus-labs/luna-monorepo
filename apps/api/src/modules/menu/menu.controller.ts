@@ -21,6 +21,7 @@ import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { MenuService } from './menu.service';
+import { MenuStarterLibraryService } from './menu-starter-library.service';
 import {
   CreateMenuItemDto,
   UpdateMenuItemDto,
@@ -40,6 +41,8 @@ import {
   SavePOSLayoutDto,
   MenuImportDto,
   SeedMenuTemplateDto,
+  AddStarterItemsDto,
+  StarterLibraryResultDto,
   CatalogMessageResponseDto,
   CategoriesMutationResponseDto,
   CategoryListResponseDto,
@@ -108,7 +111,10 @@ import {
 export class MenuController {
   private readonly logger = new Logger(MenuController.name);
 
-  constructor(private menuService: MenuService) {}
+  constructor(
+    private menuService: MenuService,
+    private starterLibrary: MenuStarterLibraryService,
+  ) {}
 
   private static ctx(req: Request) {
     return { ipAddress: req.ip, userAgent: req.headers['user-agent'] };
@@ -946,6 +952,37 @@ export class MenuController {
     );
     return {
       message: `Template "${body.template}" seeded successfully`,
+      ...result,
+    };
+  }
+
+  /**
+   * RX-71 (K6): add picked starter-library items (ids + optional prices).
+   * HSN and GST come from `@ocopus/domain`, never the body; unpriced items
+   * are created at ₹0 and hidden until priced.
+   */
+  @Post('starter-library')
+  @HttpCode(HttpStatus.OK)
+  @RequireBusinessFeature('menu', 'services')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  @ApiOkResponse({ type: StarterLibraryResultDto })
+  async addStarterItems(
+    @Param('businessId') businessId: string,
+    @Body() body: AddStarterItemsDto,
+    @Session() session: UserSession,
+  ): Promise<StarterLibraryResultDto> {
+    const result = await this.starterLibrary.add(
+      businessId,
+      session.user.id,
+      body.items,
+    );
+    return {
+      message: `Added ${result.itemsCreated} items from the starter library`,
       ...result,
     };
   }

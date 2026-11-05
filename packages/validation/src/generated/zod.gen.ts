@@ -2899,10 +2899,10 @@ export const zCreateAlterationDto = z.object({
         'length',
         'other',
         'zip',
+        'waist',
         'hem',
         'taper',
         'sleeves',
-        'waist',
         'fitting',
         'buttons'
     ]))
@@ -15664,6 +15664,25 @@ export const zStartTransferDto = z.object({
     email: z.email().max(254)
 });
 
+export const zStarterLibraryPickDto = z.object({
+    id: z.string().max(80).regex(/^[a-z]+\.[a-z0-9-]+$/),
+    price: z.number().gte(0).nullish()
+});
+
+export const zAddStarterItemsDto = z.object({
+    items: z.array(zStarterLibraryPickDto).min(1)
+});
+
+export const zStarterLibraryResultDto = z.object({
+    categoriesCreated: z.number(),
+    itemsCreated: z.number(),
+    message: z.string(),
+    needsPrice: z.number(),
+    skipped: z.number(),
+    variantsCreated: z.number(),
+    version: z.number()
+});
+
 export const zStepUpDto = z.object({
     code: z.string().min(6).max(32)
 });
@@ -17698,10 +17717,10 @@ export const zUpdateAlterationDto = z.object({
         'length',
         'other',
         'zip',
+        'waist',
         'hem',
         'taper',
         'sleeves',
-        'waist',
         'fitting',
         'buttons'
     ])).optional()
@@ -24304,6 +24323,14 @@ export const zMenuControllerSeedTemplatePath = z.object({
 });
 
 export const zMenuControllerSeedTemplateResponse = zMenuSeedResponseDto;
+
+export const zMenuControllerAddStarterItemsBody = zAddStarterItemsDto;
+
+export const zMenuControllerAddStarterItemsPath = z.object({
+    businessId: z.string()
+});
+
+export const zMenuControllerAddStarterItemsResponse = zStarterLibraryResultDto;
 
 export const zMenuVariantControllerStockSummaryPath = z.object({
     businessId: z.string()
