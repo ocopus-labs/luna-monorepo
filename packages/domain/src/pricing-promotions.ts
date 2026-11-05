@@ -175,6 +175,8 @@ export interface PromotionLine {
   menuItemId?: string;
   categoryId?: string;
   variantId?: string;
+  /** RX-70: never matched by any scheme, untargeted ones included. */
+  noSchemes?: boolean;
 }
 
 export interface PromotionResolution {
@@ -197,8 +199,9 @@ const list = (v: readonly string[] | null | undefined): readonly string[] =>
 /** Whether a scheme's target covers a line. */
 export function promotionMatches(
   target: PromotionTarget | null | undefined,
-  line: Pick<PromotionLine, 'menuItemId' | 'categoryId' | 'variantId'>,
+  line: Pick<PromotionLine, 'menuItemId' | 'categoryId' | 'variantId' | 'noSchemes'>,
 ): boolean {
+  if (line.noSchemes) return false;
   const cats = list(target?.categoryIds);
   const items = list(target?.menuItemIds);
   const variants = list(target?.variantIds);

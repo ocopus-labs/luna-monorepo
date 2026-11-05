@@ -65,6 +65,7 @@ describe('fromGuestPath: the reroute table on the guest host', () => {
     ['/w/WaitTok-2', '/waitlist/track/WaitTok-2'],
     ['/b/BookTok3', '/booking/BookTok3'],
     ['/s/StmtTok_4-x', '/statement/StmtTok_4-x'],
+    ['/e/EstTok_4-x', '/estimate/EstTok_4-x'],
     // CX4: the printable receipt under the order tracker.
     ['/track/abc_DEF-123/receipt', '/order/track/abc_DEF-123/receipt'],
   ])('%s → %s', (path, route) => {
@@ -140,6 +141,7 @@ describe('toGuestPath: links handed out on the guest host', () => {
     ['/waitlist/track/tok', '/w/tok'],
     ['/booking/tok', '/b/tok'],
     ['/statement/tok', '/s/tok'],
+    ['/estimate/tok', '/e/tok'],
     ['/order/track/abc/receipt', '/track/abc/receipt'],
     // CX3: the hub is the guest host's root.
     ['/hub', '/'],
@@ -219,6 +221,8 @@ describe('guestHostServes: what renders on the guest host', () => {
     '/(store)/rider/[token]',
     // RX-69: the customer's statement link (`/s/<token>`).
     '/(store)/statement/[token]',
+    // RX-70: an estimate's share link (`/e/<token>`).
+    '/(store)/estimate/[token]',
     '/(public)/maintenance',
     '/(public)/credits',
     '/(public)/privacy',

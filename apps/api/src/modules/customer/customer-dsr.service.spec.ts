@@ -125,6 +125,10 @@ function makeMocks(
       findMany: jest.fn().mockResolvedValue([]),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
+    estimate: {
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     customerReceipt: {
       findMany: jest.fn().mockResolvedValue([]),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -266,6 +270,10 @@ function makeMocks(
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
     alterationTicket: {
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    estimate: {
       findMany: jest.fn().mockResolvedValue([]),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
@@ -479,6 +487,11 @@ describe('CustomerDsrService', () => {
           description: null,
           notifyCustomer: false,
         },
+      });
+      // RX-70: the notes on their estimates and the estimates' links go.
+      expect(tx.estimate.updateMany).toHaveBeenCalledWith({
+        where: { businessId: 'r-1', customerId: 'c-1' },
+        data: { notes: null, shareTokenHash: null, shareExpiresAt: null },
       });
       expect(tx.loyaltyAccount.update).toHaveBeenCalledWith({
         where: { id: 'la-1' },

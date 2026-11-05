@@ -616,6 +616,22 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     // till and order-detail entry points and the ready notice.
     backed: true,
   },
+  {
+    // Lane T (RX-70, M2b, §9 K4): estimates / quotations with their own
+    // number series, a share link and conversion to an order (repriced).
+    // Offered to retail, the services verticals and `other`; never to food
+    // types (they don't quote). Off until the owner turns it on.
+    slug: 'estimates',
+    labels: { default: 'Estimates' },
+    description:
+      'Quotations with their own numbers, a share link and one-tap conversion to a bill',
+    icon: 'FileText',
+    routes: ['/orders/estimates'],
+    sidebarGroup: 'operations',
+    // Small shops quote too (Khazana has it on every paid plan).
+    minimumTier: 'STARTER',
+    backed: true,
+  },
 ];
 
 // ── Business Type Configs ──────────────────────────────────────────────
@@ -750,6 +766,8 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'ai-assistant',
       'coupons',
       'campaigns',
+      // RX-70: estimates / quotations.
+      'estimates',
     ],
     defaultExtras: ['appointments', 'services'],
     freeExtraSlots: 2,
@@ -767,6 +785,8 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'ai-assistant',
       'coupons',
       'campaigns',
+      // RX-70: estimates / quotations.
+      'estimates',
     ],
     defaultExtras: ['appointments', 'services'],
     freeExtraSlots: 2,
@@ -806,6 +826,8 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'ai-assistant',
       'coupons',
       'campaigns',
+      // RX-70: estimates / quotations.
+      'estimates',
     ],
     defaultExtras: ['appointments', 'services'],
     freeExtraSlots: 2,
@@ -860,6 +882,8 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'einvoice',
       'promotions',
       'alterations',
+      // RX-70: estimates / quotations.
+      'estimates',
     ],
     defaultExtras: ['inventory', 'menu'],
     freeExtraSlots: 2,
@@ -883,6 +907,8 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'ai-assistant',
       'coupons',
       'campaigns',
+      // RX-70: estimates / quotations.
+      'estimates',
     ],
     defaultExtras: [],
     freeExtraSlots: 2,

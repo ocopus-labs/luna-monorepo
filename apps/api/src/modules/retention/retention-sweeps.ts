@@ -767,3 +767,37 @@ export async function sweepStatementLinks(
   );
   return result('statement-links', opts, o);
 }
+
+// ── Estimate details: walk-in names, notes and links cleared (RX-70) ──
+
+/**
+ * `estimates.walk_in_name` / `notes` (sealed: a walk-in's name, staff's free
+ * text) and the public link (`share_token_hash`, `share_expires_at`) are
+ * cleared `estimateDetailDays` after the estimate's validity date (a
+ * business date). The estimate row (number, lines, totals, the order it
+ * became) stays.
+ */
+export async function sweepEstimateDetails(
+  db: Db,
+  now: Date,
+  opts: SweepOptions,
+): Promise<SweepResult> {
+  const cutDay = daysBefore(now, RETENTION.estimateDetailDays)
+    .toISOString()
+    .slice(0, 10);
+  const due = Prisma.sql`"valid_until" < ${cutDay}::date
+    AND ("walk_in_name" IS NOT NULL OR "notes" IS NOT NULL OR "share_token_hash" IS NOT NULL)`;
+  const o = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "estimates" WHERE ${due}`,
+      ),
+    (limit) => db.$executeRaw`
+      UPDATE "estimates" SET "walk_in_name" = NULL, "notes" = NULL,
+        "share_token_hash" = NULL, "share_expires_at" = NULL
+      WHERE "id" IN (SELECT "id" FROM "estimates" WHERE ${due} LIMIT ${limit})`,
+  );
+  return result('estimate-details', opts, o);
+}

@@ -182,6 +182,7 @@ export * from './orders/gateway-attempt';
 export * from './orders/refund-attempts';
 export * from './orders/returns';
 export * from './orders/alterations';
+export * from './orders/estimates';
 export * from './orders/prefs';
 export * from './realtime/socket-manager';
 export * from './realtime/orders-socket';

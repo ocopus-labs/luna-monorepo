@@ -201,6 +201,8 @@ export const READ_CLASSES: readonly (readonly [readonly string[], ReadPolicy])[]
   [['biz', '*', 'stored-value', '**'], { class: 'C' }],
   // RX-49: alteration tickets carry a customer's measurements and notes.
   [['biz', '*', 'alterations', '**'], { class: 'C' }],
+  // RX-70: estimates carry customer names; never kept on a device.
+  [['biz', '*', 'estimates', '**'], { class: 'C' }],
   // RX-47: reorder suggestions name other outlets (warehouses) and their on hand.
   [['biz', '*', 'inventory', 'replenishment', '**'], { class: 'C' }],
   [['biz', '*', 'purchasing', '**'], { class: 'C' }],

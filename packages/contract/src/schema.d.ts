@@ -4697,6 +4697,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/estimates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EstimateController_list"];
+        put?: never;
+        post: operations["EstimateController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/estimates/price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The editor's live pricing (the till's engine; nothing saved). */
+        post: operations["EstimateController_price"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/estimates/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EstimateController_settings"];
+        put: operations["EstimateController_updateSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/estimates/{estimateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EstimateController_get"];
+        put?: never;
+        post?: never;
+        delete: operations["EstimateController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["EstimateController_update"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/estimates/{estimateId}/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EstimateController_convert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/estimates/{estimateId}/convert/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Each line then and now, before converting. */
+        post: operations["EstimateController_convertPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/estimates/{estimateId}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EstimateController_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/estimates/{estimateId}/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new public link (the old one stops working) and the share text. */
+        post: operations["EstimateController_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/estimates/{estimateId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark it sent, accepted or declined. */
+        post: operations["EstimateController_status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/expenses": {
         parameters: {
             query?: never;
@@ -14739,6 +14887,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/estimate/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EstimatePublicController_estimate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/notifications/unsubscribe/{token}": {
         parameters: {
             query?: never;
@@ -19606,6 +19770,14 @@ export interface components {
             /** Format: uri */
             website?: string;
         };
+        ConvertEstimateDto: {
+            /** @description Leave the hand-typed lines off the order (else 409 `ESTIMATE_MANUAL_LINES`). */
+            dropManualLines?: boolean;
+            /** @description The order total the preview showed; a different total now is a 409 `ESTIMATE_REPRICED`. */
+            expectedTotal: number;
+            /** @description Sell lines the stock says are out (after the 409 `ITEM_OUT_OF_STOCK`). */
+            stockOverride?: boolean;
+        };
         CorrectClockShiftDto: {
             clockInAt?: string;
             clockOutAt?: string;
@@ -20050,6 +20222,21 @@ export interface components {
             name: string;
             phone: string;
             vehicleType?: string;
+        };
+        CreateEstimateDto: {
+            /**
+             * Format: uuid
+             * @description The per-business customer (id only). Or `walkInName`, never both.
+             */
+            customerId?: string;
+            discount?: components["schemas"]["EstimateDiscountDto"];
+            /** @description Business date; default today. */
+            issuedOn?: string;
+            lines: components["schemas"]["EstimateLineInputDto"][];
+            notes?: string;
+            /** @description Last valid day (business date); default from Settings › Estimates. */
+            validUntil?: string;
+            walkInName?: string;
         };
         CreateExpenseCategoryDto: {
             color: string;
@@ -22681,6 +22868,239 @@ export interface components {
             /** @description Orders whose invoice kept the recipient's name and address (CGST Rule 46). */
             statutoryInvoicesKept: number;
             waitlist: number;
+        };
+        EstimateAbilitiesDto: {
+            convert: boolean;
+            create: boolean;
+            delete: boolean;
+            /** @description Totals across estimates (the funnel's value). STAFF never. */
+            seeTotals: boolean;
+            settings: boolean;
+        };
+        EstimateConvertLineDto: {
+            /** @description On the estimate. */
+            before: string;
+            beforeUnit: string;
+            /** @enum {string} */
+            change: "same" | "up" | "down" | "unavailable" | "manual";
+            lineIndex: number;
+            name: string;
+            /** @description Today; null when it won't be on the order. */
+            now: string | null;
+            nowUnit: string | null;
+            quantity: number;
+        };
+        EstimateConvertPreviewDto: {
+            /** @description Any line priced differently from the estimate. */
+            changed: boolean;
+            currency: string;
+            /** @description The estimate's total. */
+            estimateTotal: string;
+            expired: boolean;
+            lines: components["schemas"]["EstimateConvertLineDto"][];
+            manualLines: number;
+            /** @description What the order will total today (send as `expectedTotal`). */
+            orderTotal: string;
+            totals: components["schemas"]["EstimateTotalsDto"];
+            unavailableLines: number;
+        };
+        EstimateConvertResponseDto: {
+            estimate: components["schemas"]["EstimateDetailDto"];
+            orderId: string;
+            orderNumber: string;
+        };
+        EstimateDeleteResponseDto: {
+            deleted: boolean;
+        };
+        EstimateDetailDto: {
+            acceptedAt: string | null;
+            can: components["schemas"]["EstimateAbilitiesDto"];
+            convertedAt: string | null;
+            convertedOrderId: string | null;
+            createdAt: string;
+            createdBy: string;
+            currency: string;
+            /** @description Days to the validity date from today (negative once past). */
+            daysLeft: number;
+            declinedAt: string | null;
+            discount: components["schemas"]["EstimateDiscountDto"] | null;
+            /** @description Editable in its status (draft or sent). */
+            editable: boolean;
+            financialYear: string;
+            id: string;
+            issuedOn: string;
+            lineCount: number;
+            lines: components["schemas"]["EstimateLineDto"][];
+            notes: string | null;
+            number: string;
+            order: components["schemas"]["EstimateOrderLinkDto"] | null;
+            party: components["schemas"]["EstimatePartyDto"];
+            sentAt: string | null;
+            /** @description A live public link exists until then (the URL itself is shown only when shared). */
+            shareExpiresAt: string | null;
+            /** @enum {string} */
+            status: "draft" | "sent" | "accepted" | "declined" | "expired" | "converted";
+            /** @description Null when the caller may not see money totals beyond their own (STAFF on another's: never listed). */
+            total: string | null;
+            totals: components["schemas"]["EstimateTotalsDto"];
+            validUntil: string;
+        };
+        EstimateDiscountDto: {
+            /** @enum {string} */
+            type: "fixed" | "percentage";
+            value: number;
+        };
+        EstimateFunnelDto: {
+            accepted: number;
+            converted: number;
+            /** @description Converted value this list window (MANAGER+ and ACCOUNTANT only). */
+            convertedValue: string | null;
+            declined: number;
+            /** @description Ever accepted (accepted or converted). */
+            everAccepted: number;
+            /** @description Ever sent to the customer (sent, then accepted, declined or converted). */
+            everSent: number;
+            expired: number;
+            /** @description Every estimate made (the funnel's first step). */
+            made: number;
+            open: number;
+            openValue: string | null;
+            sent: number;
+        };
+        EstimateLineDiscountDto: {
+            /** @enum {string} */
+            type: "fixed" | "percentage";
+            value: number;
+        };
+        EstimateLineDto: {
+            /** @description quantity × unit price. */
+            amount: string;
+            discount: components["schemas"]["EstimateLineDiscountDto"] | null;
+            /** @description What the line's own discount and any scheme take off. */
+            discountAmount: string;
+            /** @enum {string} */
+            kind: "catalog" | "manual";
+            lineIndex: number;
+            menuItemId: string | null;
+            name: string;
+            promotionName: string | null;
+            quantity: number;
+            taxCode: string | null;
+            /** @description The GST rate charged (rate rules applied). */
+            taxRate: number;
+            /** @description One unit, before discounts. */
+            unitPrice: string;
+            variantId: string | null;
+        };
+        EstimateLineInputDto: {
+            discount?: components["schemas"]["EstimateLineDiscountDto"];
+            /** @enum {string} */
+            kind: "catalog" | "manual";
+            /** @description `catalog`: the catalog item. */
+            menuItemId?: string;
+            /** @description `manual`: what it is. */
+            name?: string;
+            quantity: number;
+            /** @description `manual`: HSN/SAC, 4–8 digits. */
+            taxCode?: string;
+            /** @description `manual`: GST percent (0–100); under a flat rate the business's own rate is used. */
+            taxRate?: number;
+            /** @description `manual`: the price of one, as the business prices (with or without tax). */
+            unitPrice?: number;
+            /** @description `catalog`: the variant, required when the item has variants. */
+            variantId?: string;
+        };
+        EstimateListResponseDto: {
+            can: components["schemas"]["EstimateAbilitiesDto"];
+            currency: string;
+            estimates: components["schemas"]["EstimateSummaryDto"][];
+            funnel: components["schemas"]["EstimateFunnelDto"];
+            today: string;
+            total: number;
+        };
+        EstimateOrderLinkDto: {
+            id: string;
+            orderNumber: string;
+            status: string;
+        };
+        EstimatePartyDto: {
+            customerId: string | null;
+            /** @description The customer's or the walk-in's name. */
+            name: string | null;
+            /** @description The customer's phone, last four digits only. */
+            phoneLast4: string | null;
+            walkIn: boolean;
+        };
+        EstimatePriceResponseDto: {
+            currency: string;
+            lines: components["schemas"]["EstimateLineDto"][];
+            totals: components["schemas"]["EstimateTotalsDto"];
+        };
+        EstimateResponseDto: {
+            estimate: components["schemas"]["EstimateDetailDto"];
+        };
+        EstimateSettingsResponseDto: {
+            /** @description The next number as it would print now (not reserved). */
+            nextNumber: string;
+            prefix: string;
+            staffCanCreate: boolean;
+            validityDays: number;
+        };
+        EstimateShareResponseDto: {
+            estimate: components["schemas"]["EstimateDetailDto"];
+            expiresAt: string;
+            /** @description A message for WhatsApp / SMS / copy (no contact details). */
+            text: string;
+            /** @description `/e/<token>` on the guest host. Shown once; a new share replaces it. */
+            url: string;
+        };
+        EstimateStatusDto: {
+            /** @enum {string} */
+            status: "sent" | "accepted" | "declined";
+        };
+        EstimateSummaryDto: {
+            convertedOrderId: string | null;
+            createdAt: string;
+            createdBy: string;
+            currency: string;
+            /** @description Days to the validity date from today (negative once past). */
+            daysLeft: number;
+            id: string;
+            issuedOn: string;
+            lineCount: number;
+            number: string;
+            party: components["schemas"]["EstimatePartyDto"];
+            /** @enum {string} */
+            status: "draft" | "sent" | "accepted" | "declined" | "expired" | "converted";
+            /** @description Null when the caller may not see money totals beyond their own (STAFF on another's: never listed). */
+            total: string | null;
+            validUntil: string;
+        };
+        EstimateTaxRateDto: {
+            rate: number;
+            tax: string;
+            taxableValue: string;
+        };
+        EstimateTotalsDto: {
+            /** @description The bill discount. */
+            billDiscount: string;
+            /** @description Σ line amounts before any discount. */
+            gross: string;
+            /** @description Line discounts and schemes. */
+            lineDiscounts: string;
+            /** @description After every discount (the engine's subtotal less the bill discount). */
+            net: string;
+            /** @description Prices include the tax (the tax is inside the total, shown for information). */
+            pricesIncludeTax: boolean;
+            tax: string;
+            /** @description CGST/SGST/IGST/… totals. */
+            taxHeads: {
+                [key: string]: string;
+            };
+            taxRates: components["schemas"]["EstimateTaxRateDto"][];
+            /** @description No tax regime: no GST lines. */
+            taxRegime: string | null;
+            total: string;
         };
         EwayBillCancelBodyDto: {
             cancelRmrk: string;
@@ -29360,6 +29780,12 @@ export interface components {
         PreviewSegmentDto: {
             rules: components["schemas"]["SegmentRulesDto"];
         };
+        PriceEstimateDto: {
+            /** Format: uuid */
+            customerId?: string;
+            discount?: components["schemas"]["EstimateDiscountDto"];
+            lines: components["schemas"]["EstimateLineInputDto"][];
+        };
         PrivacyRequestClockDto: {
             alertAt: string | null;
             daysRemaining: number | null;
@@ -29767,6 +30193,35 @@ export interface components {
         PublicBookingPartyDto: {
             max: number;
             min: number;
+        };
+        PublicEstimateBusinessDto: {
+            addressLines: string[];
+            gstin: string | null;
+            logo: string | null;
+            name: string;
+        };
+        PublicEstimateDto: {
+            business: components["schemas"]["PublicEstimateBusinessDto"];
+            currency: string;
+            /** @description The customer's or walk-in's name; never contact details. */
+            customerName: string | null;
+            issuedOn: string;
+            lines: components["schemas"]["PublicEstimateLineDto"][];
+            notes: string | null;
+            number: string;
+            /** @enum {string} */
+            status: "draft" | "sent" | "accepted" | "declined" | "expired" | "converted";
+            totals: components["schemas"]["EstimateTotalsDto"];
+            validUntil: string;
+        };
+        PublicEstimateLineDto: {
+            amount: string;
+            discountAmount: string;
+            name: string;
+            quantity: number;
+            taxCode: string | null;
+            taxRate: number;
+            unitPrice: string;
         };
         PublicReviewListResponseDto: {
             /** @description The owner shows reviews publicly (`storefront.reviews.public`). */
@@ -35080,6 +35535,26 @@ export interface components {
             overdueDays: number;
             quietEnd: string;
             quietStart: string;
+        };
+        UpdateEstimateDto: {
+            /**
+             * Format: uuid
+             * @description The per-business customer (id only). Or `walkInName`, never both.
+             */
+            customerId?: string;
+            discount?: components["schemas"]["EstimateDiscountDto"];
+            /** @description Business date; default today. */
+            issuedOn?: string;
+            lines?: components["schemas"]["EstimateLineInputDto"][];
+            notes?: string;
+            /** @description Last valid day (business date); default from Settings › Estimates. */
+            validUntil?: string;
+            walkInName?: string;
+        };
+        UpdateEstimateSettingsDto: {
+            prefix?: string;
+            staffCanCreate?: boolean;
+            validityDays?: number;
         };
         UpdateExpenseCategoryDto: {
             color?: string;
@@ -44498,6 +44973,321 @@ export interface operations {
             };
         };
     };
+    EstimateController_list: {
+        parameters: {
+            query?: {
+                status?: "expired" | "sent" | "draft" | "accepted" | "converted" | "declined";
+                customerId?: string;
+                /** @description The order an estimate became (the order page's link back). */
+                orderId?: string;
+                expiry?: "expired" | "expiring";
+                /** @description The number, or part of it. */
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimateListResponseDto"];
+                };
+            };
+        };
+    };
+    EstimateController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEstimateDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimateResponseDto"];
+                };
+            };
+        };
+    };
+    EstimateController_price: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceEstimateDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimatePriceResponseDto"];
+                };
+            };
+        };
+    };
+    EstimateController_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimateSettingsResponseDto"];
+                };
+            };
+        };
+    };
+    EstimateController_updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEstimateSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimateSettingsResponseDto"];
+                };
+            };
+        };
+    };
+    EstimateController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                estimateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimateResponseDto"];
+                };
+            };
+        };
+    };
+    EstimateController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                estimateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimateDeleteResponseDto"];
+                };
+            };
+        };
+    };
+    EstimateController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                estimateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEstimateDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimateResponseDto"];
+                };
+            };
+        };
+    };
+    EstimateController_convert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                estimateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConvertEstimateDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimateConvertResponseDto"];
+                };
+            };
+        };
+    };
+    EstimateController_convertPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                estimateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimateConvertPreviewDto"];
+                };
+            };
+        };
+    };
+    EstimateController_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                estimateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    EstimateController_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                estimateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimateShareResponseDto"];
+                };
+            };
+        };
+    };
+    EstimateController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                estimateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EstimateStatusDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimateResponseDto"];
+                };
+            };
+        };
+    };
     ExpenseController_findAll: {
         parameters: {
             query?: {
@@ -44968,7 +45758,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "purchasing" | "stock-transfers" | "accounting-ledgers" | "einvoice" | "promotions" | "alterations";
+                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "purchasing" | "stock-transfers" | "accounting-ledgers" | "einvoice" | "promotions" | "alterations" | "estimates";
                 };
             };
         };
@@ -44994,7 +45784,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "purchasing" | "stock-transfers" | "accounting-ledgers" | "einvoice" | "promotions" | "alterations";
+                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "purchasing" | "stock-transfers" | "accounting-ledgers" | "einvoice" | "promotions" | "alterations" | "estimates";
                 };
             };
         };
@@ -61591,6 +62381,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    EstimatePublicController_estimate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicEstimateDto"];
+                };
             };
         };
     };

@@ -161,6 +161,14 @@ export function guestStatementUrl(token: string): string {
   return `${guestOrigin()}${guestOriginConfigured() ? '/s/' : '/statement/'}${encodeURIComponent(token)}`;
 }
 
+/**
+ * An estimate's public link (RX-70): `/e/<token>` on the guest host, else
+ * the app's `/estimate/<token>`.
+ */
+export function guestEstimateUrl(token: string): string {
+  return `${guestOrigin()}${guestOriginConfigured() ? '/e/' : '/estimate/'}${encodeURIComponent(token)}`;
+}
+
 /** The printable receipt / tax invoice behind a tracking token (CX4 page). */
 export function guestReceiptUrl(token: string): string {
   return `${guestTrackUrl(token)}/receipt`;

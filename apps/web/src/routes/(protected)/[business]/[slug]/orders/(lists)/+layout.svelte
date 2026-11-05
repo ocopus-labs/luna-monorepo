@@ -104,6 +104,16 @@
       label: m.orders_tab_completed(),
       current: path === `${base}/completed`,
     },
+    // RX-70: estimates / quotations (`estimates` on).
+    ...(orders.access.estimatesRead
+      ? [
+          {
+            href: `${base}/estimates`,
+            label: m.orders_tab_estimates(),
+            current: path === `${base}/estimates`,
+          },
+        ]
+      : []),
     // ORD-4/5: returns and exchanges (MANAGER+).
     ...(orders.access.returnsRead
       ? [

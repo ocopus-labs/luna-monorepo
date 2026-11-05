@@ -24,6 +24,7 @@ import {
   sweepBookingTrackers,
   sweepCatalogLeftovers,
   sweepAlterationDetails,
+  sweepEstimateDetails,
   sweepStatementLinks,
   sweepGuestReviews,
   sweepNotificationLogs,
@@ -149,6 +150,8 @@ export class RetentionService implements OnModuleInit {
         return sweepCatalogLeftovers(db, now, opts);
       case 'alteration-details':
         return sweepAlterationDetails(db, now, opts);
+      case 'estimate-details':
+        return sweepEstimateDetails(db, now, opts);
       case 'statement-links':
         return sweepStatementLinks(db, now, opts);
     }

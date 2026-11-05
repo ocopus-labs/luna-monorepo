@@ -121,6 +121,8 @@ export const handle: Handle = async ({ event, resolve }) => {
     routeId === '/(store)/booking/[token]' ||
     // RX-69: the customer's statement link (`/s/<token>`, `/statement/<token>`).
     routeId === '/(store)/statement/[token]' ||
+    // RX-70: an estimate's share link (`/e/<token>`, `/estimate/<token>`).
+    routeId === '/(store)/estimate/[token]' ||
     path.startsWith('/unsubscribe/') ||
     // The emailed data-export link (its token is in the fragment, but the
     // page still sends no referrer and isn't indexed).

@@ -30,6 +30,7 @@ import {
 } from 'src/lib/retention';
 import { roundMoney } from 'src/lib/payments/order-payment.util';
 import { parseSealedMeasurements } from 'src/lib/alterations';
+import { eraseEstimateDetails, exportEstimates } from 'src/lib/estimates';
 import {
   exportDuesReminders,
   revokeStatementLinks,
@@ -568,6 +569,8 @@ export class CustomerDsrService {
       alterations: alterations.map(alterationExportRow),
       // RX-69: dues reminders and statement links (ids, dates, amounts).
       ...(await exportDuesReminders(this.prisma, businessId, customerId)),
+      // RX-70: their estimates (number, dates, lines, total, notes opened).
+      ...(await exportEstimates(this.prisma, businessId, customerId)),
       marketingEmails: sends.map((r) => ({
         campaign: r.campaign.name,
         status: r.status,
@@ -722,6 +725,8 @@ export class CustomerDsrService {
         });
         // RX-69: their statement links stop answering.
         await revokeStatementLinks(tx, { businessId, customerId }, 'erased');
+        // RX-70: the notes on their estimates and the estimates' links go.
+        await eraseEstimateDetails(tx, { businessId, customerId });
         await eraseCustomerPii(
           tx,
           { businessId, customerIds: [customerId] },

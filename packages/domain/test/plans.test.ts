@@ -71,6 +71,8 @@ const EXPECTED_TIER: Record<string, FeatureTier> = {
   einvoice: 'PRO',
   promotions: 'GROWTH',
   alterations: 'GROWTH',
+  // RX-70 (M2b, §9 K4): small shops quote too.
+  estimates: 'STARTER',
 };
 
 describe('tier ordering', () => {
