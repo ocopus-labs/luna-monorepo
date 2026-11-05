@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/require-await, @typescript-eslint/no-unused-vars -- hand-built prisma mocks are untyped */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/require-await, @typescript-eslint/no-unused-vars -- hand-built prisma mocks are untyped */
 import { Prisma } from '@prisma/client';
 import {
   DUES_REMINDER_DEFAULTS,
@@ -200,7 +200,10 @@ describe('lastRemindedAt / loadReminderSettings', () => {
       },
       receivableReminderSettings: { findUnique: jest.fn() },
     };
-    const m = await lastRemindedAt(db as any, 'b-1', ['c-1', 'c-2']);
+    const m = await lastRemindedAt({ db: db as any, businessId: 'b-1' }, [
+      'c-1',
+      'c-2',
+    ]);
     expect([...m.entries()]).toEqual([['c-1', at]]);
     const args = db.receivableReminder.groupBy.mock.calls[0][0];
     expect(args.where).toEqual({
@@ -208,7 +211,9 @@ describe('lastRemindedAt / loadReminderSettings', () => {
       customerId: { in: ['c-1', 'c-2'] },
       status: { in: ['pending', 'sent', 'suppressed'] },
     });
-    expect(await lastRemindedAt(db as any, 'b-1', [])).toEqual(new Map());
+    expect(
+      await lastRemindedAt({ db: db as any, businessId: 'b-1' }, []),
+    ).toEqual(new Map());
     expect(db.receivableReminder.groupBy).toHaveBeenCalledTimes(1);
   });
 
@@ -218,7 +223,9 @@ describe('lastRemindedAt / loadReminderSettings', () => {
         findUnique: jest.fn(async (..._a: any[]) => null),
       },
     };
-    expect(await loadReminderSettings(db as any, 'b-1')).toEqual({
+    expect(
+      await loadReminderSettings({ db: db as any, businessId: 'b-1' }),
+    ).toEqual({
       ...DUES_REMINDER_DEFAULTS,
       version: 0,
     });

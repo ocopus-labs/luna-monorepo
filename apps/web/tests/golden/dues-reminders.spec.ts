@@ -61,7 +61,10 @@ async function shoot(page: Page, name: string, widths: number[] = [1280, 800]): 
     // The theme is applied once at load (app.html); flip it in place so an
     // open dialog stays open.
     await page.emulateMedia({ colorScheme: scheme });
-    await page.evaluate((dark) => document.documentElement.classList.toggle('dark', dark), scheme === 'dark');
+    await page.evaluate(
+      (dark) => document.documentElement.classList.toggle('dark', dark),
+      scheme === 'dark',
+    );
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 });
       await settle(page);
@@ -95,7 +98,12 @@ test.beforeAll(async () => {
     creditDays: 7,
   });
   const items = [
-    { menuItemId: ids['Basmati rice 5 kg'], name: 'Basmati rice 5 kg', quantity: 2, basePrice: 640 },
+    {
+      menuItemId: ids['Basmati rice 5 kg'],
+      name: 'Basmati rice 5 kg',
+      quantity: 2,
+      basePrice: 640,
+    },
   ];
   const quote = await host.call<{ pricing: { total: number } }>('POST', `${biz}/orders/quote`, {
     orderType: 'counter',
@@ -137,20 +145,29 @@ test.beforeAll(async () => {
   });
 });
 
-test('dues reminders: preview and send by hand, the log, the schedule, the statement link', async ({
-  page,
-  browser,
-}) => {
-  test.setTimeout(300_000);
-  const problems = watchConsole(page);
+// One signed-in owner page carries the walk through 2–4 (serial).
+let page: Page;
+let problems: string[] = [];
+const name = () => `Sharma Traders ${run}`;
+
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(120_000);
+  page = await browser.newPage();
+  problems = watchConsole(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInAs(page, host.email);
-  const name = `Sharma Traders ${run}`;
+});
 
+test.afterAll(async () => {
+  await page?.close();
+});
+
+test('dues reminders: Receivables lists the late customer; the preview masks the address', async () => {
+  test.setTimeout(300_000);
   // 2. Finance › Receivables › Due a reminder.
   await openPage(page, host, '/receivables?filter=remind');
   await expect(page.getByRole('heading', { level: 1, name: 'Receivables' })).toBeVisible();
-  const row = page.getByRole('row').filter({ hasText: name });
+  const row = page.getByRole('row').filter({ hasText: name() });
   await expect(row).toContainText('Due a reminder');
   await shoot(page, '1-receivables');
   await row.getByRole('checkbox').check();
@@ -162,8 +179,12 @@ test('dues reminders: preview and send by hand, the log, the schedule, the state
   await expect(preview).not.toContainText(email);
   await expectNoA11yViolations(page);
   await shoot(page, '2-preview');
+});
 
+test('dues reminders: send by hand records one manual reminder at the balance', async () => {
+  test.setTimeout(300_000);
   // 3. Send (MAIL_DELIVERY=off on this API: nothing leaves).
+  const preview = page.locator('[data-dues-preview]');
   await preview.getByRole('button', { name: 'Send to 1 customer' }).click();
   await expect(page.getByText('Reminder sent to 1 customer')).toBeVisible();
   const rows = await db((c) =>
@@ -175,14 +196,20 @@ test('dues reminders: preview and send by hand, the log, the schedule, the state
   expect(rows.rows).toHaveLength(1);
   expect(rows.rows[0].trigger).toBe('manual');
   expect(Number(rows.rows[0].balance)).toBe(total);
+});
 
+test('dues reminders: the account shows the reminder log', async () => {
+  test.setTimeout(300_000);
   await openPage(page, host, `/receivables/${customerId}`);
   const log = page.locator('[data-dues-log]');
   await expect(log).toContainText('Sent by');
   await expectNoA11yViolations(page);
   await log.scrollIntoViewIfNeeded();
   await shoot(page, '3-reminder-log');
+});
 
+test('dues reminders: the schedule opens off', async () => {
+  test.setTimeout(300_000);
   // 4. The schedule: off until the business turns it on.
   await openPage(page, host, '/receivables');
   await page.locator('[data-dues-schedule-open]').click();
@@ -193,8 +220,10 @@ test('dues reminders: preview and send by hand, the log, the schedule, the state
   await expectNoA11yViolations(page);
   await shoot(page, '4-schedule-settings');
   await settings.getByRole('button', { name: 'Cancel' }).click();
+});
 
-  // 5. A statement link opens without a login.
+/** A statement link with a known token (the sent one's is only in the email). */
+async function seedStatementLink(): Promise<string> {
   const token = randomBytes(32).toString('base64url');
   await db((c) =>
     c.query(
@@ -203,6 +232,13 @@ test('dues reminders: preview and send by hand, the log, the schedule, the state
       [host.business.id, customerId, createHash('sha256').update(token).digest('hex')],
     ),
   );
+  return token;
+}
+
+test('dues reminders: a statement link opens without a login', async ({ browser }) => {
+  test.setTimeout(300_000);
+  // 5. A statement link opens without a login.
+  const token = await seedStatementLink();
   const guest = await browser.newContext({ locale: 'en-IN', reducedMotion: 'reduce' });
   const gp = await guest.newPage();
   await gp.setViewportSize({ width: 1280, height: 900 });

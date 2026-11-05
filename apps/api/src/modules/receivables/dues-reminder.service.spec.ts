@@ -69,9 +69,11 @@ interface Opts {
   updateCount?: number;
 }
 
-function setup(o: Opts = {}) {
-  const log: string[] = [];
-  const tx = {
+type Log = string[];
+
+/** The transaction client: the claim's row lock, the reminder row, the schedule. */
+function makeTx(o: Opts, log: Log) {
+  return {
     // The claim locks the customer's row (FOR UPDATE) first.
     $queryRaw: jest.fn(async (..._a: any[]) => [
       { id: 'c-1', status: 'active', credit_limit: null, credit_days: 0 },
@@ -96,7 +98,12 @@ function setup(o: Opts = {}) {
     },
     auditLog: { create: jest.fn(async (..._a: any[]) => ({})) },
   };
-  const prisma = {
+}
+
+type Tx = ReturnType<typeof makeTx>;
+
+function makePrisma(o: Opts, log: Log, tx: Tx) {
+  return {
     receivableReminderSettings: {
       findUnique: jest.fn(async (..._a: any[]) => o.settingsRow ?? null),
     },
@@ -117,7 +124,7 @@ function setup(o: Opts = {}) {
       }),
     },
     auditLog: { create: jest.fn(async (..._a: any[]) => ({})) },
-    $transaction: jest.fn(async (cb: (t: typeof tx) => unknown) => {
+    $transaction: jest.fn(async (cb: (t: Tx) => unknown) => {
       log.push('tx:begin');
       if (o.txThrows) throw o.txThrows;
       const r = await cb(tx);
@@ -125,7 +132,10 @@ function setup(o: Opts = {}) {
       return r;
     }),
   };
-  const receivables = {
+}
+
+function makeReceivables(o: Opts) {
+  return {
     summariesOf: jest.fn(async (_b: string, ids: string[] | null) => ({
       summaries: new Map(
         Object.entries(
@@ -140,7 +150,10 @@ function setup(o: Opts = {}) {
       today: '2026-11-05',
     })),
   };
-  const links = {
+}
+
+function makeLinks(log: Log, tx: Tx) {
+  return {
     issue: jest.fn(async (t: unknown, _p: any) => {
       log.push(t === tx ? 'tx:link.issue' : 'NOT-TX:link.issue');
       return {
@@ -150,7 +163,10 @@ function setup(o: Opts = {}) {
       };
     }),
   };
-  const sender = {
+}
+
+function makeSender(o: Opts, log: Log) {
+  return {
     recipient: jest.fn(async (_b: string, id: string) => {
       if (typeof o.recipient === 'function') return o.recipient(id);
       return o.recipient === null ? null : target(o.recipient ?? {});
@@ -167,6 +183,15 @@ function setup(o: Opts = {}) {
     }),
     channelAvailable: jest.fn((c: string) => c === 'email'),
   };
+}
+
+function setup(o: Opts = {}) {
+  const log: Log = [];
+  const tx = makeTx(o, log);
+  const prisma = makePrisma(o, log, tx);
+  const receivables = makeReceivables(o);
+  const links = makeLinks(log, tx);
+  const sender = makeSender(o, log);
   const service = new DuesReminderService(
     prisma as any,
     receivables as any,

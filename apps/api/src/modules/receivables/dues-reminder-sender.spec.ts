@@ -90,8 +90,9 @@ interface Opts {
   noNotifications?: boolean;
 }
 
-function setup(o: Opts = {}) {
-  const prisma = {
+/** The business row the copy names (null = gone). */
+function businessTable(o: Opts) {
+  return {
     business: {
       findUnique: jest.fn(async (..._a: any[]) =>
         o.business === null
@@ -105,6 +106,12 @@ function setup(o: Opts = {}) {
             },
       ),
     },
+  };
+}
+
+/** The customer's encrypted contact and their unsubscribes. */
+function customerTables(o: Opts) {
+  return {
     customer: {
       findFirst: jest.fn(async (..._a: any[]) =>
         o.customer === null
@@ -126,6 +133,12 @@ function setup(o: Opts = {}) {
           : [],
       ),
     },
+  };
+}
+
+/** The reminder row and its statement link. */
+function reminderTables(o: Opts) {
+  return {
     receivableReminder: {
       findFirst: jest.fn(async (..._a: any[]) =>
         o.reminder === null
@@ -146,6 +159,10 @@ function setup(o: Opts = {}) {
       ),
     },
   };
+}
+
+/** Mail, SMS and WhatsApp, each answering per the options. */
+function outlets(o: Opts) {
   const mail = {
     sendGuestNotice: jest.fn(async (..._a: any[]) => ({
       success: !o.mailFails,
@@ -158,6 +175,16 @@ function setup(o: Opts = {}) {
   const channels = {
     sendWhatsapp: jest.fn(async (..._a: any[]) => o.whatsapp ?? 'sent'),
   };
+  return { mail, notifications, channels };
+}
+
+function setup(o: Opts = {}) {
+  const prisma = {
+    ...businessTable(o),
+    ...customerTables(o),
+    ...reminderTables(o),
+  };
+  const { mail, notifications, channels } = outlets(o);
   const registry = { register: jest.fn() };
   const sender = new DuesReminderSender(
     prisma as any,
@@ -423,7 +450,12 @@ describe('DuesReminderSender.send', () => {
         env: { ...SMS_ON, ...WA_ON },
         whatsapp,
       });
-      const out = await sender.send(B, target(), ['sms', 'whatsapp'], message());
+      const out = await sender.send(
+        B,
+        target(),
+        ['sms', 'whatsapp'],
+        message(),
+      );
       expect(notifications.queueSms).toHaveBeenCalledTimes(1);
       expect(out.channels).toEqual(['sms']);
     }
@@ -443,7 +475,12 @@ describe('DuesReminderSender.send', () => {
     const { sender } = setup();
     const p = sender.params(
       target(),
-      { balance: '400.00', overdue: '1000.00', currency: 'INR', expiresAt: new Date() },
+      {
+        balance: '400.00',
+        overdue: '1000.00',
+        currency: 'INR',
+        expiresAt: new Date(),
+      },
       'u',
     );
     expect(p.amount).toBe('₹400.00');

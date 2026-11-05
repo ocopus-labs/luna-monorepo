@@ -286,19 +286,18 @@ export class ReceivablesService {
     const { timeZone, currency } = await this.businessOf(businessId);
     const today = formatDateOnlyInTz(new Date(), timeZone);
     const [summaries, credited, reminding] = await Promise.all([
-      loadReceivableSummaries(
-        this.prisma,
+      loadReceivableSummaries(this.prisma, {
         businessId,
-        null,
+        customerIds: null,
         timeZone,
         currency,
         today,
-      ),
+      }),
       this.prisma.customer.findMany({
         where: { businessId, creditLimit: { not: null } },
         select: { id: true },
       }),
-      reminderStateOf(this.prisma, businessId),
+      reminderStateOf({ db: this.prisma, businessId }),
     ]);
     const ids = [
       ...new Set([...summaries.keys(), ...credited.map((c) => c.id)]),
@@ -320,7 +319,7 @@ export class ReceivablesService {
       [];
     for (const c of customers) {
       const s = summaries.get(c.id) ?? zeroSummary(today);
-      const reminder = reminding.reminderOf(last, c.id, s, today);
+      const reminder = reminding.reminderOf(last, c.id, { s, today });
       if (!matchesFilter(filter, s, reminder.remindDue)) continue;
       rows.push({ dto: this.receivableDto(c, s, currency, reminder), s });
     }
@@ -359,14 +358,13 @@ export class ReceivablesService {
   }> {
     const { timeZone, currency } = await this.businessOf(businessId);
     const today = formatDateOnlyInTz(new Date(), timeZone);
-    const summaries = await loadReceivableSummaries(
-      this.prisma,
+    const summaries = await loadReceivableSummaries(this.prisma, {
       businessId,
       customerIds,
       timeZone,
       currency,
       today,
-    );
+    });
     return { summaries, currency, timeZone, today };
   }
 
@@ -421,10 +419,14 @@ export class ReceivablesService {
        WHERE "business_id" = ${businessId} AND "customer_id" = ${customerId}
          AND "allocated_amount" < "amount" AND "voided_at" IS NULL
        ORDER BY "received_on", "number"`;
-    const reminder = await customerReminder(this.prisma, businessId, c.id, {
-      s,
-      today,
-    });
+    const reminder = await customerReminder(
+      { db: this.prisma, businessId },
+      c.id,
+      {
+        s,
+        today,
+      },
+    );
     return {
       receivable: this.receivableDto(c, s, currency, reminder),
       openInvoices,
@@ -1224,14 +1226,13 @@ export class ReceivablesService {
     currency: string,
     today: string,
   ): Promise<ReceivableSummary> {
-    const map = await loadReceivableSummaries(
-      this.prisma,
+    const map = await loadReceivableSummaries(this.prisma, {
       businessId,
-      [customerId],
+      customerIds: [customerId],
       timeZone,
       currency,
       today,
-    );
+    });
     return map.get(customerId) ?? zeroSummary(today);
   }
 

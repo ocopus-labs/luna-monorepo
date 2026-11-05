@@ -18,6 +18,12 @@ type Db = Pick<
   'receivableReminder' | 'receivableReminderSettings'
 >;
 
+/** The client and the business every reminder read is scoped to. */
+export interface ReminderScope {
+  db: Db;
+  businessId: string;
+}
+
 /** A customer with nothing on account. */
 export function zeroSummary(today: string): ReceivableSummary {
   return receivableSummary({
@@ -76,8 +82,7 @@ export function matchesFilter(
 
 /** When each customer was last reminded (counted statuses only). */
 export async function lastRemindedAt(
-  db: Db,
-  businessId: string,
+  { db, businessId }: ReminderScope,
   customerIds: readonly string[],
 ): Promise<Map<string, Date>> {
   if (!customerIds.length) return new Map();
@@ -97,14 +102,20 @@ export async function lastRemindedAt(
   );
 }
 
-export async function loadReminderSettings(
-  db: Db,
-  businessId: string,
-): Promise<DuesReminderSettings & { version: number }> {
+export async function loadReminderSettings({
+  db,
+  businessId,
+}: ReminderScope): Promise<DuesReminderSettings & { version: number }> {
   const row = await db.receivableReminderSettings.findUnique({
     where: { businessId },
   });
   return { ...duesReminderSettingsOf(row), version: row?.version ?? 0 };
+}
+
+/** A customer's summary and the business day it is read on. */
+export interface SummaryOn {
+  s: ReceivableSummary;
+  today: string;
 }
 
 /** What a Receivables row shows about reminders. */
@@ -114,35 +125,36 @@ export interface CustomerReminderState {
 }
 
 /** The schedule and last-reminded reads the Receivables list needs. */
-export async function reminderStateOf(db: Db, businessId: string) {
-  const settings = await loadReminderSettings(db, businessId);
+export async function reminderStateOf(scope: ReminderScope) {
+  const settings = await loadReminderSettings(scope);
   const isDue = (s: ReceivableSummary, last: Date | null, today: string) =>
     isReminderDue(settings, s, last, today);
   return {
     settings,
-    lastSent: (ids: readonly string[]) => lastRemindedAt(db, businessId, ids),
+    lastSent: (ids: readonly string[]) => lastRemindedAt(scope, ids),
     isDue,
     /** One row's state from the {@link lastSent} map. */
     reminderOf: (
       last: ReadonlyMap<string, Date>,
       customerId: string,
-      s: ReceivableSummary,
-      today: string,
+      at: SummaryOn,
     ): CustomerReminderState => {
       const lastRemindedAt = last.get(customerId) ?? null;
-      return { lastRemindedAt, remindDue: isDue(s, lastRemindedAt, today) };
+      return {
+        lastRemindedAt,
+        remindDue: isDue(at.s, lastRemindedAt, at.today),
+      };
     },
   };
 }
 
 /** One customer's reminder state (the customer page). */
 export async function customerReminder(
-  db: Db,
-  businessId: string,
+  scope: ReminderScope,
   customerId: string,
-  at: { s: ReceivableSummary; today: string },
+  at: SummaryOn,
 ): Promise<CustomerReminderState> {
-  const reminding = await reminderStateOf(db, businessId);
+  const reminding = await reminderStateOf(scope);
   const last = await reminding.lastSent([customerId]);
-  return reminding.reminderOf(last, customerId, at.s, at.today);
+  return reminding.reminderOf(last, customerId, at);
 }

@@ -14,14 +14,20 @@ type RawDb = Parameters<typeof loadReceivableInvoices>[0];
  * figure. `customerIds` null = everyone with an on-account bill or a
  * receipt; listed ids with nothing on account get an all-zero summary.
  */
+export interface ReceivableSummaryQuery {
+  businessId: string;
+  customerIds: readonly string[] | null;
+  timeZone: string;
+  currency: string;
+  /** The business day the summaries are read on (YYYY-MM-DD). */
+  today: string;
+}
+
 export async function loadReceivableSummaries(
   db: RawDb,
-  businessId: string,
-  customerIds: readonly string[] | null,
-  timeZone: string,
-  currency: string,
-  today: string,
+  q: ReceivableSummaryQuery,
 ): Promise<Map<string, ReceivableSummary>> {
+  const { businessId, customerIds, timeZone, currency, today } = q;
   const [invoices, receipts] = await Promise.all([
     loadReceivableInvoices(db, businessId, customerIds, timeZone, currency),
     loadReceiptTotals(db, businessId, customerIds, currency),

@@ -27,8 +27,8 @@
   let { client, businessId, customerId, due = false }: Props = $props();
 
   const q = createQuery(() => ({
-    queryKey: duesReminderKeys.log(businessId, customerId),
-    queryFn: () => fetchDuesReminderLog(client, businessId, customerId),
+    queryKey: duesReminderKeys.log({ businessId, customerId }),
+    queryFn: () => fetchDuesReminderLog(client, { businessId, customerId }),
   }));
   const rows = $derived(q.data?.reminders ?? []);
 </script>

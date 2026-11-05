@@ -163,7 +163,7 @@ export class DuesReminderScheduler {
     const { businessId, settings, weekKey, today, now } = q;
     const ids = late.map(([id]) => id);
     const [last, thisWeek] = await Promise.all([
-      lastRemindedAt(this.prisma, businessId, ids),
+      lastRemindedAt({ db: this.prisma, businessId }, ids),
       this.prisma.receivableReminder.findMany({
         where: {
           businessId,

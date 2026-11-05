@@ -48,8 +48,8 @@
   const queryClient = useQueryClient();
 
   const q = createQuery(() => ({
-    queryKey: duesReminderKeys.settings(businessId),
-    queryFn: () => fetchDuesReminderSettings(client, businessId),
+    queryKey: duesReminderKeys.settings({ businessId }),
+    queryFn: () => fetchDuesReminderSettings(client, { businessId }),
     enabled: open,
   }));
 
@@ -114,17 +114,21 @@
     busy = true;
     error = null;
     try {
-      await updateDuesReminderSettings(client, businessId, {
-        enabled,
-        overdueDays: Number(overdueDays),
-        quietStart,
-        quietEnd,
-        channels,
-        linkDays: Number(linkDays),
-        expectedVersion: q.data?.version ?? 0,
-      });
+      await updateDuesReminderSettings(
+        client,
+        { businessId },
+        {
+          enabled,
+          overdueDays: Number(overdueDays),
+          quietStart,
+          quietEnd,
+          channels,
+          linkDays: Number(linkDays),
+          expectedVersion: q.data?.version ?? 0,
+        },
+      );
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: duesReminderKeys.settings(businessId) }),
+        queryClient.invalidateQueries({ queryKey: duesReminderKeys.settings({ businessId }) }),
         queryClient.invalidateQueries({ queryKey: receivableKeys.all(businessId) }),
       ]);
       toast.success(

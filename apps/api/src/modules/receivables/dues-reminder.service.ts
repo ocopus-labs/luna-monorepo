@@ -311,10 +311,10 @@ export class DuesReminderService {
   async getSettings(
     businessId: string,
   ): Promise<DuesReminderSettingsResponseDto> {
-    const { version, ...settings } = await loadReminderSettings(
-      this.prisma,
+    const { version, ...settings } = await loadReminderSettings({
+      db: this.prisma,
       businessId,
-    );
+    });
     return {
       settings,
       version,
@@ -350,14 +350,17 @@ export class DuesReminderService {
     customerIds: readonly string[],
   ): Promise<DuesReminderPreviewDto> {
     const ids = checkSelection(customerIds);
-    const settings = await loadReminderSettings(this.prisma, businessId);
+    const settings = await loadReminderSettings({
+      db: this.prisma,
+      businessId,
+    });
     const { summaries, currency } = await this.receivables.summariesOf(
       businessId,
       ids,
     );
     const [names, last] = await Promise.all([
       this.namesOf(businessId, ids),
-      lastRemindedAt(this.prisma, businessId, ids),
+      lastRemindedAt({ db: this.prisma, businessId }, ids),
     ]);
     const now = new Date();
     const recipients: DuesReminderRecipientDto[] = [];
@@ -404,7 +407,10 @@ export class DuesReminderService {
       message: 'Only a manager or the accountant can send reminders.',
     });
     const ids = checkSelection(customerIds);
-    const settings = await loadReminderSettings(this.prisma, businessId);
+    const settings = await loadReminderSettings({
+      db: this.prisma,
+      businessId,
+    });
     const { summaries, currency } = await this.receivables.summariesOf(
       businessId,
       ids,
@@ -418,7 +424,7 @@ export class DuesReminderService {
       weekKey: null,
       now: new Date(),
     };
-    const last = await lastRemindedAt(this.prisma, businessId, ids);
+    const last = await lastRemindedAt({ db: this.prisma, businessId }, ids);
     const results: DuesReminderResultDto[] = [];
     for (const id of ids) {
       results.push(

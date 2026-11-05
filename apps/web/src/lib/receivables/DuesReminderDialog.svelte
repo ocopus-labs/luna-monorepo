@@ -35,7 +35,7 @@
   const ids = $derived([...customerIds]);
   const preview = createQuery(() => ({
     queryKey: ['biz', businessId, 'receivables', 'reminders', 'preview', ids] as const,
-    queryFn: () => previewDuesReminders(client, businessId, ids),
+    queryFn: () => previewDuesReminders(client, { businessId }, ids),
     enabled: open && ids.length > 0,
     staleTime: 0,
     gcTime: 0,
@@ -59,7 +59,7 @@
     try {
       const res = await sendDuesReminders(
         client,
-        businessId,
+        { businessId },
         going.map((r) => r.customerId),
       );
       await queryClient.invalidateQueries({ queryKey: receivableKeys.all(businessId) });

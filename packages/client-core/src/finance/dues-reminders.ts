@@ -21,71 +21,88 @@ export type DuesReminderLog = Schema<'DuesReminderLogDto'>;
 export type DuesReminderLogEntry = Schema<'DuesReminderLogEntryDto'>;
 export type PublicStatement = Schema<'PublicStatementDto'>;
 
+/** The business a reminders call is for. */
+export interface DuesBusinessRef {
+  readonly businessId: string;
+}
+
+/** One customer's account at a business. */
+export interface DuesCustomerRef extends DuesBusinessRef {
+  readonly customerId: string;
+}
+
 export const duesReminderKeys = {
-  settings: (businessId: string) =>
-    ['biz', businessId, 'receivables', 'reminders', 'settings'] as const,
-  log: (businessId: string, customerId: string) =>
-    ['biz', businessId, 'receivables', 'reminders', 'log', customerId] as const,
+  settings: (ref: DuesBusinessRef) =>
+    ['biz', ref.businessId, 'receivables', 'reminders', 'settings'] as const,
+  log: (ref: DuesCustomerRef) =>
+    ['biz', ref.businessId, 'receivables', 'reminders', 'log', ref.customerId] as const,
 } as const;
+
+const businessPath = (ref: DuesBusinessRef) => ({
+  params: { path: { businessId: ref.businessId } },
+});
+
+/** The schedule's one URL, read and written. */
+function settingsCalls(client: PolicyClient, ref: DuesBusinessRef) {
+  const path = '/api/v1/business/{businessId}/receivables/reminders/settings' as const;
+  return {
+    get: () => unwrap(client.api.GET(path, businessPath(ref))),
+    put: (body: UpdateDuesReminderSettingsInput) =>
+      unwrap(client.api.PUT(path, { ...businessPath(ref), body })),
+  };
+}
+
+/** Preview and send take the same body: the customers to remind. */
+function reminderCalls(client: PolicyClient, ref: DuesBusinessRef, customerIds: readonly string[]) {
+  const init = { ...businessPath(ref), body: { customerIds: [...customerIds] } };
+  return {
+    preview: () =>
+      unwrap(client.api.POST('/api/v1/business/{businessId}/receivables/reminders/preview', init)),
+    send: () =>
+      unwrap(client.api.POST('/api/v1/business/{businessId}/receivables/reminders', init)),
+  };
+}
 
 export async function fetchDuesReminderSettings(
   client: PolicyClient,
-  businessId: string,
+  ref: DuesBusinessRef,
 ): Promise<DuesReminderSettingsResponse> {
-  return unwrap(
-    client.api.GET('/api/v1/business/{businessId}/receivables/reminders/settings', {
-      params: { path: { businessId } },
-    }),
-  );
+  return settingsCalls(client, ref).get();
 }
 
 export async function updateDuesReminderSettings(
   client: PolicyClient,
-  businessId: string,
+  ref: DuesBusinessRef,
   body: UpdateDuesReminderSettingsInput,
 ): Promise<DuesReminderSettingsResponse> {
-  return unwrap(
-    client.api.PUT('/api/v1/business/{businessId}/receivables/reminders/settings', {
-      params: { path: { businessId } },
-      body,
-    }),
-  );
+  return settingsCalls(client, ref).put(body);
 }
 
+/** What a send to these customers would go out as, without sending. */
 export async function previewDuesReminders(
   client: PolicyClient,
-  businessId: string,
+  ref: DuesBusinessRef,
   customerIds: readonly string[],
 ): Promise<DuesReminderPreview> {
-  return unwrap(
-    client.api.POST('/api/v1/business/{businessId}/receivables/reminders/preview', {
-      params: { path: { businessId } },
-      body: { customerIds: [...customerIds] },
-    }),
-  );
+  return reminderCalls(client, ref, customerIds).preview();
 }
 
 export async function sendDuesReminders(
   client: PolicyClient,
-  businessId: string,
+  ref: DuesBusinessRef,
   customerIds: readonly string[],
 ): Promise<DuesReminderSendResult> {
-  return unwrap(
-    client.api.POST('/api/v1/business/{businessId}/receivables/reminders', {
-      params: { path: { businessId } },
-      body: { customerIds: [...customerIds] },
-    }),
-  );
+  return reminderCalls(client, ref, customerIds).send();
 }
 
 export async function fetchDuesReminderLog(
   client: PolicyClient,
-  businessId: string,
-  customerId: string,
+  ref: DuesCustomerRef,
 ): Promise<DuesReminderLog> {
+  const path = { businessId: ref.businessId, customerId: ref.customerId };
   return unwrap(
     client.api.GET('/api/v1/business/{businessId}/receivables/customers/{customerId}/reminders', {
-      params: { path: { businessId, customerId } },
+      params: { path },
     }),
   );
 }
