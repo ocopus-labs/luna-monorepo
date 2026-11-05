@@ -25,6 +25,7 @@ import { resolveAggregatorOrder } from '../order-aggregator';
 import { assertDiscountAllowed } from './discount-rules';
 import {
   annotateQuoteLines,
+  extraPricingLines,
   quoteLinesOf,
   quotePricingLines,
   stampSchemes,
@@ -75,6 +76,10 @@ async function quoteCart(
     ? []
     : await deps.runningSchemes(businessId, outlet, new Date());
   stampSchemes(lines, schemes);
+  // RX-70: an estimate's hand-typed lines, after the schemes (never matched).
+  if (input.extraLines?.length) {
+    lines.push(...extraPricingLines(input.extraLines, tax));
+  }
   return { input, outlet, priced, lines, quoteLines, rates, tax, schemes, app };
 }
 

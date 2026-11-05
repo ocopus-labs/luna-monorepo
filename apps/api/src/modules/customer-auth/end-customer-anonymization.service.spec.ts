@@ -54,6 +54,7 @@ const makeService = (
     // Statutory-invoice checks (CGST Rule 46): none in these fixtures.
     $queryRaw: jest.fn().mockResolvedValue([]),
     reservation: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    estimate: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     menuItemReview: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     businessReview: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     deliveryFeedback: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },

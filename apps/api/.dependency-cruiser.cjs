@@ -80,6 +80,7 @@ const LAYERS = {
     'customer',
     'customer-order', // guest/online checkout; vertical-neutral cart
     'daily-summary', // owner sales digest
+    'estimate', // RX-70: estimates / quotations, converted to orders
     'expense',
     'inventory',
     'ledger', // RX-28: chart of accounts, journal, books

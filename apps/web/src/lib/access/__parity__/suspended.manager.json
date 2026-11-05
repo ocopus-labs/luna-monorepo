@@ -68,7 +68,8 @@
         "accounting-ledgers",
         "einvoice",
         "promotions",
-        "alterations"
+        "alterations",
+        "estimates"
       ]
     }
   },
@@ -145,6 +146,16 @@
     "tillSale": false,
     "alterationsRead": false,
     "alterationsCreate": false,
+    "estimatesRead": false,
+    "estimatesCreate": false,
+    "estimatesUpdate": false,
+    "estimatesStatus": false,
+    "estimatesShare": false,
+    "estimatesPdf": false,
+    "estimatesConvert": false,
+    "estimatesDelete": false,
+    "estimatesSettings": false,
+    "estimatesCustomers": false,
     "einvoiceRead": false,
     "einvoiceWrite": false,
     "ewayBillWrite": false,
@@ -679,7 +690,8 @@
       "accounting-ledgers",
       "einvoice",
       "promotions",
-      "alterations"
+      "alterations",
+      "estimates"
     ]
   },
   "team": {

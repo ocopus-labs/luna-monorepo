@@ -82,6 +82,10 @@ export const TENANT_MODELS = new Set<string>([
   'ReceivableReminderSettings',
   'CustomerStatementLink',
   'ReceivableReminder',
+  // RX-70: estimates, their number series and settings.
+  'Estimate',
+  'EstimateCounter',
+  'EstimateSettings',
   // RX-51: a warehouse PO's branch allocation and the transfers made from it.
   'PurchaseOrderAllocation',
   'PurchaseOrderTransfer',

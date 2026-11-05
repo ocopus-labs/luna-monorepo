@@ -12,6 +12,7 @@ import {
 import type { OrderPricing } from '../interfaces';
 import type { QuoteLine } from '../interfaces/order-service.interface';
 import type {
+  QuoteExtraLine,
   QuotePricingLine,
   QuoteTax,
 } from '../interfaces/order-pricing.interface';
@@ -72,6 +73,37 @@ export function quotePricingLines(
     assertWithinMrp(line, i, info);
     return pricingLine(line, i, info);
   });
+}
+
+/**
+ * RX-70: an estimate's hand-typed lines, rated like a catalog line with no
+ * item of its own: under a tax regime at the line's own rate (and HSN), with
+ * the business's tax-inclusive setting; under a flat rate (or s.9(5)) the
+ * rate every other line gets. No `menuItemId`, so no scheme matches them.
+ */
+export function extraPricingLines(
+  extra: readonly QuoteExtraLine[],
+  tax: QuoteTax,
+): QuotePricingLine[] {
+  // An id no menu item has: the regime default, the context's inclusion.
+  const base = tax.rateFor('');
+  const regime =
+    tax.context.mode === 'regime' && tax.context.orderTaxRegime !== 'ecom_9_5';
+  return extra.map((l) => ({
+    id: l.id,
+    name: l.name,
+    menuItemId: '',
+    // Not on the catalog: no scheme matches it or counts it (bill tiers).
+    noSchemes: true,
+    quantity: l.quantity,
+    totalPrice: l.totalPrice,
+    ...(l.lineDiscount && { lineDiscount: l.lineDiscount }),
+    taxRate: regime ? l.taxRate : base.taxRate,
+    ...(regime && l.taxCode && { taxCode: l.taxCode }),
+    ...(base.taxInclusive !== undefined && {
+      taxInclusive: base.taxInclusive,
+    }),
+  }));
 }
 
 /** Each line as the server priced it, in request order, for the till. */

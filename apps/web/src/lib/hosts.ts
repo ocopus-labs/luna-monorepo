@@ -86,7 +86,8 @@ const ITEM_PAGE = 'i';
  * Token short links: `/<prefix>/<token>` ↔ the app's route path. The order
  * tracker and the waitlist tracker (CX3) today; the rider link (CX7) and the
  * booking tracker (CX12) once their pages exist on the guest host, and the
- * customer's statement link (RX-69, `/s/<token>`).
+ * customer's statement link (RX-69, `/s/<token>`), and an estimate's share
+ * link (RX-70, `/e/<token>`).
  */
 const TOKEN_LINKS: readonly (readonly [short: string, route: string])[] = [
   ['track', '/order/track'],
@@ -94,6 +95,8 @@ const TOKEN_LINKS: readonly (readonly [short: string, route: string])[] = [
   ['w', '/waitlist/track'],
   ['b', '/booking'],
   ['s', '/statement'],
+  // RX-70: an estimate's share link (`/e/<token>`).
+  ['e', '/estimate'],
 ];
 
 /**

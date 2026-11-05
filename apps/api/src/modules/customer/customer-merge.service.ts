@@ -1,4 +1,5 @@
 import { moveDuesReminders } from 'src/lib/receivables/dues-privacy';
+import { moveEstimates } from 'src/lib/estimates/estimate-privacy';
 import {
   ConflictException,
   Injectable,
@@ -480,6 +481,8 @@ export class CustomerMergeService {
     });
     // RX-69: the reminder log follows it; its statement links stop.
     await moveDuesReminders(tx, businessId, { from: dRow.id, to: sRow.id });
+    // RX-70: the duplicate's estimates follow it.
+    await moveEstimates(tx, businessId, { from: dRow.id, to: sRow.id });
     // RX-49: the duplicate's alteration tickets follow it.
     await tx.alterationTicket.updateMany({
       where: { businessId, customerId: dRow.id },

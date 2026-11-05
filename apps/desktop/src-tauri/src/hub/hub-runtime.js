@@ -635,6 +635,7 @@
   };
   var list = (v) => Array.isArray(v) ? v : [];
   function promotionMatches(target, line) {
+    if (line.noSchemes) return false;
     const cats = list(target?.categoryIds);
     const items = list(target?.menuItemIds);
     const variants = list(target?.variantIds);
@@ -925,7 +926,8 @@
         ...typeof l.quantity === "number" && { quantity: l.quantity },
         ...l.menuItemId && { menuItemId: l.menuItemId },
         ...l.categoryId && { categoryId: l.categoryId },
-        ...l.variantId && { variantId: l.variantId }
+        ...l.variantId && { variantId: l.variantId },
+        ...l.noSchemes && { noSchemes: true }
       })),
       input.promotions
     ) : null;
@@ -1205,7 +1207,8 @@
       },
       ...typeof i.menuItemId === "string" && i.menuItemId && { menuItemId: i.menuItemId },
       ...typeof i.categoryId === "string" && i.categoryId && { categoryId: i.categoryId },
-      ...typeof i.variantId === "string" && i.variantId && { variantId: i.variantId }
+      ...typeof i.variantId === "string" && i.variantId && { variantId: i.variantId },
+      ...i.noSchemes === true && { noSchemes: true }
     }));
   }
 

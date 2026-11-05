@@ -4456,6 +4456,74 @@ export const ERROR_CODES = {
       "RX-49: alteration tickets are online only (a ticket number, a separate bill and a customer notice come from the server). A sync command `alteration.create` is `rejected`; add the ticket once the device is online.",
   },
 
+  // ── Lane T: estimates / quotations (RX-70) ─────────────────────────
+  ESTIMATE_NOT_FOUND: {
+    httpStatus: 404,
+    area: "orders",
+    description:
+      "RX-70: no estimate of this business has that id (or, for STAFF, none of theirs). The same answer for another business's estimate.",
+  },
+  ESTIMATE_INVALID: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "RX-70: the estimate can't be saved as sent: no lines, a line both catalog and hand-typed, a hand-typed line without a name or price, a validity date before the estimate date or more than a year out, or both a customer and a walk-in name.",
+  },
+  ESTIMATE_LINE_INVALID: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "RX-70: a hand-typed line's quantity, price, GST rate or discount is out of range (details: lineIndex).",
+  },
+  ESTIMATE_STATUS_INVALID: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "RX-70: the estimate can't move that way from where it is (details: from, to), or can't be edited, converted or deleted in its status.",
+  },
+  ESTIMATE_STAFF_DISABLED: {
+    httpStatus: 403,
+    area: "orders",
+    description:
+      "RX-70: STAFF may make estimates only when Settings › Estimates allows it; a manager can turn it on.",
+  },
+  ESTIMATE_PREFIX_INVALID: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "RX-70: an estimate prefix is 1–4 letters or digits, not starting with 0, and never the business's invoice prefix (an estimate must never look like an invoice).",
+  },
+  ESTIMATE_MANUAL_LINES: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "RX-70: the estimate has hand-typed lines, which are not on the catalog and can't become order lines. Convert again with `dropManualLines: true` (they are left off the order), or add them to the catalog and edit the estimate.",
+  },
+  ESTIMATE_REPRICED: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "RX-70: today's prices differ from the conversion preview the manager confirmed (details: total, the server's figure now). Show the new preview and confirm again.",
+  },
+  ESTIMATE_ALREADY_CONVERTED: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "RX-70: the estimate was converted to an order already, or edited while it was being converted (the claim checks its version): the second conversion rolls its order back. Reload and convert again.",
+  },
+  ESTIMATE_NOTHING_TO_CONVERT: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "RX-70: the estimate has no catalog lines left to put on an order (every line is hand-typed or no longer on the catalog).",
+  },
+  ESTIMATE_LINK_NOT_FOUND: {
+    httpStatus: 404,
+    area: "orders",
+    description:
+      "RX-70: the public estimate link (`/e/<token>`) is wrong, expired or replaced, or the estimate was deleted. One answer for every miss.",
+  },
+
   // ── Lane B: franchise HQ (RX-35) ────────────────────────────────────
   FRANCHISE_JOIN_CODE_INVALID: {
     httpStatus: 400,
@@ -4619,6 +4687,7 @@ export const ERROR_CODE_LANE_BLOCKS: readonly ErrorCodeLaneBlock[] = [
       "WALLET_",
       "VOUCHER_",
       "ALTERATION_",
+      "ESTIMATE_",
     ],
   },
   {

@@ -77,6 +77,7 @@
   import { ewayStatusLabel, ewayStatusTone } from '$lib/finance/gst/eway-bill-labels';
   import OrderReturnsSection from '$lib/returns/OrderReturnsSection.svelte';
   import OrderAlterationsSection from '$lib/alterations/OrderAlterationsSection.svelte';
+  import OrderEstimateLink from '$lib/estimates/OrderEstimateLink.svelte';
   import { alterationServiceItems } from '$lib/alterations/format';
   import { describeActivity } from '$lib/orders/activity';
   import { classifyWrite } from '$lib/orders/errors';
@@ -952,6 +953,11 @@
             canSell={access.tillSale}
             onChanged={refresh}
           />
+        {/if}
+
+        {#if access.estimatesRead}
+          <!-- RX-70: the estimate this order was made from, if any. -->
+          <OrderEstimateLink {client} businessId={o.businessId} orderId={order.id} tenant={o.tenant} />
         {/if}
 
         {#if access.alterationsRead}

@@ -78,6 +78,7 @@ const TEAM = ['team'];
 const QR = ['qr-ordering'];
 const DLV = ['delivery'];
 const ALT = ['alterations'];
+const EST = ['estimates'];
 
 export const UI_CAPABILITIES = {
   // ── Shared ───────────────────────────────────────────────────────────
@@ -386,6 +387,21 @@ export const UI_CAPABILITIES = {
   'inventory.create': op('inventory', 'POST'),
   'inventory.archive': op('inventory/:id', 'DELETE'),
   'inventory.move': op('inventory/:id/movements', 'POST'),
+  /**
+   * RX-70: estimates / quotations (Orders › Estimates). Reading, the editor's
+   * pricing and moving one on: the counter roles (STAFF only their own, and
+   * creating only when Settings › Estimates allows it, checked by the
+   * service); converting, deleting and the settings: MANAGER+.
+   */
+  'estimates.read': op('estimates', 'GET', EST),
+  'estimates.create': op('estimates', 'POST', EST),
+  'estimates.update': op('estimates/:estimateId', 'PATCH', EST),
+  'estimates.status': op('estimates/:estimateId/status', 'POST', EST),
+  'estimates.share': op('estimates/:estimateId/share', 'POST', EST),
+  'estimates.pdf': op('estimates/:estimateId/pdf', 'GET', EST),
+  'estimates.convert': op('estimates/:estimateId/convert', 'POST', EST),
+  'estimates.delete': op('estimates/:estimateId', 'DELETE', EST),
+  'estimates.settings': op('estimates/settings', 'PUT', EST),
   'inventory.export': op('inventory/export'),
   'inventory.settings.edit': op('inventory/settings', 'PUT'),
   'inventory.recipes.edit': op('menu/items/:itemId/recipe', 'PUT'),

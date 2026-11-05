@@ -2,6 +2,7 @@
 // row, in the statement order the method always had. Any failure rolls the
 // whole order back.
 import { ConflictException } from '@nestjs/common';
+import { ESTIMATE_OPEN_STATUSES } from '@ocopus/domain';
 import { consumeOrderQuota } from 'src/lib/billing';
 import { markOrderSalesDays } from 'src/lib/reporting';
 import { consumeManagerApproval } from 'src/modules/manager-approval';
@@ -265,6 +266,55 @@ async function claimAppointment({ tx, p, created }: TxStep) {
   }
 }
 
+/** RX-70: the order must cost what the manager confirmed, to the paisa. */
+function assertConfirmedTotal(confirmed: number | undefined, total: number) {
+  if (confirmed === undefined) return;
+  if (Math.round(confirmed * 100) === Math.round(total * 100)) return;
+  throw new ConflictException({
+    code: 'ESTIMATE_REPRICED',
+    message:
+      'Prices changed since you checked. Look at the new total and confirm again.',
+    details: { total: total.toFixed(2) },
+  });
+}
+
+/**
+ * RX-70: claim the estimate this order is converted from, in the same
+ * transaction. The WHERE is the lock, as the appointment's: an open,
+ * unconverted estimate of this business only; a second conversion blocks
+ * on the row, then matches nothing and unwinds its own order. Nothing else
+ * of the estimate is written here (no stock, tax or books: the order does
+ * those the normal way).
+ */
+async function claimEstimate({ tx, p, created }: TxStep) {
+  const estimateId = p.options?.estimateId;
+  if (!estimateId) return;
+  const confirmed = p.options?.estimateClaim;
+  assertConfirmedTotal(confirmed?.total, p.pricing.total);
+  const claimed = await tx.estimate.updateMany({
+    where: {
+      id: estimateId,
+      businessId: p.businessId,
+      convertedOrderId: null,
+      status: { in: [...ESTIMATE_OPEN_STATUSES] },
+      ...(confirmed && { updatedAt: confirmed.updatedAt }),
+    },
+    data: {
+      status: 'converted',
+      convertedOrderId: created.id,
+      convertedAt: new Date(),
+      convertedBy: p.staffId ?? null,
+    },
+  });
+  if (claimed.count !== 1) {
+    throw new ConflictException({
+      code: 'ESTIMATE_ALREADY_CONVERTED',
+      message:
+        'This estimate was converted or changed meanwhile. Reload it and try again.',
+    });
+  }
+}
+
 /** OFF-03a: a sale a till made offline past the plan's bills happened. */
 const quotaOptionsOf = (p: CreateOrderTxParams) => ({
   ...(p.offline && !p.offline.online && { allowOver: true }),
@@ -309,6 +359,7 @@ async function createInTx(
   await consumeStock(step);
   const result = await settleInstantSale(step);
   await claimAppointment(step);
+  await claimEstimate(step);
   await countOrder(step);
   return result;
 }

@@ -612,6 +612,7 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
         ),
       },
       customer: { updateMany: jest.fn() },
+      estimate: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       order: {
         findMany: jest.fn().mockResolvedValue([
           { id: 'o-1', businessId: 'r-1' },

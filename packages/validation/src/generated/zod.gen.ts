@@ -2734,6 +2734,12 @@ export const zContactDto = z.object({
     website: z.url().max(500).optional()
 });
 
+export const zConvertEstimateDto = z.object({
+    dropManualLines: z.boolean().optional(),
+    expectedTotal: z.number().gte(0),
+    stockOverride: z.boolean().optional()
+});
+
 export const zCorrectClockShiftDto = z.object({
     clockInAt: z.string().optional(),
     clockOutAt: z.string().optional(),
@@ -4979,6 +4985,247 @@ export const zEraseResultResponseDto = z.object({
     reservations: z.number(),
     statutoryInvoicesKept: z.number(),
     waitlist: z.number()
+});
+
+export const zEstimateAbilitiesDto = z.object({
+    convert: z.boolean(),
+    create: z.boolean(),
+    delete: z.boolean(),
+    seeTotals: z.boolean(),
+    settings: z.boolean()
+});
+
+export const zEstimateConvertLineDto = z.object({
+    before: z.string(),
+    beforeUnit: z.string(),
+    change: z.enum([
+        'same',
+        'up',
+        'down',
+        'unavailable',
+        'manual'
+    ]),
+    lineIndex: z.number(),
+    name: z.string(),
+    now: z.string().nullable(),
+    nowUnit: z.string().nullable(),
+    quantity: z.number()
+});
+
+export const zEstimateDeleteResponseDto = z.object({
+    deleted: z.boolean()
+});
+
+export const zEstimateDiscountDto = z.object({
+    type: z.enum(['fixed', 'percentage']),
+    value: z.number().gte(0)
+});
+
+export const zEstimateFunnelDto = z.object({
+    accepted: z.number(),
+    converted: z.number(),
+    convertedValue: z.string().nullable(),
+    declined: z.number(),
+    everAccepted: z.number(),
+    everSent: z.number(),
+    expired: z.number(),
+    made: z.number(),
+    open: z.number(),
+    openValue: z.string().nullable(),
+    sent: z.number()
+});
+
+export const zEstimateLineDiscountDto = z.object({
+    type: z.enum(['fixed', 'percentage']),
+    value: z.number().gte(0)
+});
+
+export const zEstimateLineDto = z.object({
+    amount: z.string(),
+    discount: zEstimateLineDiscountDto.nullable(),
+    discountAmount: z.string(),
+    kind: z.enum(['catalog', 'manual']),
+    lineIndex: z.number(),
+    menuItemId: z.string().nullable(),
+    name: z.string(),
+    promotionName: z.string().nullable(),
+    quantity: z.number(),
+    taxCode: z.string().nullable(),
+    taxRate: z.number(),
+    unitPrice: z.string(),
+    variantId: z.string().nullable()
+});
+
+export const zEstimateLineInputDto = z.object({
+    discount: zEstimateLineDiscountDto.optional(),
+    kind: z.enum(['catalog', 'manual']),
+    menuItemId: z.string().max(100).optional(),
+    name: z.string().optional(),
+    quantity: z.number().gte(1).lte(999),
+    taxCode: z.string().optional(),
+    taxRate: z.number().gte(0).lte(100).optional(),
+    unitPrice: z.number().gte(0).optional(),
+    variantId: z.string().max(64).optional()
+});
+
+export const zCreateEstimateDto = z.object({
+    customerId: z.uuid().optional(),
+    discount: zEstimateDiscountDto.optional(),
+    issuedOn: z.string().optional(),
+    lines: z.array(zEstimateLineInputDto),
+    notes: z.string().optional(),
+    validUntil: z.string().optional(),
+    walkInName: z.string().optional()
+});
+
+export const zEstimateOrderLinkDto = z.object({
+    id: z.string(),
+    orderNumber: z.string(),
+    status: z.string()
+});
+
+export const zEstimatePartyDto = z.object({
+    customerId: z.string().nullable(),
+    name: z.string().nullable(),
+    phoneLast4: z.string().nullable(),
+    walkIn: z.boolean()
+});
+
+export const zEstimateSettingsResponseDto = z.object({
+    nextNumber: z.string(),
+    prefix: z.string(),
+    staffCanCreate: z.boolean(),
+    validityDays: z.number()
+});
+
+export const zEstimateStatusDto = z.object({
+    status: z.enum([
+        'sent',
+        'accepted',
+        'declined'
+    ])
+});
+
+export const zEstimateSummaryDto = z.object({
+    convertedOrderId: z.string().nullable(),
+    createdAt: z.string(),
+    createdBy: z.string(),
+    currency: z.string(),
+    daysLeft: z.number(),
+    id: z.string(),
+    issuedOn: z.string(),
+    lineCount: z.number(),
+    number: z.string(),
+    party: zEstimatePartyDto,
+    status: z.enum([
+        'draft',
+        'sent',
+        'accepted',
+        'declined',
+        'expired',
+        'converted'
+    ]),
+    total: z.string().nullable(),
+    validUntil: z.string()
+});
+
+export const zEstimateListResponseDto = z.object({
+    can: zEstimateAbilitiesDto,
+    currency: z.string(),
+    estimates: z.array(zEstimateSummaryDto),
+    funnel: zEstimateFunnelDto,
+    today: z.string(),
+    total: z.number()
+});
+
+export const zEstimateTaxRateDto = z.object({
+    rate: z.number(),
+    tax: z.string(),
+    taxableValue: z.string()
+});
+
+export const zEstimateTotalsDto = z.object({
+    billDiscount: z.string(),
+    gross: z.string(),
+    lineDiscounts: z.string(),
+    net: z.string(),
+    pricesIncludeTax: z.boolean(),
+    tax: z.string(),
+    taxHeads: z.record(z.string(), z.string()),
+    taxRates: z.array(zEstimateTaxRateDto),
+    taxRegime: z.string().nullable(),
+    total: z.string()
+});
+
+export const zEstimateConvertPreviewDto = z.object({
+    changed: z.boolean(),
+    currency: z.string(),
+    estimateTotal: z.string(),
+    expired: z.boolean(),
+    lines: z.array(zEstimateConvertLineDto),
+    manualLines: z.number(),
+    orderTotal: z.string(),
+    totals: zEstimateTotalsDto,
+    unavailableLines: z.number()
+});
+
+export const zEstimateDetailDto = z.object({
+    acceptedAt: z.string().nullable(),
+    can: zEstimateAbilitiesDto,
+    convertedAt: z.string().nullable(),
+    convertedOrderId: z.string().nullable(),
+    createdAt: z.string(),
+    createdBy: z.string(),
+    currency: z.string(),
+    daysLeft: z.number(),
+    declinedAt: z.string().nullable(),
+    discount: zEstimateDiscountDto.nullable(),
+    editable: z.boolean(),
+    financialYear: z.string(),
+    id: z.string(),
+    issuedOn: z.string(),
+    lineCount: z.number(),
+    lines: z.array(zEstimateLineDto),
+    notes: z.string().nullable(),
+    number: z.string(),
+    order: zEstimateOrderLinkDto.nullable(),
+    party: zEstimatePartyDto,
+    sentAt: z.string().nullable(),
+    shareExpiresAt: z.string().nullable(),
+    status: z.enum([
+        'draft',
+        'sent',
+        'accepted',
+        'declined',
+        'expired',
+        'converted'
+    ]),
+    total: z.string().nullable(),
+    totals: zEstimateTotalsDto,
+    validUntil: z.string()
+});
+
+export const zEstimateConvertResponseDto = z.object({
+    estimate: zEstimateDetailDto,
+    orderId: z.string(),
+    orderNumber: z.string()
+});
+
+export const zEstimatePriceResponseDto = z.object({
+    currency: z.string(),
+    lines: z.array(zEstimateLineDto),
+    totals: zEstimateTotalsDto
+});
+
+export const zEstimateResponseDto = z.object({
+    estimate: zEstimateDetailDto
+});
+
+export const zEstimateShareResponseDto = z.object({
+    estimate: zEstimateDetailDto,
+    expiresAt: z.string(),
+    text: z.string(),
+    url: z.string()
 });
 
 export const zEwayBillCancelBodyDto = z.object({
@@ -11226,6 +11473,12 @@ export const zPreviewCouponDto = z.object({
     subtotal: z.number().gte(0).lte(1000000)
 });
 
+export const zPriceEstimateDto = z.object({
+    customerId: z.uuid().optional(),
+    discount: zEstimateDiscountDto.optional(),
+    lines: z.array(zEstimateLineInputDto)
+});
+
 export const zPrivacyRequestClockDto = z.object({
     alertAt: z.string().nullable(),
     daysRemaining: z.number().nullable(),
@@ -11816,6 +12069,43 @@ export const zPublicBookingConfigDto = z.object({
     party: zPublicBookingPartyDto,
     timezone: z.string(),
     today: z.string()
+});
+
+export const zPublicEstimateBusinessDto = z.object({
+    addressLines: z.array(z.string()),
+    gstin: z.string().nullable(),
+    logo: z.string().nullable(),
+    name: z.string()
+});
+
+export const zPublicEstimateLineDto = z.object({
+    amount: z.string(),
+    discountAmount: z.string(),
+    name: z.string(),
+    quantity: z.number(),
+    taxCode: z.string().nullable(),
+    taxRate: z.number(),
+    unitPrice: z.string()
+});
+
+export const zPublicEstimateDto = z.object({
+    business: zPublicEstimateBusinessDto,
+    currency: z.string(),
+    customerName: z.string().nullable(),
+    issuedOn: z.string(),
+    lines: z.array(zPublicEstimateLineDto),
+    notes: z.string().nullable(),
+    number: z.string(),
+    status: z.enum([
+        'draft',
+        'sent',
+        'accepted',
+        'declined',
+        'expired',
+        'converted'
+    ]),
+    totals: zEstimateTotalsDto,
+    validUntil: z.string()
 });
 
 export const zPublicReviewReplyDto = z.object({
@@ -17661,6 +17951,22 @@ export const zUpdateDuesReminderSettingsDto = z.object({
     quietStart: z.string()
 });
 
+export const zUpdateEstimateDto = z.object({
+    customerId: z.uuid().optional(),
+    discount: zEstimateDiscountDto.optional(),
+    issuedOn: z.string().optional(),
+    lines: z.array(zEstimateLineInputDto).optional(),
+    notes: z.string().optional(),
+    validUntil: z.string().optional(),
+    walkInName: z.string().optional()
+});
+
+export const zUpdateEstimateSettingsDto = z.object({
+    prefix: z.string().regex(/^[A-Za-z1-9][A-Za-z0-9]{0,3}$/).optional(),
+    staffCanCreate: z.boolean().optional(),
+    validityDays: z.number().optional()
+});
+
 export const zUpdateExpenseCategoryDto = z.object({
     color: z.string().regex(/^(chart-[1-8]|#[0-9a-fA-F]{6})$/).optional(),
     description: z.string().max(200).optional(),
@@ -21907,6 +22213,121 @@ export const zDeviceControllerDesignateHubPath = z.object({
 
 export const zDeviceControllerDesignateHubResponse = zDeviceDto;
 
+export const zEstimateControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zEstimateControllerListQuery = z.object({
+    status: z.enum([
+        'expired',
+        'sent',
+        'draft',
+        'accepted',
+        'converted',
+        'declined'
+    ]).optional(),
+    customerId: z.uuid().optional(),
+    orderId: z.string().max(64).optional(),
+    expiry: z.enum(['expired', 'expiring']).optional(),
+    q: z.string().max(32).optional(),
+    limit: z.number().gte(1).lte(100).optional(),
+    offset: z.number().gte(0).lte(100000).optional()
+});
+
+export const zEstimateControllerListResponse = zEstimateListResponseDto;
+
+export const zEstimateControllerCreateBody = zCreateEstimateDto;
+
+export const zEstimateControllerCreatePath = z.object({
+    businessId: z.string()
+});
+
+export const zEstimateControllerCreateResponse = zEstimateResponseDto;
+
+export const zEstimateControllerPriceBody = zPriceEstimateDto;
+
+export const zEstimateControllerPricePath = z.object({
+    businessId: z.string()
+});
+
+export const zEstimateControllerPriceResponse = zEstimatePriceResponseDto;
+
+export const zEstimateControllerSettingsPath = z.object({
+    businessId: z.string()
+});
+
+export const zEstimateControllerSettingsResponse = zEstimateSettingsResponseDto;
+
+export const zEstimateControllerUpdateSettingsBody = zUpdateEstimateSettingsDto;
+
+export const zEstimateControllerUpdateSettingsPath = z.object({
+    businessId: z.string()
+});
+
+export const zEstimateControllerUpdateSettingsResponse = zEstimateSettingsResponseDto;
+
+export const zEstimateControllerRemovePath = z.object({
+    businessId: z.string(),
+    estimateId: z.string()
+});
+
+export const zEstimateControllerRemoveResponse = zEstimateDeleteResponseDto;
+
+export const zEstimateControllerGetPath = z.object({
+    businessId: z.string(),
+    estimateId: z.string()
+});
+
+export const zEstimateControllerGetResponse = zEstimateResponseDto;
+
+export const zEstimateControllerUpdateBody = zUpdateEstimateDto;
+
+export const zEstimateControllerUpdatePath = z.object({
+    businessId: z.string(),
+    estimateId: z.string()
+});
+
+export const zEstimateControllerUpdateResponse = zEstimateResponseDto;
+
+export const zEstimateControllerConvertBody = zConvertEstimateDto;
+
+export const zEstimateControllerConvertPath = z.object({
+    businessId: z.string(),
+    estimateId: z.string()
+});
+
+export const zEstimateControllerConvertResponse = zEstimateConvertResponseDto;
+
+export const zEstimateControllerConvertPreviewPath = z.object({
+    businessId: z.string(),
+    estimateId: z.string()
+});
+
+export const zEstimateControllerConvertPreviewResponse = zEstimateConvertPreviewDto;
+
+export const zEstimateControllerPdfPath = z.object({
+    businessId: z.string(),
+    estimateId: z.string()
+});
+
+export const zEstimateControllerPdfResponse = z.string();
+
+export const zEstimateControllerSharePath = z.object({
+    businessId: z.string(),
+    estimateId: z.string()
+});
+
+export const zEstimateControllerShareResponse = zEstimateShareResponseDto;
+
+export const zEstimateControllerStatusBody = zEstimateStatusDto;
+
+export const zEstimateControllerStatusPath = z.object({
+    businessId: z.string(),
+    estimateId: z.string()
+});
+
+export const zEstimateControllerStatusResponse = zEstimateResponseDto;
+
 export const zExpenseControllerFindAllPath = z.object({
     businessId: z.string()
 });
@@ -22111,7 +22532,8 @@ export const zBusinessControllerDisableFeatureBody = z.object({
         'accounting-ledgers',
         'einvoice',
         'promotions',
-        'alterations'
+        'alterations',
+        'estimates'
     ])
 });
 
@@ -22152,7 +22574,8 @@ export const zBusinessControllerEnableFeatureBody = z.object({
         'accounting-ledgers',
         'einvoice',
         'promotions',
-        'alterations'
+        'alterations',
+        'estimates'
     ])
 });
 
@@ -27958,6 +28381,12 @@ export const zReviewControllerPublicReviewsResponse = zPublicReviewListResponseD
 export const zDeliveryPublicControllerTrackDeliveryPath = z.object({
     token: z.string()
 });
+
+export const zEstimatePublicControllerEstimatePath = z.object({
+    token: z.string()
+});
+
+export const zEstimatePublicControllerEstimateResponse = zPublicEstimateDto;
 
 export const zGuestPushControllerUnsubscribePath = z.object({
     token: z.string()

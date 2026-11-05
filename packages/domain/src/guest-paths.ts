@@ -23,6 +23,8 @@ export const GUEST_RESERVED_SEGMENTS = [
   'w',
   // RX-69: a customer's statement link (`/s/<token>`).
   's',
+  // RX-70: an estimate's link (`/e/<token>`).
+  'e',
   // The app's own guest route prefixes.
   'order',
   'order-online',
@@ -30,6 +32,7 @@ export const GUEST_RESERVED_SEGMENTS = [
   'rider',
   'waitlist',
   'statement',
+  'estimate',
   // The customer app (hub at `/`, one account for every business).
   'hub',
   'account',
