@@ -1,0 +1,32 @@
+# Codecov (https://app.codecov.io/gh/ocopus-labs/backend). Uploaded by the
+# `coverage` job in .github/workflows/ci.yml with the Codecov CLI.
+#
+# Jest runs from apps/api with rootDir src, so lcov paths come out as
+# `src/...`; `fixes` maps them onto the repo.
+fixes:
+  - 'src/::apps/api/src/'
+
+coverage:
+  status:
+    # Report only for now: nothing fails a PR on coverage until a baseline
+    # has settled.
+    project:
+      default:
+        informational: true
+    patch:
+      default:
+        informational: true
+
+flags:
+  api:
+    paths:
+      - apps/api/src/
+    carryforward: true
+
+ignore:
+  - '**/*.spec.ts'
+  - 'apps/api/src/metadata.ts'
+
+comment:
+  layout: 'condensed_header, diff, flags'
+  require_changes: true
