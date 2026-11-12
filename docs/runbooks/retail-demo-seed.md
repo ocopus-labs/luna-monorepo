@@ -1,5 +1,8 @@
 # Retail demo seed (RX-15): Trendz Fashion on pos_test
 
+The same seed (`apps/api/scripts/retail-demo/`, one spec per chain) also
+builds an owner's own brand: `docs/runbooks/brand-seed.md`.
+
 `apps/api/scripts/seed-retail-demo.ts` builds a realistic 8-store clothing chain
 for the retail demo (retail-plan §7: Andheri till + owner laptop). It runs
 **only** against a database named `pos_test` (it refuses `pos` by name and any

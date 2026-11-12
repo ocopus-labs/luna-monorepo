@@ -32,6 +32,7 @@
     "seed": "ts-node -r tsconfig-paths/register prisma/seed.ts",
     "agent:eval": "ts-node --swc -r tsconfig-paths/register test/agent-eval/run-eval.ts",
     "seed:retail-demo": "ts-node --swc -r tsconfig-paths/register scripts/seed-retail-demo.ts",
+    "seed:brand": "ts-node --swc -r tsconfig-paths/register scripts/seed-brand.ts",
     "pii:backfill-guest-copies": "ts-node -r tsconfig-paths/register scripts/backfill-guest-copies.ts",
     "pii:rekey": "ts-node -r tsconfig-paths/register scripts/rekey-pii.ts",
     "reviews:backfill": "ts-node -r tsconfig-paths/register scripts/backfill-business-reviews.ts",
