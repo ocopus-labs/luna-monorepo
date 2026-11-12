@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-path name="my_images" path="." />
+    <cache-path name="my_cache_images" path="." />
+    <!-- NAT-00: results.jsonl and soak CSVs, shared from the Spike screen. -->
+    <external-files-path name="nat00" path="nat00/" />
+    <files-path name="nat00_internal" path="nat00/" />
+</paths>

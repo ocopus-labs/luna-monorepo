@@ -1,0 +1,41 @@
+/* NAT-00 spike pages: plain, readable on a 5" phone and a counter tablet. */
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  padding: 16px 16px 48px;
+  font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: #1b1d1f;
+  background: #f6f6f3;
+  max-width: 760px;
+  margin-inline: auto;
+}
+h1 { font-size: 22px; margin: 8px 0 2px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #5b6168; margin: 28px 0 8px; border-bottom: 1px solid #ddd; padding-bottom: 6px; }
+p.sub { color: #5b6168; margin: 0 0 12px; }
+label { display: block; padding: 10px 0; border-bottom: 1px solid #e6e6e2; }
+label:last-of-type { border-bottom: 0; }
+label > span.t { font-weight: 600; }
+label > span.d { display: block; color: #5b6168; font-size: 13px; }
+input[type=text], input[type=url], input[type=number], select, textarea {
+  width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 10px; font: inherit;
+  border: 1px solid #c9c9c4; border-radius: 8px; background: #fff;
+}
+textarea { min-height: 88px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+input[type=radio], input[type=checkbox] { width: 20px; height: 20px; vertical-align: -4px; margin-right: 8px; }
+button {
+  min-height: 48px; padding: 0 16px; margin: 6px 8px 6px 0; border-radius: 10px;
+  border: 1px solid #1b1d1f; background: #fff; color: #1b1d1f; font: 600 15px system-ui, sans-serif;
+}
+button.primary { background: #1b1d1f; color: #fff; }
+button:disabled { opacity: .45; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+td, th { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid #e6e6e2; vertical-align: top; word-break: break-word; }
+th { color: #5b6168; font-weight: 600; width: 38%; }
+.ok { color: #116329; font-weight: 600; }
+.bad { color: #b42318; font-weight: 600; }
+.warn { color: #8a5a00; font-weight: 600; }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; word-break: break-all; }
+.log { white-space: pre-wrap; background: #fff; border: 1px solid #e6e6e2; border-radius: 8px; padding: 8px; max-height: 320px; overflow: auto; }
+.row { display: flex; flex-wrap: wrap; align-items: center; }
+.hint { color: #5b6168; font-size: 13px; }

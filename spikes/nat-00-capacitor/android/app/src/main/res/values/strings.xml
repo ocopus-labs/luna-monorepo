@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Luna Spike</string>
+    <string name="title_activity_main">Luna Spike</string>
+    <string name="package_name">com.ocopuslabs.luna.spike</string>
+    <string name="custom_url_scheme">com.ocopuslabs.luna.spike</string>
+</resources>

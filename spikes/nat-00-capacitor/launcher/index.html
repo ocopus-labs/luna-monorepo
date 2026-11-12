@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Luna Spike: launcher</title>
+    <link rel="stylesheet" href="spike.css" />
+  </head>
+  <body>
+    <h1>Luna Spike</h1>
+    <p class="sub">NAT-00 throwaway shell. Pick what to load. The choice is remembered.</p>
+    <p id="webview" class="hint"></p>
+
+    <h2>Load</h2>
+    <form id="f">
+      <label>
+        <input type="radio" name="preset" value="hosted" />
+        <span class="t">Hosted preview</span>
+        <span class="d">Capacitor <code>server.url</code> = the hosted app (read-only use: don't create data there).</span>
+        <input type="url" id="hostedUrl" />
+      </label>
+      <label>
+        <input type="radio" name="preset" value="lan" />
+        <span class="t">Local stack on the LAN</span>
+        <span class="d">A web dev server on a PC (use this for test orders and the KDS soak). Emulator: http://10.0.2.2:&lt;port&gt;.</span>
+        <input type="url" id="lanUrl" />
+      </label>
+      <label>
+        <input type="radio" name="preset" value="bundled" />
+        <span class="t">Bundled SPA (TAURI-02 build in this APK)</span>
+        <span class="d">Served from https://localhost; signs in with bearer auth against this API origin (it must list https://localhost in NATIVE_APP_ORIGINS).</span>
+        <input type="url" id="apiBase" />
+        <select id="variant">
+          <option value="default">Default build (Vite target: Chrome 111)</option>
+          <option value="legacy">Legacy build (build.target chrome90, D-N13 option)</option>
+        </select>
+        <span class="d" id="spaInfo"></span>
+      </label>
+      <label>
+        <input type="radio" name="preset" value="custom" />
+        <span class="t">Custom URL</span>
+        <input type="url" id="customUrl" placeholder="https://…" />
+      </label>
+      <label>
+        <input type="checkbox" id="auto" />
+        <span class="t">Open it directly on next start</span>
+        <span class="d">Needed for cold-start numbers: close the app, then tap the icon. The "Spike launcher" icon always comes back here.</span>
+      </label>
+      <div class="row">
+        <button type="submit" class="primary">Open</button>
+        <button type="button" id="toSpike">Spike screen</button>
+        <button type="button" id="toGate">WebView gate check</button>
+      </div>
+      <p id="err" class="bad"></p>
+    </form>
+    <script src="capacitor.js"></script>
+    <script src="launcher.js"></script>
+  </body>
+</html>

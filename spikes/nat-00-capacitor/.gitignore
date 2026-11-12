@@ -1,0 +1,10 @@
+# NAT-00 spike: generated / local-only
+www/
+dist/
+.build/
+results/mock-printer/
+android/local.properties
+android/app/google-services.json
+# never commit Firebase service-account keys
+*service-account*.json
+results/local-seed.json

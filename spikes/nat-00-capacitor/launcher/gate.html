@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Luna Spike: WebView gate check</title>
+    <link rel="stylesheet" href="spike.css" />
+  </head>
+  <body>
+    <h1>WebView gate check</h1>
+    <p class="sub">D-N13: can this WebView run the web build? Each row is the oldest Chromium that has the feature. The real proof is the boot check on the Spike screen (load the app, see "web build started").</p>
+    <div class="row">
+      <button id="back">Launcher</button>
+      <button id="spike">Spike screen</button>
+      <button id="logIt" class="primary">Save to results</button>
+    </div>
+    <p id="summary"></p>
+    <table id="t"></table>
+    <!-- ES5 only: this page must run on the oldest WebView we meet. -->
+    <script>
+      (function () {
+        var rows = [];
+        function syn(src) {
+          try {
+            new Function(src);
+            return true;
+          } catch (e) {
+            return false;
+          }
+        }
+        function css(prop) {
+          try {
+            return !!(window.CSS && CSS.supports && CSS.supports(prop));
+          } catch (e) {
+            return false;
+          }
+        }
+        function add(name, chrome, ok, why) {
+          rows.push({ name: name, chrome: chrome, ok: ok === null ? null : !!ok, why: why || '' });
+        }
+        // JavaScript syntax (what a build.target lowers, or doesn't)
+        add('Module scripts (type=module)', 61, 'noModule' in document.createElement('script'), 'SvelteKit only ships ES modules');
+        add('async / await', 55, syn('async function f(){await 1}'));
+        add('Object rest/spread', 60, syn('var a={...{b:1}};var {c,...d}={c:1}'));
+        add('Dynamic import()', 63, syn('import("./x.js")'), 'route chunks');
+        add('Optional catch binding', 66, syn('try{}catch{}'));
+        add('Class public fields', 72, syn('class A{x=1}'));
+        add('Class private fields #x', 74, syn('class A{#x=1;m(){return this.#x}}'));
+        add('Optional chaining ?.', 80, syn('var a=null;a?.b'));
+        add('Nullish coalescing ??', 80, syn('var a=null??1'));
+        add('Private methods #m()', 84, syn('class A{#m(){}}'));
+        add('Logical assignment ??=', 85, syn('var a;a??=1'));
+        add('Top-level await (modules)', 89, null, 'checked only by booting the build');
+        add('Ergonomic brand check #x in o', 91, syn('class A{#x;static is(o){return #x in o}}'));
+        add('Class static blocks', 94, syn('class A{static{}}'));
+        add('RegExp v flag', 112, syn('/[\\p{L}--[a-z]]/v'));
+        // Runtime APIs
+        add('globalThis', 71, typeof globalThis !== 'undefined');
+        add('Promise.allSettled', 76, !!(window.Promise && Promise.allSettled));
+        add('String.prototype.replaceAll', 85, !!String.prototype.replaceAll);
+        add('Array.prototype.at', 92, !!Array.prototype.at);
+        add('Object.hasOwn', 93, !!Object.hasOwn);
+        add('Array.prototype.findLast', 97, !!Array.prototype.findLast);
+        add('structuredClone', 98, typeof structuredClone === 'function');
+        add('WebCrypto subtle (secure context)', 37, !!(window.crypto && crypto.subtle), 'bearer device key (TAURI-03)');
+        add('IndexedDB', 24, !!window.indexedDB, 'device key store');
+        // CSS (Tailwind v4 output; a JS build.target does not lower these)
+        add('CSS oklch() colours', 111, css('color: oklch(0.5 0.1 200)'), 'Tailwind v4 palette');
+        add('CSS color-mix()', 111, css('color: color-mix(in srgb, red, blue)'), 'Tailwind v4 opacity modifiers');
+        add('CSS :has()', 105, css('selector(:has(a))'));
+        add('CSS container queries', 105, css('container-type: inline-size'));
+        add('CSS dvh units', 108, css('height: 100dvh'));
+        add('CSS nesting', 112, (function () {
+          try {
+            var s = document.createElement('style');
+            s.textContent = '.nat00x{.nat00y{color:red}}';
+            document.head.appendChild(s);
+            var ok = s.sheet && s.sheet.cssRules.length && s.sheet.cssRules[0].cssRules && s.sheet.cssRules[0].cssRules.length > 0;
+            document.head.removeChild(s);
+            return ok;
+          } catch (e) {
+            return false;
+          }
+        })());
+
+        var m = /Chrome\/(\d+)/.exec(navigator.userAgent);
+        var major = m ? Number(m[1]) : 0;
+        var failed = [];
+        var html = '<tr><th>Feature</th><td><b>Chrome ≥</b> · result</td></tr>';
+        for (var i = 0; i < rows.length; i++) {
+          var r = rows[i];
+          if (r.ok === false) failed.push(r.name);
+          var res = r.ok === null ? '<span class="warn">n/a</span>' : r.ok ? '<span class="ok">yes</span>' : '<span class="bad">NO</span>';
+          html += '<tr><th>' + r.name + '</th><td>' + r.chrome + ' · ' + res + (r.why ? ' <span class="hint">(' + r.why + ')</span>' : '') + '</td></tr>';
+        }
+        document.getElementById('t').innerHTML = html;
+        var verdict = major >= 111 && failed.length === 0;
+        document.getElementById('summary').innerHTML =
+          'Chrome ' + major + ' · ' + (failed.length ? '<span class="bad">' + failed.length + ' missing</span>' : '<span class="ok">all present</span>') +
+          ' · default build (target Chrome 111): ' + (verdict ? '<span class="ok">expected to run</span>' : '<span class="bad">expected NOT to run</span>');
+        var result = { chromeMajor: major, missing: failed, meetsDefaultTarget: verdict, ua: navigator.userAgent };
+        function save() {
+          if (window.SpikeNative) {
+            window.SpikeNative.log('gate', JSON.stringify(result));
+            document.getElementById('logIt').textContent = 'Saved';
+          }
+        }
+        save();
+        document.getElementById('logIt').onclick = save;
+        document.getElementById('back').onclick = function () {
+          window.SpikeNative && window.SpikeNative.openLauncher('index.html');
+        };
+        document.getElementById('spike').onclick = function () {
+          window.SpikeNative && window.SpikeNative.openLauncher('spike.html');
+        };
+      })();
+    </script>
+  </body>
+</html>
