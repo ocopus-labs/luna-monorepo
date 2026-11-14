@@ -234,6 +234,15 @@ describe('findUsableManagerApproval refuses an order-action token for a discount
 // tables (the same shape as manager-approval.service.spec.ts).
 // ---------------------------------------------------------------------------
 
+/** o-1: 4 chai (part of it may be voided, CQ-8) and a biryani. */
+const ORDER_O1 = {
+  id: 'o-1',
+  items: [
+    { id: 'it-chai', quantity: 4 },
+    { id: 'it-biryani', quantity: 1 },
+  ],
+};
+
 function world() {
   const members: Row[] = [
     {
@@ -268,9 +277,7 @@ function world() {
     order: {
       findFirst: jest.fn(({ where }: { where: Row }) =>
         Promise.resolve(
-          where.businessId === 'r-1' && where.id === 'o-1'
-            ? { id: 'o-1', items: [{ id: 'it-chai' }, { id: 'it-biryani' }] }
-            : null,
+          where.businessId === 'r-1' && where.id === 'o-1' ? ORDER_O1 : null,
         ),
       ),
     },
@@ -512,6 +519,61 @@ describe('ManagerApprovalService.approve — order actions (QA P1-7)', () => {
     expect(
       (await ask({ action: 'void_after_kot', itemId: 'it-naan' })).message,
     ).toBe('Order item not found');
+    expect(approvals).toHaveLength(0);
+  });
+
+  it('CQ-8: a void of part of a line stores its quantity; the token voids exactly that many of that line', async () => {
+    const { service, prisma, approvals, audit } = await withPin();
+    const { approvalToken } = await service.approve('r-1', 'u-staff', {
+      approverMemberId: 'bu-mgr',
+      pin: '2580',
+      action: 'void_after_kot',
+      orderId: 'o-1',
+      itemId: 'it-chai',
+      quantity: 1,
+    } as never);
+    expect(approvals[0]).toMatchObject({
+      discountType: 'none',
+      discountValue: 1,
+    });
+    expect(audit[0].details).toMatchObject({ itemId: 'it-chai', quantity: 1 });
+    const base = {
+      businessId: 'r-1',
+      token: approvalToken,
+      requestedByUserId: 'u-staff',
+      orderId: 'o-1',
+      itemId: 'it-chai',
+      action: 'void_after_kot' as const,
+    };
+    for (const quantity of [undefined, 2]) {
+      await expect(
+        consumeOrderActionApproval(prisma, { ...base, quantity }),
+      ).rejects.toMatchObject({
+        response: { code: 'MANAGER_APPROVAL_EXPIRED' },
+      });
+    }
+    await expect(
+      consumeOrderActionApproval(prisma, { ...base, quantity: 1 }),
+    ).resolves.toMatchObject({ approverUserId: 'u-mgr' });
+  });
+
+  it('CQ-8: a quantity on a cancel, or as many as the line holds, is refused, nothing issued', async () => {
+    const { service, approvals } = await withPin();
+    const ask = (extra: Row) =>
+      service
+        .approve('r-1', 'u-staff', {
+          approverMemberId: 'bu-mgr',
+          pin: '2580',
+          orderId: 'o-1',
+          ...extra,
+        } as never)
+        .catch((e) => e);
+    expect(await ask({ action: 'cancel_order', quantity: 1 })).toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(
+      await ask({ action: 'void_after_kot', itemId: 'it-chai', quantity: 4 }),
+    ).toBeInstanceOf(BadRequestException);
     expect(approvals).toHaveLength(0);
   });
 

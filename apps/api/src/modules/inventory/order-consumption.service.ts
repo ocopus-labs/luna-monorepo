@@ -43,6 +43,8 @@ export interface ConsumableLine {
   stockOverride?: boolean;
   /** Cancelled once the kitchen had started it (D3). */
   cancelledAfterPrep?: boolean;
+  /** CQ-8: the cancelled part of a partial void: the line it was split off. */
+  splitFrom?: string;
 }
 
 export interface ReconcileResult {
@@ -75,6 +77,30 @@ function coversWalk(
     );
   };
   return lineItemIds.every((id) => covered(id, 0));
+}
+
+/** Where one order line's stock should stand, as the ledger plans it. */
+function reconcileLineOf(
+  l: ConsumableLine,
+  at: { removed: boolean; orderConsumes: boolean; orderCancelled: boolean },
+): ReconcileLine {
+  // A served line stays eaten even if the order is cancelled after.
+  const consumes =
+    !at.removed &&
+    ((at.orderConsumes && l.status !== 'cancelled') ||
+      (at.orderCancelled && l.status === 'served'));
+  return {
+    id: l.id,
+    quantity: Number(l.quantity) || 0,
+    consumes,
+    // The caller stamps `cancelledAfterPrep` on a cancelled or removed
+    // line the kitchen had started (D3).
+    wastedAfterPrep: !consumes && !!l.cancelledAfterPrep,
+    // CQ-8: a cancelled part books its waste from the line it came from.
+    splitFrom: l.splitFrom,
+    snapshot: l.stock,
+    stockOverride: !!l.stockOverride,
+  };
 }
 
 const NOTHING: ReconcileResult = { snapshotted: 0, posted: 0, stockStates: [] };
@@ -263,26 +289,15 @@ export class OrderConsumptionService {
       }
     }
 
-    const lines: ReconcileLine[] = all
+    const lines = all
       .filter((l) => l.stock)
-      .map((l) => {
-        const isRemoved = removed.includes(l);
-        // A served line stays eaten even if the order is cancelled after.
-        const consumes =
-          !isRemoved &&
-          ((orderConsumes && l.status !== 'cancelled') ||
-            (order.status === 'cancelled' && l.status === 'served'));
-        return {
-          id: l.id,
-          quantity: Number(l.quantity) || 0,
-          consumes,
-          // The caller stamps `cancelledAfterPrep` on a cancelled or
-          // removed line the kitchen had started (D3).
-          wastedAfterPrep: !consumes && !!l.cancelledAfterPrep,
-          snapshot: l.stock,
-          stockOverride: !!l.stockOverride,
-        };
-      });
+      .map((l) =>
+        reconcileLineOf(l, {
+          removed: removed.includes(l),
+          orderConsumes,
+          orderCancelled: order.status === 'cancelled',
+        }),
+      );
 
     if (snapshotted) {
       await tx.order.updateMany({

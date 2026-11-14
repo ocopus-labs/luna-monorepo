@@ -338,14 +338,13 @@
         setTimeout(() => fresh.delete(o.id), 1500);
       } else if (before) {
         for (const l of o.lines) {
-          if (
-            l.status === 'cancelled' &&
-            before.lines.get(l.id) &&
-            before.lines.get(l.id) !== 'cancelled'
-          ) {
-            sounds.engine.play('itemCancelled', `cancel:${o.id}:${l.id}`);
-            toast.warning(m.kds_toast_item_cancelled({ order: shortNumber(o), item: l.name }));
-          }
+          const was = before.lines.get(l.id);
+          if (l.status !== 'cancelled' || was === 'cancelled') continue;
+          // CQ-8: part of a line cancelled arrives as a new cancelled line
+          // (1 of 4 naan) beside the line, now 3: say how many.
+          const item = was ? l.name : `${l.quantity} × ${l.name}`;
+          sounds.engine.play('itemCancelled', `cancel:${o.id}:${l.id}`);
+          toast.warning(m.kds_toast_item_cancelled({ order: shortNumber(o), item }));
         }
         if (ready && !before.ready) sounds.engine.play('allReady', `ready:${o.id}`);
       }

@@ -403,3 +403,68 @@ describe('QA P0-4: offline service charge by order type', () => {
     expect(away.pricing.total).toBe(42);
   });
 });
+
+describe('CQ-8: order.voidItem with a quantity (1 of 4 after the KOT)', () => {
+  const PART = '0192f3a1-7c00-7abc-8def-3000000000a1';
+  const fourTea = () => {
+    let s = applyCommand(
+      {},
+      cmd('order.create', {
+        orderType: 'dine_in',
+        items: [
+          { menuItemId: 'm-tea', name: 'Tea', quantity: 4, basePrice: 20 },
+          { menuItemId: 'm-water', name: 'Water', quantity: 1, basePrice: 15 },
+        ],
+        offline: { orderId: ORDER, lineIds: [L(1), L(2)] },
+      }),
+      ctx,
+    );
+    s = applyCommand(s, cmd('order.kot', { orderId: ORDER }), ctx);
+    return s;
+  };
+  const voidPart = (payload: Record<string, unknown>) =>
+    cmd('order.voidItem', { orderId: ORDER, itemId: L(1), reason: 'customer_changed_mind', ...payload });
+
+  it('splits the line: 3 kept on its id, 1 cancelled on the device-minted id, KOT stamp and round copied', () => {
+    const s = applyCommand(fourTea(), voidPart({ quantity: 1, cancelledLineId: PART }), ctx);
+    const o = s[ORDER]!;
+    expect(o.items.map((i) => [i.id, i.quantity, i.totalPrice, i.status])).toEqual([
+      [L(1), 3, 60, 'pending'],
+      [PART, 1, 20, 'cancelled'],
+      [L(2), 1, 15, 'ready'],
+    ]);
+    expect(o.items[1]).toMatchObject({ splitFrom: L(1), kotPrintedAt: o.items[0]!.kotPrintedAt, kotRound: 1 });
+    // The bill is a fresh bill of 3 tea + water: service charge and tax on the rest.
+    const want = priceOrder({
+      lines: [
+        { id: L(1), name: 'Tea', amount: 60, taxRate: 5 },
+        { id: L(2), name: 'Water', amount: 15, taxRate: 5 },
+      ],
+      serviceChargeRate: 10,
+      orderType: 'dine_in',
+      tax: { mode: 'flat' },
+    });
+    expect(o.pricing.total).toBe(want.total);
+    expect(o.pricing.taxAmount).toBe(want.taxAmount);
+    expect(o.balanceDue).toBe(want.total);
+  });
+
+  it('the same void again (same cancelled line id) is the same end state', () => {
+    const once = applyCommand(fourTea(), voidPart({ quantity: 1, cancelledLineId: PART }), ctx);
+    const twice = applyCommand(once, voidPart({ quantity: 1, cancelledLineId: PART }), ctx);
+    expect(twice[ORDER]!.items).toEqual(once[ORDER]!.items);
+    expect(twice[ORDER]!.pricing).toEqual(once[ORDER]!.pricing);
+  });
+
+  it('the whole quantity is a whole-line void; a partial with no part id or past the line changes nothing (the server refuses it)', () => {
+    const base = fourTea();
+    const whole = applyCommand(base, voidPart({ quantity: 4, cancelledLineId: PART }), ctx)[ORDER]!;
+    expect(whole.items.map((i) => [i.id, i.status])).toEqual([
+      [L(1), 'cancelled'],
+      [L(2), 'ready'],
+    ]);
+    for (const p of [{ quantity: 1 }, { quantity: 5, cancelledLineId: PART }, { quantity: 0, cancelledLineId: PART }]) {
+      expect(applyCommand(base, voidPart(p), ctx)[ORDER]!.items).toEqual(base[ORDER]!.items);
+    }
+  });
+});

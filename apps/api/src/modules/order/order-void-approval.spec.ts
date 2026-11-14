@@ -63,6 +63,7 @@ import { OrderService } from './order.service';
 import {
   NO_DISCOUNT,
   hashApprovalToken,
+  voidApprovalColumns,
 } from 'src/modules/manager-approval/manager-approval.tokens';
 import {
   createFakeMoneyDb,
@@ -666,9 +667,30 @@ describe('QA P1-7: fewer of a sent line (updateItemQuantity)', () => {
     expect(item('i-sent').quantity).toBe(2);
   });
 
-  it('with a void_after_kot token it goes through, audited with approvedBy', async () => {
-    const { service, item, order, approvals, grant } = setup();
+  it('CQ-8: a whole-line void token does not lower the quantity (it must name the units)', async () => {
+    const { service, item, approvals, grant } = setup();
     grant('tok-void', 'void_after_kot');
+    const err: any = await service
+      .updateItemQuantity(
+        'r-1',
+        'o-1',
+        'u-staff',
+        {
+          itemId: 'i-sent',
+          quantity: 1,
+          managerApprovalToken: 'tok-void',
+        } as never,
+        STAFF,
+      )
+      .catch((e) => e);
+    expect(err.getResponse().code).toBe('MANAGER_APPROVAL_EXPIRED');
+    expect(item('i-sent').quantity).toBe(2);
+    expect(approvals[0].usedAt).toBeNull();
+  });
+
+  it('with a void_after_kot token for the units taken off (2 → 1: one) it goes through, audited with approvedBy', async () => {
+    const { service, item, order, approvals, grant } = setup();
+    grant('tok-void', 'void_after_kot', voidApprovalColumns(1));
     await service.updateItemQuantity(
       'r-1',
       'o-1',

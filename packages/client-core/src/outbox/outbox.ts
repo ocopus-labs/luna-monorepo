@@ -170,7 +170,15 @@ export type CapturePayload =
     }
   | {
       kind: 'order.voidItem';
-      payload: { orderId: string; itemId: string; reason: string; note?: string };
+      payload: {
+        orderId: string;
+        itemId: string;
+        reason: string;
+        note?: string;
+        /** CQ-8: cancel only this many (with `cancelledLineId`, the part's new line id). */
+        quantity?: number;
+        cancelledLineId?: string;
+      };
     }
   | {
       kind: 'order.discount';
@@ -369,7 +377,7 @@ const KEYS: Record<OfflineCommandKind, readonly string[]> = {
   ],
   'order.addItems': ['orderId', 'items'],
   'order.kot': ['orderId', 'reprint', 'printedAt', 'lineIds'],
-  'order.voidItem': ['orderId', 'itemId', 'reason', 'note'],
+  'order.voidItem': ['orderId', 'itemId', 'reason', 'note', 'quantity', 'cancelledLineId'],
   'order.discount': ['orderId', 'type', 'value', 'reason', 'code'],
   'order.status': ['orderId', 'status', 'reason', 'closeUnpaid'],
   'kds.itemStatus': ['orderId', 'itemIds', 'status'],

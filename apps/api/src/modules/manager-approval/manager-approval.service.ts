@@ -17,7 +17,7 @@ import type {
 } from './dto';
 import {
   APPROVAL_TTL_MS,
-  NO_DISCOUNT,
+  voidApprovalColumns,
   hashPin,
   newApprovalToken,
   verifyPin,
@@ -322,14 +322,7 @@ export class ManagerApprovalService {
           : 'orderId is required for this approval',
       );
     }
-    // A void is approved for one line; nothing else names a line.
-    if ((action === 'void_after_kot') !== !!dto.itemId) {
-      throw new BadRequestException(
-        action === 'void_after_kot'
-          ? 'itemId is required for this approval'
-          : 'itemId is only for a void',
-      );
-    }
+    assertLineFields(action, dto);
     const pin = await this.loadApprover(businessId, dto.approverMemberId);
 
     if (dto.orderId) {
@@ -338,14 +331,7 @@ export class ManagerApprovalService {
         select: { id: true, items: true },
       });
       if (!order) throw new NotFoundException('Order not found');
-      if (
-        dto.itemId &&
-        !((order.items ?? []) as unknown as Array<{ id?: string }>).some(
-          (i) => i?.id === dto.itemId,
-        )
-      ) {
-        throw new NotFoundException('Order item not found');
-      }
+      if (dto.itemId) assertApprovableLine(order.items, dto);
     }
 
     await this.confirmPin(
@@ -371,7 +357,7 @@ export class ManagerApprovalService {
               discountType: dto.discount.type,
               discountValue: dto.discount.value,
             }
-          : NO_DISCOUNT),
+          : voidApprovalColumns(dto.quantity)),
         orderId: dto.orderId ?? null,
         itemId: dto.itemId ?? null,
         tokenHash,
@@ -394,6 +380,7 @@ export class ManagerApprovalService {
           }),
         ...(dto.orderId && { orderId: dto.orderId }),
         ...(dto.itemId && { itemId: dto.itemId }),
+        ...(dto.quantity !== undefined && { quantity: dto.quantity }),
       },
       context,
     );
@@ -487,5 +474,45 @@ export class ManagerApprovalService {
       { attempts: updated.failedAttempts },
       context,
     );
+  }
+}
+
+/**
+ * The line a `void_after_kot` names is on the order, and a part (CQ-8) is
+ * fewer than the line holds.
+ */
+function assertApprovableLine(
+  items: unknown,
+  dto: Pick<RequestManagerApprovalDto, 'itemId' | 'quantity'>,
+): void {
+  const line = ((items ?? []) as Array<{ id?: string; quantity?: number }>)
+    .filter(Boolean)
+    .find((i) => i.id === dto.itemId);
+  if (!line) throw new NotFoundException('Order item not found');
+  if (dto.quantity !== undefined && dto.quantity >= Number(line.quantity)) {
+    throw new BadRequestException(
+      'quantity must be fewer than the line holds; approve the whole line instead',
+    );
+  }
+}
+
+/**
+ * A void is approved for one line (CQ-8: and for part of it, a quantity);
+ * nothing else names a line or a quantity.
+ */
+function assertLineFields(
+  action: string,
+  dto: Pick<RequestManagerApprovalDto, 'itemId' | 'quantity'>,
+): void {
+  const isVoid = action === 'void_after_kot';
+  if (isVoid !== !!dto.itemId) {
+    throw new BadRequestException(
+      isVoid
+        ? 'itemId is required for this approval'
+        : 'itemId is only for a void',
+    );
+  }
+  if (dto.quantity !== undefined && !isVoid) {
+    throw new BadRequestException('quantity is only for a void');
   }
 }

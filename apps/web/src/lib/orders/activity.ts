@@ -169,7 +169,7 @@ export function describeActivity(
     case 'item_cancelled':
       return {
         actor,
-        text: m.orders_activity_item_cancelled({ actor: who, item: item(d.itemId) }),
+        text: m.orders_activity_item_cancelled({ actor: who, item: cancelledItem(d, item) }),
         detail: withApprover(reason ? cancelReasonLabel(reason) : null),
         money: false,
       };
@@ -265,4 +265,9 @@ export function describeActivity(
         money: /payment|refund/.test(a),
       };
   }
+}
+
+/** CQ-8: part of a line ("1 × Butter Naan"); a whole line by its name. */
+function cancelledItem(d: Record<string, unknown>, item: (id: unknown) => string): string {
+  return d.cancelledItemId ? `${String(d.quantity)} × ${item(d.itemId)}` : item(d.itemId);
 }

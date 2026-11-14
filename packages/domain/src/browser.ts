@@ -96,6 +96,7 @@ export * from './offline-commands';
 export * from './offline-approval';
 export * from './order-approval';
 export * from './offline-reducer';
+export * from './order-line-split';
 export * from './pricing';
 export * from './catalog-variants';
 export * from './catalog-delta';

@@ -2,7 +2,7 @@
 // (OFF-03a, OFF-07; offline-write-brief §4.5, §9): a line already cancelled
 // is the same end state (a no-op), and a void after the KOT captured offline
 // needs the grant's `voidAfterKot` or a manager's device-PIN approval.
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import type { OfflineContext } from 'src/lib/sync/offline-context';
 import type { OrderItem } from '../interfaces';
 import type {
@@ -55,8 +55,9 @@ async function alreadyCancelled(
   input: CancelItemInput,
   existing: LockedOrder,
 ): Promise<CancelTxResult> {
-  input.offline.noop = true;
+  if (input.offline) input.offline.noop = true;
   return {
+    replayed: true,
     order: await reReadOrder(tx, input.actor.businessId, input.orderId),
     state: { excess: 0 },
     stockStates: [],
@@ -94,4 +95,29 @@ export async function judgeOfflineVoid(
     offline.notes.voidApprovedBy = offline.approver.userId;
   }
   return null;
+}
+
+/**
+ * CQ-8: a partial void sent again, online or from a device: its cancelled
+ * part (`cancelledLineId`) is already on the order, split off this line, so
+ * the answer is the order as it is and nothing more is cancelled. An id
+ * that names another line is refused (409), never reused.
+ */
+export async function judgeRepeatedPartialVoid(
+  tx: Tx,
+  input: CancelItemInput,
+  existing: LockedOrder,
+): Promise<CancelTxResult | null> {
+  const partId = input.dto.cancelledLineId?.toLowerCase();
+  if (!partId) return null;
+  const part = (existing.items as unknown as OrderItem[]).find(
+    (i) => i.id === partId,
+  );
+  if (!part) return null;
+  if (part.splitFrom !== input.itemId || part.status !== 'cancelled') {
+    throw new ConflictException(
+      'That cancelled line id is already used on this order.',
+    );
+  }
+  return alreadyCancelled(tx, input, existing);
 }

@@ -16,7 +16,7 @@ import type {
   Tx,
 } from '../interfaces/order-items.interface';
 import { cancelLine } from './cancel-line';
-import { judgeOfflineVoid } from './cancel-offline';
+import { judgeOfflineVoid, judgeRepeatedPartialVoid } from './cancel-offline';
 import { cancelLastLine, cancelOneLine } from './cancel-write';
 import { withRefundDue } from './item-common';
 
@@ -27,13 +27,17 @@ async function cancelTx(
   deps: OrderItemsDeps,
 ): Promise<CancelTxResult> {
   const { input, effects } = commit;
-  const replayed = await judgeOfflineVoid(tx, input, existing, deps);
+  const replayed =
+    (await judgeRepeatedPartialVoid(tx, input, existing)) ??
+    (await judgeOfflineVoid(tx, input, existing, deps));
   if (replayed) return replayed;
   const step = await cancelLine(tx, input, existing, deps);
-  if (step.activeItems.length === 0) {
-    return cancelLastLine(tx, step, effects, deps);
-  }
-  return cancelOneLine(tx, step, deps);
+  const written =
+    step.activeItems.length === 0
+      ? await cancelLastLine(tx, step, effects, deps)
+      : await cancelOneLine(tx, step, deps);
+  // CQ-8: a partial void cancels its new line, not the one asked about.
+  return { ...written, cancelledItemId: step.item.id };
 }
 
 /**
@@ -63,10 +67,10 @@ async function finishCancel(deps: OrderItemsDeps, c: CancelCommit) {
   const { input, result } = c;
   const { businessId } = input.actor;
   emitCatalogStockState(deps.events, businessId, result.stockStates);
-  if (!input.offline?.noop) {
+  if (!input.offline?.noop && !result.replayed) {
     deps.gateway.emitItemStatusChanged(businessId, {
       orderId: input.orderId,
-      itemId: input.itemId,
+      itemId: result.cancelledItemId ?? input.itemId,
       status: 'cancelled',
       order: result.order,
     });

@@ -261,6 +261,49 @@
     return null;
   }
 
+  // src/order-line-split.ts
+  function partialVoidProblem(lineQuantity, quantity) {
+    if (!Number.isInteger(quantity) || quantity < 1) return "Cancel at least one";
+    if (quantity >= lineQuantity)
+      return `Only ${lineQuantity - 1} of ${lineQuantity} can be cancelled; cancel the whole line instead`;
+    return null;
+  }
+  var paise = (rupees) => Math.round(rupees * 100);
+  var scaled = (amount, quantity, per) => Math.round(paise(amount) * quantity / per) / 100;
+  function splitDiscount(d, oldQuantity, keep, cancel) {
+    if (d.type !== "fixed") return { kept: { ...d }, part: { ...d } };
+    const basis = d.basis && d.basis.quantity > 0 ? d.basis : { value: Number(d.value) || 0, quantity: oldQuantity };
+    return {
+      kept: { ...d, value: scaled(basis.value, keep, basis.quantity), basis },
+      part: { ...d, value: scaled(basis.value, cancel, basis.quantity), basis }
+    };
+  }
+  function splitLineForVoid(line, quantity, partId) {
+    const problem = partialVoidProblem(line.quantity, quantity);
+    if (problem) throw new RangeError(problem);
+    const keep = line.quantity - quantity;
+    const totalPaise = paise(Number(line.totalPrice) || 0);
+    const unitPaise = Math.round(totalPaise / line.quantity);
+    const keptPaise = unitPaise * keep;
+    const kept = { ...line, quantity: keep, totalPrice: keptPaise / 100 };
+    const part = {
+      ...line,
+      id: partId,
+      quantity,
+      totalPrice: (totalPaise - keptPaise) / 100,
+      splitFrom: line.id
+    };
+    if (line.lineDiscount) {
+      const d = splitDiscount(line.lineDiscount, line.quantity, keep, quantity);
+      kept.lineDiscount = d.kept;
+      part.lineDiscount = d.part;
+    }
+    return { kept, part };
+  }
+  function withSplitLine(lines, kept, part) {
+    return lines.flatMap((l) => l.id === kept.id ? [kept, part] : [l]);
+  }
+
   // src/order-flow.ts
   var OPEN_ORDER_STATUSES = ["active", "preparing", "ready", "serving"];
   function hasBalanceDue(balanceDue) {
@@ -1711,17 +1754,29 @@
       )
     };
   }
-  function voidItem(order, cmd, ctx) {
-    const itemId = str2(cmd.payload.itemId)?.toLowerCase();
+  function partialVoid(order, target, p) {
+    const quantity = typeof p.quantity === "number" ? p.quantity : void 0;
+    if (quantity === void 0 || quantity === target.quantity) return null;
+    const partId = str2(p.cancelledLineId)?.toLowerCase();
+    if (!partId || partialVoidProblem(target.quantity, quantity)) return order.items;
+    const { kept, part } = splitLineForVoid(target, quantity, partId);
+    return withSplitLine(order.items, kept, { ...part, status: "cancelled" });
+  }
+  function voidable(order, itemId, partId) {
+    if (partId && order.items.some((i) => i.id === partId)) return null;
     const target = order.items.find((i) => i.id === itemId);
-    if (!target || target.status === "cancelled" || target.status === "served") return order;
-    return reprice(
-      {
-        ...order,
-        items: order.items.map((i) => i.id === itemId ? { ...i, status: "cancelled" } : i)
-      },
-      ctx
-    );
+    if (!target || target.status === "cancelled" || target.status === "served") return null;
+    return target;
+  }
+  function voidItem(order, cmd, ctx) {
+    const p = cmd.payload;
+    const itemId = str2(p.itemId)?.toLowerCase();
+    const target = voidable(order, itemId, str2(p.cancelledLineId)?.toLowerCase());
+    if (!target) return order;
+    const split = partialVoid(order, target, p);
+    if (split === order.items) return order;
+    const items = split ?? order.items.map((i) => i.id === itemId ? { ...i, status: "cancelled" } : i);
+    return reprice({ ...order, items }, ctx);
   }
   function discount(order, cmd, ctx) {
     if (isClosed(order.status)) return order;

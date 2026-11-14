@@ -11,6 +11,7 @@ import type {
   OrderItemsDeps,
   Tx,
 } from '../interfaces/order-items.interface';
+import { partOfVoid, splitForVoid } from './cancel-part';
 import { findLine, liveLines } from './item-common';
 import { KITCHEN_OPEN_STATUSES } from './item-transitions';
 
@@ -65,6 +66,7 @@ async function voidApproval(
   tx: Tx,
   target: VoidTarget,
   deps: OrderItemsDeps,
+  quantity: number | undefined,
 ): Promise<string | null> {
   const { input, existing, item } = target;
   const { offline, actor } = input;
@@ -78,6 +80,8 @@ async function voidApproval(
     sentToKitchen: deps.lineSentToKitchen(existing, item),
     token: offline ? undefined : input.dto.managerApprovalToken,
     itemId: item.id,
+    // CQ-8: a token for 1 of 4 naan voids exactly 1.
+    ...(quantity !== undefined && { quantity }),
   });
 }
 
@@ -102,15 +106,14 @@ function markCancelled(
  */
 function assertDiscountShareKept(
   target: VoidTarget,
-  items: OrderItem[],
+  lines: { before: OrderItem[]; after: OrderItem[] },
   deps: Pick<OrderItemsDeps, 'assertLineDiscountShareKept'>,
 ): void {
   const { offline } = target.input;
   if (offline && !offline.online) return;
-  const { item } = target;
   deps.assertLineDiscountShareKept(
-    [...items.filter((i) => i.id !== item.id), { ...item, status: 'pending' }],
-    items,
+    lines.before,
+    lines.after,
     target.existing.pricing as unknown as OrderPricing,
     target.input.actor.member,
   );
@@ -144,6 +147,12 @@ function voidTrailEntry(step: CancelStep): OrderAuditEntry {
     details: {
       itemId: input.itemId,
       itemName: item.name,
+      // CQ-8: how many were cancelled; a partial void names its new line.
+      quantity: item.quantity,
+      ...(step.partial && {
+        cancelledItemId: item.id,
+        keptQuantity: step.partial.keptQuantity,
+      }),
       reason: dto.reason,
       note: dto.note,
       ...(step.afterPayment && { afterPayment: true }),
@@ -169,22 +178,30 @@ export async function cancelLine(
   deps: OrderItemsDeps,
 ): Promise<CancelStep> {
   assertVoidableOrder(existing, deps);
-  const items = existing.items as unknown as OrderItem[];
-  const item = findLine(items, input.itemId);
-  assertVoidableLine(item);
+  const before = existing.items as unknown as OrderItem[];
+  const line = findLine(before, input.itemId);
+  assertVoidableLine(line);
+  const quantity = partOfVoid(line, input);
   const afterPayment = deps.assertCanEditSettledOrder(
     existing,
     input.actor.member,
   );
-  const target = { input, existing, item };
-  const voidApprovedBy = await voidApproval(tx, target, deps);
+  const voidApprovedBy = await voidApproval(
+    tx,
+    { input, existing, item: line },
+    deps,
+    quantity,
+  );
 
+  const snapshot = before.map((i) => ({ ...i }));
+  const { items, item, partial } = splitForVoid(before, line, input, quantity);
+  const target = { input, existing, item };
   const now = new Date().toISOString();
   const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
   markCancelled(target, now, deps);
   const activeItems = liveLines(items);
   const existingPricing = existing.pricing as unknown as OrderPricing;
-  assertDiscountShareKept(target, items, deps);
+  assertDiscountShareKept(target, { before: snapshot, after: items }, deps);
   const pricing = voidedPricing(existingPricing, activeItems, deps);
   const step: CancelStep = {
     ...target,
@@ -195,6 +212,7 @@ export async function cancelLine(
     auditTrail,
     activeItems,
     pricing,
+    partial,
   };
   auditTrail.push(voidTrailEntry(step));
   return step;
