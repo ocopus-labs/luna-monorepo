@@ -115,6 +115,8 @@ d('ledger (RX-28) on pos_test', () => {
         businessInfo: {},
         enabledFeatures: ['pos', 'orders', 'menu'],
         settings: {
+          // CQ-3: this books spec takes cash without running a drawer.
+          cashDrawerRequired: false,
           tax: {
             enabled: true,
             regime: 'gst_india',
