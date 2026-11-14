@@ -395,10 +395,13 @@ export function transferReadiness(
     sku: l.sku,
     state: lineState(l, byId.get(placed.get(l.lineId) ?? ''), destination.autoLinked),
   }));
-  const unready = out.filter(
-    (l) => l.state !== 'placed' && l.state !== 'auto_link',
-  );
+  const unready = out.filter((l) => !landsThere(l.state));
   return { ready: unready.length === 0, lines: out, unready };
+}
+
+/** The line has somewhere to land: an item there, or one RX-39 makes on receive. */
+function landsThere(state: TransferLineReadiness['state']): boolean {
+  return state === 'placed' || state === 'auto_link';
 }
 
 /** Where one line stands at the destination (`transferReadiness`). */

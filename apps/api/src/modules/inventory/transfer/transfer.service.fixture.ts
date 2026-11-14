@@ -146,92 +146,97 @@ export function uniqueViolation() {
   return Object.assign(new Error('unique'), { code: 'P2002' });
 }
 
+/** The outlets' stock items (the warehouse's at `srcStock`, the store's in `destUnit`). */
+function seedItems(seed: { srcStock?: string; destUnit?: string }) {
+  return [
+    {
+      id: 'w-kurta-m',
+      businessId: 'wh',
+      baseUnit: 'pc',
+      displayUnit: 'piece',
+      stockBase: seed.srcStock ?? '10',
+      avgCostBase: '400',
+    },
+    {
+      // RX-11: never costed (opening stock with no cost).
+      id: 'w-belt',
+      businessId: 'wh',
+      baseUnit: 'pc',
+      displayUnit: 'piece',
+      stockBase: '5',
+      avgCostBase: '0',
+    },
+    {
+      id: 'w-socks',
+      businessId: 'wh',
+      baseUnit: 'pc',
+      displayUnit: 'piece',
+      stockBase: '50',
+      avgCostBase: '30',
+      trackStock: false,
+    },
+    {
+      id: 's-kurta-m',
+      businessId: 'st',
+      baseUnit: seed.destUnit ?? 'pc',
+      displayUnit: 'piece',
+      stockBase: '2',
+      avgCostBase: '500',
+    },
+    {
+      id: 'g-other',
+      businessId: 'gj',
+      baseUnit: 'pc',
+      displayUnit: 'piece',
+      stockBase: '0',
+    },
+    {
+      id: 'm-kurta-m',
+      businessId: 'mh',
+      baseUnit: 'pc',
+      displayUnit: 'piece',
+      stockBase: '0',
+    },
+  ];
+}
+
+/** The variant links at the stores (kurta / v-m). */
+const SEED_RECIPES = [
+  {
+    id: 'r-s-m',
+    businessId: 'st',
+    ownerType: 'catalog_option',
+    menuItemId: 'kurta',
+    optionId: 'v-m',
+    mode: 'base',
+    lines: [{ inventoryItemId: 's-kurta-m', qtyBase: '1' }],
+  },
+  {
+    id: 'r-g-m',
+    businessId: 'gj',
+    ownerType: 'catalog_option',
+    menuItemId: 'kurta',
+    optionId: 'v-m',
+    mode: 'base',
+    lines: [{ inventoryItemId: 'g-other', qtyBase: '1' }],
+  },
+  {
+    id: 'r-m-m',
+    businessId: 'mh',
+    ownerType: 'catalog_option',
+    menuItemId: 'kurta',
+    optionId: 'v-m',
+    mode: 'base',
+    lines: [{ inventoryItemId: 'm-kurta-m', qtyBase: '1' }],
+  },
+];
+
 export function setup(
   seed: { srcStock?: string; destUnit?: string; destRecipe?: boolean } = {},
 ) {
   const fake = createFakeStockDb({
-    items: [
-      {
-        id: 'w-kurta-m',
-        businessId: 'wh',
-        baseUnit: 'pc',
-        displayUnit: 'piece',
-        stockBase: seed.srcStock ?? '10',
-        avgCostBase: '400',
-      },
-      {
-        // RX-11: never costed (opening stock with no cost).
-        id: 'w-belt',
-        businessId: 'wh',
-        baseUnit: 'pc',
-        displayUnit: 'piece',
-        stockBase: '5',
-        avgCostBase: '0',
-      },
-      {
-        id: 'w-socks',
-        businessId: 'wh',
-        baseUnit: 'pc',
-        displayUnit: 'piece',
-        stockBase: '50',
-        avgCostBase: '30',
-        trackStock: false,
-      },
-      {
-        id: 's-kurta-m',
-        businessId: 'st',
-        baseUnit: seed.destUnit ?? 'pc',
-        displayUnit: 'piece',
-        stockBase: '2',
-        avgCostBase: '500',
-      },
-      {
-        id: 'g-other',
-        businessId: 'gj',
-        baseUnit: 'pc',
-        displayUnit: 'piece',
-        stockBase: '0',
-      },
-      {
-        id: 'm-kurta-m',
-        businessId: 'mh',
-        baseUnit: 'pc',
-        displayUnit: 'piece',
-        stockBase: '0',
-      },
-    ],
-    recipes:
-      seed.destRecipe === false
-        ? []
-        : [
-            {
-              id: 'r-s-m',
-              businessId: 'st',
-              ownerType: 'catalog_option',
-              menuItemId: 'kurta',
-              optionId: 'v-m',
-              mode: 'base',
-              lines: [{ inventoryItemId: 's-kurta-m', qtyBase: '1' }],
-            },
-            {
-              id: 'r-g-m',
-              businessId: 'gj',
-              ownerType: 'catalog_option',
-              menuItemId: 'kurta',
-              optionId: 'v-m',
-              mode: 'base',
-              lines: [{ inventoryItemId: 'g-other', qtyBase: '1' }],
-            },
-            {
-              id: 'r-m-m',
-              businessId: 'mh',
-              ownerType: 'catalog_option',
-              menuItemId: 'kurta',
-              optionId: 'v-m',
-              mode: 'base',
-              lines: [{ inventoryItemId: 'm-kurta-m', qtyBase: '1' }],
-            },
-          ],
+    items: seedItems(seed),
+    recipes: seed.destRecipe === false ? [] : SEED_RECIPES,
   });
   const client = fake.client;
   const transfers: any[] = [];
@@ -264,9 +269,9 @@ export function setup(
   };
   const apply = (row: any, data: any) => {
     for (const [k, v] of Object.entries(data)) {
-      if (v && typeof v === 'object' && 'increment' in (v as any)) {
+      if (isIncrement(v)) {
         row[k] = D(row[k] ?? 0)
-          .add(D((v as any).increment))
+          .add(D(v.increment))
           .toString();
       } else row[k] = v;
     }
@@ -532,4 +537,9 @@ export async function dispatched(
     manager(),
   );
   return transfer.id;
+}
+
+/** A Prisma `{ increment }` update value. */
+function isIncrement(v: unknown): v is { increment: unknown } {
+  return !!v && typeof v === 'object' && 'increment' in v;
 }
