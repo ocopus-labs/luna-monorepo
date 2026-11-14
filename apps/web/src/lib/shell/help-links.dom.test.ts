@@ -2,6 +2,7 @@
 import axe from 'axe-core';
 import { flushSync, mount, unmount, type Component } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { BrandSummary } from '@ocopus/client-core';
 
 /**
  * CQ-10 (QA R-21 / V-15 / A-8 / A-3) + RE-11: Help & support on the More
@@ -91,9 +92,10 @@ describe('More sheet help (HelpNav)', () => {
           status: 'active',
           logo: null,
           incomplete: false,
-          role: 'owner',
+          role: 'franchise_owner',
           outlets: 3,
-        },
+          ownerId: 'u1',
+        } satisfies BrandSummary,
       ],
       assistantHref: '/restaurant/dosa/settings/features',
     });
