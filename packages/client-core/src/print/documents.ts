@@ -121,31 +121,24 @@ function storedValueTenderLabel(
 
 /**
  * What only the whole bill prints (a split share doesn't): the e-invoice,
- * the e-way bill and (CQ-26) the points it earned.
- */
-function wholeBillExtras(r: PosReceipt): Pick<ReceiptData, 'einvoice' | 'ewayBill' | 'loyalty'> {
-  if (r.splitOf) return {};
-  return {
-    ...(r.einvoice && { einvoice: r.einvoice }),
-    ...(r.ewayBill && { ewayBill: r.ewayBill }),
-    ...(r.loyalty && { loyalty: r.loyalty }),
-  };
-}
-
-/**
- * CQ-16: a food business's FSSAI number (on every bill, a share too), the
- * customer's name with the last four phone digits, and (retail) what the
- * MRPs saved.
+ * the e-way bill, (CQ-26) the points it earned and (CQ-16, retail) what the
+ * MRPs saved. CQ-16: every bill, a share too, carries a food business's
+ * FSSAI number and the customer (name, last four phone digits).
  */
 function billExtras(
   r: PosReceipt,
   m: (v: bigint) => number,
-): Pick<ReceiptData, 'fssai' | 'customer' | 'youSaved'> {
+): Pick<ReceiptData, 'einvoice' | 'ewayBill' | 'loyalty' | 'youSaved' | 'fssai' | 'customer'> {
   const c = r.customer;
   return {
     ...(r.business.fssai && { fssai: r.business.fssai }),
     ...(c && { customer: { name: c.name, ...(c.phoneLast4 && { phoneLast4: c.phoneLast4 }) } }),
-    ...(r.youSavedMinor && { youSaved: m(r.youSavedMinor) }),
+    ...(!r.splitOf && {
+      ...(r.einvoice && { einvoice: r.einvoice }),
+      ...(r.ewayBill && { ewayBill: r.ewayBill }),
+      ...(r.loyalty && { loyalty: r.loyalty }),
+      ...(r.youSavedMinor && { youSaved: m(r.youSavedMinor) }),
+    }),
   };
 }
 
@@ -167,6 +160,7 @@ export function receiptDataFromPosReceipt(
   const methods = [...new Set(settled.map((p) => printedPaymentMethod(p.method)))];
   // QA-F1 (RCP-1): only the whole bill is the tax invoice (a split share isn't).
   const documentTitle = r.splitOf ? undefined : receiptDocumentTitle(r.documentKind);
+  const invoiceDates = receiptInvoiceDates(r, timeZone);
   const taxInvoice = !r.splitOf && r.documentKind === 'tax_invoice';
   const change = settled.reduce((s, p) => s + (p.changeMinor ?? 0n), 0n);
   const discounts = r.discounts.map((d) => ({ label: d.label, amount: m(d.amountMinor) }));
@@ -183,7 +177,6 @@ export function receiptDataFromPosReceipt(
     ...(r.business.address && { businessAddress: r.business.address }),
     ...(r.business.phone && { businessPhone: r.business.phone }),
     ...(r.business.gstin && { gstin: r.business.gstin }),
-    ...billExtras(r, m),
     ...(documentTitle && { documentTitle }),
     ...(taxInvoice &&
       r.gstSummary?.length && {
@@ -204,10 +197,7 @@ export function receiptDataFromPosReceipt(
       : r.invoiceNumber || r.orderNumber,
     // OFF-05a: the invoice date, and the date of supply when a sale taken
     // offline was invoiced on another day (at sync).
-    ...(() => {
-      const invoiceDates = receiptInvoiceDates(r, timeZone);
-      return invoiceDates ? { invoiceDates } : {};
-    })(),
+    ...(invoiceDates && { invoiceDates }),
     ...(r.dailyNumber !== null && { callNumber: r.dailyNumber }),
     ...(r.appOrder && { appOrder: r.appOrder.toUpperCase() }),
     ...(r.tableNumber && { tableName: r.tableNumber }),
@@ -265,7 +255,7 @@ export function receiptDataFromPosReceipt(
     ...(r.balanceDueMinor > 0n && { balanceDue: m(r.balanceDueMinor) }),
     // RX-24: the IRP's IRN and signed QR, on the whole bill only (a split
     // share's receipt is not the tax invoice).
-    ...wholeBillExtras(r),
+    ...billExtras(r, m),
     timestamp: r.createdAt,
     fractionDigits: currencyMinorDigits(c) ?? 2,
     ...(thanks && { localThanks: thanks }),
