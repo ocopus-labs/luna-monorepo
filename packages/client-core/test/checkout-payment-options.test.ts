@@ -68,9 +68,20 @@ describe('CQ-15: UPI on pickup at checkout', () => {
     );
   });
 
-  it('cash and UPI are placed now and paid in person; gateways are paid now', () => {
+  it('offers Card at pickup / on delivery when the owner accepts card', () => {
+    const pickup = checkoutPaymentOptions(config(['cash', 'upi', 'card'], {}), false);
+    expect(pickup.map((o) => o.value)).toEqual(['cash', 'upi', 'card']);
+    expect(pickup[2]).toMatchObject({ label: 'Card at pickup' });
+    expect(checkoutPaymentOptions(config(['card'], {}), true)).toEqual([
+      expect.objectContaining({ value: 'card', label: 'Card on delivery' }),
+    ]);
+    expect(values(config(['cash'], {}))).not.toContain('card');
+  });
+
+  it('cash, UPI and card are placed now and paid in person; gateways are paid now', () => {
     expect(paysInPerson('cash')).toBe(true);
     expect(paysInPerson('upi')).toBe(true);
+    expect(paysInPerson('card')).toBe(true);
     expect(paysInPerson('razorpay')).toBe(false);
     expect(paysInPerson('dodo')).toBe(false);
   });

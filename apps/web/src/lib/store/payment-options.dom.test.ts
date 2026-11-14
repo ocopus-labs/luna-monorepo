@@ -60,6 +60,18 @@ describe('guest checkout: UPI on pickup (CQ-15)', () => {
     expect(result.violations.map((v) => v.id)).toEqual([]);
   });
 
+  it('offers Card at pickup when the owner accepts card, axe-clean', async () => {
+    const target = render(['cash', 'card']);
+    expect(target.querySelectorAll('[role="radio"]')).toHaveLength(2);
+    expect(target.textContent).toContain('Card at pickup');
+    const result = await axe.run(target);
+    expect(result.violations.map((v) => v.id)).toEqual([]);
+  });
+
+  it('names delivery for card', () => {
+    expect(render(['card'], true).textContent).toContain('Card on delivery');
+  });
+
   it('names delivery for UPI', () => {
     const target = render(['upi'], true);
     expect(target.textContent).toContain('UPI on delivery');
@@ -69,6 +81,8 @@ describe('guest checkout: UPI on pickup (CQ-15)', () => {
 describe('till: the tender the guest chose (CQ-15)', () => {
   it('labels it and opens the payment on it when the till offers it', () => {
     expect(expectedTenderLabel('upi')).toBe('UPI expected');
+    expect(expectedTenderLabel('card')).toBe('Card expected');
+    expect(payOpensOn(['cash', 'card', 'upi'], 'card')).toBe('card');
     expect(expectedTenderLabel(null)).toBeNull();
     expect(payOpensOn(['cash', 'card', 'upi'], 'upi')).toBe('upi');
     expect(payOpensOn(['cash', 'card'], 'upi')).toBe('cash');

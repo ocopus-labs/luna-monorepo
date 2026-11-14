@@ -64,6 +64,12 @@ export function localisePaymentOptions(
           label: isDelivery ? m.store_payopt_upi_delivery() : m.store_payopt_upi_pickup(),
           description: m.store_payopt_upi_desc(),
         };
+      case 'card':
+        return {
+          value: o.value,
+          label: isDelivery ? m.store_payopt_card_delivery() : m.store_payopt_card_pickup(),
+          description: m.store_payopt_card_in_person_desc(),
+        };
       default:
         return { ...o };
     }
