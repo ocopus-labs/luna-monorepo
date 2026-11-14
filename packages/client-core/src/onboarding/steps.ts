@@ -121,28 +121,37 @@ export function deriveSteps(
   const current = resolveVisible(state.currentStepId, visible);
   const furthest = state.furthestStepId ?? current;
   const furthestOrder = Math.max(STEP_ORDER(furthest), STEP_ORDER(current));
-  const skipped = state.skippedStepIds ?? [];
-  const completed = state.completed ?? {};
-  const storedDone = (id: OnboardingStepId): boolean =>
-    COMPLETABLE.includes(id)
-      ? completed[id] === true
-      : id !== 'launch' && STEP_ORDER(id) < furthestOrder;
-  const stateOf = (id: OnboardingStepId): StepState => {
-    if (id === current) return 'current';
-    // CQ-13: the server's count wins over the stored flag and a stale skip.
-    const counted = id === 'catalog' && catalog ? catalog.items > 0 : undefined;
-    if (counted) return 'done';
-    if (skipped.includes(id)) return 'skipped';
-    return (counted ?? storedDone(id)) ? 'done' : 'upcoming';
-  };
+  const ctx: StepContext = { state, current, furthestOrder, catalog };
 
   return visible.map((id) => ({
     id,
     label: stepWord(id),
-    state: stateOf(id),
+    state: stateOf(id, ctx),
     summary: summaryOf(id, state, catalog),
     reachable: STEP_ORDER(id) <= furthestOrder,
   }));
+}
+
+interface StepContext {
+  readonly state: OnboardingState;
+  readonly current: OnboardingStepId;
+  readonly furthestOrder: number;
+  readonly catalog: CatalogCount | null | undefined;
+}
+
+/** Done by the stored flags: `completed[step]`, or passed for the other steps. */
+function storedDone(id: OnboardingStepId, ctx: StepContext): boolean {
+  if (COMPLETABLE.includes(id)) return ctx.state.completed?.[id] === true;
+  return id !== 'launch' && STEP_ORDER(id) < ctx.furthestOrder;
+}
+
+function stateOf(id: OnboardingStepId, ctx: StepContext): StepState {
+  if (id === ctx.current) return 'current';
+  // CQ-13: the server's count wins over the stored flag and a stale skip.
+  const counted = id === 'catalog' && ctx.catalog ? ctx.catalog.items > 0 : undefined;
+  if (counted) return 'done';
+  if ((ctx.state.skippedStepIds ?? []).includes(id)) return 'skipped';
+  return (counted ?? storedDone(id, ctx)) ? 'done' : 'upcoming';
 }
 
 function summaryOf(

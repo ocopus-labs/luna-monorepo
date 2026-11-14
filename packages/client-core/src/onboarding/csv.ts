@@ -211,19 +211,30 @@ function readTranslations(
   return translations;
 }
 
+const tooLong = (text: string, max: number, what: string): string | null =>
+  text.length > max ? `${what} is longer than ${max} characters` : null;
+
+function nameError(name: string): string | null {
+  return name ? tooLong(name, 100, 'Name') : 'Name is missing';
+}
+
+function priceError(priceText: string, price: number | null): string | null {
+  if (!priceText) return 'Price is missing';
+  return price === null ? 'Price must be a number above 0, like 120 or 99.50' : null;
+}
+
 function readRow(cells: readonly string[], idx: number, layout: CsvLayout): MenuCsvRow {
   const name = cell(cells, layout.at.name);
   const priceText = cell(cells, layout.at.price);
   const category = cell(cells, layout.at.category) || DEFAULT_CSV_CATEGORY;
   const description = cell(cells, layout.at.description);
   const price = parsePrice(priceText);
-  const errors: string[] = [];
-  if (!name) errors.push('Name is missing');
-  else if (name.length > 100) errors.push('Name is longer than 100 characters');
-  if (!priceText) errors.push('Price is missing');
-  else if (price === null) errors.push('Price must be a number above 0, like 120 or 99.50');
-  if (category.length > 50) errors.push('Category is longer than 50 characters');
-  if (description.length > 500) errors.push('Description is longer than 500 characters');
+  const errors = [
+    nameError(name),
+    priceError(priceText, price),
+    tooLong(category, 50, 'Category'),
+    tooLong(description, 500, 'Description'),
+  ].filter((e): e is string => e !== null);
   const translations = readTranslations(cells, layout, errors);
   return {
     line: idx + 1,
