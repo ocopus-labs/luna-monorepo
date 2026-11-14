@@ -288,14 +288,10 @@
   {/if}
 
   {#if setupRows.length > 0}
-    <Section
-      title={m.account_home_setups_title()}
-      count={setupRows.length}
-      id="setups"
-    >
+    <Section title={m.account_home_setups_title()} count={setupRows.length} id="setups">
       <ul class="flex flex-col divide-y border-y">
         {#each setupRows as row (row.id)}
-          {@const summary = resumeSummary(row.setup!.state)}
+          {@const summary = resumeSummary(row.setup!.state, row.setup!.catalog)}
           <li
             class="grid items-center gap-x-6 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_17rem_auto]"
           >

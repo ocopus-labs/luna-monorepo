@@ -642,7 +642,13 @@ export const UI_CAPABILITIES = {
   'owner.approvals': gate('manager-approvals/pending'),
   'owner.approvals.decide': gate('manager-approvals/:requestId/approve', 'POST'),
   'owner.alerts': gate('push/alerts'),
-  'home.setup': gate('onboarding'),
+  /**
+   * The home "Continue setup" card (VE-17, CQ-13): owner roles only. Setup
+   * is the owner's job (features, plan, launch), so it gates on the same
+   * owner-level route as turning a feature on; a manager reads the business
+   * as it is, not the owner's unfinished checklist.
+   */
+  'home.setup': gate('features/enable', 'POST'),
   'home.newOrder': gate('orders', 'POST', POS),
   'home.assistant': gate('agent/sessions', 'GET', ['ai-assistant']),
   'home.orders': gate('orders'),

@@ -26,10 +26,24 @@ export interface OnboardingState {
   selectedFeatures?: string[];
 }
 
+/**
+ * CQ-13: what the business can sell right now, read from the catalog rows
+ * (its own catalog and its brand's). The wizard's catalog step is done when
+ * `items > 0`, whoever added them and whenever: a resumed wizard must not
+ * forget a menu added in an earlier visit, or in Products.
+ */
+export interface OnboardingCatalogCount {
+  /** Items not archived. */
+  items: number;
+  /** Categories holding at least one of those items. */
+  categories: number;
+}
+
 export interface OnboardingStatus {
   state: OnboardingState;
   completedAt: Date | null;
   isComplete: boolean;
+  catalog: OnboardingCatalogCount;
 }
 
 export const EMPTY_ONBOARDING_STATE: OnboardingState = {};

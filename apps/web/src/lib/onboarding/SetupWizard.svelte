@@ -46,7 +46,11 @@
   const queryClient = useQueryClient();
   // Remounted per business (keyed in the page), so the initial props are the state.
   // svelte-ignore state_referenced_locally
-  const wizard = new Wizard({ business, state: onboarding?.state ?? {} });
+  const wizard = new Wizard({
+    business,
+    state: onboarding?.state ?? {},
+    catalog: onboarding?.catalog ?? null,
+  });
 
   // The plan picked on pricing (AUTH-FR-10, MKT-BE-1): shown on the launch
   // step, consumed once by Launch. Null on the server and for franchise locations.
@@ -74,7 +78,8 @@
   const index = $derived(wizard.visible.indexOf(wizard.current));
   // The domain's English step labels, in the UI language.
   // QA ONB-2: the catalog step and its copy are named by the business's vertical.
-  const vertical = $derived(verticalOf(wizard.business?.type ?? 'restaurant'));
+  // CQ-13 (V-28): before the business exists, the type being chosen names it.
+  const vertical = $derived(verticalOf(wizard.business?.type ?? wizard.draftType));
   const steps = $derived(wizard.steps.map((s) => ({ ...s, label: stepLabel(s.id, vertical) })));
   const progressLabel = $derived(stepProgressLabel(wizard.progress));
   const currentLabel = $derived(steps.find((s) => s.id === wizard.current)?.label ?? '');
@@ -181,22 +186,25 @@
           ? m.onboarding_new_location({ name: franchise.name })
           : m.onboarding_business_setup()}
       </p>
-      <p class="flex items-baseline gap-1.5 tabular-nums">
-        <span class="text-[2.5rem] leading-none font-semibold tracking-[-0.04em]"
-          >{wizard.progress.done}</span
-        >
-        <span class="text-base text-accent-panel-foreground/70"
-          >{m.onboarding_steps_done_suffix({ total: wizard.progress.total })}</span
-        >
-      </p>
-      <Progress
-        inverse
-        hatched
-        value={wizard.progress.done}
-        max={wizard.progress.total}
-        label={m.onboarding_setup_progress()}
-        valueText={progressLabel}
-      />
+      <!-- CQ-13 (A-22): no step total until the type decides the steps. -->
+      {#if wizard.stepsKnown}
+        <p class="flex items-baseline gap-1.5 tabular-nums">
+          <span class="text-[2.5rem] leading-none font-semibold tracking-[-0.04em]"
+            >{wizard.progress.done}</span
+          >
+          <span class="text-base text-accent-panel-foreground/70"
+            >{m.onboarding_steps_done_suffix({ total: wizard.progress.total })}</span
+          >
+        </p>
+        <Progress
+          inverse
+          hatched
+          value={wizard.progress.done}
+          max={wizard.progress.total}
+          label={m.onboarding_setup_progress()}
+          valueText={progressLabel}
+        />
+      {/if}
     </div>
     <Stepper
       class="-mx-1 min-h-0 flex-1 overflow-y-auto"
@@ -237,17 +245,21 @@
         <div class="flex min-w-0 flex-1 flex-col gap-1.5">
           <p class="truncate text-sm text-foreground">
             <span class="font-medium tabular-nums"
-              >{m.onboarding_step_n_of({ n: index + 1, total: wizard.visible.length })}</span
+              >{wizard.stepsKnown
+                ? m.onboarding_step_n_of({ n: index + 1, total: wizard.visible.length })
+                : m.onboarding_step_n({ n: index + 1 })}</span
             >
             <span class="text-muted-foreground"> · {currentLabel}</span>
           </p>
-          <Progress
-            hatched
-            value={wizard.progress.done}
-            max={wizard.progress.total}
-            label={m.onboarding_setup_progress()}
-            valueText={progressLabel}
-          />
+          {#if wizard.stepsKnown}
+            <Progress
+              hatched
+              value={wizard.progress.done}
+              max={wizard.progress.total}
+              label={m.onboarding_setup_progress()}
+              valueText={progressLabel}
+            />
+          {/if}
         </div>
         <Button variant="outline" size="sm" onclick={() => (stepsOpen = true)}>
           <Icon name="steps" size={16} />
@@ -398,7 +410,7 @@
   <Sheet.Content side="bottom" class="px-4 pt-6 pb-6">
     <Sheet.Header class="px-2.5">
       <Sheet.Title>{m.onboarding_setup_steps()}</Sheet.Title>
-      <Sheet.Description>{progressLabel}</Sheet.Description>
+      {#if wizard.stepsKnown}<Sheet.Description>{progressLabel}</Sheet.Description>{/if}
     </Sheet.Header>
     <Stepper
       class="mt-4"

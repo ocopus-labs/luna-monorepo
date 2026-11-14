@@ -78,6 +78,23 @@ describe('CapabilitiesService (BE-TAURI-01)', () => {
     }
   });
 
+  it('only owner roles get the home setup card (VE-17, CQ-13)', async () => {
+    const { service } = setup();
+    const answers: Record<string, boolean> = {};
+    for (const role of ['restaurant_owner', 'manager', 'staff', 'accountant']) {
+      const caps = uiCapabilities(
+        await service.forMember('biz-1', member(role), NOW),
+      );
+      answers[role] = caps.allowed('home.setup');
+    }
+    expect(answers).toEqual({
+      restaurant_owner: true,
+      manager: false,
+      staff: false,
+      accountant: false,
+    });
+  });
+
   it('STAFF get no money surfaces (staff-money rule)', async () => {
     const { service } = setup();
     const caps = uiCapabilities(

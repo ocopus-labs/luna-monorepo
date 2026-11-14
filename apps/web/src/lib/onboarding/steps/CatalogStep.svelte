@@ -2,6 +2,7 @@
   import { Icon } from '@ocopus/ui';
   import { menuTemplatesFor, offersStarterLibrary, verticalOf } from '@ocopus/domain/browser';
   import {
+    catalogSummary,
     createCatalogItem,
     createMenuCategory,
     createMenuItem,
@@ -24,6 +25,7 @@
   import { slot } from '$lib/i18n/rich';
   import { csvErrorText, templateLabel } from '../labels';
   import { styleFromName } from '$lib/catalog/variant-matrix';
+  import { tenantBase } from '$lib/tenant/paths';
   import StarterLibraryPicker from '$lib/catalog/starter/StarterLibraryPicker.svelte';
 
   /**
@@ -48,6 +50,9 @@
   // svelte-ignore state_referenced_locally
   const vertical = verticalOf(wizard.business!.type);
   const retail = vertical === 'retail';
+  // CQ-13 (V-7): the full import (RX-16) reads what this step's CSV doesn't.
+  // svelte-ignore state_referenced_locally
+  const importHref = `${tenantBase(wizard.business!.type, wizard.business!.slug)}/settings/import?kind=items`;
   // RX-71: an Indian shop or cafe starts from the starter library.
   // svelte-ignore state_referenced_locally
   const library = offersStarterLibrary(wizard.business!, wizard.business!.subType);
@@ -62,10 +67,27 @@
   let template = $state(templates[0]?.key ?? '');
   let csvText = $state('');
   let failure = $state<string | null>(null);
-  /** Items/categories created in this visit, added to the server's summary. */
+  /** Items/categories created in this visit (a fallback when the count can't be re-read). */
   let added = $state<{ items: number; categories: number } | null>(null);
-  const alreadyDone = $derived(wizard.server.completed?.catalog === true);
-  const closed = $derived(alreadyDone || added !== null);
+  /**
+   * CQ-13 (A-11): the business already sells something, from the server's
+   * count, so a resumed wizard remembers items from an earlier visit (or
+   * from Products). The stored flag only stands in when no count came back.
+   */
+  const hasItems = $derived(
+    wizard.catalog ? wizard.catalog.items > 0 : wizard.server.completed?.catalog === true,
+  );
+  const closed = $derived(hasItems || added !== null);
+  /** "Products added: 12 items in 3 categories" from the server count; this visit's tally otherwise. */
+  const doneText = $derived.by(() => {
+    if (wizard.catalog && wizard.catalog.items > 0)
+      return m.onboarding_cat_menu_added({ vertical, summary: catalogSummary(wizard.catalog) });
+    if (added)
+      return m.onboarding_cat_added({ summary: summaryText(added.items, added.categories) });
+    return hasItems
+      ? m.onboarding_cat_menu_added({ vertical, summary: m.onboarding_cat_done() })
+      : null;
+  });
 
   const preview = $derived(csvText.trim() ? parseMenuCsv(csvText) : null);
   const validRows = $derived(preview?.rows.filter((r) => r.errors.length === 0) ?? []);
@@ -118,6 +140,8 @@
       items: (added?.items ?? 0) + result.items,
       categories: (added?.categories ?? 0) + result.categories,
     };
+    // The summary is the server's count of everything, not this visit's tally (V-19).
+    void wizard.refreshCatalog();
   }
 
   async function addTemplate() {
@@ -243,13 +267,20 @@
   }
 
   export async function submit(): Promise<void> {
-    if (!added && !alreadyDone) {
+    if (!added && !hasItems) {
       failure = m.onboarding_cat_need_item();
       return;
     }
-    const previous = wizard.server.summaries?.catalog ?? null;
-    const summary = added ? summaryText(added.items, added.categories) : previous;
-    await wizard.complete(summary);
+    if (added) await wizard.refreshCatalog();
+    await wizard.complete(finalSummary());
+  }
+
+  /** Stored for older readers of `summaries`; the step list derives it from the count. */
+  function finalSummary(): string | null {
+    const count = wizard.catalog;
+    if (count && count.items > 0) return catalogSummary(count);
+    if (added) return summaryText(added.items, added.categories);
+    return wizard.server.summaries?.catalog ?? null;
   }
 
   const modeOptions = $derived([
@@ -286,20 +317,13 @@
   {/if}
   {#if failure}<Alert tone="destructive">{failure}</Alert>{/if}
 
-  {#if added || alreadyDone}
+  {#if doneText}
     <div
       class="flex items-start gap-3 rounded-xl border border-success/30 bg-success-soft px-4 py-3 text-success-soft-foreground"
     >
       <Icon name="check-circle" class="mt-0.5 size-5 shrink-0" />
       <div class="flex flex-col gap-0.5 text-sm" role="status">
-        <p class="font-medium">
-          {added
-            ? m.onboarding_cat_added({ summary: summaryText(added.items, added.categories) })
-            : m.onboarding_cat_menu_added({
-                vertical,
-                summary: wizard.server.summaries?.catalog ?? m.onboarding_cat_done(),
-              })}
-        </p>
+        <p class="font-medium" data-testid="catalog-done">{doneText}</p>
         <p>{m.onboarding_cat_edit_later({ vertical })}</p>
       </div>
     </div>
@@ -355,6 +379,15 @@
     </section>
   {:else if mode === 'csv'}
     <section class="flex flex-col gap-4" aria-label={m.onboarding_cat_csv_label()}>
+      {#if retail && canWrite}
+        <!-- CQ-13 (V-7): a shop's sheet has sizes, colours, barcodes, MRP and HSN; the full import reads them. -->
+        <Alert tone="info" title={m.onboarding_cat_retail_import_title()}>
+          {m.onboarding_cat_retail_import_body()}
+          {#snippet actions()}
+            <Button size="sm" href={importHref}>{m.onboarding_cat_open_full_import()}</Button>
+          {/snippet}
+        </Alert>
+      {/if}
       {#if closed}
         <p class="text-sm text-muted-foreground">
           {m.onboarding_cat_import_closed({ vertical })}
@@ -374,7 +407,20 @@
             {m.onboarding_cat_columns_hint()}
           </Field.Description>
         </Field.Root>
+        <!-- R-11: the import button sits under the box, not below the preview table. -->
         <div class="flex flex-wrap items-center gap-2">
+          {#if preview}
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={busy}
+              disabled={!canWrite || validRows.length === 0}
+              onclick={importCsv}
+              data-testid="csv-import"
+            >
+              {m.onboarding_cat_import_n({ count: validRows.length })}
+            </Button>
+          {/if}
           <FileButton
             accept=".csv,text/csv"
             size="sm"
@@ -384,6 +430,21 @@
             {m.onboarding_cat_upload_csv()}
           </FileButton>
         </div>
+        {#if preview && preview.unreadColumns > 0}
+          <div data-testid="csv-unread">
+            <Alert tone="warning" title={m.onboarding_cat_unread_title()}>
+              {preview.ignoredColumns.length
+                ? m.onboarding_cat_unread_named({ columns: preview.ignoredColumns.join(', ') })
+                : m.onboarding_cat_unread_unnamed()}
+              {m.onboarding_cat_unread_use_import()}
+              {#snippet actions()}
+                <Button size="sm" variant="outline" href={importHref}
+                  >{m.onboarding_cat_open_import()}</Button
+                >
+              {/snippet}
+            </Alert>
+          </div>
+        {/if}
         {#if preview}
           <div class="flex flex-col gap-2">
             <p class="text-sm text-muted-foreground" aria-live="polite">
@@ -441,11 +502,6 @@
                 </tbody>
               </table>
             </div>
-          </div>
-          <div>
-            <Button variant="secondary" loading={busy} disabled={!canWrite} onclick={importCsv}>
-              {m.onboarding_cat_import_n({ count: validRows.length })}
-            </Button>
           </div>
         {/if}
       {/if}

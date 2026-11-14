@@ -2719,8 +2719,6 @@
   "catalog_item_price_hint": "Before tax. 0 is allowed for a free item.",
   "catalog_item_rate_business": "{rate}% GST, the business rate",
   "catalog_item_rate_custom": "{rate}% GST on this item",
-  "catalog_item_tax_slab": "Priced by slab: {low}% up to {threshold} a piece, {high}% above (value before GST, after discounts).",
-  "catalog_item_tax_slab_band": "At {price} including GST this piece is charged {high}%: between {above} and {upTo} a price including GST is taxed at the higher rate. Price it at {above} or less for {low}%.",
   "catalog_item_rate_none": "No GST yet: the business has no GST rate set up.",
   "catalog_item_recipe_check": "Check the recipe rows marked in red.",
   "catalog_item_recipe_unsaved_body": "{reason} Add the ingredients again in Recipe and save.",
@@ -2729,6 +2727,8 @@
   "catalog_item_saved_toast": "{name} saved",
   "catalog_item_sku": "SKU",
   "catalog_item_style": "Style code",
+  "catalog_item_tax_slab": "Priced by slab: {low}% up to {threshold} a piece, {high}% above (value before GST, after discounts).",
+  "catalog_item_tax_slab_band": "At {price} including GST this piece is charged {high}%: between {above} and {upTo} a price including GST is taxed at the higher rate. Price it at {above} or less for {low}%.",
   "catalog_item_variants_failed_body": "{reason} Make them again under Variants.",
   "catalog_item_variants_failed_title": "The product was added, but its variants weren’t",
   "catalog_items_forbidden_body": "Your role in this business doesn't include them. Ask an owner if you need access.",
@@ -4468,6 +4468,8 @@
   "dash_an_what_sold": "What sold",
   "dash_an_what_sold_sub": "Item sales are line prices before discounts and refunds (they include tax when prices include GST)",
   "dash_an_with_bill": "{customers} with a bill",
+  "dash_approval_a_line": "a line",
+  "dash_approval_action_summary": "On order {number}. The kitchen has it or it has a payment. Nothing changes until the till uses the approval.",
   "dash_approval_approve": "Approve",
   "dash_approval_asked_at": "{name} asked at {time}.",
   "dash_approval_closed_answered": "Someone else already answered this request.",
@@ -4496,6 +4498,10 @@
   "dash_approval_the_till": "the till",
   "dash_approval_time_left": "Time left",
   "dash_approval_title": "Approve a discount?",
+  "dash_approval_title_action": "Approve this change?",
+  "dash_approval_what_cancel": "Cancel order {number}",
+  "dash_approval_what_void": "Void {item}",
+  "dash_approval_what_void_part": "Void {count} of {item}",
   "dash_approval_wrong_password": "That password isn’t right",
   "dash_approval_your_password": "Your password",
   "dash_as_of": "as of {time}",
@@ -6547,6 +6553,9 @@
   "err_order_approval_requires_manager": "You can't accept or reject this order. Ask a manager.",
   "err_order_changed": "Someone else just changed this order. Check it and try again.",
   "err_order_close_unpaid_requires_manager": "Only a manager can close a bill that isn't paid. Take the payment instead.",
+  "err_order_customer_already_set": "This bill already has a customer.",
+  "err_order_customer_locked": "This bill is paid or closed, so its customer can’t change.",
+  "err_order_customer_offline_not_allowed": "Attaching a customer to a bill needs a connection. Attach them once you’re online.",
   "err_order_has_payments": "This order has payments; refund or void them first",
   "err_order_invoice_issued": "This order's tax invoice is already issued, so it can't change. Start a new order for more items; give money back with a refund.",
   "err_order_item_invalid": "An item on this order changed on the menu. Check the item and try again.",
@@ -10247,21 +10256,6 @@
   "hq_ro_col_item": "Item",
   "hq_ro_col_suggested": "Suggested",
   "hq_ro_first_body": "Once outlets set reorder rules for their items, what to restock and where it comes from shows here.",
-  "hq_ro_first_body_par": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} outlet has par levels but no reorder rules. Par levels mark items low; only a reorder rule creates a suggestion. Set rules in the outlet’s Inventory › Reorder.",
-        "countPlural=other": "{count} outlets have par levels but no reorder rules. Par levels mark items low; only a reorder rule creates a suggestion. Set rules in each outlet’s Inventory › Reorder."
-      }
-    }
-  ],
   "hq_ro_first_body_out": [
     {
       "declarations": [
@@ -10275,6 +10269,21 @@
       "match": {
         "countPlural=one": "{items} items are out of stock at {count} outlet. Once it sets reorder rules for its items, what to restock and where it comes from shows here.",
         "countPlural=other": "{items} items are out of stock across {count} outlets. Once outlets set reorder rules for their items, what to restock and where it comes from shows here."
+      }
+    }
+  ],
+  "hq_ro_first_body_par": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} outlet has par levels but no reorder rules. Par levels mark items low; only a reorder rule creates a suggestion. Set rules in the outlet’s Inventory › Reorder.",
+        "countPlural=other": "{count} outlets have par levels but no reorder rules. Par levels mark items low; only a reorder rule creates a suggestion. Set rules in each outlet’s Inventory › Reorder."
       }
     }
   ],
@@ -10334,10 +10343,10 @@
       }
     }
   ],
-  "hq_ro_set_rules": "Set reorder rules",
   "hq_ro_problems": "Need a fix first",
   "hq_ro_problems_none": "Every suggestion has a source",
   "hq_ro_problems_sub": "No supplier, or the warehouse can’t send it",
+  "hq_ro_set_rules": "Set reorder rules",
   "hq_ro_suggestions": "Suggestions",
   "hq_ro_suggestions_lead": "From each outlet’s own reorder rules. Its manager turns them into a transfer request or a purchase order in Inventory › Reorder; nothing is ordered from here.",
   "hq_ro_summary": "Restocking summary",
@@ -13879,6 +13888,8 @@
   "loyalty_set_example": "Spend {amount} and earn {points} points, worth {worth} when redeemed.",
   "loyalty_set_lead": "How customers earn points and what the points are worth.",
   "loyalty_set_off_body": "Turn on Loyalty in Features to set up the programme.",
+  "loyalty_set_return": "That’s {pct}% back on what customers spend.",
+  "loyalty_set_return_high": "{pct}% back is high. Most cafés and restaurants give up to {max}%. Check the points per ₹1 and the value of a point.",
   "loyalty_set_up_tiers": "Set up tiers",
   "loyalty_show_guest": "Show points on guest pages",
   "loyalty_show_guest_off": "Guests see their points only in their account.",
@@ -14815,10 +14826,14 @@
       }
     }
   ],
+  "onboarding_cat_open_full_import": "Open the full import",
+  "onboarding_cat_open_import": "Open Settings › Import",
   "onboarding_cat_paste_rows": "Paste rows",
   "onboarding_cat_price_rupees": "Price (₹)",
   "onboarding_cat_ready": "{count} ready to import.",
   "onboarding_cat_ready_bad": "{count} ready to import, {bad} with problems.",
+  "onboarding_cat_retail_import_body": "The full import reads sizes, colours, barcodes, MRP, HSN and GST, and makes the variants. The box below takes only name, price, category and description.",
+  "onboarding_cat_retail_import_title": "Have a product sheet with sizes, colours or barcodes?",
   "onboarding_cat_rows_caption": "Rows to import",
   "onboarding_cat_rule_category": "Enter or pick a category.",
   "onboarding_cat_rule_name": "Enter the item name.",
@@ -14845,6 +14860,10 @@
       }
     }
   ],
+  "onboarding_cat_unread_named": "Not read: {columns}. This box takes only name, price, category and description; importing here would leave those out.",
+  "onboarding_cat_unread_title": "Some columns aren't read here",
+  "onboarding_cat_unread_unnamed": "Only the first four columns (name, price, category, description) are read here; the rest would be left out.",
+  "onboarding_cat_unread_use_import": "Use Settings › Import to bring in sizes, colours, barcodes, MRP, HSN and GST.",
   "onboarding_cat_upload_csv": "Upload a .csv file",
   "onboarding_cat_variants_failed": "{name} was added, but its sizes and colours weren’t: {reason}",
   "onboarding_cat_variants_hint": "Separate with commas. Each size and colour becomes a variant with its own SKU and barcode.",
@@ -15033,6 +15052,11 @@
   "onboarding_launch_title": "Review and launch",
   "onboarding_launching": "Launching…",
   "onboarding_list_and": " and ",
+  "onboarding_manager_pin_action": "Set your PIN now",
+  "onboarding_manager_pin_missing": "No owner or manager has a PIN, so staff can’t get a void, cancel or big discount approved at the till",
+  "onboarding_manager_pin_ready": "Staff can get voids, cancels and big discounts approved at the till",
+  "onboarding_manager_pin_team": "Open Team",
+  "onboarding_manager_pin_title": "Manager approval PIN",
   "onboarding_more_count": "+{count} more",
   "onboarding_needs_attention": "Needs attention",
   "onboarding_new_location": "New location · {name}",
@@ -15181,6 +15205,7 @@
   "onboarding_step_essentials": "Essentials",
   "onboarding_step_features": "Features",
   "onboarding_step_launch": "Review & launch",
+  "onboarding_step_n": "Step {n}",
   "onboarding_step_n_of": "Step {n} of {total}",
   "onboarding_step_payment": "Payments & tax",
   "onboarding_step_tables": "Tables",
@@ -16601,6 +16626,8 @@
   "pos_approval_locked": "Locked after wrong PINs. Try another manager or wait.",
   "pos_approval_manager": "Approving manager",
   "pos_approval_no_pin_body": "A manager can set one in their team profile. Until then, lower the discount or place the order without it and a manager applies it from the order page.",
+  "pos_approval_no_pin_body_cancel": "Ask the owner or a manager to set an approval PIN in their team profile. Until then, a manager cancels this order from their own sign-in.",
+  "pos_approval_no_pin_body_void": "Ask the owner or a manager to set an approval PIN in their team profile. Until then, a manager voids this line from their own sign-in.",
   "pos_approval_no_pin_title": "No manager has set a PIN",
   "pos_approval_pin": "PIN",
   "pos_approval_pin_format": "Enter the 4–6 digit PIN",
@@ -16852,6 +16879,7 @@
   "pos_line_group_max_from": "Too many picked from {group}. Choose again.",
   "pos_line_group_min": "Choose more.",
   "pos_line_group_min_from": "Choose more from {group}.",
+  "pos_line_gst_slab": "GST {rate}%: price above {threshold} a piece",
   "pos_line_item_not_found": [
     {
       "declarations": [
@@ -16907,7 +16935,6 @@
   "pos_line_sold_by": "Sold by",
   "pos_line_sold_by_aria": "{item} sold by: {name}. Change",
   "pos_line_sold_by_name": "Sold by {name}",
-  "pos_line_gst_slab": "GST {rate}%: price above {threshold} a piece",
   "pos_line_sold_by_sale": "The sale’s salesperson",
   "pos_loading": "Loading…",
   "pos_manager_pin": "Manager PIN",
@@ -17242,7 +17269,15 @@
   "pos_paid": "Paid",
   "pos_paid_order": "Paid · order {number}",
   "pos_pay": "Pay",
+  "pos_paying_attach": "Attach customer",
+  "pos_paying_attach_failed": "Couldn’t attach the customer",
+  "pos_paying_attach_offline": "Attach a customer once you’re online.",
+  "pos_paying_attached": "{name} is on this bill. Points are added when it’s paid.",
+  "pos_paying_delivery_fee": "Delivery fee",
+  "pos_paying_discount": "Discount",
+  "pos_paying_no_customer": "No customer on this bill",
   "pos_paying_order": "Paying order {number}",
+  "pos_paying_subtotal": "Subtotal",
   "pos_placed_body": "Charge takes its payment. Clearing the ticket leaves the order open in Orders.",
   "pos_placed_cancelled": "Order {number} was cancelled. Charge again to ring this up as a new order.",
   "pos_placed_title": "Order {number} is already placed",
@@ -17305,11 +17340,14 @@
   "pos_remote_ask_again": "Ask again",
   "pos_remote_cancel": "Cancel request",
   "pos_remote_denied": "The manager denied this discount. Lower it, or place the order without it.",
+  "pos_remote_denied_action": "The manager didn’t approve this. Nothing was changed.",
   "pos_remote_denied_by": "{name} denied this discount. Lower it, or place the order without it.",
+  "pos_remote_denied_by_action": "{name} didn’t approve this. Nothing was changed.",
   "pos_remote_denied_title": "Not approved",
   "pos_remote_expired": "Nobody answered within three minutes. Ask again, or use a manager’s PIN on this till.",
   "pos_remote_expired_title": "No answer in time",
   "pos_remote_explainer": "The owner and the managers who get approval alerts are asked on their phone. They see this sale’s total and what the discount takes off, then approve or deny it. If you add items afterwards, ask again.",
+  "pos_remote_explainer_action": "The owner and the managers who get approval alerts are asked on their phone. They see what you want to void or cancel on this order, then approve or deny it.",
   "pos_remote_left": "{time} left",
   "pos_remote_send": "Send request",
   "pos_remote_send_failed": "Couldn’t send the request",
@@ -17418,6 +17456,7 @@
   "pos_success_order_number": "Order number {number}",
   "pos_success_paid": "Paid",
   "pos_success_paid_to": "Paid to {app}",
+  "pos_success_points": "Earned {earned} · Balance {balance}",
   "pos_success_print_failed": "Couldn't print the receipt",
   "pos_success_receipt_emailed": "Receipt emailed",
   "pos_success_receipt_printing": "Receipt printing",
@@ -24372,35 +24411,5 @@
   "ui_ticket_priority_urgent": "urgent",
   "ui_ticket_round": "Round {round}",
   "ui_toast_dismiss": "Dismiss",
-  "ui_toaster_label": "Notifications",
-  "pos_paying_attach": "Attach customer",
-  "pos_paying_attach_offline": "Attach a customer once you’re online.",
-  "pos_paying_attached": "{name} is on this bill. Points are added when it’s paid.",
-  "pos_paying_attach_failed": "Couldn’t attach the customer",
-  "pos_paying_no_customer": "No customer on this bill",
-  "pos_paying_subtotal": "Subtotal",
-  "pos_paying_discount": "Discount",
-  "pos_paying_delivery_fee": "Delivery fee",
-  "pos_success_points": "Earned {earned} · Balance {balance}",
-  "err_order_customer_offline_not_allowed": "Attaching a customer to a bill needs a connection. Attach them once you’re online.",
-  "err_order_customer_locked": "This bill is paid or closed, so its customer can’t change.",
-  "err_order_customer_already_set": "This bill already has a customer.",
-  "loyalty_set_return": "That’s {pct}% back on what customers spend.",
-  "loyalty_set_return_high": "{pct}% back is high. Most cafés and restaurants give up to {max}%. Check the points per ₹1 and the value of a point.",
-  "pos_approval_no_pin_body_void": "Ask the owner or a manager to set an approval PIN in their team profile. Until then, a manager voids this line from their own sign-in.",
-  "pos_approval_no_pin_body_cancel": "Ask the owner or a manager to set an approval PIN in their team profile. Until then, a manager cancels this order from their own sign-in.",
-  "pos_remote_denied_action": "The manager didn’t approve this. Nothing was changed.",
-  "pos_remote_denied_by_action": "{name} didn’t approve this. Nothing was changed.",
-  "pos_remote_explainer_action": "The owner and the managers who get approval alerts are asked on their phone. They see what you want to void or cancel on this order, then approve or deny it.",
-  "dash_approval_title_action": "Approve this change?",
-  "dash_approval_action_summary": "On order {number}. The kitchen has it or it has a payment. Nothing changes until the till uses the approval.",
-  "dash_approval_what_cancel": "Cancel order {number}",
-  "dash_approval_what_void": "Void {item}",
-  "dash_approval_what_void_part": "Void {count} of {item}",
-  "dash_approval_a_line": "a line",
-  "onboarding_manager_pin_title": "Manager approval PIN",
-  "onboarding_manager_pin_ready": "Staff can get voids, cancels and big discounts approved at the till",
-  "onboarding_manager_pin_missing": "No owner or manager has a PIN, so staff can’t get a void, cancel or big discount approved at the till",
-  "onboarding_manager_pin_action": "Set your PIN now",
-  "onboarding_manager_pin_team": "Open Team"
+  "ui_toaster_label": "Notifications"
 }

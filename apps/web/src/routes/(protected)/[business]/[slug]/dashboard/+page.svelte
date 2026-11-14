@@ -173,7 +173,8 @@
     const status = onboarding.data;
     if (!status || status.isComplete || !business) return null;
     const visible = visibleSteps(status.state.selectedFeatures ?? business.enabledFeatures);
-    return deriveSteps(status.state, visible);
+    // CQ-13: the catalog step is done from the server's count, not a stored flag.
+    return deriveSteps(status.state, visible, status.catalog);
   });
   const progress = $derived(steps ? stepProgress(steps) : null);
   const remaining = $derived(

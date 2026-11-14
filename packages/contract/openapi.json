@@ -33747,6 +33747,9 @@
       },
       "IncompleteOnboardingBusinessDto": {
         "properties": {
+          "catalog": {
+            "$ref": "#/components/schemas/OnboardingCatalogCountDto"
+          },
           "id": {
             "type": "string"
           },
@@ -33768,7 +33771,8 @@
           "name",
           "slug",
           "type",
-          "state"
+          "state",
+          "catalog"
         ],
         "type": "object"
       },
@@ -39646,6 +39650,23 @@
         ],
         "type": "object"
       },
+      "OnboardingCatalogCountDto": {
+        "properties": {
+          "categories": {
+            "description": "Categories holding at least one of those items.",
+            "type": "number"
+          },
+          "items": {
+            "description": "Items not archived (own catalog and brand catalog).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "categories"
+        ],
+        "type": "object"
+      },
       "OnboardingStateDto": {
         "properties": {
           "completed": {
@@ -39686,6 +39707,14 @@
       },
       "OnboardingStatusDto": {
         "properties": {
+          "catalog": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OnboardingCatalogCountDto"
+              }
+            ],
+            "description": "Drives the catalog step's \"done\" and summary (not the stored state)."
+          },
           "completedAt": {
             "format": "date-time",
             "nullable": true,
@@ -39700,7 +39729,8 @@
         },
         "required": [
           "state",
-          "isComplete"
+          "isComplete",
+          "catalog"
         ],
         "type": "object"
       },

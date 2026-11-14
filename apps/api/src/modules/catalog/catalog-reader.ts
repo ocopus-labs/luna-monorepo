@@ -1130,19 +1130,32 @@ export async function countCatalogItems(
   db: Pick<RawDb, '$queryRaw'>,
   businessId: string,
 ): Promise<number> {
-  const [row] = await db.$queryRaw<{ n: number }[]>(
+  return (await countCatalog(db, businessId)).items;
+}
+
+/**
+ * `countCatalogItems` plus how many categories hold those items (CQ-13: the
+ * setup wizard's "12 items in 3 categories", read from the rows, never from
+ * what one visit of the wizard added). Same filters, one statement.
+ */
+export async function countCatalog(
+  db: Pick<RawDb, '$queryRaw'>,
+  businessId: string,
+): Promise<{ items: number; categories: number }> {
+  const [row] = await db.$queryRaw<{ n: number; c?: number }[]>(
     withCatalogScope(
       businessId,
-      Prisma.sql`SELECT (
-          SELECT count(*) FROM catalog_items t
-            JOIN catalog_scope s ON s.id = t.catalog_id
-           WHERE EXISTS (SELECT 1 FROM catalog_rhead)
-             AND t.archived_at IS NULL
-             AND ${effectiveById('catalog_items')} AND ${notHidden(businessId)})::int AS n`,
+      Prisma.sql`SELECT count(*)::int AS n,
+          count(DISTINCT (t.catalog_id, t.category_id))::int AS c
+          FROM catalog_items t
+          JOIN catalog_scope s ON s.id = t.catalog_id
+         WHERE EXISTS (SELECT 1 FROM catalog_rhead)
+           AND t.archived_at IS NULL
+           AND ${effectiveById('catalog_items')} AND ${notHidden(businessId)}`,
       [reportHeadCte(businessId)],
     ),
   );
-  return Number(row?.n ?? 0);
+  return { items: Number(row?.n ?? 0), categories: Number(row?.c ?? 0) };
 }
 
 // ── The full-menu cache ─────────────────────────────────────────────────

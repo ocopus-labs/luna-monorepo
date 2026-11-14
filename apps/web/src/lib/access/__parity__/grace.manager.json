@@ -1193,7 +1193,7 @@
   "home": {
     "home": {
       "money": true,
-      "setup": true,
+      "setup": false,
       "newOrder": true,
       "assistant": true,
       "analytics": true,

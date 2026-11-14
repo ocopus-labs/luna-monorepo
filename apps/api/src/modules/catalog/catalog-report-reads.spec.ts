@@ -11,6 +11,7 @@ import type { Prisma } from '@prisma/client';
 import {
   catalogCategoryNamesSql,
   catalogItemImagesSql,
+  countCatalog,
   countCatalogItems,
 } from './catalog-reader';
 import {
@@ -105,6 +106,11 @@ describe('CAT-6 reads stay inside the business (PGlite)', () => {
       ],
       count: 2,
     });
+    // CQ-13: the setup wizard's count: the same items, in their categories.
+    expect(await countCatalog(client as never, A)).toEqual({
+      items: 2,
+      categories: 2,
+    });
   });
 
   it('leaving the franchise takes the brand rows out', async () => {
@@ -177,6 +183,10 @@ describe('CAT-6 reads stay inside the business (PGlite)', () => {
 
   it('a business without a head reads nothing', async () => {
     expect(await countCatalogItems(client as never, 'biz-none')).toBe(0);
+    expect(await countCatalog(client as never, 'biz-none')).toEqual({
+      items: 0,
+      categories: 0,
+    });
     expect(await rows(catalogCategoryNamesSql('biz-none'))).toEqual([]);
   });
 });
