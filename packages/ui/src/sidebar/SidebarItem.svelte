@@ -20,6 +20,8 @@
     countLabel?: string;
     locked?: boolean;
     lockedLabel?: string;
+    /** Another site: opens in a new tab with `rel="noopener noreferrer"` and says so. */
+    external?: boolean;
     onclick?: (event: MouseEvent) => void;
     class?: string;
   }
@@ -33,6 +35,7 @@
     countLabel,
     locked = false,
     lockedLabel,
+    external = false,
     onclick,
     class: className,
   }: Props = $props();
@@ -42,6 +45,8 @@
   <a
     {href}
     {onclick}
+    target={external ? '_blank' : undefined}
+    rel={external ? 'noopener noreferrer' : undefined}
     aria-current={active ? 'page' : undefined}
     title={label}
     data-rail-item
@@ -60,6 +65,12 @@
       />
     {/if}
     <span class="min-w-0 flex-1 truncate" data-rail-text>{label}</span>
+    {#if external}
+      <span class="contents" data-rail-hide
+        ><Icon name="arrow-up-right" class="size-4 shrink-0 text-muted-foreground" /></span
+      >
+      <span class="sr-only">{m.ui_sidebar_new_tab()}</span>
+    {/if}
     {#if locked}
       <span class="contents" data-rail-hide
         ><Icon name="lock" class="size-4 shrink-0 text-muted-foreground" /></span

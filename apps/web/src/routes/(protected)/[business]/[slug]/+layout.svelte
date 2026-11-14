@@ -336,6 +336,7 @@
       deletion={data.deletion}
       clock={data.clock}
       assistant={data.assistant?.allowed === true}
+      assistantOff={data.assistant?.reason === 'feature_disabled' && data.assistant.canManage}
     >
       {@render children()}
     </TenantShell>

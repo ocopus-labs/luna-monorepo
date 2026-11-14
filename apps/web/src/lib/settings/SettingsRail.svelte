@@ -3,6 +3,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { Icon, cn } from '@ocopus/ui';
   import type { RailGroup, SettingsSectionId } from './access';
+  import { currentHelpLinks, helpIcon, helpLabel } from '$lib/shell/help-links';
 
   /**
    * The settings section rail (settings-brief §1.1, §2): grouped rows with a
@@ -25,6 +26,8 @@
 
   let { groups, base, active, essentials, marks, onNavigate, label }: Props = $props();
   const done = $derived(essentials.filter((e) => e.ready).length);
+  // CQ-10: help sits under the sections, where an owner setting up looks for it.
+  const helpLinks = currentHelpLinks();
 </script>
 
 <nav aria-label={label ?? m.nav_settings()} class="flex flex-col gap-6">
@@ -83,4 +86,33 @@
       </ul>
     </div>
   {/each}
+
+  <div class="flex flex-col gap-1" data-testid="settings-help">
+    <p class="px-3 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+      {m.shell_help_title()}
+    </p>
+    <ul class="flex flex-col gap-0.5">
+      {#each helpLinks as link (link.id)}
+        <li>
+          <a
+            href={link.href}
+            target={link.external ? '_blank' : undefined}
+            rel={link.external ? 'noopener noreferrer' : undefined}
+            class={cn(
+              'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
+              'outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+            )}
+          >
+            <Icon name={helpIcon(link.id)} size={20} />
+            <span class="min-w-0 flex-1 truncate">{helpLabel(link.id)}</span>
+            {#if link.external}
+              <Icon name="arrow-up-right" size={16} />
+              <span class="sr-only">{m.ui_sidebar_new_tab()}</span>
+            {/if}
+          </a>
+        </li>
+      {/each}
+    </ul>
+  </div>
 </nav>

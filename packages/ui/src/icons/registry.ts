@@ -245,6 +245,8 @@ export const ICON_REGISTRY = {
   messages: 'chat-round-dots',
   // Books (RX-30): the nav entry and its states.
   books: 'notebook-minimalistic',
+  // Help & support (CQ-10): the menu, More sheet and settings rail rows.
+  help: 'question-square',
 } as const;
 
 export type IconName = keyof typeof ICON_REGISTRY;

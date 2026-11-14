@@ -45,6 +45,7 @@
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import AutopayCheckoutDialog from '$lib/billing/AutopayCheckoutDialog.svelte';
   import BillingDetailsForm from '$lib/billing/BillingDetailsForm.svelte';
+  import BillingHelp from '$lib/billing/BillingHelp.svelte';
   import InvoiceList from '$lib/billing/InvoiceList.svelte';
   import PlanCards from '$lib/billing/PlanCards.svelte';
   import PlanSummary from '$lib/billing/PlanSummary.svelte';
@@ -574,6 +575,8 @@
       />
     </Section>
   {/if}
+
+  <BillingHelp />
 </div>
 
 {#if autopay}
