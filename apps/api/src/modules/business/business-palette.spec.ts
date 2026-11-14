@@ -278,3 +278,48 @@ describe('staff return limit (RX-19)', () => {
     );
   });
 });
+
+describe('cashDrawerRequired setting (CQ-3, PD-20)', () => {
+  const update = async (role: string, body: Record<string, unknown>) => {
+    const businessService = { updateSettings: jest.fn().mockResolvedValue({}) };
+    const controller = new BusinessController(
+      businessService as never,
+      {} as never,
+      {} as never,
+    );
+    const result = await controller
+      .updateSettings(
+        'b-1',
+        body as never,
+        { user: { id: 'u-1' } } as never,
+        { role } as never,
+      )
+      .catch((e: unknown) => e);
+    return { result, saved: businessService.updateSettings.mock.calls };
+  };
+
+  it('takes a boolean only', async () => {
+    const invalid = async (v: unknown) =>
+      (
+        await validate(
+          plainToInstance(UpdateBusinessSettingsDto, { cashDrawerRequired: v }),
+        )
+      ).map((e) => e.property);
+    for (const ok of [true, false]) expect(await invalid(ok)).toEqual([]);
+    for (const bad of ['false', 0]) {
+      expect(await invalid(bad)).toEqual(['cashDrawerRequired']);
+    }
+  });
+
+  it('only an owner may change it: a manager gets 403 ROLE_REQUIRED, nothing saved', async () => {
+    const body = { cashDrawerRequired: false };
+    const manager = await update('manager', body);
+    expect(manager.result).toBeInstanceOf(ForbiddenException);
+    expect((manager.result as ForbiddenException).getResponse()).toMatchObject({
+      code: 'ROLE_REQUIRED',
+    });
+    expect(manager.saved).toEqual([]);
+    const owner = await update('restaurant_owner', body);
+    expect(owner.saved).toEqual([['b-1', body, 'u-1']]);
+  });
+});

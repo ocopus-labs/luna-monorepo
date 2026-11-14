@@ -113,6 +113,8 @@ export function opsDb(
 export interface OpsDrawer {
   recorded?: boolean;
   usesDrawers?: boolean;
+  /** CQ-3: the business has a session late cash could land in. */
+  history?: boolean;
   open?: boolean;
   lateSessionId?: string;
   warning?: unknown;
@@ -127,6 +129,7 @@ export function opsService(
   const drawer = {
     recordTransaction: jest.fn().mockResolvedValue(d.recorded ?? true),
     usesDrawers: jest.fn().mockResolvedValue(d.usesDrawers ?? true),
+    hasDrawerHistory: jest.fn().mockResolvedValue(d.history ?? true),
     hasOpenSession: jest.fn().mockResolvedValue(d.open ?? true),
     recordLateCash: jest
       .fn()

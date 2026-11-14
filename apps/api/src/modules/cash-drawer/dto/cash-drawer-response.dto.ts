@@ -153,3 +153,18 @@ export class DrawerHistoryResponseDto {
   sessions: DrawerSessionDto[];
   total: number;
 }
+
+/**
+ * CQ-3: what the till needs before Charge (`GET …/cash-drawer/status`). No
+ * money, so every member reads it.
+ */
+export class DrawerStatusDto {
+  /** A drawer session is open now. */
+  open: boolean;
+  /**
+   * Cash taken online needs an open drawer (the business's
+   * `cashDrawerRequired`, required unless the owner opted out). With
+   * `required` and not `open`, cash is refused (409 `CASH_DRAWER_CLOSED`).
+   */
+  required: boolean;
+}

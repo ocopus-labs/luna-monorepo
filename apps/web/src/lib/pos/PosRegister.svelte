@@ -154,7 +154,14 @@
   import OnlineAppDialog from './OnlineAppDialog.svelte';
   import PaymentPanel from '$lib/payment/PaymentPanel.svelte';
   import CounterPayPanel from './CounterPayPanel.svelte';
-  import { counterFailureKind, counterRequest, type PendingCounterSale } from './counter-attempt';
+  import DrawerOpenSheet from './DrawerOpenSheet.svelte';
+  import { drawerBannerShown, drawerStatusQuery } from './drawer-status';
+  import {
+    attemptAfterRefusal,
+    counterFailureKind,
+    counterRequest,
+    type PendingCounterSale,
+  } from './counter-attempt';
   import { createPlan, roundFailureKind, roundKey } from './round-attempt';
   import { planTillEntry, type TillEntry } from './entry';
   import { printElement } from './print';
@@ -203,6 +210,7 @@
     counterSaleRule,
     financialYearAt,
     firstNameOf,
+    grantCashDrawerRequired,
     posLayoutFor,
     offlineDiscountVerdict,
     orderUsesKitchen,
@@ -463,6 +471,18 @@
       ? register.customer
       : (customerQuery.data ?? null),
   );
+
+  // ── Cash drawer (CQ-3) ────────────────────────────────────────────────
+  /**
+   * Is a drawer open, and does cash need one. Cash taken online with none
+   * open is refused (409 `CASH_DRAWER_CLOSED`); the banner asks for the
+   * drawer before Charge, so a takeaway order isn't created (and its KOT
+   * sent) only for its cash to be refused at the payment screen (QA RE-5).
+   */
+  const drawerQuery = createQuery(() =>
+    drawerStatusQuery(client, businessId, !!access.cashDrawer && access.pay),
+  );
+  let drawerSheetOpen = $state(false);
 
   // ── Online apps (Swiggy, Zomato; AG-05) ───────────────────────────────
   let appOpen = $state(false);
@@ -1792,10 +1812,22 @@
         counterError = toPresentedError(failure).message;
         return;
       }
-      // Refused, and nothing was recorded under the key: a new try gets a new key.
+      // Refused, and nothing was recorded under the key.
       counterUnknown = false;
       pendingCounterSale = null;
-      register.replace({ ...register.cart, attempt: null });
+      // CQ-3 (RE-5): a closed drawer keeps the key: the cashier opens the
+      // drawer here and the same sale goes again under it. Any other
+      // refusal: a new try gets a new key.
+      register.replace({
+        ...register.cart,
+        attempt: attemptAfterRefusal(register.cart.attempt, failure),
+      });
+      const drawer = drawerClosedRefusal(failure);
+      if (drawer) {
+        counterDrawer = drawer;
+        void drawerQuery.refetch();
+        return;
+      }
       const expected = instantSaleExpectedTotal(failure);
       if (expected !== null) {
         // The server priced the bill differently: show its figure and let
@@ -1810,11 +1842,6 @@
           },
         };
         void quoteQuery.refetch();
-        return;
-      }
-      const drawer = drawerClosedRefusal(failure);
-      if (drawer) {
-        counterDrawer = drawer;
         return;
       }
       if (applyStockError(failure, () => void submitCounterSale(rows, opts))) return;
@@ -2643,8 +2670,29 @@
     | 'price'
     | 'error'
     | 'table'
+    | 'drawer'
     | 'approved'
     | null;
+  /**
+   * CQ-3: "Drawer not open" before Charge, while cash is a tender and the
+   * business needs a drawer for it (online; offline the payment screen warns).
+   */
+  const drawerBanner = $derived(
+    !readOnly &&
+      register.cart.lines.length > 0 &&
+      mode === 'takeaway' &&
+      !register.placed &&
+      drawerBannerShown({
+        status: drawerQuery.data,
+        cashOffered: tenders.includes('cash'),
+        online: !sellOffline,
+      }),
+  );
+  /** Offline: the grant's drawer rule and the drawer state last read online. */
+  const offlineDrawer = $derived({
+    required: grantCashDrawerRequired(offlineOutbox.claims?.limits),
+    open: drawerQuery.data ? drawerQuery.data.open : null,
+  });
   const noticeKind = $derived.by((): NoticeKind => {
     if (register.locked && createError) return 'lock';
     if (register.placed && !paying) return 'placed';
@@ -2659,6 +2707,7 @@
     if (priceNotice) return 'price';
     if (createError) return 'error';
     if (dineInNeedsTable && register.cart.lines.length > 0) return 'table';
+    if (drawerBanner) return 'drawer';
     if (register.approval && approvalToken) return 'approved';
     return null;
   });
@@ -2967,6 +3016,16 @@
     <p class="flex items-center gap-2 text-sm text-muted-foreground">
       <Icon name="tables" size={16} />{m.pos_choose_table()}
     </p>
+  {:else if noticeKind === 'drawer'}
+    <Alert tone="warning" title={m.pos_drawer_banner_title()} role="status">
+      <span data-drawer-banner>{m.pos_drawer_banner_body()}</span>
+      {#snippet actions()}<Button
+          variant="outline"
+          size="sm"
+          onclick={() => (drawerSheetOpen = true)}
+          data-drawer-banner-open>{m.pay_drawer_open()}</Button
+        >{/snippet}
+    </Alert>
   {:else if noticeKind === 'approved'}
     <p class="flex items-center gap-1.5 text-sm text-muted-foreground">
       <Icon name="check-circle" size={16} class="text-success" />{m.pos_discount_approved({
@@ -3128,6 +3187,7 @@
       unknown={counterUnknown}
       mismatch={counterPay.mismatch}
       drawerClosed={counterDrawer}
+      {offlineDrawer}
       offlineCaps={counterPay.mode === 'offline'
         ? {
             manager: offlineCaps?.approveOffline ?? false,
@@ -3140,7 +3200,6 @@
       canPayLater={counterRule === 'open' && counterPay.mode === 'online' && !register.locked}
       wentThrough={counterWentThrough}
       onStartNext={counterStartNext}
-      tenant={page.tenant}
       {showKeys}
       returnCredit={access.returnCredit}
       initialCreditId={exchangeCredit}
@@ -3224,6 +3283,7 @@
         tenders={offlineTenders}
         manager={offlineCaps?.approveOffline ?? false}
         limits={offlineOutbox.claims?.limits ?? null}
+        {offlineDrawer}
         usedThisPeriod={offlineTakingsTotal(
           offlineOutbox.takings ?? { grantId: '', cash: 0, card: 0, upi: 0 },
         )}
@@ -4075,3 +4135,12 @@
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>
+
+{#if access.cashDrawer}
+  <DrawerOpenSheet
+    bind:open={drawerSheetOpen}
+    {businessId}
+    {currency}
+    onReady={() => toast.success(m.pos_drawer_opened())}
+  />
+{/if}

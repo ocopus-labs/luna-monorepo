@@ -19,6 +19,7 @@
     CARD_LAST4_PATTERN,
     INSTANT_SALE_MAX_TENDERS,
     UPI_REFERENCE_PATTERN,
+    offlineCashDrawerWarning,
     offlineTenderCapCheck,
   } from '@ocopus/domain/browser';
   import {
@@ -44,6 +45,7 @@
   import OnAccountTender from '$lib/receivables/OnAccountTender.svelte';
   import StoreCreditTender from '$lib/stored-value/StoreCreditTender.svelte';
   import GiftVoucherTender from '$lib/stored-value/GiftVoucherTender.svelte';
+  import DrawerOpenSheet from './DrawerOpenSheet.svelte';
   import { money } from './money';
   import { tenderLabel, tenderOptions, type TenderChoice } from './tenders';
 
@@ -73,8 +75,16 @@
     unknown: boolean;
     /** The server's total differed from the tenders (409 `INSTANT_SALE_TOTAL_MISMATCH`). */
     mismatch: { expectedMinor: bigint; tenderedMinor: bigint } | null;
-    /** QA P0-3: no drawer open; a manager may record it as late cash. */
+    /**
+     * QA P0-3: no drawer open; a manager may record it as late cash. CQ-3
+     * (RE-5): "Open the drawer" opens it here and sends the same sale again.
+     */
     drawerClosed: { canRecordLate: boolean } | null;
+    /**
+     * CQ-3, offline: the grant's drawer rule and the drawer state the till
+     * last read online (null = unknown); cash taken with none open is warned.
+     */
+    offlineDrawer?: { required: boolean; open: boolean | null } | null;
     /** Offline caps (OFF-06 D13); `null` online. Totals here are never shown to staff. */
     offlineCaps: {
       manager: boolean;
@@ -89,7 +99,6 @@
      */
     wentThrough?: boolean;
     onStartNext?: () => void;
-    tenant: string;
     showKeys: boolean;
     /**
      * ORD-5: offer "Return credit" (online only). The credit is sent with
@@ -142,11 +151,11 @@
     unknown,
     mismatch,
     drawerClosed,
+    offlineDrawer = null,
     offlineCaps,
     canPayLater,
     wentThrough = false,
     onStartNext,
-    tenant,
     showKeys,
     onSubmit,
     onBack,
@@ -344,6 +353,20 @@
   });
   const blockedByCap = $derived(
     !!offlineCaps && !offlineCaps.manager && (caps.overPeriod || caps.overUpiTxn),
+  );
+
+  // ── Cash drawer (CQ-3) ─────────────────────────────────────────────────
+  /** The inline "Open the drawer" sheet (online refusal). */
+  let drawerSheet = $state(false);
+  /** Offline: cash in this sale while the business needs a drawer and none was open. */
+  const offlineNoDrawer = $derived(
+    mode === 'offline' &&
+      !!offlineDrawer &&
+      offlineCashDrawerWarning({
+        method: drafts.some((d) => d.method === 'cash') ? 'cash' : String(method),
+        cashDrawerRequired: offlineDrawer.required,
+        drawerOpen: offlineDrawer.open,
+      }) !== null,
   );
 
   // ── UPI QR (online) ────────────────────────────────────────────────────
@@ -990,6 +1013,13 @@
               {m.offline_pay_manager_can()}
             </Alert>
           {/if}
+          {#if offlineNoDrawer}
+            <div data-offline-no-drawer>
+              <Alert tone="warning" role="none" title={m.pos_drawer_banner_title()}>
+                {m.offline_pay_no_drawer()}
+              </Alert>
+            </div>
+          {/if}
         {/if}
       </div>
 
@@ -1013,8 +1043,12 @@
           ? m.pay_drawer_closed_body_manager()
           : m.pay_drawer_closed_body()}
         {#snippet actions()}
-          <Button variant="outline" size="touch" href="{tenant}/cash-drawer"
-            >{m.pay_drawer_open()}</Button
+          <Button
+            variant="outline"
+            size="touch"
+            disabled={busy}
+            onclick={() => (drawerSheet = true)}
+            data-open-drawer-inline>{m.pay_drawer_open()}</Button
           >
           {#if drawerClosed?.canRecordLate}
             <Button
@@ -1071,3 +1105,8 @@
     {/if}
   </footer>
 </div>
+
+{#if drawerClosed}
+  <!-- Mounted only with the refusal on screen (it is the only way in). -->
+  <DrawerOpenSheet bind:open={drawerSheet} {businessId} {currency} onReady={() => pay()} />
+{/if}

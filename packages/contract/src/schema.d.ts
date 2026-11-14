@@ -3741,6 +3741,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/cash-drawer/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * CQ-3: whether a drawer is open and whether cash needs one, for the till's
+         *     "Drawer not open" banner before Charge. Every member (no figures).
+         */
+        get: operations["CashDrawerController_getStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/cash-drawer/{sessionId}": {
         parameters: {
             query?: never;
@@ -19054,6 +19074,11 @@ export interface components {
             businessHours?: {
                 [key: string]: unknown;
             };
+            /**
+             * @description CQ-3: cash needs an open cash drawer. Absent = required (the default);
+             *     `false` = the owner opted out.
+             */
+            cashDrawerRequired?: boolean;
             currency?: string;
             /**
              * @description QA P1-8: the till's starting order type (`dine_in`, `takeaway`); absent
@@ -22419,6 +22444,16 @@ export interface components {
         DrawerSessionResponseDto: {
             message?: string;
             session: components["schemas"]["DrawerSessionDetailDto"];
+        };
+        DrawerStatusDto: {
+            /** @description A drawer session is open now. */
+            open: boolean;
+            /**
+             * @description Cash taken online needs an open drawer (the business's
+             *     `cashDrawerRequired`, required unless the owner opted out). With
+             *     `required` and not `open`, cash is refused (409 `CASH_DRAWER_CLOSED`).
+             */
+            required: boolean;
         };
         DrawerTotalsDto: {
             /** @description Signed corrections recorded against the drawer. */
@@ -30449,7 +30484,7 @@ export interface components {
             igstAmount: string;
             inventoryItemId: string | null;
             /** @enum {string|null} */
-            itcBlockReason: "other" | "time_barred" | "no_supplier_gstin" | "not_on_gst" | "no_itc_scheme" | "s17_5_motor_vehicle" | "s17_5_food_beverage" | "s17_5_health_beauty" | "s17_5_club_travel" | "s17_5_works_contract" | "s17_5_construction" | "s17_5_composition" | "s17_5_csr" | "s17_5_personal_use" | "s17_5_lost_gift_sample" | "s17_5_tax_on_demand" | null;
+            itcBlockReason: "other" | "no_supplier_gstin" | "not_on_gst" | "no_itc_scheme" | "time_barred" | "s17_5_motor_vehicle" | "s17_5_food_beverage" | "s17_5_health_beauty" | "s17_5_club_travel" | "s17_5_works_contract" | "s17_5_construction" | "s17_5_composition" | "s17_5_csr" | "s17_5_personal_use" | "s17_5_lost_gift_sample" | "s17_5_tax_on_demand" | null;
             itcEligible: boolean;
             /** @enum {string} */
             kind: "goods" | "charges";
@@ -35450,6 +35485,13 @@ export interface components {
             businessHours?: {
                 [key: string]: unknown;
             };
+            /**
+             * @description CQ-3 (PD-20): cash taken at the till needs an open cash drawer. Unset =
+             *     required (the default); `false` = the owner's opt-out (cash may be taken
+             *     with no drawer open and is then in no drawer's count). Owners only (403
+             *     ROLE_REQUIRED for a manager). Saved with the `paymentMethods` section.
+             */
+            cashDrawerRequired?: boolean;
             /** @description ISO 4217, upper case (`INR`). */
             currency?: string;
             /**
@@ -43460,6 +43502,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawerSessionResponseDto"];
+                };
+            };
+        };
+    };
+    CashDrawerController_getStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerStatusDto"];
                 };
             };
         };

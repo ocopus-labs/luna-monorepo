@@ -311,6 +311,8 @@ d(
           businessInfo: {},
           enabledFeatures: ['pos', 'menu', 'inventory'],
           settings: {
+            // CQ-3: this flow takes cash without running a drawer.
+            cashDrawerRequired: false,
             tax: {
               enabled: true,
               regime: 'gst_india',

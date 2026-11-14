@@ -9906,6 +9906,10 @@
             "description": "Weekly hours keyed `Monday`…`Sunday`.",
             "type": "object"
           },
+          "cashDrawerRequired": {
+            "description": "CQ-3: cash needs an open cash drawer. Absent = required (the default);\n`false` = the owner opted out.",
+            "type": "boolean"
+          },
           "currency": {
             "type": "string"
           },
@@ -20473,6 +20477,23 @@
         },
         "required": [
           "session"
+        ],
+        "type": "object"
+      },
+      "DrawerStatusDto": {
+        "properties": {
+          "open": {
+            "description": "A drawer session is open now.",
+            "type": "boolean"
+          },
+          "required": {
+            "description": "Cash taken online needs an open drawer (the business's\n`cashDrawerRequired`, required unless the owner opted out). With\n`required` and not `open`, cash is refused (409 `CASH_DRAWER_CLOSED`).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "open",
+          "required"
         ],
         "type": "object"
       },
@@ -48019,10 +48040,10 @@
           "itcBlockReason": {
             "enum": [
               "other",
-              "time_barred",
               "no_supplier_gstin",
               "not_on_gst",
               "no_itc_scheme",
+              "time_barred",
               "s17_5_motor_vehicle",
               "s17_5_food_beverage",
               "s17_5_health_beauty",
@@ -65359,6 +65380,10 @@
             "additionalProperties": true,
             "description": "Weekly hours keyed `Monday`…`Sunday`; times `HH:mm`; a close at or before\nthe open crosses midnight. Checked in the service (400\nBUSINESS_HOURS_INVALID) and stored with normalised keys.",
             "type": "object"
+          },
+          "cashDrawerRequired": {
+            "description": "CQ-3 (PD-20): cash taken at the till needs an open cash drawer. Unset =\nrequired (the default); `false` = the owner's opt-out (cash may be taken\nwith no drawer open and is then in no drawer's count). Owners only (403\nROLE_REQUIRED for a manager). Saved with the `paymentMethods` section.",
+            "type": "boolean"
           },
           "currency": {
             "description": "ISO 4217, upper case (`INR`).",
@@ -82750,6 +82775,37 @@
             "description": ""
           }
         },
+        "tags": [
+          "CashDrawer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/cash-drawer/status": {
+      "get": {
+        "operationId": "CashDrawerController_getStatus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawerStatusDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "CQ-3: whether a drawer is open and whether cash needs one, for the till's\n\"Drawer not open\" banner before Charge. Every member (no figures).",
         "tags": [
           "CashDrawer"
         ]

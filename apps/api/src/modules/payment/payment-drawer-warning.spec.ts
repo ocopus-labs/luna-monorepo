@@ -42,9 +42,9 @@ import {
 
 /**
  * Load benchmark bug #5, then QA P0-3: cash taken with no drawer open was left
- * out of every drawer count. A business that has never opened a drawer still
- * takes cash with none (`drawerRecorded: false`); one that keeps drawers now
- * refuses it (409 `CASH_DRAWER_CLOSED`) unless a MANAGER+ records it as late
+ * out of every drawer count. Since CQ-3 every business needs a drawer for
+ * cash unless its owner opted out (then `drawerRecorded: false`); with none
+ * open the API refuses it (409 `CASH_DRAWER_CLOSED`) unless a MANAGER+ records it as late
  * cash in the most recent session. Cash refunds still only warn.
  */
 
@@ -77,10 +77,13 @@ const OTHER_BUSINESS_DRAWER = {
   status: 'closed',
 };
 
-function setup(cashDrawerSessions: Array<Record<string, unknown>>) {
+function setup(
+  cashDrawerSessions: Array<Record<string, unknown>>,
+  settings: Record<string, unknown> = {},
+) {
   const db: FakeMoneyDb = createFakeMoneyDb({
     orders: [pendingOrder()],
-    restaurants: [RESTAURANT],
+    restaurants: [{ ...RESTAURANT, settings }],
     cashDrawerSessions,
   });
   const cashDrawer = new CashDrawerService(db.client);
@@ -242,9 +245,43 @@ describe('cash payment with no drawer open (QA P0-3)', () => {
     expect(db.orders[0]).toMatchObject({ balanceDue: 100 });
   });
 
-  it('a business that never used drawers: payment succeeds, flag false, no warning', async () => {
-    // Another business's drawer must not count as this one using drawers.
+  it('CQ-3: a business that never opened a drawer refuses cash too (required by default), nothing written', async () => {
+    // QA R-3/A-7: before CQ-3 this cash went into no drawer and the first
+    // close balanced on the float alone.
     const { db, service } = setup([OTHER_BUSINESS_DRAWER]);
+    const refusal = await codeOf(
+      service.createPayment('r-1', 'staff-1', cash(40), STAFF),
+    );
+    expect(refusal).toMatchObject({
+      status: 409,
+      code: 'CASH_DRAWER_CLOSED',
+      details: { canRecordLate: false },
+    });
+    expect(db.payments).toHaveLength(0);
+  });
+
+  it('CQ-3: a manager of a brand-new business is not offered late cash (no session to put it in)', async () => {
+    const { db, service } = setup([]);
+    const refusal = await codeOf(
+      service.createPayment(
+        'r-1',
+        'mgr-1',
+        { ...cash(40), lateCash: true },
+        MANAGER,
+      ),
+    );
+    expect(refusal).toMatchObject({
+      code: 'CASH_DRAWER_CLOSED',
+      details: { canRecordLate: false },
+    });
+    expect(db.payments).toHaveLength(0);
+  });
+
+  it('CQ-3: an owner who opted out takes cash with no drawer: flag false, no warning', async () => {
+    // Opting out wins over drawer history.
+    const { db, service } = setup([CLOSED_DRAWER], {
+      cashDrawerRequired: false,
+    });
 
     const res = await service.createPayment('r-1', 'staff-1', cash(40), STAFF);
 
@@ -468,10 +505,13 @@ describe('cash refund with no drawer open', () => {
     method: 'cash',
   };
 
-  function paidSetup(sessions: Array<Record<string, unknown>>) {
+  function paidSetup(
+    sessions: Array<Record<string, unknown>>,
+    settings: Record<string, unknown> = {},
+  ) {
     const db = createFakeMoneyDb({
       orders: [{ ...pendingOrder(), paymentStatus: 'paid', balanceDue: 0 }],
-      restaurants: [RESTAURANT],
+      restaurants: [{ ...RESTAURANT, settings }],
       payments: [paidCash],
       cashDrawerSessions: sessions,
     });
@@ -506,12 +546,25 @@ describe('cash refund with no drawer open', () => {
     expect(db.refunds[0]).toMatchObject({ status: 'completed' });
   });
 
-  it('refunds without a warning when the business never used drawers', async () => {
+  it('CQ-3: a cash refund with no drawer warns even before any drawer was opened', async () => {
     const { service } = paidSetup([]);
     const res = await service.processRefund('r-1', 'p-cash', 'mgr-1', {
       amount: 30,
       refundMethod: 'cash',
       idempotencyKey: 'rk-2',
+    } as never);
+    expect(res).toMatchObject({
+      drawerRecorded: false,
+      drawerWarning: { code: 'CASH_NOT_IN_DRAWER' },
+    });
+  });
+
+  it('refunds without a warning when the owner opted out of drawers', async () => {
+    const { service } = paidSetup([], { cashDrawerRequired: false });
+    const res = await service.processRefund('r-1', 'p-cash', 'mgr-1', {
+      amount: 30,
+      refundMethod: 'cash',
+      idempotencyKey: 'rk-3',
     } as never);
     expect(res).toMatchObject({ drawerRecorded: false });
     expect(res).not.toHaveProperty('drawerWarning');

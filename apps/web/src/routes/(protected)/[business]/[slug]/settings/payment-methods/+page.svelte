@@ -32,7 +32,9 @@
    * form): the POS tender list from the one domain vocabulary (Q66), at least
    * one on. UPI says whether it is set up, with a link to its page. Currency
    * is INR at launch and read-only. The other two payment pages are linked
-   * at the end (`PaymentLinks`).
+   * at the end (`PaymentLinks`). CQ-3 (PD-20): whether cash needs an open
+   * drawer, required by default; only an owner may turn it off. It is saved
+   * with the tenders (one `paymentMethods` version, one form).
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -44,11 +46,19 @@
     enabled: ws.access.sections.payments.read,
   }));
 
-  type Tenders = Record<PaymentTender, boolean>;
+  type Tenders = Record<PaymentTender, boolean> & { drawerRequired: boolean };
   const toTenders = (b: SettingsBusiness): Tenders => {
     const saved = b.paymentMethods ?? ['cash'];
-    return Object.fromEntries(PAYMENT_TENDERS.map((t) => [t, saved.includes(t)])) as Tenders;
+    return {
+      ...(Object.fromEntries(PAYMENT_TENDERS.map((t) => [t, saved.includes(t)])) as Record<
+        PaymentTender,
+        boolean
+      >),
+      drawerRequired: b.cashDrawerRequired,
+    };
   };
+  /** CQ-3: the drawer rule is a cash control over the whole team: owners only. */
+  const drawerEditable = $derived(ws.access.sections['payment-methods'].write && ws.access.isOwner);
 
   const DESCRIPTIONS: Record<PaymentTender, () => string> = {
     cash: m.settings_methods_desc_cash,
@@ -66,8 +76,11 @@
       validate: (d): Record<string, string> =>
         PAYMENT_TENDERS.some((t) => d[t]) ? {} : { tenders: m.settings_methods_err_keep_one() },
       save: async (d) => {
+        const drawerChanged = d.drawerRequired !== business.data?.cashDrawerRequired;
         const saved = await saveBusinessSettings(ws.client, ws.businessId, {
           paymentMethods: PAYMENT_TENDERS.filter((t) => d[t]),
+          // Sent only when changed: a manager saving tenders never touches it.
+          ...(drawerChanged ? { cashDrawerRequired: d.drawerRequired } : {}),
           expectedVersions: { paymentMethods: business.data?.versions.paymentMethods ?? 0 },
         });
         ws.queryClient.setQueryData(settingsKeys.business(ws.businessId), saved);
@@ -158,6 +171,29 @@
             {/snippet}
           </SettingRow>
         {/each}
+      </SettingsGroup>
+
+      <SettingsGroup
+        id="cash-drawer"
+        title={m.settings_methods_drawer_title()}
+        description={m.settings_methods_drawer_desc()}
+      >
+        <SettingRow
+          label={m.settings_methods_drawer_required()}
+          description={drawerEditable
+            ? m.settings_methods_drawer_required_desc()
+            : `${m.settings_methods_drawer_required_desc()} ${m.settings_methods_drawer_owner()}`}
+        >
+          {#snippet control()}
+            <Switch
+              disabled={disabled || !drawerEditable}
+              data-testid="cash-drawer-required"
+              bind:checked={
+                () => draft.drawerRequired, (v) => (tenders.draft = { ...draft, drawerRequired: v })
+              }
+            />
+          {/snippet}
+        </SettingRow>
       </SettingsGroup>
 
       <SettingsGroup

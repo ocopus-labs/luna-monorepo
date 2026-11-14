@@ -2191,13 +2191,13 @@ export const ERROR_CODES = {
     httpStatus: null,
     area: "finance",
     description:
-      "Not an error: `drawerWarning.code` on a successful cash refund response (and on a synced offline cash payment). The money was recorded, but no cash drawer was open, so it is in no drawer's count. Only sent when the business has opened a drawer before. Online cash payments are refused instead (`CASH_DRAWER_CLOSED`, QA P0-3).",
+      "Not an error: `drawerWarning.code` on a successful cash refund response (and on a synced offline cash payment). The money was recorded, but no cash drawer was open, so it is in no drawer's count. Not sent when the owner opted out of drawers (`cashDrawerRequired: false`, CQ-3). Online cash payments are refused instead (`CASH_DRAWER_CLOSED`, QA P0-3).",
   },
   CASH_DRAWER_CLOSED: {
     httpStatus: 409,
     area: "finance",
     description:
-      "QA P0-3: a cash payment (or a split with a cash part) taken online while the business keeps cash drawers and none is open. Nothing was recorded. Open the drawer and retry; `details.canRecordLate` is true for MANAGER+, who may resend with `lateCash: true` to record it as late cash in the most recent session.",
+      "QA P0-3 / CQ-3: a cash payment (or a split with a cash part) taken online while no cash drawer is open and the business needs one for cash (`cashDrawerRequired`, required unless the owner opted out; a brand-new business too). Nothing was recorded. Open the drawer and retry with the same idempotency key; `details.canRecordLate` is true for MANAGER+ of a business with a drawer session to land in, who may resend with `lateCash: true` to record it as late cash in the most recent session.",
   },
   LATE_CASH_REQUIRES_MANAGER: {
     httpStatus: 403,

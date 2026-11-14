@@ -237,11 +237,20 @@ export interface OfflineGrantLimits {
   approveMaxPct: number;
   approveMaxPerOrder: number;
   approvePerPeriod: number;
+  /**
+   * CQ-3: the business wants cash in an open drawer (`cashDrawerRequired`).
+   * Offline cash is never refused (the money is taken); the till warns that
+   * cash taken with no drawer open is in no drawer's count
+   * (`offlineCashDrawerWarning`). Absent on grants issued before CQ-3: read
+   * it with `grantCashDrawerRequired` (absent = required, the default).
+   */
+  cashDrawerRequired?: boolean;
 }
 
 export function offlineGrantLimitsOf(
   settings: OfflineSettings,
   currency: string,
+  cashDrawerRequired = true,
 ): OfflineGrantLimits {
   return {
     currency,
@@ -251,7 +260,15 @@ export function offlineGrantLimitsOf(
     approveMaxPct: settings.approveMaxPct,
     approveMaxPerOrder: settings.approveMaxPerOrder,
     approvePerPeriod: settings.approvePerPeriod,
+    cashDrawerRequired,
   };
+}
+
+/** CQ-3: a grant's drawer rule; a grant from before CQ-3 says nothing = required. */
+export function grantCashDrawerRequired(
+  limits: Pick<OfflineGrantLimits, 'cashDrawerRequired'> | null | undefined,
+): boolean {
+  return limits?.cashDrawerRequired !== false;
 }
 
 /** One person who may unlock the device offline. Display name only. */
@@ -358,17 +375,28 @@ function isCaps(v: unknown): v is OfflineCaps {
   );
 }
 
+/** The numeric limits a grant must carry. */
+const LIMIT_NUMBERS = [
+  'cashPerPeriod',
+  'upiPerTxn',
+  'discountPctMax',
+  'approveMaxPct',
+  'approveMaxPerOrder',
+  'approvePerPeriod',
+] as const satisfies ReadonlyArray<keyof OfflineGrantLimits>;
+
 function isLimits(v: unknown): v is OfflineGrantLimits {
   return (
     isObj(v) &&
     isStr(v.currency, 8) &&
-    isNum(v.cashPerPeriod) &&
-    isNum(v.upiPerTxn) &&
-    isNum(v.discountPctMax) &&
-    isNum(v.approveMaxPct) &&
-    isNum(v.approveMaxPerOrder) &&
-    isNum(v.approvePerPeriod)
+    LIMIT_NUMBERS.every((k) => isNum(v[k])) &&
+    isOptionalBool(v.cashDrawerRequired)
   );
+}
+
+/** CQ-3: absent (a grant from before it) or a boolean. */
+function isOptionalBool(v: unknown): boolean {
+  return v === undefined || typeof v === 'boolean';
 }
 
 function isClaims(v: unknown): v is OfflineGrantClaims {

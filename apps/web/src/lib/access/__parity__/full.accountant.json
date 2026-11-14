@@ -414,6 +414,7 @@
     "printKot": false,
     "sendReceipt": false,
     "openDrawer": false,
+    "cashDrawer": false,
     "canEnableFeature": false,
     "returns": false,
     "returnLimit": null,

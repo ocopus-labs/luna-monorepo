@@ -1,6 +1,7 @@
 import type { Schema } from '@ocopus/contract';
 import {
   businessPinMeta,
+  cashDrawerRequired,
   type StoredLocationSource,
   staffLanguageOf,
   storedDefaultOrderTypeOf,
@@ -109,6 +110,8 @@ export interface SettingsBusiness {
     Record<string, { open: string; close: string; isClosed: boolean }>
   > | null;
   readonly paymentMethods: readonly string[] | null;
+  /** CQ-3: cash needs an open drawer (`settings.cashDrawerRequired`; unset = required). */
+  readonly cashDrawerRequired: boolean;
   /** `null` = never decided; 0 is a decision. */
   readonly serviceCharge: number | null;
   readonly palette: string;
@@ -166,6 +169,7 @@ export function parseSettingsBusiness(raw: unknown): SettingsBusiness {
     staffLanguage: staffLanguageOf(s),
     defaultOrderType: storedDefaultOrderTypeOf(s),
     staffReturnLimit: staffReturnLimitOf(s),
+    cashDrawerRequired: cashDrawerRequired(s),
     businessHours: hours
       ? Object.fromEntries(
           Object.entries(hours).flatMap(([day, v]) =>

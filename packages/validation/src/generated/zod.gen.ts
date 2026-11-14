@@ -2118,6 +2118,7 @@ export const zBusinessTaxFlagsDto = z.object({
 
 export const zBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
+    cashDrawerRequired: z.boolean().optional(),
     currency: z.string().optional(),
     defaultOrderType: z.enum(['dine_in', 'takeaway']).optional(),
     language: z.enum([
@@ -4342,6 +4343,11 @@ export const zDrawerDeviceWarningDto = z.object({
     name: z.string(),
     outboxPending: z.number().nullable(),
     reason: z.enum(['unsynced', 'silent'])
+});
+
+export const zDrawerStatusDto = z.object({
+    open: z.boolean(),
+    required: z.boolean()
 });
 
 export const zDrawerTotalsDto = z.object({
@@ -12199,10 +12205,10 @@ export const zPurchaseBillLineDto = z.object({
     inventoryItemId: z.string().nullable(),
     itcBlockReason: z.enum([
         'other',
-        'time_barred',
         'no_supplier_gstin',
         'not_on_gst',
         'no_itc_scheme',
+        'time_barred',
         's17_5_motor_vehicle',
         's17_5_food_beverage',
         's17_5_health_beauty',
@@ -17839,6 +17845,7 @@ export const zUpdateBusinessLogoDto = z.object({
 
 export const zUpdateBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
+    cashDrawerRequired: z.boolean().optional(),
     currency: z.string().optional(),
     defaultOrderType: z.enum(['dine_in', 'takeaway']).optional(),
     display: zDisplaySettingsDto.optional(),
@@ -21712,6 +21719,12 @@ export const zCashDrawerControllerOpenDrawerPath = z.object({
 });
 
 export const zCashDrawerControllerOpenDrawerResponse = zDrawerSessionResponseDto;
+
+export const zCashDrawerControllerGetStatusPath = z.object({
+    businessId: z.string()
+});
+
+export const zCashDrawerControllerGetStatusResponse = zDrawerStatusDto;
 
 export const zCashDrawerControllerGetSessionByIdPath = z.object({
     businessId: z.string(),

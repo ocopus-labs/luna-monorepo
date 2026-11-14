@@ -252,6 +252,8 @@ export const UI_CAPABILITIES = {
   'payments.upiVerify.decide': op('payments/upi-to-verify/:paymentId/confirm', 'POST'),
   'payments.upiVerify.dispute': op('payments/upi-to-verify/:paymentId/dispute', 'POST'),
   'drawer.current': op('cash-drawer/current'),
+  // CQ-3: the till's "Drawer not open" banner (open/required, no figures).
+  'drawer.status': op('cash-drawer/status'),
   'drawer.open': op('cash-drawer/open', 'POST'),
   'drawer.close': op('cash-drawer/close', 'POST'),
   'drawer.history': op('cash-drawer/history'),

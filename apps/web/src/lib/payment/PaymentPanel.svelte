@@ -69,6 +69,7 @@
   import OnAccountTender from '$lib/receivables/OnAccountTender.svelte';
   import StoreCreditTender from '$lib/stored-value/StoreCreditTender.svelte';
   import GiftVoucherTender from '$lib/stored-value/GiftVoucherTender.svelte';
+  import DrawerOpenSheet from '$lib/pos/DrawerOpenSheet.svelte';
 
   /**
    * Taking payment, in the menu's place (pos-redesign-brief §8). It always
@@ -173,6 +174,8 @@
    * as late cash in the last drawer session (the server says who may).
    */
   let drawerClosed = $state<{ canRecordLate: boolean } | null>(null);
+  /** CQ-3 (RE-5): the inline "Open the drawer" sheet; the payment retries after. */
+  let drawerSheet = $state(false);
   let unknown = $state(false);
   let attempt: { key: string; fingerprint: string } | null = null;
 
@@ -346,11 +349,14 @@
         unknown = true;
         error = m.pay_unknown_outcome();
       } else {
-        attempt = null;
+        drawerClosed = drawerClosedRefusal(failure);
+        // CQ-3: refused before anything was written, and the same payment is
+        // retried once the drawer is open: keep its key. Any other refusal
+        // starts a new attempt.
+        if (!drawerClosed) attempt = null;
         unknown = false;
         const p = toPresentedError(failure);
         if (p.retryAfterSeconds) countdown.start(p.retryAfterSeconds);
-        drawerClosed = drawerClosedRefusal(failure);
         error = drawerClosed
           ? null
           : failure instanceof ApiError && failure.code === 'GATEWAY_METHOD_NOT_MANUAL'
@@ -1133,8 +1139,12 @@
           ? m.pay_drawer_closed_body_manager()
           : m.pay_drawer_closed_body()}
         {#snippet actions()}
-          <Button variant="outline" size="sm" href="{tenant}/cash-drawer"
-            >{m.pay_drawer_open()}</Button
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onclick={() => (drawerSheet = true)}
+            data-open-drawer-inline>{m.pay_drawer_open()}</Button
           >
           {#if drawerClosed?.canRecordLate}
             <Button
@@ -1182,3 +1192,17 @@
     {/if}
   </footer>
 </div>
+
+{#if drawerClosed}
+  <!-- Mounted only with the refusal on screen (it is the only way in). -->
+  <DrawerOpenSheet
+    bind:open={drawerSheet}
+    {businessId}
+    {currency}
+    onReady={() => {
+      // The drawer is open: the same payment again, under the same key.
+      drawerClosed = null;
+      void pay();
+    }}
+  />
+{/if}

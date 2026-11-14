@@ -78,6 +78,7 @@ export function posAccess(context: BusinessContext, set: UiCapabilitySet): PosAc
     printKot: layout.kitchen && POS_API.printKot && allowed('pos.printKot'),
     sendReceipt: allowed('pos.sendReceipt'),
     openDrawer: allowed('pos.openDrawer'),
+    cashDrawer: allowed('drawer.status') && allowed('drawer.open'),
     canEnableFeature: allowed('business.features.enable'),
     returns: layout.returnsOnTill && ret.allowed,
     returnLimit: ret.limit,

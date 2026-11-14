@@ -15,6 +15,7 @@ export type PaymentListResponse = Schema<'PaymentListResponseDto'>;
 export type PaymentListRow = Schema<'PaymentListRowDto'>;
 export type PaymentStatusCounts = Schema<'PaymentStatusCountsDto'>;
 export type DrawerCurrent = Schema<'CurrentDrawerResponseDto'>;
+export type DrawerStatusWire = Schema<'DrawerStatusDto'>;
 /** OFF-06: a till that may still hold offline sales (the close screen). */
 export type DrawerDeviceWarning = Schema<'DrawerDeviceWarningDto'>;
 export type DrawerSession = Schema<'DrawerSessionDto'>;
@@ -47,6 +48,8 @@ export const financeKeys = {
   drawer: (businessId: string) => ['biz', businessId, 'finance', 'drawer'] as const,
   drawerCurrent: (businessId: string) =>
     ['biz', businessId, 'finance', 'drawer', 'current'] as const,
+  /** CQ-3: open/required for the till (under `drawer`, so an open or close refreshes it). */
+  drawerStatus: (businessId: string) => ['biz', businessId, 'finance', 'drawer', 'status'] as const,
   drawerHistory: (businessId: string, offset: number) =>
     ['biz', businessId, 'finance', 'drawer', 'history', offset] as const,
   drawerSession: (businessId: string, id: string) =>
@@ -131,6 +134,23 @@ export async function fetchDrawerCurrent(
       params: { path: biz(businessId) },
     }),
   );
+}
+
+/**
+ * CQ-3: whether a drawer is open and whether cash needs one (`required`:
+ * the business's `cashDrawerRequired`, on unless the owner opted out). No
+ * figures, so STAFF read it too.
+ */
+export async function fetchDrawerStatus(
+  client: PolicyClient,
+  businessId: string,
+): Promise<{ open: boolean; required: boolean }> {
+  const res: DrawerStatusWire = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/cash-drawer/status', {
+      params: { path: biz(businessId) },
+    }),
+  );
+  return { open: res.open === true, required: res.required !== false };
 }
 
 export async function fetchDrawerHistory(

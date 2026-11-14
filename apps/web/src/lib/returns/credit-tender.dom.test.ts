@@ -184,7 +184,6 @@ describe('CounterPayPanel with return credit (ORD-5)', () => {
         drawerClosed: null,
         offlineCaps: null,
         canPayLater: false,
-        tenant: '/retail/luna',
         showKeys: false,
         returnCredit: true,
         initialCreditId: 'cr-12345678-aaaa',

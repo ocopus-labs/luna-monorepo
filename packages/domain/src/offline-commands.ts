@@ -387,6 +387,28 @@ export function offlineTenderCapCheck(p: {
   };
 }
 
+/**
+ * CQ-3: the till's warning for cash taken offline. Offline cash is never
+ * refused (the money is in the cashier's hand); at sync the API puts it in
+ * the drawer session open when it was taken, and with none it lands in no
+ * drawer (`recordOfflineCash` → `none`, flagged `late_cash`, answered
+ * `CASH_NOT_IN_DRAWER`). When the business requires a drawer (the grant's
+ * `cashDrawerRequired`) and the till last saw no drawer open, it says so
+ * before the cash is taken. Null when there is nothing to say: not cash,
+ * drawers optional, a drawer open, or the drawer state unknown (never seen
+ * online since this screen opened: a guess would only teach staff to
+ * ignore the warning).
+ */
+export function offlineCashDrawerWarning(p: {
+  method: string;
+  cashDrawerRequired: boolean;
+  /** The drawer state the till last read online; null = unknown. */
+  drawerOpen: boolean | null;
+}): 'CASH_NOT_IN_DRAWER' | null {
+  if (p.method !== 'cash' || !p.cashDrawerRequired) return null;
+  return p.drawerOpen === false ? 'CASH_NOT_IN_DRAWER' : null;
+}
+
 // ── Shape check ─────────────────────────────────────────────────────────
 
 const UUID_RE =

@@ -63,7 +63,6 @@ function render(o: Overrides = {}) {
       canPayLater: o.canPayLater ?? false,
       wentThrough: o.wentThrough ?? false,
       onStartNext: () => undefined,
-      tenant: '/restaurant/chai',
       showKeys: false,
       onSubmit: (rows, opts) => submitted.push({ rows, lateCash: opts.lateCash }),
       onBack: () => undefined,

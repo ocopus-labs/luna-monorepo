@@ -21,7 +21,9 @@ import type { CashTransaction } from './interfaces/cash-drawer.interface';
 
 type Row = Record<string, any>;
 
-function makeDb(seed: { sessions?: Row[]; currency?: string } = {}) {
+function makeDb(
+  seed: { sessions?: Row[]; currency?: string; settings?: unknown } = {},
+) {
   const state = {
     sessions: (seed.sessions ?? []).map((s) => ({
       cashIn: [],
@@ -63,7 +65,10 @@ function makeDb(seed: { sessions?: Row[]; currency?: string } = {}) {
 
   const client: any = {
     business: {
-      findUnique: async () => ({ currency: seed.currency ?? 'INR' }),
+      findUnique: async () => ({
+        currency: seed.currency ?? 'INR',
+        settings: seed.settings ?? {},
+      }),
     },
     user: {
       findMany: async ({ where }: { where: { id: { in: string[] } } }) =>
@@ -517,13 +522,25 @@ describe('CashDrawerService', () => {
     describe('unrecordedCashWarning (bench #5)', () => {
       const CLOSED = { ...OPEN, status: 'closed' };
 
-      it('a business that has never opened a drawer gets no warning', async () => {
+      it('CQ-3: a business that has never opened a drawer is warned too (required by default)', async () => {
         const { service } = makeDb({
           sessions: [{ ...CLOSED, businessId: 'r-other' }],
         });
         await expect(
           service.unrecordedCashWarning('r-1', 'payment'),
-        ).resolves.toBeUndefined();
+        ).resolves.toMatchObject({ code: 'CASH_NOT_IN_DRAWER' });
+      });
+
+      it('CQ-3: a business that opted out of drawers gets no warning, history or not', async () => {
+        for (const sessions of [[], [CLOSED]]) {
+          const { service } = makeDb({
+            sessions,
+            settings: { cashDrawerRequired: false },
+          });
+          await expect(
+            service.unrecordedCashWarning('r-1', 'payment'),
+          ).resolves.toBeUndefined();
+        }
       });
 
       it('a business that uses drawers, with none open, is warned', async () => {
@@ -540,23 +557,74 @@ describe('CashDrawerService', () => {
         expect(refund?.message).toMatch(/refund/);
       });
 
-      it('scopes the drawer-use check to the business', async () => {
+      it('reads the drawer rule from the business itself', async () => {
         const { client, service } = makeDb({ sessions: [CLOSED] });
-        const spy = jest.spyOn(client.cashDrawerSession, 'findFirst');
+        const spy = jest.spyOn(client.business, 'findUnique');
         await service.unrecordedCashWarning('r-1', 'payment');
         expect(spy).toHaveBeenCalledWith({
-          where: { businessId: 'r-1' },
-          select: { id: true },
+          where: { id: 'r-1' },
+          select: { settings: true },
         });
       });
 
       it('never throws: a failed lookup still warns (the cash is in no drawer)', async () => {
         const { client, service } = makeDb();
-        client.cashDrawerSession.findFirst = () =>
-          Promise.reject(new Error('db down'));
+        client.business.findUnique = () => Promise.reject(new Error('db down'));
         await expect(
           service.unrecordedCashWarning('r-1', 'payment'),
         ).resolves.toMatchObject({ code: 'CASH_NOT_IN_DRAWER' });
+      });
+    });
+
+    describe('usesDrawers / drawerStatus (CQ-3)', () => {
+      const CLOSED = { ...OPEN, status: 'closed' };
+
+      it('a brand-new business (no drawer history, no setting) needs a drawer for cash', async () => {
+        const { service } = makeDb();
+        await expect(service.usesDrawers('r-1')).resolves.toBe(true);
+        await expect(service.hasDrawerHistory('r-1')).resolves.toBe(false);
+        await expect(service.drawerStatus('r-1')).resolves.toEqual({
+          open: false,
+          required: true,
+        });
+      });
+
+      it('an opted-out business takes cash with no drawer, even with drawer history', async () => {
+        const { service } = makeDb({
+          sessions: [CLOSED],
+          settings: { cashDrawerRequired: false },
+        });
+        await expect(service.usesDrawers('r-1')).resolves.toBe(false);
+        await expect(service.drawerStatus('r-1')).resolves.toEqual({
+          open: false,
+          required: false,
+        });
+      });
+
+      it('history and an open drawer read as before', async () => {
+        const { service } = makeDb({ sessions: [OPEN] });
+        await expect(service.usesDrawers('r-1')).resolves.toBe(true);
+        await expect(service.hasDrawerHistory('r-1')).resolves.toBe(true);
+        await expect(service.drawerStatus('r-1')).resolves.toEqual({
+          open: true,
+          required: true,
+        });
+      });
+
+      it('reads the rule in the caller transaction when given one', async () => {
+        const { client, service } = makeDb();
+        const tx = {
+          business: { findUnique: jest.fn().mockResolvedValue(null) },
+        };
+        const spy = jest.spyOn(client.business, 'findUnique');
+        await expect(service.usesDrawers('r-1', tx as never)).resolves.toBe(
+          true,
+        );
+        expect(tx.business.findUnique).toHaveBeenCalledWith({
+          where: { id: 'r-1' },
+          select: { settings: true },
+        });
+        expect(spy).not.toHaveBeenCalled();
       });
     });
 

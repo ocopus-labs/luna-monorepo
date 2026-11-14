@@ -88,11 +88,12 @@ export interface CashRequest {
 }
 
 /**
- * QA P0-3: refuse cash taken online when the business keeps drawers and
- * none is open, before anything is written. A MANAGER+ asking for late cash
- * passes (the transaction puts it in the most recent session); a STAFF
- * asking for it is refused. A business that has never opened a drawer
- * takes cash with no drawer, as before.
+ * QA P0-3 / CQ-3: refuse cash taken online when the business needs a drawer
+ * for cash (`usesDrawers`: the `cashDrawerRequired` setting, required by
+ * default, so a brand-new business too) and none is open, before anything
+ * is written. A MANAGER+ asking for late cash passes (the transaction puts
+ * it in the most recent session); a STAFF asking for it is refused. Only a
+ * business whose owner opted out takes cash with no drawer.
  */
 export async function assertDrawerReadyForCash(
   drawer: CashDrawerPort,
@@ -102,7 +103,20 @@ export async function assertDrawerReadyForCash(
   if (lateCashAsked(req, manager)) return;
   if (await drawer.hasOpenSession(req.businessId)) return;
   if (!(await drawer.usesDrawers(req.businessId))) return;
-  throw drawerClosedForCash(manager);
+  throw drawerClosedForCash(await mayOfferLateCash(drawer, req, manager));
+}
+
+/**
+ * CQ-3: late cash lands in the most recent session, so it is offered only
+ * to a MANAGER+ of a business that has one (a brand-new business has
+ * nowhere to put it: the cashier opens the drawer instead).
+ */
+async function mayOfferLateCash(
+  drawer: CashDrawerPort,
+  req: CashRequest,
+  manager: boolean,
+): Promise<boolean> {
+  return manager && (await drawer.hasDrawerHistory(req.businessId));
 }
 
 function roleOf(req: CashRequest): string | undefined {
@@ -151,11 +165,12 @@ async function landAsLateCash(
 /**
  * QA P0-3: put a cash payment in the open drawer, in the payment's
  * transaction (under the drawer lock, so a close can't slip between). With
- * none open: a business that never used drawers records no drawer (as
- * before); otherwise a MANAGER+ asking for `lateCash` gets it recorded as
- * late cash in the most recent session (OFF-06's path: its expected amount
- * and variance recomputed), and anyone else is refused (409
- * `CASH_DRAWER_CLOSED`), which rolls the payment back.
+ * none open: a business that opted out of drawers records no drawer (CQ-3;
+ * before CQ-3 so did every business that had never opened one); otherwise a
+ * MANAGER+ asking for `lateCash` gets it recorded as late cash in the most
+ * recent session (OFF-06's path: its expected amount and variance
+ * recomputed), and anyone else is refused (409 `CASH_DRAWER_CLOSED`), which
+ * rolls the payment back.
  */
 export async function cashIntoDrawer(
   drawer: CashDrawerPort,
@@ -172,15 +187,20 @@ export async function cashIntoDrawer(
   if (mayLandLate(req)) {
     const landed = await landAsLateCash(drawer, tx, req, entry);
     if (landed) return landed;
+    // Late cash found no session at all: don't offer it again.
+    if (req.lateCash) throw drawerClosedForCash(false);
   }
-  throw closedDrawerRefusal(req);
+  throw await closedDrawerRefusal(drawer, req);
 }
 
 /** No drawer took the cash: 403 for STAFF late cash, else 409. */
-function closedDrawerRefusal(req: CashRequest): Error {
+async function closedDrawerRefusal(
+  drawer: CashDrawerPort,
+  req: CashRequest,
+): Promise<Error> {
   const manager = isManager(roleOf(req));
   if (req.lateCash && !manager) return lateCashNeedsManager();
-  return drawerClosedForCash(manager);
+  return drawerClosedForCash(await mayOfferLateCash(drawer, req, manager));
 }
 
 /** One cash payment as the drawer records it. */

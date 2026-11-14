@@ -56,6 +56,11 @@ export class BusinessSettingsDto {
   serviceCharge?: number | null;
   /** POS tenders (`cash`, `card`, `upi`, `digital`). */
   paymentMethods?: string[];
+  /**
+   * CQ-3: cash needs an open cash drawer. Absent = required (the default);
+   * `false` = the owner opted out.
+   */
+  cashDrawerRequired?: boolean;
   /** Weekly hours keyed `Monday`…`Sunday`. */
   businessHours?: Record<
     string,

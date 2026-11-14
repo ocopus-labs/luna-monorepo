@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
+  cashDrawerRequired,
   denominationsFor,
   drawerNoteRequired,
   drawerVarianceNoteThreshold,
@@ -595,19 +596,53 @@ export class CashDrawerService {
   }
 
   /**
-   * QA P0-3: whether the business keeps cash drawers (has ever opened one).
-   * A business that never has takes cash with no drawer; one that has must
-   * have the drawer open to take cash online.
+   * Whether cash taken online needs an open drawer (QA P0-3; CQ-3). It is
+   * the business's `cashDrawerRequired` setting, **required by default**
+   * (`@ocopus/domain` `cashDrawerRequired`): a brand-new business is held to
+   * it from its very first cash sale, so no cash lands outside every
+   * drawer's count. Before CQ-3 only a business that had once opened a
+   * drawer was held to it; a business without one took cash into no drawer
+   * and its first close balanced on the float alone (QA R-3, A-7). An
+   * owner's explicit opt-out (Settings › Payment methods) wins over drawer
+   * history. A missing business reads as required.
    */
   async usesDrawers(
     businessId: string,
-    tx?: Pick<Prisma.TransactionClient, 'cashDrawerSession'>,
+    tx?: Pick<Prisma.TransactionClient, 'business'>,
   ): Promise<boolean> {
-    const any = await (tx ?? this.prisma).cashDrawerSession.findFirst({
+    const row = await (tx ?? this.prisma).business.findUnique({
+      where: { id: businessId },
+      select: { settings: true },
+    });
+    return cashDrawerRequired(row?.settings);
+  }
+
+  /**
+   * Whether the business has ever opened a drawer: late cash (a MANAGER+
+   * recording cash taken while closed) needs a session to land in, so
+   * without one the refusal doesn't offer it (CQ-3).
+   */
+  async hasDrawerHistory(businessId: string): Promise<boolean> {
+    const any = await this.prisma.cashDrawerSession.findFirst({
       where: { businessId },
       select: { id: true },
     });
     return any !== null;
+  }
+
+  /**
+   * CQ-3: what the till needs before Charge: is a drawer open, and does
+   * cash need one. No money, so every member may read it (STAFF included:
+   * the blind count stays on `current`).
+   */
+  async drawerStatus(
+    businessId: string,
+  ): Promise<{ open: boolean; required: boolean }> {
+    const [open, required] = await Promise.all([
+      this.hasOpenSession(businessId),
+      this.usesDrawers(businessId),
+    ]);
+    return { open, required };
   }
 
   /**
@@ -784,11 +819,12 @@ export class CashDrawerService {
    * (it returned false), or undefined when there is nothing to tell the
    * cashier (load benchmark #5).
    *
-   * Drawers are optional: a business that has never opened one doesn't use
-   * them, and nagging it on every cash sale would only teach staff to ignore
-   * the warning. Once a business has opened a drawer at least once, cash
-   * taken while none is open is almost always a forgotten open, and that
-   * cash is missing from the day's count, so the response says so.
+   * Since CQ-3 every business needs a drawer for cash unless its owner opted
+   * out (`usesDrawers`); an opted-out business isn't nagged on every cash
+   * sale (it would only teach staff to ignore the warning). Otherwise cash
+   * taken while no drawer is open (a synced offline sale, a rider's
+   * collection, a refund) is missing from the day's count, so the response
+   * says so.
    *
    * Called after the payment has committed, so it must never throw: if the
    * lookup fails the cash is still in no drawer, and the warning is the
@@ -800,11 +836,7 @@ export class CashDrawerService {
   ): Promise<DrawerWarning | undefined> {
     let usesDrawers = true;
     try {
-      const anySession = await this.prisma.cashDrawerSession.findFirst({
-        where: { businessId },
-        select: { id: true },
-      });
-      usesDrawers = anySession !== null;
+      usesDrawers = await this.usesDrawers(businessId);
     } catch (error) {
       this.logger.warn(
         `Could not check drawer use for restaurant ${businessId}: ${(error as Error).message}`,

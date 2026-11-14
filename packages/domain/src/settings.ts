@@ -18,7 +18,7 @@ export const SETTINGS_SECTIONS = [
   "defaults",
   /** `settings.businessHours`. */
   "hours",
-  /** `settings.paymentMethods` (the POS tender list). */
+  /** `settings.paymentMethods` (the POS tender list) and `settings.cashDrawerRequired` (CQ-3). */
   "paymentMethods",
   /** `settings.serviceCharge` (POS orders only; none on online/QR). */
   "serviceCharge",
@@ -67,6 +67,7 @@ export const BUSINESS_SETTINGS_FIELD_SECTIONS = {
   staffReturnLimit: "defaults",
   businessHours: "hours",
   paymentMethods: "paymentMethods",
+  cashDrawerRequired: "paymentMethods",
   serviceCharge: "serviceCharge",
   palette: "appearance",
   display: "display",
@@ -150,6 +151,23 @@ export function staffReturnLimitOf(settings: unknown): number {
     v <= STAFF_RETURN_LIMIT_MAX
     ? Math.round(v * 100) / 100
     : 0;
+}
+
+/**
+ * CQ-3 (PD-20): whether cash taken at the till needs an open cash drawer
+ * (`settings.cashDrawerRequired`). Default **required**: only an explicit
+ * `false` (the owner's opt-out in Settings › Payment methods) lets the till
+ * take cash with no drawer open. While required, the API refuses online cash
+ * with no open session (409 `CASH_DRAWER_CLOSED`), so every rupee lands in a
+ * drawer's count from the very first sale; the till asks for the drawer to
+ * be opened (counting the float) before or at Charge. Offline cash is never
+ * refused (money already taken); the grant carries this flag so the till can
+ * warn.
+ */
+export function cashDrawerRequired(settings: unknown): boolean {
+  const v = (settings as { cashDrawerRequired?: unknown } | null | undefined)
+    ?.cashDrawerRequired;
+  return v !== false;
 }
 
 /** `settings.versions`: missing or malformed = 0 (never saved through a versioned write). */

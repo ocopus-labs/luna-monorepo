@@ -396,6 +396,22 @@ describe('OfflineGrantService.issue', () => {
     expect((await decode(second.service, res2.grant)).deviceCode).toBe('E');
   });
 
+  it('CQ-3: carries the owner drawer opt-out in the limits', async () => {
+    const { service } = setup({
+      business: {
+        status: 'active',
+        timezone: 'Asia/Kolkata',
+        currency: 'INR',
+        address: {},
+        franchiseId: null,
+        settings: { cashDrawerRequired: false },
+      },
+    });
+    const res = await service.issue(DEV, sharedDevice, sessionOf('u-mgr'), NOW);
+    const c = await decode(service, res.grant);
+    expect(c.limits.cashDrawerRequired).toBe(false);
+  });
+
   it('applies the owner offline settings: window and caps', async () => {
     const { service } = setup({
       business: {
@@ -428,6 +444,8 @@ describe('OfflineGrantService.issue', () => {
       approveMaxPct: 30,
       approveMaxPerOrder: 1_000,
       approvePerPeriod: 4_000,
+      // CQ-3: default required (the setting is unset).
+      cashDrawerRequired: true,
     });
     const mgr = c.staff.find((s) => s.uid === 'u-mgr')!;
     expect(mgr.caps).toMatchObject({

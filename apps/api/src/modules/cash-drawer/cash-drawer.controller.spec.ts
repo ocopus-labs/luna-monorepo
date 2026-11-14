@@ -78,6 +78,7 @@ const make = () => {
     closeDrawer: jest
       .fn()
       .mockResolvedValue({ message: 'closed', session: detail('closed') }),
+    drawerStatus: jest.fn().mockResolvedValue({ open: false, required: true }),
   };
   return {
     service,
@@ -193,5 +194,27 @@ describe('CashDrawerController blind count for STAFF', () => {
       { blind: false, role },
     );
     expect(closed.session.difference).toBe(-150);
+  });
+});
+
+describe('CashDrawerController status (CQ-3)', () => {
+  it('answers open/required only (no figures), for every member', async () => {
+    const { controller, service } = make();
+    const body = await controller.getStatus('b-1');
+    expect(service.drawerStatus).toHaveBeenCalledWith('b-1');
+    expect(body).toEqual({ open: false, required: true });
+  });
+
+  it('declares no role floor: STAFF read it like the open route allows them to open', () => {
+    const roles = Reflect.getMetadata(
+      'businessRoles',
+      CashDrawerController.prototype.getStatus,
+    ) as unknown;
+    expect(roles ?? null).toBeNull();
+    const openRoles = Reflect.getMetadata(
+      'businessRoles',
+      CashDrawerController.prototype.openDrawer,
+    ) as unknown;
+    expect(JSON.stringify(openRoles ?? [])).toContain(USER_ROLES.STAFF);
   });
 });

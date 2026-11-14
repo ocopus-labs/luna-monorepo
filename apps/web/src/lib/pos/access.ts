@@ -80,6 +80,13 @@ export interface PosAccess {
    * receipt printer.
    */
   readonly openDrawer: boolean;
+  /**
+   * CQ-3: the till reads whether a drawer is open and whether cash needs one
+   * (`GET …/cash-drawer/status`) and may open it in place, counting the float
+   * (`POST …/cash-drawer/open`, STAFF+). Optional so a saved access object
+   * from an older build reads as false.
+   */
+  readonly cashDrawer?: boolean;
   /** The caller may switch features on (for the "turned off" state). */
   readonly canEnableFeature: boolean;
   /**
