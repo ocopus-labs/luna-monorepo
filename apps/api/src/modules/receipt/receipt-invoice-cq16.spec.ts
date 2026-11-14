@@ -28,6 +28,60 @@ const pricing = priceOrder({
   tax: INTRA,
 });
 
+const ITEMS = [
+  {
+    id: 'l1',
+    menuItemId: 'm1',
+    name: 'Paneer <Tikka>',
+    quantity: 1,
+    basePrice: 320,
+    totalPrice: 320,
+    taxCode: '996331',
+    status: 'served',
+  },
+  {
+    id: 'l2',
+    menuItemId: 'm2',
+    name: 'Sweet Lassi',
+    quantity: 2,
+    basePrice: 90,
+    totalPrice: 180,
+    status: 'served',
+  },
+];
+
+const PAYMENTS = [
+  {
+    id: 'p1',
+    paymentNumber: 'PAY-1',
+    method: 'cash',
+    status: 'completed',
+    amount: 250,
+    refunds: [],
+    receipt: {},
+    createdAt: new Date('2026-11-14T07:55:00Z'),
+  },
+  {
+    id: 'p2',
+    paymentNumber: 'PAY-2',
+    method: 'upi',
+    status: 'completed',
+    amount: pricing.total - 250,
+    refunds: [],
+    receipt: {},
+    createdAt: new Date('2026-11-14T08:00:00Z'),
+  },
+];
+
+const BUSINESS = {
+  name: 'Spice Route',
+  logo: null,
+  address: { street: 'FC Road', city: 'Pune', state: 'Maharashtra' },
+  contact: { phone: '020 1234 5678' },
+  businessInfo: { fssaiNumber: '11521998000123' },
+  settings: { tax: { regime: 'gst_india', registrationNumber: GSTIN } },
+};
+
 const order = (
   type: string,
   over: Record<string, unknown> = {},
@@ -53,60 +107,11 @@ const order = (
       phone: 'v1:k1:x',
       phoneLast4: '3210',
     },
-    items: [
-      {
-        id: 'l1',
-        menuItemId: 'm1',
-        name: 'Paneer <Tikka>',
-        quantity: 1,
-        basePrice: 320,
-        totalPrice: 320,
-        taxCode: '996331',
-        status: 'served',
-      },
-      {
-        id: 'l2',
-        menuItemId: 'm2',
-        name: 'Sweet Lassi',
-        quantity: 2,
-        basePrice: 90,
-        totalPrice: 180,
-        status: 'served',
-      },
-    ],
+    items: ITEMS,
     pricing,
     orderItems: [],
-    payments: [
-      {
-        id: 'p1',
-        paymentNumber: 'PAY-1',
-        method: 'cash',
-        status: 'completed',
-        amount: 250,
-        refunds: [],
-        receipt: {},
-        createdAt: new Date('2026-11-14T07:55:00Z'),
-      },
-      {
-        id: 'p2',
-        paymentNumber: 'PAY-2',
-        method: 'upi',
-        status: 'completed',
-        amount: pricing.total - 250,
-        refunds: [],
-        receipt: {},
-        createdAt: new Date('2026-11-14T08:00:00Z'),
-      },
-    ],
-    business: {
-      name: 'Spice Route',
-      type,
-      logo: null,
-      address: { street: 'FC Road', city: 'Pune', state: 'Maharashtra' },
-      contact: { phone: '020 1234 5678' },
-      businessInfo: { fssaiNumber: '11521998000123' },
-      settings: { tax: { regime: 'gst_india', registrationNumber: GSTIN } },
-    },
+    payments: PAYMENTS,
+    business: { ...BUSINESS, type },
     ...over,
   }) as unknown as InvoiceOrder;
 

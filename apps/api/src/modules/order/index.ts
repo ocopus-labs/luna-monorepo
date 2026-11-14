@@ -15,8 +15,7 @@ export {
   type PricingMenuItem,
 } from './order-line-pricing';
 export { OrderGateway } from './order.gateway';
-export { buildOrderReceipt, type OrderReceipt } from './order-receipt';
-export { salespeopleNames } from './queries/salespeople';
+export { buildOrderReceipt } from './order-receipt';
 // RX-70: what an estimate prices and converts with.
 export type {
   QuoteExtraLine,

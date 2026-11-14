@@ -22,9 +22,9 @@ import {
   receiptCustomerOf,
   type OrderReceiptCustomer,
 } from 'src/lib/orders/receipt-customer';
+import { mrpField, mrpOf } from 'src/lib/orders/receipt-mrp';
 import {
   billFssaiNumber,
-  lineMrpSaving,
   defaultHsnFor,
   isAggregatorChannel,
   isOnAccountMethod,
@@ -387,26 +387,6 @@ function dateOnly(v: Date | string | null | undefined): string | null {
   if (!v) return null;
   const d = v instanceof Date ? v : new Date(v);
   return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : null;
-}
-
-/** CQ-16: the line's `mrp` key, only when it saved something. */
-function mrpField(x: { mrp?: number } | undefined): { mrp?: number } {
-  return x?.mrp ? { mrp: x.mrp } : {};
-}
-
-/** CQ-16: the line's MRP to print and what the bill saved against MRPs. */
-function mrpOf(
-  i: OrderItem,
-  pricesIncludeTax: boolean,
-): { mrp?: number; saved: number } {
-  const totalPrice = Number(i.totalPrice) || 0;
-  const saved = lineMrpSaving({
-    mrp: i.mrp,
-    quantity: i.quantity,
-    totalPrice,
-    taxInclusive: i.taxInclusive ?? pricesIncludeTax,
-  });
-  return saved > 0 ? { mrp: i.mrp, saved } : { saved: 0 };
 }
 
 const num = (v: unknown): number | undefined => {

@@ -698,7 +698,7 @@ export class ReturnsService {
         return {
           row,
           refunds,
-          doc: returnOrderDocument(order, order.business?.type),
+          doc: ReturnsService.documentOf(order),
         };
       });
     } catch (error) {
@@ -956,6 +956,11 @@ export class ReturnsService {
     );
   }
 
+  /** CQ-16: the credit note's document fields from the locked bill. */
+  private static documentOf(order: OrderForReturn): ReturnOrderDocument {
+    return returnOrderDocument(order, order.business?.type);
+  }
+
   /** CQ-16: the return with its bill's numbers, customer and line HSNs. */
   private static withDocument(
     dto: SalesReturnDto,
@@ -1110,7 +1115,7 @@ function returnOrderDocument(
   o: {
     orderNumber: string;
     invoiceNumber: string | null;
-    customerInfo: unknown;
+    customerInfo?: unknown;
     pricing: unknown;
   },
   businessType: string | null | undefined,

@@ -343,6 +343,34 @@ function receiptLineTax(l: {
   };
 }
 
+type WireReceipt = Schema<'OrderReceiptResponseDto'>['receipt'];
+
+/** The seller block; CQ-16 adds a food business's FSSAI number. */
+function receiptBusinessOf(b: WireReceipt['business']): PosReceipt['business'] {
+  return {
+    name: b.name,
+    logo: b.logo || null,
+    address: b.address || null,
+    phone: b.phone || null,
+    gstin: b.gstin || null,
+    fssai: b.fssai || null,
+  };
+}
+
+/** CQ-16: the bill's customer (name, last four phone digits), or null. */
+function receiptCustomerOf(c: WireReceipt['order']['customer']): PosReceipt['customer'] {
+  if (!c?.name) return null;
+  return { name: c.name, phoneLast4: c.phoneLast4 || null };
+}
+
+/** CQ-16: the line's MRP kept at the sale, when the server sends one. */
+function receiptLineMrp(
+  mrp: number | undefined,
+  m: (v: unknown) => bigint,
+): Pick<ReceiptLine, 'mrpMinor'> {
+  return mrp ? { mrpMinor: m(mrp) } : {};
+}
+
 export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt {
   const r = raw.receipt;
   const currency = r.order.currency || 'INR';
@@ -352,17 +380,8 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
   const taxLines = r.pricing.taxLines.map((t) => ({ label: t.name, amountMinor: m(t.amount) }));
   return {
     currency,
-    business: {
-      name: r.business.name,
-      logo: r.business.logo || null,
-      address: r.business.address || null,
-      phone: r.business.phone || null,
-      gstin: r.business.gstin || null,
-      fssai: r.business.fssai || null,
-    },
-    customer: r.order.customer?.name
-      ? { name: r.order.customer.name, phoneLast4: r.order.customer.phoneLast4 || null }
-      : null,
+    business: receiptBusinessOf(r.business),
+    customer: receiptCustomerOf(r.order.customer),
     orderId: r.order.id,
     orderNumber: r.order.orderNumber,
     dailyNumber: dailyOf(r.order.dailyNumber),
@@ -400,7 +419,7 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
         ? { promotionName: l.promotionName ?? '', promotionMinor: m(l.promotionAmount) }
         : {}),
       ...receiptLineTax(l),
-      ...(l.mrp ? { mrpMinor: m(l.mrp) } : {}),
+      ...receiptLineMrp(l.mrp, m),
       ...(() => {
         const translations = (l as { translations?: unknown }).translations;
         return translations !== undefined && translations !== null ? { translations } : {};

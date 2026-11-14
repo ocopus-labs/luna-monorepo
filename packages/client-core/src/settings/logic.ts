@@ -189,6 +189,20 @@ export interface EssentialsInput {
  * never stored. An essential the caller can't see (input `undefined`) is left
  * out of M.
  */
+/**
+ * CQ-16: FSSAI order of 8 June 2021, the number on every food bill. A
+ * reminder, never a block on selling.
+ */
+function fssaiEssential(fssaiNumber: string): Essential {
+  const saved = fssaiNumber !== '';
+  return {
+    id: 'fssai',
+    label: 'FSSAI licence',
+    ready: saved,
+    detail: saved ? `Printed on bills (${fssaiNumber})` : 'Not on your bills yet',
+  };
+}
+
 export function launchEssentials(input: EssentialsInput): Essential[] {
   const out: Essential[] = [];
   if (input.readiness !== undefined && input.readiness !== null) {
@@ -239,17 +253,7 @@ export function launchEssentials(input: EssentialsInput): Essential[] {
             : `${formatRate(input.serviceCharge)} on dine-in bills`,
     });
   }
-  if (input.fssaiNumber !== undefined) {
-    // CQ-16: FSSAI order of 8 June 2021, the number on every food bill. A
-    // reminder, never a block on selling.
-    const saved = input.fssaiNumber !== '';
-    out.push({
-      id: 'fssai',
-      label: 'FSSAI licence',
-      ready: saved,
-      detail: saved ? `Printed on bills (${input.fssaiNumber})` : 'Not on your bills yet',
-    });
-  }
+  if (input.fssaiNumber !== undefined) out.push(fssaiEssential(input.fssaiNumber));
   if (input.onlineStoreEnabled !== undefined) {
     out.push({
       id: 'onlineStore',

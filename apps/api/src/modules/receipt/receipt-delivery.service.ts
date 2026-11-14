@@ -16,11 +16,13 @@ import {
 import { maskEmail, maskPhone } from 'src/lib/common/utils/pii-mask';
 import { Prisma } from '@prisma/client';
 import { maskContact, openText, sealText } from 'src/lib/crypto';
+// The pure receipt builders, not the order module's barrel: that pulls the
+// whole Nest module graph (controllers, gateways) into this mail path.
 import {
   buildOrderReceipt,
-  salespeopleNames,
   type OrderReceipt,
-} from 'src/modules/order';
+} from 'src/modules/order/order-receipt';
+import { salespeopleNames } from 'src/modules/order/queries/salespeople';
 import { loyaltyEmailLine, orderLoyaltyLine } from 'src/lib/loyalty';
 import { receiptEmailHtml } from './receipt-email';
 
@@ -324,71 +326,101 @@ export function buildInvoicePdfData(
     typeof order.pricing === 'object' && order.pricing
       ? (order.pricing as Record<string, any>)
       : {};
-  const contactName = (maskContact(order.customerInfo) as { name?: unknown })
-    .name;
-  const customer = receipt.order.customer;
-  const documentTitle = receiptDocumentTitle(receipt.order.documentKind);
-  const discount =
-    receipt.pricing.discountAmount + receipt.pricing.pointsDiscount ||
-    Number(pricing.discount) ||
-    0;
-  const tenders = receipt.payments.map((p) => ({
-    label: printedPaymentMethod(p.method),
-    amount: p.amount,
-  }));
+  return {
+    ...invoiceSeller(receipt),
+    invoiceNumber: order.invoiceNumber || order.orderNumber,
+    date: order.invoicedAt ?? order.createdAt,
+    ...invoiceParties(order, receipt),
+    items: invoiceItems(order, receipt),
+    ...invoiceMoney(receipt, pricing),
+    ...invoiceTenders(receipt),
+    ...invoiceTaxNotes(receipt),
+  };
+}
 
+/** The seller, (QA-F1) the registration from Settings › Tax, FSSAI and the title. */
+function invoiceSeller(receipt: OrderReceipt) {
+  const documentTitle = receiptDocumentTitle(receipt.order.documentKind);
   return {
     businessName: receipt.business.name,
     businessAddress: receipt.business.address,
     businessPhone: receipt.business.phone,
-    // QA-F1 (RCP-1): the registration saved in Settings › Tax first.
     gstin: receipt.business.gstin,
     ...(receipt.business.fssai && { fssai: receipt.business.fssai }),
     ...(documentTitle && { documentTitle }),
-    invoiceNumber: order.invoiceNumber || order.orderNumber,
-    date: order.invoicedAt ?? order.createdAt,
-    customerName:
-      customer?.name ??
-      (typeof contactName === 'string' && contactName
-        ? contactName
-        : undefined),
+  };
+}
+
+/** The customer (an erased one reads "Erased customer") and the salesperson. */
+function invoiceParties(order: InvoiceOrder, receipt: OrderReceipt) {
+  const customer = receipt.order.customer;
+  const { name } = maskContact(order.customerInfo) as { name?: unknown };
+  const fallbackName = typeof name === 'string' && name ? name : undefined;
+  const salespeople = receipt.order.salespeople ?? [];
+  return {
+    customerName: customer?.name ?? fallbackName,
     customerPhone: customer?.phoneLast4
       ? `******${customer.phoneLast4}`
       : undefined,
-    ...(receipt.order.salespeople?.length && {
-      salesperson: receipt.order.salespeople.join(', '),
-    }),
-    items: invoiceItems(order, receipt),
-    subtotal: receipt.pricing.subtotal || Number(pricing.subtotal) || 0,
+    ...(salespeople.length && { salesperson: salespeople.join(', ') }),
+  };
+}
+
+/** CGST Rule 46: the taxable value and each head per GST rate. */
+function invoiceGstSummary(receipt: OrderReceipt) {
+  if (!receipt.pricing.gstSummary.length) return {};
+  return {
+    gstSummary: receipt.pricing.gstSummary.map((g) => ({
+      rate: pct(g.rate),
+      taxableValue: g.taxableValue,
+      components: g.components.map((c) => ({
+        name: `${c.name} ${pct(c.rate)}`,
+        amount: c.amount,
+      })),
+    })),
+  };
+}
+
+/** Subtotal, charges, tax, discount, total and (retail) what MRPs saved. */
+function invoiceMoney(receipt: OrderReceipt, pricing: Record<string, any>) {
+  const p = receipt.pricing;
+  const discount =
+    p.discountAmount + p.pointsDiscount || Number(pricing.discount) || 0;
+  return {
+    subtotal: p.subtotal || Number(pricing.subtotal) || 0,
     charges: invoiceCharges(receipt),
     taxBreakdown: invoiceTaxes(receipt, pricing),
-    ...(receipt.pricing.gstSummary.length && {
-      gstSummary: receipt.pricing.gstSummary.map((g) => ({
-        rate: pct(g.rate),
-        taxableValue: g.taxableValue,
-        components: g.components.map((c) => ({
-          name: `${c.name} ${pct(c.rate)}`,
-          amount: c.amount,
-        })),
-      })),
-    }),
+    ...invoiceGstSummary(receipt),
     discount: discount > 0 ? discount : undefined,
-    total: receipt.pricing.total || Number(pricing.grandTotal) || 0,
-    ...(receipt.pricing.youSaved && { youSaved: receipt.pricing.youSaved }),
+    total: p.total || Number(pricing.grandTotal) || 0,
+    ...(p.youSaved && { youSaved: p.youSaved }),
     currency: receipt.order.currency || 'INR',
-    // QA-F1 (RCP-2): the tender's printed word, never the stored code.
-    paymentMethod: tenders.length
-      ? [...new Set(tenders.map((t) => t.label))].join(' + ')
-      : 'unpaid',
+  };
+}
+
+/** QA-F1 (RCP-2): each tender by its printed word, never the stored code. */
+function invoiceTenders(receipt: OrderReceipt) {
+  const tenders = receipt.payments.map((p) => ({
+    label: printedPaymentMethod(p.method),
+    amount: p.amount,
+  }));
+  const methods = [...new Set(tenders.map((t) => t.label))];
+  return {
+    paymentMethod: methods.length ? methods.join(' + ') : 'unpaid',
     amountPaid: receipt.totals.netPaid,
     ...(tenders.length > 1 && { tenders }),
-    // AG-03: a 9(5) app order is a bill with the operator's GST line.
-    ...(receipt.pricing.taxNote && { taxNote: receipt.pricing.taxNote }),
-    // TAX-2: the GST inside tag prices, under the totals.
-    ...(receipt.pricing.taxInclusive && {
+  };
+}
+
+/** AG-03 the s.9(5) line; TAX-2 the GST inside tag prices. */
+function invoiceTaxNotes(receipt: OrderReceipt) {
+  const { taxNote, taxInclusive } = receipt.pricing;
+  return {
+    ...(taxNote && { taxNote }),
+    ...(taxInclusive && {
       taxInclusive: {
-        taxableValue: receipt.pricing.taxInclusive.taxableValue,
-        taxIncluded: receipt.pricing.taxInclusive.taxIncluded,
+        taxableValue: taxInclusive.taxableValue,
+        taxIncluded: taxInclusive.taxIncluded,
       },
     }),
   };

@@ -135,9 +135,9 @@ export function pricedLineMrp(line: {
 export function lineMrpSnapshot(
   mrp: number | string | null | undefined,
 ): number | undefined {
-  if (mrp === null || mrp === undefined || mrp === '') return undefined;
-  const n = Number(mrp);
-  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : undefined;
+  const n = Number(mrp ?? NaN);
+  if (mrp === "" || !(n > 0)) return undefined;
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : undefined;
 }
 
 /**
@@ -152,8 +152,8 @@ export function lineMrpSaving(line: {
   totalPrice: number;
   taxInclusive: boolean;
 }): number {
-  if (!line.taxInclusive || !line.mrp || !(line.mrp > 0)) return 0;
-  const saved = line.mrp * line.quantity - line.totalPrice;
+  if (!line.taxInclusive) return 0;
+  const saved = (line.mrp ?? 0) * line.quantity - line.totalPrice;
   return saved > 0.004 ? Math.round(saved * 100) / 100 : 0;
 }
 

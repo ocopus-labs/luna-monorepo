@@ -279,6 +279,8 @@ describe('receipts', () => {
     const created: any[] = [];
     const prisma: any = {
       order: { findFirst: jest.fn(async () => order) },
+      // CQ-26: the points line reads the bill's earn rows (none here).
+      loyaltyTransaction: { findMany: jest.fn(async () => []) },
       receiptDelivery: {
         create: jest.fn(async ({ data }: any) => {
           created.push(data);
@@ -316,8 +318,10 @@ describe('receipts', () => {
     expect(sealed.pdf.generateInvoice.mock.calls[0][0]).toEqual(
       plain.pdf.generateInvoice.mock.calls[0][0],
     );
+    // CQ-16: the invoice carries the last four digits only, never the number.
     expect(sealed.pdf.generateInvoice.mock.calls[0][0]).toMatchObject({
-      customerPhone: PHONE,
+      customerName: 'Asha',
+      customerPhone: `******${PHONE.slice(-4)}`,
       invoiceNumber: 'INV2627/000123',
       total: 525,
     });

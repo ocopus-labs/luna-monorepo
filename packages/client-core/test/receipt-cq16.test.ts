@@ -14,6 +14,69 @@ import {
 
 type Raw = Parameters<typeof parseReceipt>[0];
 
+const LINES = [
+  {
+    name: 'Butter Chicken',
+    quantity: 1,
+    unitPrice: 530,
+    totalPrice: 530,
+    modifiers: [],
+    removals: [],
+    hsn: '996331',
+    taxRate: 5,
+  },
+];
+
+const PRICING = {
+  subtotal: 530,
+  discountAmount: 0,
+  pointsDiscount: 0,
+  pointsRedeemed: 0,
+  couponCode: null,
+  serviceCharge: 0,
+  deliveryFee: 0,
+  taxAmount: 26.5,
+  taxLines: [
+    { name: 'CGST', amount: 13.25 },
+    { name: 'SGST', amount: 13.25 },
+  ],
+  total: 556.5,
+};
+
+const PAYMENTS = [
+  {
+    id: 'p1',
+    paymentNumber: 'P1',
+    method: 'cash',
+    status: 'completed',
+    amount: 278.25,
+    refundedAmount: 0,
+    createdAt: '',
+    split: {
+      mode: 'equal',
+      part: 1,
+      parts: 2,
+      subtotal: 265,
+      discount: 0,
+      serviceCharge: 0,
+      deliveryFee: 0,
+      taxLines: [],
+      taxAmount: 13.25,
+      total: 278.25,
+      final: false,
+    },
+  },
+  {
+    id: 'p2',
+    paymentNumber: 'P2',
+    method: 'upi',
+    status: 'completed',
+    amount: 278.25,
+    refundedAmount: 0,
+    createdAt: '',
+  },
+];
+
 const raw = (
   over: { business?: object; order?: object; pricing?: object; lines?: object[] } = {},
 ) =>
@@ -36,68 +99,10 @@ const raw = (
         createdAt: '2026-11-14T07:00:00.000Z',
         ...over.order,
       },
-      lines: over.lines ?? [
-        {
-          name: 'Butter Chicken',
-          quantity: 1,
-          unitPrice: 530,
-          totalPrice: 530,
-          modifiers: [],
-          removals: [],
-          hsn: '996331',
-          taxRate: 5,
-        },
-      ],
+      lines: over.lines ?? LINES,
       discounts: [],
-      pricing: {
-        subtotal: 530,
-        discountAmount: 0,
-        pointsDiscount: 0,
-        pointsRedeemed: 0,
-        couponCode: null,
-        serviceCharge: 0,
-        deliveryFee: 0,
-        taxAmount: 26.5,
-        taxLines: [
-          { name: 'CGST', amount: 13.25 },
-          { name: 'SGST', amount: 13.25 },
-        ],
-        total: 556.5,
-        ...over.pricing,
-      },
-      payments: [
-        {
-          id: 'p1',
-          paymentNumber: 'P1',
-          method: 'cash',
-          status: 'completed',
-          amount: 278.25,
-          refundedAmount: 0,
-          createdAt: '',
-          split: {
-            mode: 'equal',
-            part: 1,
-            parts: 2,
-            subtotal: 265,
-            discount: 0,
-            serviceCharge: 0,
-            deliveryFee: 0,
-            taxLines: [],
-            taxAmount: 13.25,
-            total: 278.25,
-            final: false,
-          },
-        },
-        {
-          id: 'p2',
-          paymentNumber: 'P2',
-          method: 'upi',
-          status: 'completed',
-          amount: 278.25,
-          refundedAmount: 0,
-          createdAt: '',
-        },
-      ],
+      pricing: { ...PRICING, ...over.pricing },
+      payments: PAYMENTS,
       totals: { paid: 556.5, refunded: 0, netPaid: 556.5, tips: 0, balanceDue: 0 },
     },
   }) as unknown as Raw;

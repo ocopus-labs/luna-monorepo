@@ -132,6 +132,28 @@ function wholeBillExtras(r: PosReceipt): Pick<ReceiptData, 'einvoice' | 'ewayBil
   };
 }
 
+/**
+ * CQ-16: a food business's FSSAI number (on every bill, a share too) and
+ * the customer's name with the last four phone digits.
+ */
+function billParties(r: PosReceipt): Pick<ReceiptData, 'fssai' | 'customer'> {
+  const c = r.customer;
+  return {
+    ...(r.business.fssai && { fssai: r.business.fssai }),
+    ...(c && { customer: { name: c.name, ...(c.phoneLast4 && { phoneLast4: c.phoneLast4 }) } }),
+  };
+}
+
+/** CQ-16: the line's MRP kept at the sale. */
+function lineMrp(l: PosReceipt['lines'][number], m: (v: bigint) => number): { mrp?: number } {
+  return l.mrpMinor ? { mrp: m(l.mrpMinor) } : {};
+}
+
+/** CQ-16 (retail): what the MRPs saved. */
+function savedOf(r: PosReceipt, m: (v: bigint) => number): { youSaved?: number } {
+  return r.youSavedMinor ? { youSaved: m(r.youSavedMinor) } : {};
+}
+
 export function receiptDataFromPosReceipt(
   r: PosReceipt,
   options: ReceiptDocumentOptions = {},
@@ -161,8 +183,7 @@ export function receiptDataFromPosReceipt(
     ...(r.business.address && { businessAddress: r.business.address }),
     ...(r.business.phone && { businessPhone: r.business.phone }),
     ...(r.business.gstin && { gstin: r.business.gstin }),
-    // CQ-16: a food business's FSSAI number, on every bill (a share too).
-    ...(r.business.fssai && { fssai: r.business.fssai }),
+    ...billParties(r),
     ...(documentTitle && { documentTitle }),
     ...(taxInvoice &&
       r.gstSummary?.length && {
@@ -192,13 +213,6 @@ export function receiptDataFromPosReceipt(
     ...(r.tableNumber && { tableName: r.tableNumber }),
     ...(r.staffName && { captainName: r.staffName }),
     ...(r.salespeople?.length && { salesperson: r.salespeople.join(', ') }),
-    // CQ-16: the customer's name and the last four phone digits.
-    ...(r.customer && {
-      customer: {
-        name: r.customer.name,
-        ...(r.customer.phoneLast4 && { phoneLast4: r.customer.phoneLast4 }),
-      },
-    }),
     items: r.lines.map((l) => {
       const localName = local ? translatedName(l.translations, local) : null;
       return {
@@ -215,7 +229,7 @@ export function receiptDataFromPosReceipt(
             promotion: { name: l.promotionName ?? '', amount: m(l.promotionMinor) },
           }),
         ...(taxInvoice && invoiceLineTax(l)),
-        ...(l.mrpMinor && l.mrpMinor > 0n && { mrp: m(l.mrpMinor) }),
+        ...lineMrp(l, m),
       };
     }),
     subtotal: m(r.subtotalMinor),
@@ -248,7 +262,7 @@ export function receiptDataFromPosReceipt(
     ...(r.dueDate && !r.splitOf && { dueDate: receiptDueDate(r.dueDate) }),
     ...(change > 0n && { change: m(change) }),
     ...(r.tipsMinor > 0n && { tips: m(r.tipsMinor) }),
-    ...(r.youSavedMinor && r.youSavedMinor > 0n && { youSaved: m(r.youSavedMinor) }),
+    ...savedOf(r, m),
     ...(r.balanceDueMinor > 0n && { balanceDue: m(r.balanceDueMinor) }),
     // RX-24: the IRP's IRN and signed QR, on the whole bill only (a split
     // share's receipt is not the tax invoice).
