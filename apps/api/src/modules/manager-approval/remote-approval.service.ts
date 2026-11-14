@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -30,23 +29,13 @@ import {
   ManagerApprovalChangedEvent,
 } from 'src/lib/events/manager-approval.events';
 import type { CreateRemoteApprovalDto, RemoteApprovalDecisionDto } from './dto';
+import { APPROVAL_TTL_MS, newApprovalToken } from './manager-approval.tokens';
+import { assertLineFields } from './manager-approval.service';
 import {
-  APPROVAL_TTL_MS,
-  NO_DISCOUNT,
-  discountAmountOn,
-  newApprovalToken,
-  voidApprovalColumns,
-} from './manager-approval.tokens';
-import {
-  assertApprovableLine,
-  assertLineFields,
-} from './manager-approval.service';
-import {
-  assertDiscountFits,
-  assertPercentage,
+  actionColumns,
+  discountColumns,
   pendingItem,
   requestAuditDetails,
-  type RequestColumns,
 } from './remote-approval.terms';
 
 /** Wrong re-auth passwords in this window before the password stops being offered. */
@@ -232,83 +221,6 @@ export class RemoteApprovalService {
   // ── The till ────────────────────────────────────────────────────────────
 
   /**
-   * The discount a request is for (BE-NAT-01). The subtotal the approver
-   * decides on: the order's own (server) when the request is bound to one,
-   * else the till's quoted cart subtotal. The cap computed from it travels
-   * with the token, and the order routes refuse a discount worth more (the
-   * cart can't grow after the approval).
-   */
-  private async discountColumns(
-    businessId: string,
-    dto: CreateRemoteApprovalDto,
-  ): Promise<RequestColumns> {
-    const discount = dto.discount;
-    if (!discount) throw new BadRequestException('discount is required');
-    if (discount.type === 'percentage') assertPercentage(discount.value);
-    const subtotal = await this.subtotalFor(businessId, dto);
-    assertDiscountFits(discount, subtotal);
-    return {
-      discountType: discount.type,
-      discountValue: discount.value,
-      itemId: null,
-      approvedQuantity: null,
-      subtotal,
-      maxAmount:
-        subtotal === null
-          ? discount.value
-          : discountAmountOn(discount, subtotal),
-    };
-  }
-
-  /** The bound order's server subtotal, else the till's quoted one. */
-  private async subtotalFor(
-    businessId: string,
-    dto: CreateRemoteApprovalDto,
-  ): Promise<number | null> {
-    if (!dto.orderId) return dto.subtotal ?? null;
-    const order = await this.loadOpenOrder(
-      this.prisma,
-      businessId,
-      dto.orderId,
-    );
-    const s = Number(
-      (order.pricing as { subtotal?: unknown } | null)?.subtotal,
-    );
-    return Number.isFinite(s) ? s : null;
-  }
-
-  /**
-   * CQ-11: an order action (`void_after_kot`, `cancel_order`), bound like the
-   * PIN path's: to the open order, and a void to a line on it and (CQ-8) the
-   * units it takes off, fewer than the line holds. No discount, no amount.
-   */
-  private async actionColumns(
-    businessId: string,
-    action: 'void_after_kot' | 'cancel_order',
-    dto: CreateRemoteApprovalDto,
-  ): Promise<RequestColumns> {
-    if (!dto.orderId) {
-      throw new BadRequestException('orderId is required for this approval');
-    }
-    const order = await this.loadOpenOrder(
-      this.prisma,
-      businessId,
-      dto.orderId,
-    );
-    if (dto.itemId) assertApprovableLine(order.items, dto);
-    const columns =
-      action === 'void_after_kot'
-        ? voidApprovalColumns(dto.quantity)
-        : { ...NO_DISCOUNT, approvedQuantity: null };
-    return {
-      ...columns,
-      itemId: dto.itemId ?? null,
-      subtotal: null,
-      maxAmount: null,
-    };
-  }
-
-  /**
    * A cashier asks a manager's phone to approve a discount or (CQ-11) a void
    * after the KOT or a cancel of a sent or paid order.
    */
@@ -321,10 +233,12 @@ export class RemoteApprovalService {
   ) {
     const action = dto.action ?? 'discount';
     assertLineFields(action, dto);
+    const loadOrder = (orderId: string) =>
+      this.loadOpenOrder(this.prisma, businessId, orderId);
     const columns =
       action === 'discount'
-        ? await this.discountColumns(businessId, dto)
-        : await this.actionColumns(businessId, action, dto);
+        ? await discountColumns(dto, loadOrder)
+        : await actionColumns(action, dto, loadOrder);
 
     const open = await this.prisma.managerApprovalRequest.count({
       where: {
