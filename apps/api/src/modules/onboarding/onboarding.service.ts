@@ -2,9 +2,11 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { INVOICED_PAYMENT_STATUSES } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma';
+import { countCatalog } from 'src/modules/catalog';
 import { UpdateOnboardingStateDto } from './dto';
 import {
   EMPTY_ONBOARDING_STATE,
+  OnboardingCatalogCount,
   OnboardingState,
   OnboardingStatus,
 } from './interfaces';
@@ -34,14 +36,28 @@ export class OnboardingService {
     return sale !== null;
   }
 
+  /**
+   * CQ-13: the catalog the business can sell, from the rows. The wizard's
+   * catalog step is done (and summarised) from this, so a resumed wizard
+   * knows about items added in an earlier visit or outside the wizard.
+   */
+  private catalogCount(businessId: string): Promise<OnboardingCatalogCount> {
+    return countCatalog(this.prisma, businessId);
+  }
+
   async getStatus(businessId: string): Promise<OnboardingStatus> {
-    const status = await this.readStatus(businessId);
-    if (status.isComplete || !(await this.hasSales(businessId))) return status;
-    return { ...status, isComplete: true };
+    const [status, catalog] = await Promise.all([
+      this.readStatus(businessId),
+      this.catalogCount(businessId),
+    ]);
+    const live = status.isComplete || (await this.hasSales(businessId));
+    return { ...status, isComplete: live, catalog };
   }
 
   /** The stored state and completion column, nothing derived. */
-  private async readStatus(businessId: string): Promise<OnboardingStatus> {
+  private async readStatus(
+    businessId: string,
+  ): Promise<Omit<OnboardingStatus, 'catalog'>> {
     const business = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { onboardingState: true, onboardingCompletedAt: true },
@@ -113,6 +129,7 @@ export class OnboardingService {
       isComplete:
         updated.onboardingCompletedAt !== null ||
         (await this.hasSales(businessId)),
+      catalog: await this.catalogCount(businessId),
     };
   }
 
@@ -129,6 +146,7 @@ export class OnboardingService {
       slug: string;
       type: string;
       state: OnboardingState;
+      catalog: OnboardingCatalogCount;
     }>
   > {
     const rows = await this.prisma.business.findMany({
@@ -152,12 +170,16 @@ export class OnboardingService {
       orderBy: { createdAt: 'desc' },
     });
 
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      slug: r.slug,
-      type: r.type,
-      state: (r.onboardingState as OnboardingState | null) ?? {},
-    }));
+    // An owner has a handful of unfinished setups; one count each.
+    return Promise.all(
+      rows.map(async (r) => ({
+        id: r.id,
+        name: r.name,
+        slug: r.slug,
+        type: r.type,
+        state: (r.onboardingState as OnboardingState | null) ?? {},
+        catalog: await this.catalogCount(r.id),
+      })),
+    );
   }
 }

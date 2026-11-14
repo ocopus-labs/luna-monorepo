@@ -12,10 +12,20 @@ export class OnboardingStateDto {
   selectedFeatures?: string[];
 }
 
+/** CQ-13: the business's sellable catalog, counted on the server. */
+export class OnboardingCatalogCountDto {
+  /** Items not archived (own catalog and brand catalog). */
+  items: number;
+  /** Categories holding at least one of those items. */
+  categories: number;
+}
+
 export class OnboardingStatusDto {
   state: OnboardingStateDto;
   completedAt?: Date | null;
   isComplete: boolean;
+  /** Drives the catalog step's "done" and summary (not the stored state). */
+  catalog: OnboardingCatalogCountDto;
 }
 
 export class IncompleteOnboardingBusinessDto {
@@ -24,6 +34,7 @@ export class IncompleteOnboardingBusinessDto {
   slug: string;
   type: string;
   state: OnboardingStateDto;
+  catalog: OnboardingCatalogCountDto;
 }
 
 export class IncompleteOnboardingListDto {

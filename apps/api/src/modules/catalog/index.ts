@@ -39,6 +39,7 @@ export {
   PRICING_COMBO_DEPTH,
   catalogCategoryNamesSql,
   catalogItemImagesSql,
+  countCatalog,
   countCatalogItems,
   emptyMenuResponse,
   guestMenu,

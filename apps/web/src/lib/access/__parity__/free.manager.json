@@ -937,7 +937,7 @@
   "home": {
     "home": {
       "money": true,
-      "setup": true,
+      "setup": false,
       "newOrder": true,
       "assistant": false,
       "analytics": true,

@@ -1,16 +1,18 @@
 import type { OnboardingStepId } from '@ocopus/domain/browser';
 import {
   deriveSteps,
+  fetchOnboarding,
   furthestOf,
-  initialFeatures,
   nextStep,
   patchOnboarding,
+  previewSteps,
   previousStep,
   resolveVisible,
   stepProgress,
   toPresentedError,
   visibleSteps,
   type BusinessRecord,
+  type CatalogCount,
   type OnboardingPatch,
   type OnboardingState,
 } from '@ocopus/client-core';
@@ -35,23 +37,34 @@ export class Wizard {
   syncing = $state(false);
   /** Before the business exists: the type being chosen, for a preview of the steps. */
   draftType = $state('');
+  /**
+   * CQ-13: the server's count of what the business sells. The catalog step's
+   * "done" and summary come from it, so a resumed wizard knows about items
+   * from an earlier visit. Null before the business exists.
+   */
+  catalog = $state<CatalogCount | null>(null);
   #unsynced: OnboardingPatch = {};
 
+  /** Whether the step list is real: false only before a type is chosen (CQ-13, A-22). */
+  readonly stepsKnown = $derived(!!this.business || !!this.draftType);
   readonly visible = $derived(
-    this.business
-      ? visibleSteps(this.features)
-      : visibleSteps(this.draftType ? initialFeatures(this.draftType) : ['menu', 'tables']),
+    this.business ? visibleSteps(this.features) : previewSteps(this.draftType),
   );
   readonly steps = $derived(
-    deriveSteps({ ...this.server, currentStepId: this.current }, this.visible),
+    deriveSteps({ ...this.server, currentStepId: this.current }, this.visible, this.catalog),
   );
   readonly progress = $derived(stepProgress(this.steps));
   readonly next = $derived(nextStep(this.current, this.visible));
   readonly previous = $derived(previousStep(this.current, this.visible));
 
-  constructor(init: { business: BusinessRecord | null; state: OnboardingState }) {
+  constructor(init: {
+    business: BusinessRecord | null;
+    state: OnboardingState;
+    catalog?: CatalogCount | null;
+  }) {
     this.business = init.business;
     this.server = init.state;
+    this.catalog = init.catalog ?? null;
     this.features = [...(init.state.selectedFeatures ?? init.business?.enabledFeatures ?? [])];
     this.current = init.business
       ? resolveVisible(init.state.currentStepId ?? 'features', this.visible)
@@ -66,6 +79,7 @@ export class Wizard {
     try {
       const status = await patchOnboarding(browserStaffClient(), this.business.id, body);
       this.server = status.state;
+      this.catalog = status.catalog;
       this.#unsynced = {};
       this.syncError = null;
       return true;
@@ -75,6 +89,20 @@ export class Wizard {
       return false;
     } finally {
       this.syncing = false;
+    }
+  }
+
+  /**
+   * Re-read the catalog count after the catalog step added items (CQ-13).
+   * False when it couldn't be read; the step then keeps its own tally.
+   */
+  async refreshCatalog(): Promise<boolean> {
+    if (!this.business) return false;
+    try {
+      this.catalog = (await fetchOnboarding(browserStaffClient(), this.business.id)).catalog;
+      return true;
+    } catch {
+      return false;
     }
   }
 

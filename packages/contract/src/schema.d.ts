@@ -26231,6 +26231,7 @@ export interface components {
             statutory: boolean;
         };
         IncompleteOnboardingBusinessDto: {
+            catalog: components["schemas"]["OnboardingCatalogCountDto"];
             id: string;
             name: string;
             slug: string;
@@ -27980,6 +27981,12 @@ export interface components {
             count: number;
             shifts: components["schemas"]["OnDutyEntryDto"][];
         };
+        OnboardingCatalogCountDto: {
+            /** @description Categories holding at least one of those items. */
+            categories: number;
+            /** @description Items not archived (own catalog and brand catalog). */
+            items: number;
+        };
         OnboardingStateDto: {
             /** @description Per-step completion flags, keyed by step id. */
             completed?: {
@@ -27996,6 +28003,8 @@ export interface components {
             };
         };
         OnboardingStatusDto: {
+            /** @description Drives the catalog step's "done" and summary (not the stored state). */
+            catalog: components["schemas"]["OnboardingCatalogCountDto"];
             /** Format: date-time */
             completedAt?: string | null;
             isComplete: boolean;

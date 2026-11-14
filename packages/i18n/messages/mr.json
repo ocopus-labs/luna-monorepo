@@ -2719,8 +2719,6 @@
   "catalog_item_price_hint": "करापूर्वी. मोफत आयटमसाठी 0 चालेल.",
   "catalog_item_rate_business": "{rate}% GST, बिझनेसचा दर",
   "catalog_item_rate_custom": "या आयटमवर {rate}% GST",
-  "catalog_item_tax_slab": "स्लॅबनुसार दर: प्रति नग {threshold} पर्यंत {low}%, त्यापेक्षा जास्त {high}% (GST आधीचे मूल्य, सवलतीनंतर).",
-  "catalog_item_tax_slab_band": "GST सह {price} ला या नगावर {high}% लागेल: GST सह {above} ते {upTo} दरम्यानच्या किमतीवर जास्त दर लागतो. {low}% साठी किंमत {above} किंवा कमी ठेवा.",
   "catalog_item_rate_none": "अजून GST नाही: बिझनेसचा GST दर सेट केलेला नाही.",
   "catalog_item_recipe_check": "लाल खूण असलेल्या रेसिपी ओळी तपासा.",
   "catalog_item_recipe_unsaved_body": "{reason} रेसिपीमध्ये साहित्य पुन्हा जोडा आणि सेव्ह करा.",
@@ -2729,6 +2727,8 @@
   "catalog_item_saved_toast": "{name} सेव्ह झाले",
   "catalog_item_sku": "SKU",
   "catalog_item_style": "स्टाइल कोड",
+  "catalog_item_tax_slab": "स्लॅबनुसार दर: प्रति नग {threshold} पर्यंत {low}%, त्यापेक्षा जास्त {high}% (GST आधीचे मूल्य, सवलतीनंतर).",
+  "catalog_item_tax_slab_band": "GST सह {price} ला या नगावर {high}% लागेल: GST सह {above} ते {upTo} दरम्यानच्या किमतीवर जास्त दर लागतो. {low}% साठी किंमत {above} किंवा कमी ठेवा.",
   "catalog_item_variants_failed_body": "{reason} व्हेरिएंट विभागात ते पुन्हा बनवा.",
   "catalog_item_variants_failed_title": "प्रॉडक्ट जोडला, पण त्याचे व्हेरिएंट तयार झाले नाहीत",
   "catalog_items_forbidden_body": "या बिझनेसमधील तुमच्या भूमिकेत हे समाविष्ट नाहीत. ॲक्सेस हवा असल्यास मालकांना विचारा.",
@@ -4468,6 +4468,8 @@
   "dash_an_what_sold": "काय विकले",
   "dash_an_what_sold_sub": "आयटम विक्री म्हणजे सूट आणि रिफंडपूर्वीच्या लाइन किमती (किमती GST सह असल्यास कर समाविष्ट)",
   "dash_an_with_bill": "{customers} ज्यांचे बिल झाले",
+  "dash_approval_a_line": "एक आयटम",
+  "dash_approval_action_summary": "ऑर्डर {number} वर. किचनकडे आहे किंवा त्यावर पेमेंट आहे. काउंटर अप्रूव्हल वापरेपर्यंत काहीही बदलत नाही.",
   "dash_approval_approve": "मंजूर करा",
   "dash_approval_asked_at": "{name} यांनी {time} ला मागितले.",
   "dash_approval_closed_answered": "या विनंतीला दुसऱ्या कोणीतरी आधीच उत्तर दिले आहे.",
@@ -4496,6 +4498,10 @@
   "dash_approval_the_till": "काउंटर",
   "dash_approval_time_left": "उरलेला वेळ",
   "dash_approval_title": "सूट मंजूर करायची?",
+  "dash_approval_title_action": "हा बदल मंजूर करायचा?",
+  "dash_approval_what_cancel": "ऑर्डर {number} रद्द करा",
+  "dash_approval_what_void": "{item} व्हॉइड करा",
+  "dash_approval_what_void_part": "{item} पैकी {count} व्हॉइड करा",
   "dash_approval_wrong_password": "हा पासवर्ड बरोबर नाही",
   "dash_approval_your_password": "तुमचा पासवर्ड",
   "dash_as_of": "{time} पर्यंत",
@@ -6547,6 +6553,9 @@
   "err_order_approval_requires_manager": "तुम्ही ही ऑर्डर स्वीकारू किंवा नाकारू शकत नाही. मॅनेजरला सांगा.",
   "err_order_changed": "कोणीतरी आत्ताच ही ऑर्डर बदलली. तपासून पुन्हा प्रयत्न करा.",
   "err_order_close_unpaid_requires_manager": "न भरलेले बिल फक्त मॅनेजर बंद करू शकतात. त्याऐवजी पेमेंट घ्या.",
+  "err_order_customer_already_set": "या बिलावर आधीच ग्राहक आहे.",
+  "err_order_customer_locked": "हे बिल भरले आहे किंवा बंद आहे, त्यामुळे ग्राहक बदलता येत नाही.",
+  "err_order_customer_offline_not_allowed": "बिलावर ग्राहक जोडण्यासाठी इंटरनेट हवे. ऑनलाइन झाल्यावर जोडा.",
   "err_order_has_payments": "या ऑर्डरवर पेमेंट आहेत; आधी त्यांचा रिफंड करा किंवा रद्द करा",
   "err_order_invoice_issued": "या ऑर्डरचे टॅक्स इनव्हॉइस आधीच जारी झाले आहे, त्यामुळे ते बदलता येत नाही. आणखी आयटमसाठी नवीन ऑर्डर सुरू करा; पैसे परत देण्यासाठी रिफंड द्या.",
   "err_order_item_invalid": "या ऑर्डरमधील एक आयटम मेनूमध्ये बदलला आहे. आयटम तपासून पुन्हा प्रयत्न करा.",
@@ -10247,21 +10256,6 @@
   "hq_ro_col_item": "आयटम",
   "hq_ro_col_suggested": "सुचवलेले",
   "hq_ro_first_body": "आउटलेट आपल्या आयटमसाठी पुनर्मागणी नियम ठरवतील तेव्हा, काय भरायचे आणि कुठून ते इथे दिसेल.",
-  "hq_ro_first_body_par": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} आउटलेटवर पार पातळी आहे पण पुनर्मागणी नियम नाहीत. पार पातळी आयटम कमी दाखवते; सूचना फक्त पुनर्मागणी नियमामुळे तयार होते. आउटलेटच्या इन्व्हेंटरी › पुनर्मागणी मध्ये नियम ठरवा.",
-        "countPlural=other": "{count} आउटलेटवर पार पातळी आहे पण पुनर्मागणी नियम नाहीत. पार पातळी आयटम कमी दाखवते; सूचना फक्त पुनर्मागणी नियमामुळे तयार होते. प्रत्येक आउटलेटच्या इन्व्हेंटरी › पुनर्मागणी मध्ये नियम ठरवा."
-      }
-    }
-  ],
   "hq_ro_first_body_out": [
     {
       "declarations": [
@@ -10275,6 +10269,21 @@
       "match": {
         "countPlural=one": "{count} आउटलेटवर {items} आयटम संपले आहेत. ते आपल्या आयटमसाठी पुनर्मागणी नियम ठरवेल तेव्हा, काय भरायचे आणि कुठून ते इथे दिसेल.",
         "countPlural=other": "{count} आउटलेटमध्ये {items} आयटम संपले आहेत. आउटलेट आपल्या आयटमसाठी पुनर्मागणी नियम ठरवतील तेव्हा, काय भरायचे आणि कुठून ते इथे दिसेल."
+      }
+    }
+  ],
+  "hq_ro_first_body_par": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेटवर पार पातळी आहे पण पुनर्मागणी नियम नाहीत. पार पातळी आयटम कमी दाखवते; सूचना फक्त पुनर्मागणी नियमामुळे तयार होते. आउटलेटच्या इन्व्हेंटरी › पुनर्मागणी मध्ये नियम ठरवा.",
+        "countPlural=other": "{count} आउटलेटवर पार पातळी आहे पण पुनर्मागणी नियम नाहीत. पार पातळी आयटम कमी दाखवते; सूचना फक्त पुनर्मागणी नियमामुळे तयार होते. प्रत्येक आउटलेटच्या इन्व्हेंटरी › पुनर्मागणी मध्ये नियम ठरवा."
       }
     }
   ],
@@ -10334,10 +10343,10 @@
       }
     }
   ],
-  "hq_ro_set_rules": "पुनर्मागणी नियम ठरवा",
   "hq_ro_problems": "आधी दुरुस्त करावे लागेल",
   "hq_ro_problems_none": "प्रत्येक सूचनेला स्रोत आहे",
   "hq_ro_problems_sub": "पुरवठादार नाही, किंवा गोदाम पाठवू शकत नाही",
+  "hq_ro_set_rules": "पुनर्मागणी नियम ठरवा",
   "hq_ro_suggestions": "सूचना",
   "hq_ro_suggestions_lead": "प्रत्येक आउटलेटच्या स्वतःच्या पुनर्मागणी नियमांवरून. त्याचा मॅनेजर इन्व्हेंटरी › पुनर्मागणी मध्ये यांचे हस्तांतरण विनंती किंवा खरेदी ऑर्डर करतो; इथून काहीही ऑर्डर होत नाही.",
   "hq_ro_summary": "स्टॉक भरण्याचा सारांश",
@@ -13879,6 +13888,8 @@
   "loyalty_set_example": "{amount} खर्च करा आणि {points} पॉइंट्स मिळवा, रिडीम केल्यावर त्यांची किंमत {worth}.",
   "loyalty_set_lead": "ग्राहक पॉइंट्स कसे मिळवतात आणि पॉइंट्सची किंमत काय आहे.",
   "loyalty_set_off_body": "प्रोग्राम सेट करण्यासाठी फीचर्स मध्ये लॉयल्टी चालू करा.",
+  "loyalty_set_return": "हे ग्राहकांच्या खर्चावर {pct}% परतावा आहे.",
+  "loyalty_set_return_high": "{pct}% परतावा जास्त आहे. बहुतेक कॅफे आणि रेस्टॉरंट {max}% पर्यंत देतात. प्रति ₹1 पॉइंट आणि एका पॉइंटचे मूल्य तपासा.",
   "loyalty_set_up_tiers": "टियर (स्तर) तयार करा",
   "loyalty_show_guest": "गेस्ट पेजवर पॉइंट्स दाखवा",
   "loyalty_show_guest_off": "गेस्ट त्यांचे पॉइंट्स फक्त त्यांच्या अकाउंटमध्ये पाहतात.",
@@ -14815,10 +14826,14 @@
       }
     }
   ],
+  "onboarding_cat_open_full_import": "पूर्ण इम्पोर्ट उघडा",
+  "onboarding_cat_open_import": "सेटिंग्ज › इम्पोर्ट उघडा",
   "onboarding_cat_paste_rows": "ओळी पेस्ट करा",
   "onboarding_cat_price_rupees": "किंमत (₹)",
   "onboarding_cat_ready": "{count} इम्पोर्टसाठी तयार.",
   "onboarding_cat_ready_bad": "{count} इम्पोर्टसाठी तयार, {bad} मध्ये अडचण.",
+  "onboarding_cat_retail_import_body": "पूर्ण इम्पोर्ट साइज, रंग, बारकोड, MRP, HSN आणि GST वाचतो आणि व्हेरिएंट बनवतो. खालचा बॉक्स फक्त name, price, category आणि description घेतो.",
+  "onboarding_cat_retail_import_title": "साइज, रंग किंवा बारकोड असलेली प्रॉडक्ट शीट आहे?",
   "onboarding_cat_rows_caption": "इम्पोर्ट होणाऱ्या ओळी",
   "onboarding_cat_rule_category": "कॅटेगरी टाका किंवा निवडा.",
   "onboarding_cat_rule_name": "आयटमचे नाव टाका.",
@@ -14845,6 +14860,10 @@
       }
     }
   ],
+  "onboarding_cat_unread_named": "वाचले नाहीत: {columns}. हा बॉक्स फक्त name, price, category आणि description घेतो; इथे इम्पोर्ट केल्यास बाकीचे सुटतील.",
+  "onboarding_cat_unread_title": "काही कॉलम इथे वाचले जात नाहीत",
+  "onboarding_cat_unread_unnamed": "इथे फक्त पहिले चार कॉलम (name, price, category, description) वाचले जातात; बाकीचे सुटतील.",
+  "onboarding_cat_unread_use_import": "साइज, रंग, बारकोड, MRP, HSN आणि GST आणण्यासाठी सेटिंग्ज › इम्पोर्ट वापरा.",
   "onboarding_cat_upload_csv": ".csv फाइल अपलोड करा",
   "onboarding_cat_variants_failed": "{name} जोडला, पण त्याचे साइज आणि रंग तयार झाले नाहीत: {reason}",
   "onboarding_cat_variants_hint": "स्वल्पविरामाने वेगळे करा. प्रत्येक साइज आणि रंग एक व्हेरिएंट बनेल, स्वतःच्या SKU आणि बारकोडसह.",
@@ -15033,6 +15052,11 @@
   "onboarding_launch_title": "तपासा आणि सुरू करा",
   "onboarding_launching": "सुरू होत आहे…",
   "onboarding_list_and": " आणि ",
+  "onboarding_manager_pin_action": "आता तुमचा PIN सेट करा",
+  "onboarding_manager_pin_missing": "कोणत्याही मालक किंवा मॅनेजरचा PIN नाही, त्यामुळे स्टाफ काउंटरवर व्हॉइड, रद्द किंवा मोठी सवलत मंजूर करून घेऊ शकत नाही",
+  "onboarding_manager_pin_ready": "स्टाफ काउंटरवर व्हॉइड, रद्द आणि मोठ्या सवलती मंजूर करून घेऊ शकतो",
+  "onboarding_manager_pin_team": "टीम उघडा",
+  "onboarding_manager_pin_title": "मॅनेजर अप्रूव्हल PIN",
   "onboarding_more_count": "+{count} आणखी",
   "onboarding_needs_attention": "लक्ष द्या",
   "onboarding_new_location": "नवीन लोकेशन · {name}",
@@ -15181,6 +15205,7 @@
   "onboarding_step_essentials": "आवश्यक माहिती",
   "onboarding_step_features": "फीचर",
   "onboarding_step_launch": "तपासा आणि सुरू करा",
+  "onboarding_step_n": "स्टेप {n}",
   "onboarding_step_n_of": "{total} पैकी स्टेप {n}",
   "onboarding_step_payment": "पेमेंट आणि कर",
   "onboarding_step_tables": "टेबल",
@@ -16601,6 +16626,8 @@
   "pos_approval_locked": "चुकीच्या PIN नंतर लॉक झाले. दुसऱ्या मॅनेजरला विचारा किंवा थांबा.",
   "pos_approval_manager": "मंजूर करणारे मॅनेजर",
   "pos_approval_no_pin_body": "मॅनेजर त्यांच्या टीम प्रोफाइलमध्ये PIN सेट करू शकतात. तोपर्यंत सूट कमी करा, किंवा सूटशिवाय ऑर्डर करा आणि मॅनेजर ती ऑर्डर पेजवरून लावतील.",
+  "pos_approval_no_pin_body_cancel": "मालक किंवा मॅनेजरला त्यांच्या टीम प्रोफाइलमध्ये अप्रूव्हल PIN सेट करायला सांगा. तोपर्यंत मॅनेजर स्वतःच्या साइन-इनने ही ऑर्डर रद्द करतील.",
+  "pos_approval_no_pin_body_void": "मालक किंवा मॅनेजरला त्यांच्या टीम प्रोफाइलमध्ये अप्रूव्हल PIN सेट करायला सांगा. तोपर्यंत मॅनेजर स्वतःच्या साइन-इनने हा आयटम व्हॉइड करतील.",
   "pos_approval_no_pin_title": "कोणत्याही मॅनेजरने PIN सेट केलेला नाही",
   "pos_approval_pin": "PIN",
   "pos_approval_pin_format": "4–6 अंकी PIN टाका",
@@ -16852,6 +16879,7 @@
   "pos_line_group_max_from": "{group} मधून खूप जास्त निवडले. पुन्हा निवडा.",
   "pos_line_group_min": "आणखी निवडा.",
   "pos_line_group_min_from": "{group} मधून आणखी निवडा.",
+  "pos_line_gst_slab": "GST {rate}%: किंमत प्रति नग {threshold} पेक्षा जास्त",
   "pos_line_item_not_found": [
     {
       "declarations": [
@@ -16907,7 +16935,6 @@
   "pos_line_sold_by": "कोणी विकले",
   "pos_line_sold_by_aria": "{item} कोणी विकले: {name}. बदला",
   "pos_line_sold_by_name": "{name} यांनी विकले",
-  "pos_line_gst_slab": "GST {rate}%: किंमत प्रति नग {threshold} पेक्षा जास्त",
   "pos_line_sold_by_sale": "विक्रीचा सेल्सपर्सन",
   "pos_loading": "लोड होत आहे…",
   "pos_manager_pin": "मॅनेजर PIN",
@@ -17242,7 +17269,15 @@
   "pos_paid": "भरले",
   "pos_paid_order": "भरले · ऑर्डर {number}",
   "pos_pay": "पेमेंट",
+  "pos_paying_attach": "ग्राहक जोडा",
+  "pos_paying_attach_failed": "ग्राहक जोडता आला नाही",
+  "pos_paying_attach_offline": "ऑनलाइन झाल्यावर ग्राहक जोडा.",
+  "pos_paying_attached": "{name} या बिलावर जोडले. पेमेंट झाल्यावर पॉइंट जमा होतील.",
+  "pos_paying_delivery_fee": "डिलिव्हरी शुल्क",
+  "pos_paying_discount": "सूट",
+  "pos_paying_no_customer": "या बिलावर ग्राहक नाही",
   "pos_paying_order": "ऑर्डर {number} चे पेमेंट",
+  "pos_paying_subtotal": "उप-एकूण",
   "pos_placed_body": "\"पेमेंट घ्या\" दाबल्यावर याचेच पेमेंट घेतले जाईल. टिकट साफ केल्यास तो ऑर्डर यादीत उघडा राहील.",
   "pos_placed_cancelled": "ऑर्डर {number} रद्द झाला होता. हा नवीन ऑर्डर म्हणून करण्यासाठी पुन्हा \"पेमेंट घ्या\" दाबा.",
   "pos_placed_title": "ऑर्डर {number} आधीच झाला आहे",
@@ -17305,11 +17340,14 @@
   "pos_remote_ask_again": "पुन्हा विचारा",
   "pos_remote_cancel": "विनंती रद्द करा",
   "pos_remote_denied": "मॅनेजरने ही सूट नाकारली. ती कमी करा, किंवा सूटशिवाय ऑर्डर करा.",
+  "pos_remote_denied_action": "मॅनेजरने हे मंजूर केले नाही. काहीही बदलले नाही.",
   "pos_remote_denied_by": "{name} यांनी ही सूट नाकारली. ती कमी करा, किंवा सूटशिवाय ऑर्डर करा.",
+  "pos_remote_denied_by_action": "{name} यांनी हे मंजूर केले नाही. काहीही बदलले नाही.",
   "pos_remote_denied_title": "मंजूर झाले नाही",
   "pos_remote_expired": "तीन मिनिटांत कोणी उत्तर दिले नाही. पुन्हा विचारा, किंवा याच काउंटरवर मॅनेजरचा PIN वापरा.",
   "pos_remote_expired_title": "वेळेत उत्तर आले नाही",
   "pos_remote_explainer": "मालक आणि मंजुरी अलर्ट मिळणाऱ्या मॅनेजरना त्यांच्या फोनवर विचारले जाते. ते या विक्रीची एकूण रक्कम आणि सूट किती कमी करते ते पाहून मंजूर किंवा नामंजूर करतात. नंतर आयटम जोडल्यास पुन्हा विचारा.",
+  "pos_remote_explainer_action": "मालक आणि अप्रूव्हल अलर्ट मिळणाऱ्या मॅनेजरना त्यांच्या फोनवर विचारले जाते. तुम्ही या ऑर्डरमध्ये काय व्हॉइड किंवा रद्द करू इच्छिता ते ते पाहतात, मग मंजूर किंवा नाकारतात.",
   "pos_remote_left": "{time} बाकी",
   "pos_remote_send": "विनंती पाठवा",
   "pos_remote_send_failed": "विनंती पाठवता आली नाही",
@@ -17418,6 +17456,7 @@
   "pos_success_order_number": "ऑर्डर नंबर {number}",
   "pos_success_paid": "पैसे मिळाले",
   "pos_success_paid_to": "{app} ला पैसे दिले",
+  "pos_success_points": "{earned} मिळाले · शिल्लक {balance}",
   "pos_success_print_failed": "पावती प्रिंट झाली नाही",
   "pos_success_receipt_emailed": "पावती ईमेल केली",
   "pos_success_receipt_printing": "पावती प्रिंट होत आहे",
@@ -24274,35 +24313,5 @@
   "ui_ticket_priority_urgent": "तातडीचे",
   "ui_ticket_round": "फेरी {round}",
   "ui_toast_dismiss": "बंद करा",
-  "ui_toaster_label": "सूचना",
-  "pos_paying_attach": "ग्राहक जोडा",
-  "pos_paying_attach_offline": "ऑनलाइन झाल्यावर ग्राहक जोडा.",
-  "pos_paying_attached": "{name} या बिलावर जोडले. पेमेंट झाल्यावर पॉइंट जमा होतील.",
-  "pos_paying_attach_failed": "ग्राहक जोडता आला नाही",
-  "pos_paying_no_customer": "या बिलावर ग्राहक नाही",
-  "pos_paying_subtotal": "उप-एकूण",
-  "pos_paying_discount": "सूट",
-  "pos_paying_delivery_fee": "डिलिव्हरी शुल्क",
-  "pos_success_points": "{earned} मिळाले · शिल्लक {balance}",
-  "err_order_customer_offline_not_allowed": "बिलावर ग्राहक जोडण्यासाठी इंटरनेट हवे. ऑनलाइन झाल्यावर जोडा.",
-  "err_order_customer_locked": "हे बिल भरले आहे किंवा बंद आहे, त्यामुळे ग्राहक बदलता येत नाही.",
-  "err_order_customer_already_set": "या बिलावर आधीच ग्राहक आहे.",
-  "loyalty_set_return": "हे ग्राहकांच्या खर्चावर {pct}% परतावा आहे.",
-  "loyalty_set_return_high": "{pct}% परतावा जास्त आहे. बहुतेक कॅफे आणि रेस्टॉरंट {max}% पर्यंत देतात. प्रति ₹1 पॉइंट आणि एका पॉइंटचे मूल्य तपासा.",
-  "pos_approval_no_pin_body_void": "मालक किंवा मॅनेजरला त्यांच्या टीम प्रोफाइलमध्ये अप्रूव्हल PIN सेट करायला सांगा. तोपर्यंत मॅनेजर स्वतःच्या साइन-इनने हा आयटम व्हॉइड करतील.",
-  "pos_approval_no_pin_body_cancel": "मालक किंवा मॅनेजरला त्यांच्या टीम प्रोफाइलमध्ये अप्रूव्हल PIN सेट करायला सांगा. तोपर्यंत मॅनेजर स्वतःच्या साइन-इनने ही ऑर्डर रद्द करतील.",
-  "pos_remote_denied_action": "मॅनेजरने हे मंजूर केले नाही. काहीही बदलले नाही.",
-  "pos_remote_denied_by_action": "{name} यांनी हे मंजूर केले नाही. काहीही बदलले नाही.",
-  "pos_remote_explainer_action": "मालक आणि अप्रूव्हल अलर्ट मिळणाऱ्या मॅनेजरना त्यांच्या फोनवर विचारले जाते. तुम्ही या ऑर्डरमध्ये काय व्हॉइड किंवा रद्द करू इच्छिता ते ते पाहतात, मग मंजूर किंवा नाकारतात.",
-  "dash_approval_title_action": "हा बदल मंजूर करायचा?",
-  "dash_approval_action_summary": "ऑर्डर {number} वर. किचनकडे आहे किंवा त्यावर पेमेंट आहे. काउंटर अप्रूव्हल वापरेपर्यंत काहीही बदलत नाही.",
-  "dash_approval_what_cancel": "ऑर्डर {number} रद्द करा",
-  "dash_approval_what_void": "{item} व्हॉइड करा",
-  "dash_approval_what_void_part": "{item} पैकी {count} व्हॉइड करा",
-  "dash_approval_a_line": "एक आयटम",
-  "onboarding_manager_pin_title": "मॅनेजर अप्रूव्हल PIN",
-  "onboarding_manager_pin_ready": "स्टाफ काउंटरवर व्हॉइड, रद्द आणि मोठ्या सवलती मंजूर करून घेऊ शकतो",
-  "onboarding_manager_pin_missing": "कोणत्याही मालक किंवा मॅनेजरचा PIN नाही, त्यामुळे स्टाफ काउंटरवर व्हॉइड, रद्द किंवा मोठी सवलत मंजूर करून घेऊ शकत नाही",
-  "onboarding_manager_pin_action": "आता तुमचा PIN सेट करा",
-  "onboarding_manager_pin_team": "टीम उघडा"
+  "ui_toaster_label": "सूचना"
 }

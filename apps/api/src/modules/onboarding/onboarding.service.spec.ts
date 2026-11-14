@@ -1,4 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import { isCatalogScoped } from 'src/modules/catalog';
 import { OnboardingService } from './onboarding.service';
 
 /**
@@ -24,6 +26,7 @@ describe('OnboardingService', () => {
       update: jest.Mock;
     };
     order: { findFirst: jest.Mock };
+    $queryRaw: jest.Mock;
   };
 
   beforeEach(() => {
@@ -43,6 +46,8 @@ describe('OnboardingService', () => {
       },
       // No sales unless a test says otherwise.
       order: { findFirst: jest.fn().mockResolvedValue(null) },
+      // CQ-13: the catalog count (`countCatalog`); empty unless a test says so.
+      $queryRaw: jest.fn().mockResolvedValue([{ n: 0, c: 0 }]),
     };
     service = new OnboardingService(prisma as never);
   });
@@ -103,6 +108,17 @@ describe('OnboardingService', () => {
       });
     });
 
+    it('counts the catalog from the rows, not the stored state (CQ-13)', async () => {
+      // A resumed wizard: an earlier visit added 12 items, this state says nothing.
+      prisma.$queryRaw.mockResolvedValue([{ n: 12, c: 3 }]);
+
+      const status = await service.getStatus('biz-1');
+
+      expect(status.catalog).toEqual({ items: 12, categories: 3 });
+      const sql = prisma.$queryRaw.mock.calls[0][0] as Prisma.Sql;
+      expect(isCatalogScoped(sql, 'biz-1')).toBe(true);
+    });
+
     it('stays incomplete with no sales, and skips the sales read once launched', async () => {
       expect((await service.getStatus('biz-1')).isComplete).toBe(false);
 
@@ -117,6 +133,16 @@ describe('OnboardingService', () => {
   });
 
   describe('updateState', () => {
+    it('answers with the catalog count, so the step sees items it just added (CQ-13)', async () => {
+      prisma.$queryRaw.mockResolvedValue([{ n: 3, c: 1 }]);
+      const status = await service.updateState(
+        'biz-1',
+        { currentStepId: 'payment' },
+        'user-1',
+      );
+      expect(status.catalog).toEqual({ items: 3, categories: 1 });
+    });
+
     it('merges rather than replaces, preserving untouched keys', async () => {
       await service.updateState(
         'biz-1',
@@ -252,6 +278,7 @@ describe('OnboardingService', () => {
       const [row] = await service.listIncompleteForOwner('user-1');
 
       expect(row.state).toEqual({});
+      expect(row.catalog).toEqual({ items: 0, categories: 0 });
     });
   });
 });

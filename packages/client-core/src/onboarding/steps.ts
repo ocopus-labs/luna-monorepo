@@ -41,6 +41,25 @@ export interface DerivedStep {
   readonly reachable: boolean;
 }
 
+/**
+ * CQ-13: what the business can sell, counted by the server
+ * (`OnboardingStatusDto.catalog`). When known it decides the catalog step:
+ * done with items, whoever added them and in which visit; never "skipped"
+ * while it has some.
+ */
+export interface CatalogCount {
+  readonly items: number;
+  readonly categories: number;
+}
+
+/** "12 items in 3 categories" */
+export function catalogSummary(count: CatalogCount): string {
+  return m.onboarding_cat_summary({
+    items: m.onboarding_cat_items({ count: count.items }),
+    categories: m.onboarding_cat_categories({ count: count.categories }),
+  });
+}
+
 /** Steps whose "done" comes from `completed[step]`; the rest are done once passed. */
 const COMPLETABLE: readonly OnboardingStepId[] = ['catalog', 'tables', 'payment'];
 
@@ -93,34 +112,46 @@ export function furthestOf(a: string | undefined, b: string): string {
   return STEP_ORDER(b) > STEP_ORDER(a) ? b : a;
 }
 
-/** Per-step state from the server state (ONB-FR-29). */
+/** Per-step state from the server state (ONB-FR-29), and the catalog count when known (CQ-13). */
 export function deriveSteps(
   state: OnboardingState,
   visible: readonly OnboardingStepId[],
+  catalog?: CatalogCount | null,
 ): DerivedStep[] {
   const current = resolveVisible(state.currentStepId, visible);
   const furthest = state.furthestStepId ?? current;
   const furthestOrder = Math.max(STEP_ORDER(furthest), STEP_ORDER(current));
   const skipped = state.skippedStepIds ?? [];
   const completed = state.completed ?? {};
+  const storedDone = (id: OnboardingStepId): boolean =>
+    COMPLETABLE.includes(id)
+      ? completed[id] === true
+      : id !== 'launch' && STEP_ORDER(id) < furthestOrder;
+  const stateOf = (id: OnboardingStepId): StepState => {
+    if (id === current) return 'current';
+    // CQ-13: the server's count wins over the stored flag and a stale skip.
+    const counted = id === 'catalog' && catalog ? catalog.items > 0 : undefined;
+    if (counted) return 'done';
+    if (skipped.includes(id)) return 'skipped';
+    return (counted ?? storedDone(id)) ? 'done' : 'upcoming';
+  };
 
-  return visible.map((id) => {
-    const order = STEP_ORDER(id);
-    const passed = order < furthestOrder;
-    let stepState: StepState;
-    if (id === current) stepState = 'current';
-    else if (skipped.includes(id)) stepState = 'skipped';
-    else if (COMPLETABLE.includes(id) ? completed[id] === true : id !== 'launch' && passed) {
-      stepState = 'done';
-    } else stepState = 'upcoming';
-    return {
-      id,
-      label: stepWord(id),
-      state: stepState,
-      summary: state.summaries?.[id] ?? null,
-      reachable: order <= furthestOrder,
-    };
-  });
+  return visible.map((id) => ({
+    id,
+    label: stepWord(id),
+    state: stateOf(id),
+    summary: summaryOf(id, state, catalog),
+    reachable: STEP_ORDER(id) <= furthestOrder,
+  }));
+}
+
+function summaryOf(
+  id: OnboardingStepId,
+  state: OnboardingState,
+  catalog: CatalogCount | null | undefined,
+): string | null {
+  if (id === 'catalog' && catalog) return catalog.items > 0 ? catalogSummary(catalog) : null;
+  return state.summaries?.[id] ?? null;
 }
 
 export interface StepProgress {
@@ -147,12 +178,17 @@ export interface ResumeSummary {
   readonly steps: readonly DerivedStep[] | null;
 }
 
-/** Content of a dashboard resume card (ONB-FR-30). */
-export function resumeSummary(state: OnboardingState): ResumeSummary {
+/** Content of a dashboard resume card (ONB-FR-30); `catalog` as in `deriveSteps`. */
+export function resumeSummary(
+  state: OnboardingState,
+  catalog?: CatalogCount | null,
+): ResumeSummary {
   const features = state.selectedFeatures;
   const current = isOnboardingStepId(state.currentStepId) ? state.currentStepId : 'essentials';
+  const hasItems = (catalog?.items ?? 0) > 0;
   const skippedLabels = (state.skippedStepIds ?? [])
     .filter(isOnboardingStepId)
+    .filter((id) => !(id === 'catalog' && hasItems))
     .sort((a, b) => STEP_ORDER(a) - STEP_ORDER(b))
     .map((id) => stepWord(id));
   if (!features) {
@@ -164,7 +200,7 @@ export function resumeSummary(state: OnboardingState): ResumeSummary {
     };
   }
   const visible = visibleSteps(features);
-  const steps = deriveSteps(state, visible);
+  const steps = deriveSteps(state, visible, catalog);
   return {
     progress: stepProgress(steps),
     currentLabel: stepWord(resolveVisible(current, visible)),
@@ -176,4 +212,13 @@ export function resumeSummary(state: OnboardingState): ResumeSummary {
 /** Features a new business of `type` starts with (core + default extras). */
 export function initialFeatures(type: string): string[] {
   return getDefaultFeatures(type);
+}
+
+/**
+ * The steps to preview before the business exists (CQ-13, A-22/V-28): the
+ * chosen type's own steps, or, until a type is chosen, only the steps every
+ * type has. Never a restaurant's Menu and Tables by default.
+ */
+export function previewSteps(type: string | null | undefined): OnboardingStepId[] {
+  return visibleSteps(type ? initialFeatures(type) : []);
 }

@@ -9780,6 +9780,11 @@ export const zOnDutyResponseDto = z.object({
     shifts: z.array(zOnDutyEntryDto)
 });
 
+export const zOnboardingCatalogCountDto = z.object({
+    categories: z.number(),
+    items: z.number()
+});
+
 export const zOnboardingStateDto = z.object({
     completed: z.record(z.string(), z.boolean()).optional(),
     currentStepId: z.string().optional(),
@@ -9790,6 +9795,7 @@ export const zOnboardingStateDto = z.object({
 });
 
 export const zIncompleteOnboardingBusinessDto = z.object({
+    catalog: zOnboardingCatalogCountDto,
     id: z.string(),
     name: z.string(),
     slug: z.string(),
@@ -9802,6 +9808,7 @@ export const zIncompleteOnboardingListDto = z.object({
 });
 
 export const zOnboardingStatusDto = z.object({
+    catalog: zOnboardingCatalogCountDto,
     completedAt: z.iso.datetime().nullish(),
     isComplete: z.boolean(),
     state: zOnboardingStateDto
