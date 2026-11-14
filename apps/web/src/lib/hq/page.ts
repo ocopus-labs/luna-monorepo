@@ -1,4 +1,5 @@
 import {
+  formatCount,
   formatDate,
   formatDateKey,
   formatTime,
@@ -133,6 +134,29 @@ export function outletOpenable(
   o: { readonly hqAccess: string | null; readonly status: string },
 ): boolean {
   return role !== 'viewer' && o.hqAccess === 'manager' && o.status === 'active';
+}
+
+/**
+ * CQ-25: what HQ › Replenish says when nothing is suggested and no outlet
+ * has a reorder rule. Suggestions come only from rules; an outlet with par
+ * levels alone is told so, with a link to set rules where HQ can open one.
+ */
+export function roFirstRun(o: {
+  parOnly: number;
+  unruledItems: number;
+  unruledOutlets: number;
+  setRulesHref: string | null;
+  stockHref: string;
+}): { description: string; action: { label: string; href: string } } {
+  const description = o.parOnly
+    ? m.hq_ro_first_body_par({ count: o.parOnly })
+    : o.unruledItems
+      ? m.hq_ro_first_body_out({ items: formatCount(o.unruledItems), count: o.unruledOutlets })
+      : m.hq_ro_first_body();
+  const action = o.setRulesHref
+    ? { label: m.hq_ro_set_rules(), href: o.setRulesHref }
+    : { label: m.hq_nav_stock(), href: o.stockHref };
+  return { description, action };
 }
 
 /** Where an owner compares plans (the account's billing page). */

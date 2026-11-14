@@ -1,7 +1,9 @@
 <script lang="ts">
   import {
+    fetchBrandOutlets,
     fetchHqReplenishment,
     fetchHqStockHealth,
+    hqAdminKeys,
     hqKeys,
     isBrandOwner,
     replenishmentKeys,
@@ -30,7 +32,15 @@
   } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
   import { problemLabel, qtyText } from '$lib/inventory/replenishment';
-  import { PLANS_HREF, hqMeta, notIncludedText, shortOutletName } from '$lib/hq/page';
+  import {
+    PLANS_HREF,
+    hqMeta,
+    notIncludedText,
+    outletOpenable,
+    roFirstRun,
+    shortOutletName,
+  } from '$lib/hq/page';
+  import { tenantBase } from '$lib/tenant/paths';
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
@@ -79,6 +89,24 @@
   );
   const unruledItems = $derived(unruled.reduce((s, h) => s + h.outOfStock, 0));
   const anyRules = $derived((health.data?.outlets ?? []).some((h) => h.rules > 0));
+  // CQ-25: outlets with par levels and no reorder rule. Their items show low
+  // on stock pages, but only a rule makes a suggestion here, so say so and
+  // link to the first one HQ can open (its Inventory › Reorder).
+  const parOnly = $derived(
+    (health.data?.outlets ?? []).filter((h) => h.rules === 0 && h.levels > 0),
+  );
+  const brandOutlets = createQuery(() => ({
+    queryKey: hqAdminKeys.outlets(brand?.id ?? ''),
+    queryFn: () => fetchBrandOutlets(client, brand!.id),
+    enabled: !!brand && parOnly.length > 0,
+    gcTime: 60_000,
+  }));
+  const setRulesHref = $derived.by(() => {
+    if (!brand) return null;
+    const ids = new Set(parOnly.map((h) => h.businessId));
+    const o = (brandOutlets.data ?? []).find((x) => ids.has(x.id) && outletOpenable(brand.role, x));
+    return o ? `${tenantBase(o.type, o.slug)}/inventory/reorder` : null;
+  });
 
   function totals(d: HqReplenishment) {
     const sum = (f: (o: HqReplenishmentOutlet) => number) =>
@@ -283,10 +311,13 @@
               level={2}
               icon="inventory"
               title={m.hq_ro_first_title()}
-              description={unruledItems
-                ? m.hq_ro_first_body_out({ items: countText(unruledItems), count: unruled.length })
-                : m.hq_ro_first_body()}
-              action={{ label: m.hq_nav_stock(), href: `/franchise/${brand.slug}/stock` }}
+              {...roFirstRun({
+                parOnly: parOnly.length,
+                unruledItems,
+                unruledOutlets: unruled.length,
+                setRulesHref,
+                stockHref: `/franchise/${brand.slug}/stock`,
+              })}
             />
           {:else}
             {@render summary(d)}

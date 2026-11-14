@@ -10246,7 +10246,22 @@
   "hq_ro_col_from": "From",
   "hq_ro_col_item": "Item",
   "hq_ro_col_suggested": "Suggested",
-  "hq_ro_first_body": "Once outlets set reorder levels for their items, what to restock and where it comes from shows here.",
+  "hq_ro_first_body": "Once outlets set reorder rules for their items, what to restock and where it comes from shows here.",
+  "hq_ro_first_body_par": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} outlet has par levels but no reorder rules. Par levels mark items low; only a reorder rule creates a suggestion. Set rules in the outlet’s Inventory › Reorder.",
+        "countPlural=other": "{count} outlets have par levels but no reorder rules. Par levels mark items low; only a reorder rule creates a suggestion. Set rules in each outlet’s Inventory › Reorder."
+      }
+    }
+  ],
   "hq_ro_first_body_out": [
     {
       "declarations": [
@@ -10258,15 +10273,15 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "{items} items are out of stock at {count} outlet. Once it sets reorder levels for its items, what to restock and where it comes from shows here.",
-        "countPlural=other": "{items} items are out of stock across {count} outlets. Once outlets set reorder levels for their items, what to restock and where it comes from shows here."
+        "countPlural=one": "{items} items are out of stock at {count} outlet. Once it sets reorder rules for its items, what to restock and where it comes from shows here.",
+        "countPlural=other": "{items} items are out of stock across {count} outlets. Once outlets set reorder rules for their items, what to restock and where it comes from shows here."
       }
     }
   ],
-  "hq_ro_first_title": "Nothing is suggested yet: no outlet has reorder levels",
+  "hq_ro_first_title": "Nothing is suggested yet: no outlet has reorder rules",
   "hq_ro_from_supplier": "From a supplier",
   "hq_ro_from_warehouse": "From the warehouse",
-  "hq_ro_lead": "What each outlet needs now, from its own reorder levels, and where it comes from.",
+  "hq_ro_lead": "What each outlet needs now, from its own reorder rules, and where it comes from.",
   "hq_ro_more_at": "{name} has more; open its Inventory › Reorder to see them all.",
   "hq_ro_none": "Nothing to restock",
   "hq_ro_nothing_at": [
@@ -10302,8 +10317,8 @@
       }
     }
   ],
-  "hq_ro_out_unruled": "Out of stock, no reorder level",
-  "hq_ro_out_unruled_none": "Every out-of-stock item has a reorder level",
+  "hq_ro_out_unruled": "Out of stock, no reorder rule",
+  "hq_ro_out_unruled_none": "Every out-of-stock item has a reorder rule",
   "hq_ro_out_unruled_sub": [
     {
       "declarations": [
@@ -10314,16 +10329,17 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "At {count} outlet: not suggested until a reorder level is set",
-        "countPlural=other": "At {count} outlets: not suggested until reorder levels are set"
+        "countPlural=one": "At {count} outlet: not suggested until a reorder rule is set",
+        "countPlural=other": "At {count} outlets: not suggested until reorder rules are set"
       }
     }
   ],
+  "hq_ro_set_rules": "Set reorder rules",
   "hq_ro_problems": "Need a fix first",
   "hq_ro_problems_none": "Every suggestion has a source",
   "hq_ro_problems_sub": "No supplier, or the warehouse can’t send it",
   "hq_ro_suggestions": "Suggestions",
-  "hq_ro_suggestions_lead": "From each outlet’s own reorder levels. Its manager turns them into a transfer request or a purchase order in Inventory › Reorder; nothing is ordered from here.",
+  "hq_ro_suggestions_lead": "From each outlet’s own reorder rules. Its manager turns them into a transfer request or a purchase order in Inventory › Reorder; nothing is ordered from here.",
   "hq_ro_summary": "Restocking summary",
   "hq_ro_title": "Replenish",
   "hq_ro_to_restock": "Items to restock",

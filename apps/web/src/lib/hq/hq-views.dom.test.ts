@@ -8,9 +8,17 @@ vi.hoisted(() => {
   g.ImageData ??= class {};
 });
 import type { HqComparison, HqPurchasingOutlet, HqStock } from '@ocopus/client-core';
+import { PageEmpty } from '@ocopus/ui';
 import HqCompareView from './HqCompareView.svelte';
 import HqStockView from './HqStockView.svelte';
-import { brandVertical, countingFromTexts, hqMeta, notIncludedText, shortOutletName } from './page';
+import {
+  brandVertical,
+  countingFromTexts,
+  hqMeta,
+  notIncludedText,
+  roFirstRun,
+  shortOutletName,
+} from './page';
 import {
   actionHref,
   isQuiet,
@@ -464,5 +472,42 @@ describe('HqStockView', () => {
     expect(root.textContent).toContain('4.78 kg');
     expect(root.textContent).not.toContain('4,780');
     await noAxeViolations(root);
+  });
+});
+
+describe('HQ Replenish first run (CQ-25: reorder rules, not levels)', () => {
+  const base = {
+    unruledItems: 0,
+    unruledOutlets: 0,
+    setRulesHref: null,
+    stockHref: '/franchise/tt/stock',
+  };
+
+  it('an outlet with par levels only is told rules make suggestions, with a link to set them', async () => {
+    const r = roFirstRun({
+      ...base,
+      parOnly: 1,
+      setRulesHref: '/restaurant/tt-andheri/inventory/reorder',
+    });
+    const root = render(PageEmpty, {
+      kind: 'first-run',
+      level: 2,
+      icon: 'inventory',
+      title: 'Nothing is suggested yet: no outlet has reorder rules',
+      ...r,
+    } as never);
+    expect(root.textContent).toContain('par levels but no reorder rules');
+    expect(root.textContent).toContain('only a reorder rule creates a suggestion');
+    expect(root.textContent).not.toMatch(/reorder levels?/);
+    const link = root.querySelector<HTMLAnchorElement>('a[href$="/inventory/reorder"]');
+    expect(link?.textContent).toContain('Set reorder rules');
+    await noAxeViolations(root);
+  });
+
+  it('without par levels it speaks of rules and links to stock', () => {
+    const r = roFirstRun({ ...base, parOnly: 0, unruledItems: 3, unruledOutlets: 2 });
+    expect(r.description).toContain('reorder rules');
+    expect(r.description).not.toMatch(/reorder levels?/);
+    expect(r.action.href).toBe('/franchise/tt/stock');
   });
 });
