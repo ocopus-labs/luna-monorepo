@@ -8,6 +8,7 @@ import { Prisma } from '@prisma/client';
 import {
   createFakeStockDb,
   matches,
+  type FakeRecipe,
 } from '../../../../test/helpers/fake-stock-db';
 import { TransferService } from './transfer.service';
 
@@ -201,7 +202,7 @@ function seedItems(seed: { srcStock?: string; destUnit?: string }) {
 }
 
 /** The variant links at the stores (kurta / v-m). */
-const SEED_RECIPES = [
+const SEED_RECIPES: FakeRecipe[] = [
   {
     id: 'r-s-m',
     businessId: 'st',
