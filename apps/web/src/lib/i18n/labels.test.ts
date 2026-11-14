@@ -132,3 +132,25 @@ describe('counts read right (CQ-17a)', () => {
     expect(m.dash_outlets_see_all({ count: '2' })).toBe('See the other 2 outlets');
   });
 });
+
+describe('till action words by vertical (CQ-17a, V-8)', () => {
+  it('a shop starts a sale; food keeps orders', () => {
+    overwriteGetLocale(() => 'en');
+    expect(m.pos_new_order({ vertical: 'restaurant' })).toBe('New order');
+    expect(m.pos_new_order({ vertical: 'retail' })).toBe('New sale');
+    expect(m.dash_take_order({ vertical: 'restaurant' })).toBe('Take an order');
+    expect(m.dash_take_order({ vertical: 'retail' })).toBe('Start a sale');
+    expect(m.pos_ticket_clear_order({ vertical: 'retail' })).toBe('Clear sale');
+    expect(m.pos_clear_order_title({ vertical: 'retail' })).toBe('Clear this sale?');
+    expect(m.pos_clear_order_title({ vertical: 'restaurant' })).toBe('Clear this order?');
+  });
+
+  it('in Hindi and Marathi too', () => {
+    overwriteGetLocale(() => 'hi');
+    expect(m.pos_new_order({ vertical: 'retail' })).toBe('नई बिक्री');
+    expect(m.pos_new_order({ vertical: 'restaurant' })).toBe('नया ऑर्डर');
+    overwriteGetLocale(() => 'mr');
+    expect(m.dash_take_order({ vertical: 'retail' })).toBe('विक्री सुरू करा');
+    expect(m.dash_take_order({ vertical: 'restaurant' })).toBe('ऑर्डर घ्या');
+  });
+});

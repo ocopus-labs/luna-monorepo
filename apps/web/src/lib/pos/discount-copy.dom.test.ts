@@ -8,6 +8,7 @@ vi.hoisted(() => {
   g.ImageData ??= class {};
 });
 import DiscountDialog from './DiscountDialog.svelte';
+import RedeemPointsSheet from './RedeemPointsSheet.svelte';
 import { quoteHasServiceCharge } from './money';
 
 /**
@@ -62,5 +63,36 @@ describe('discount note (CQ-17a)', () => {
     expect(quoteHasServiceCharge({ status: 'updating', previous: pricing(500n) })).toBe(true);
     expect(quoteHasServiceCharge({ status: 'updating', previous: null })).toBe(false);
     expect(quoteHasServiceCharge({ status: 'empty' })).toBe(false);
+  });
+});
+
+describe('points note (CQ-17a)', () => {
+  function sheet(serviceCharge: boolean) {
+    app = mount(RedeemPointsSheet, {
+      target: document.body,
+      props: {
+        open: true,
+        currency: 'INR',
+        offer: null,
+        current: null,
+        customerName: 'Asha',
+        serviceCharge,
+        onConfirm: () => Promise.resolve(null),
+        onRemove: () => {},
+        onOpenChange: () => {},
+      },
+    });
+    flushSync();
+  }
+
+  it('mentions the service charge only when the bill has one', () => {
+    sheet(true);
+    expect(document.body.textContent).toContain('Points come off before service charge and GST.');
+  });
+
+  it('says only GST without one', () => {
+    sheet(false);
+    expect(document.body.textContent).toContain('Points come off before GST.');
+    expect(document.body.textContent).not.toContain('service charge');
   });
 });

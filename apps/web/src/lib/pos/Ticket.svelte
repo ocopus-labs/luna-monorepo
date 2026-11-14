@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { businessVertical } from '$lib/i18n/vertical';
   import {
     choiceLabels,
     lineSku,
@@ -444,7 +445,7 @@
         {:else if orderNumber}
           {m.pos_order_short({ number: shortOrderNumber(orderNumber) })}
         {:else}
-          {m.pos_new_order()}
+          {m.pos_new_order({ vertical: businessVertical() })}
         {/if}
         {#if count > 0}<span class="sr-only">{m.pos_ticket_count_sr({ count })}</span>{/if}
       </h2>
@@ -507,7 +508,9 @@
             {/if}
             <DropdownMenu.Item disabled={cart.lines.length === 0} onSelect={onClear}>
               <Icon name="trash" />
-              {round ? m.pos_ticket_discard_round() : m.pos_ticket_clear_order()}
+              {round
+                ? m.pos_ticket_discard_round()
+                : m.pos_ticket_clear_order({ vertical: businessVertical() })}
             </DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Root>

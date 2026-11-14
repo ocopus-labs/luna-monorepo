@@ -4034,6 +4034,7 @@
     customerName={shortName(customer.name)}
     onConfirm={redeemPoints}
     onRemove={() => register.setPoints(null)}
+    serviceCharge={quoteHasServiceCharge(quote)}
     onOpenChange={(o) => (redeemOpen = o)}
   />
 {/if}
@@ -4209,7 +4210,7 @@
       <Dialog.Title
         >{register.cart.appendTo
           ? m.pos_clear_round_title()
-          : m.pos_clear_order_title()}</Dialog.Title
+          : m.pos_clear_order_title({ vertical })}</Dialog.Title
       >
       <Dialog.Description>
         {m.pos_clear_body({ count })}

@@ -5364,7 +5364,22 @@
   "dash_sp_variants_none": "Nothing sold in this period.",
   "dash_sp_variants_title": "By variant",
   "dash_tables_in_use": "Tables in use",
-  "dash_take_order": "Take an order",
+  "dash_take_order": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Take an order",
+        "vertical=services": "Start a sale",
+        "vertical=retail": "Start a sale",
+        "vertical=*": "Take an order"
+      }
+    }
+  ],
   "dash_this_period": "This period",
   "dash_tile_all_orders": "All {noun}",
   "dash_tile_bills": "Bills",
@@ -16722,7 +16737,22 @@
       }
     }
   ],
-  "pos_clear_order_title": "Clear this order?",
+  "pos_clear_order_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Clear this order?",
+        "vertical=services": "Clear this sale?",
+        "vertical=retail": "Clear this sale?",
+        "vertical=*": "Clear this order?"
+      }
+    }
+  ],
   "pos_clear_round_title": "Discard this round?",
   "pos_coupon_accepted_today": "Accepted at the till today",
   "pos_coupon_code": "Coupon code",
@@ -17217,7 +17247,22 @@
   "pos_nav_app": "App",
   "pos_nav_leave_till": "Leave till",
   "pos_nav_unsent": "This order isn't sent yet. It's kept on this device.",
-  "pos_new_order": "New order",
+  "pos_new_order": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "New order",
+        "vertical=services": "New sale",
+        "vertical=retail": "New sale",
+        "vertical=*": "New order"
+      }
+    }
+  ],
   "pos_no_barcode": "No item with barcode {code}",
   "pos_no_items_yet": "No items yet",
   "pos_no_receipt_printer": "No receipt printer on this device",
@@ -17325,6 +17370,7 @@
   "pos_placed_body": "Charge takes its payment. Clearing the ticket leaves the order open in Orders.",
   "pos_placed_cancelled": "Order {number} was cancelled. Charge again to ring this up as a new order.",
   "pos_placed_title": "Order {number} is already placed",
+  "pos_points_before_gst": "Points come off before GST.",
   "pos_points_before_tax": "Points come off before service charge and GST.",
   "pos_points_cap": "Cap",
   "pos_points_cap_value": "{percent} % of the bill",
@@ -17569,7 +17615,22 @@
   "pos_ticket_choices": "Choices",
   "pos_ticket_choose_again": "Choose again",
   "pos_ticket_choose_table": "Choose a table",
-  "pos_ticket_clear_order": "Clear order",
+  "pos_ticket_clear_order": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Clear order",
+        "vertical=services": "Clear sale",
+        "vertical=retail": "Clear sale",
+        "vertical=*": "Clear order"
+      }
+    }
+  ],
   "pos_ticket_count_sr": [
     {
       "declarations": [
