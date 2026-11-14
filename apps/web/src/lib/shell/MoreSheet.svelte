@@ -4,11 +4,13 @@
   import { Sheet } from '@ocopus/ui';
   import type { ShellNavGroup } from '$lib/nav/tenant-nav';
   import BusinessSwitcher from './BusinessSwitcher.svelte';
+  import HelpNav from './HelpNav.svelte';
   import NavGroups from './NavGroups.svelte';
 
   /**
    * The mobile "More" sheet (design ref R06, FND-FR-119): identity, the
-   * business switcher, and the full nav from the same list as the sidebar.
+   * business switcher, the full nav from the same list as the sidebar, then
+   * Brand HQ and Help & support (CQ-10).
    * It is a modal Sheet (focus trapped, Escape closes); the shell owns `open`
    * so the back gesture closes it too.
    */
@@ -27,6 +29,8 @@
     activeHref: string | null;
     /** Per item, before navigating (the assistant opens its panel). */
     onItem?: (id: string, event: MouseEvent) => void;
+    /** Settings › Features when the Assistant is off and this person can turn it on (RE-11). */
+    assistantHref?: string | null;
   }
 
   let {
@@ -42,6 +46,7 @@
     groups,
     activeHref,
     onItem,
+    assistantHref = null,
   }: Props = $props();
 
   function interceptNav(event: MouseEvent) {
@@ -75,5 +80,7 @@
       onNavigate={interceptNav}
       {onItem}
     />
+
+    <HelpNav {brands} {assistantHref} onNavigate={interceptNav} />
   </Sheet.Content>
 </Sheet.Root>

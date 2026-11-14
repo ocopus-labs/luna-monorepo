@@ -34,6 +34,7 @@
   import PlatformNotice from './PlatformNotice.svelte';
   import ShellPlanes from './ShellPlanes.svelte';
   import UserMenu from './UserMenu.svelte';
+  import { tenantBase } from '$lib/tenant/paths';
   import DeletionBanner from '$lib/account/DeletionBanner.svelte';
   import OfflineBanner from '$lib/offline/OfflineBanner.svelte';
   import ClockControl from '$lib/team/ClockControl.svelte';
@@ -70,6 +71,11 @@
      * mounts its docked panel, and the assistant entry opens it (§5.6, D17).
      */
     assistant?: boolean;
+    /**
+     * RE-11: the business has the Assistant turned off and this person may
+     * turn it on, so the menu and More sheet point at Settings › Features.
+     */
+    assistantOff?: boolean;
     children: Snippet;
   }
 
@@ -83,8 +89,14 @@
     deletion = null,
     clock = null,
     assistant = false,
+    assistantOff = false,
     children,
   }: Props = $props();
+  const assistantHref = $derived(
+    assistantOff
+      ? `${tenantBase(context.business.type, context.business.slug)}/settings/features`
+      : null,
+  );
 
   // The launcher (D17): the assistant nav item, the mobile top-bar button and
   // the More sheet item open the panel instead of leaving the page. Never on
@@ -264,7 +276,7 @@
       {/snippet}
       {#snippet railFooter()}
         <div class="border-t border-sidebar-border pt-2">
-          <UserMenu {user} wide />
+          <UserMenu {user} wide {brands} {assistantHref} />
         </div>
       {/snippet}
       {#snippet mobileHeader()}
@@ -295,7 +307,7 @@
               onclick={() => assistantPanel.toggle(launcher)}
             />
           {/if}
-          <UserMenu {user} {roleLabel} />
+          <UserMenu {user} {roleLabel} {brands} {assistantHref} />
         </div>
       {/snippet}
       {#if !till}{@render children()}{/if}
@@ -322,6 +334,7 @@
       groups={nav.groups}
       activeHref={currentHref}
       onItem={onMoreItem}
+      {assistantHref}
     />
   </div>
 {/if}

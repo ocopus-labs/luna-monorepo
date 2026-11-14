@@ -23,6 +23,7 @@
   import AuthHeading from '$lib/auth/AuthHeading.svelte';
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import OrDivider from '$lib/auth/OrDivider.svelte';
+  import PricingLink from '$lib/auth/PricingLink.svelte';
   import { publicEnv } from '$lib/env';
   import { alertText } from '$lib/forms/alert-text';
   import { withQuery } from '$lib/url';
@@ -304,3 +305,4 @@
     >{m.auth_sign_in()}</a
   >
 </p>
+<PricingLink />

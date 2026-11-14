@@ -89,7 +89,7 @@ The Prisma CLI is **`prisma7`** (package `@prisma/prisma7`, the same 7.x CLI und
 | Lint | `pnpm --filter web lint` (convention guards first, then ESLint) |
 | Unit tests | `pnpm --filter web test` |
 
-Env vars are validated at boot (`src/lib/env-schema.ts`, documented in `apps/web/.env.example`): `PUBLIC_API_BASE` (browser API origin; empty = same origin via the proxy), `API_ORIGIN` (SSR API origin; required in production when `PUBLIC_API_BASE` is empty), `PUBLIC_APP_NAME`, `PUBLIC_SUPPORT_EMAIL`, `PUBLIC_MARKETING_URL` (marketing origin; `/terms` and `/privacy` 308 there).
+Env vars are validated at boot (`src/lib/env-schema.ts`, documented in `apps/web/.env.example`): `PUBLIC_API_BASE` (browser API origin; empty = same origin via the proxy), `API_ORIGIN` (SSR API origin; required in production when `PUBLIC_API_BASE` is empty), `PUBLIC_APP_NAME`, `PUBLIC_SUPPORT_EMAIL`, `PUBLIC_MARKETING_URL` (marketing origin; `/terms` and `/privacy` 308 there; Help & support (user menu, More sheet, settings rail, Plan & billing) and the sign-in/register pricing link are built from it and `PUBLIC_SUPPORT_EMAIL` by `$lib/shell/help-links.ts`, CQ-10).
 
 ### UI and client-core (`packages/ui`, `packages/client-core`)
 

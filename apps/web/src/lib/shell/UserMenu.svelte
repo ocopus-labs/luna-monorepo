@@ -1,5 +1,6 @@
 <script lang="ts">
   import { m } from '@ocopus/i18n/messages';
+  import type { BrandSummary } from '@ocopus/client-core';
   import { Avatar, Button, ConfirmDialog, DropdownMenu, Icon, cn, toast } from '@ocopus/ui';
   import { offlineOutbox } from '$lib/offline/outbox.svelte';
   import { deviceProfile } from '$lib/device/profile.svelte';
@@ -14,6 +15,7 @@
     currentLanguageChoice,
     languageOptions,
   } from '$lib/account/language.svelte';
+  import { currentHelpLinks, helpIcon, helpLabel, openHelpLink } from './help-links';
 
   interface Props {
     user: { name: string; email: string; image?: string | null };
@@ -23,9 +25,22 @@
     wide?: boolean;
     /** Avatar only (the till's top bar on smaller screens). */
     compact?: boolean;
+    /** RE-11: the brands whose HQ this person belongs to, one tap away. */
+    brands?: readonly BrandSummary[] | null;
+    /** RE-11: Settings › Features, when the Assistant is off and this person can turn it on. */
+    assistantHref?: string | null;
   }
 
-  let { user, roleLabel = null, wide = false, compact = false }: Props = $props();
+  let {
+    user,
+    roleLabel = null,
+    wide = false,
+    compact = false,
+    brands = null,
+    assistantHref = null,
+  }: Props = $props();
+  // CQ-10: guides, FAQ, contact and support email, from the deployment's env.
+  const helpLinks = currentHelpLinks();
   const queryClient = useQueryClient();
   const displayName = $derived(user.name || user.email);
   let signingOut = $state(false);
@@ -116,6 +131,14 @@
         <Icon name="businesses" />
         {m.shell_all_businesses()}
       </DropdownMenu.Item>
+      {#each brands ?? [] as brand (brand.id)}
+        <DropdownMenu.Item onSelect={() => goto(`/franchise/${encodeURIComponent(brand.slug)}`)}>
+          <Icon name="branch" />
+          <span class="min-w-0 flex-1 truncate"
+            >{m.shell_help_open_brand({ brand: brand.name })}</span
+          >
+        </DropdownMenu.Item>
+      {/each}
       <DropdownMenu.Item onSelect={() => goto('/dashboard/settings')}>
         <Icon name="profile" />
         {m.shell_user_account_settings()}
@@ -142,6 +165,26 @@
           {/if}
         </DropdownMenu.Item>
       {/if}
+    </DropdownMenu.Group>
+    <DropdownMenu.Separator />
+    <DropdownMenu.Group data-testid="help-menu">
+      <DropdownMenu.GroupHeading>{m.shell_help_title()}</DropdownMenu.GroupHeading>
+      {#if assistantHref}
+        <DropdownMenu.Item onSelect={() => goto(assistantHref!)}>
+          <Icon name="assistant" />
+          {m.shell_help_assistant_off()}
+        </DropdownMenu.Item>
+      {/if}
+      {#each helpLinks as link (link.id)}
+        <DropdownMenu.Item onSelect={() => openHelpLink(link)} data-help-link={link.id}>
+          <Icon name={helpIcon(link.id)} />
+          <span class="min-w-0 flex-1 truncate">{helpLabel(link.id)}</span>
+          {#if link.external}
+            <Icon name="arrow-up-right" class="text-muted-foreground" />
+            <span class="sr-only">{m.ui_sidebar_new_tab()}</span>
+          {/if}
+        </DropdownMenu.Item>
+      {/each}
     </DropdownMenu.Group>
     <DropdownMenu.Separator />
     <DropdownMenu.Group>

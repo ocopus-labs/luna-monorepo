@@ -23,6 +23,7 @@
   import { readShared } from '$lib/device/profile.svelte';
   import { APP_MODE_LABELS } from '@ocopus/domain/browser';
   import { publicEnv } from '$lib/env';
+  import PricingLink from '$lib/auth/PricingLink.svelte';
   import { APP_HOME, IS_SPA } from '$lib/platform';
   import PwaHead from '$lib/pwa/PwaHead.svelte';
   import { alertText } from '$lib/forms/alert-text';
@@ -416,6 +417,7 @@
       {m.auth_create_account_link()}
     </a>
   </p>
+  <PricingLink />
   {#if offerPairing && !shared}
     <p class="-mt-3 text-sm text-muted-foreground">
       {m.auth_pair_prompt()}
