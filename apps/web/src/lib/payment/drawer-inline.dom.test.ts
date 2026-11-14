@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { flushSync, mount, tick, unmount } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 // client-core's root pulls the ESC/POS encoder, which wants a canvas global.
 const h = vi.hoisted(() => {
   const g = globalThis as { ImageData?: unknown };
   g.ImageData ??= class {};
   return {
-    recordPayment: null as unknown as ReturnType<typeof vi.fn>,
-    openDrawer: null as unknown as ReturnType<typeof vi.fn>,
+    recordPayment: null as unknown as Mock<(...a: unknown[]) => unknown>,
+    openDrawer: null as unknown as Mock<(...a: unknown[]) => unknown>,
   };
 });
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
@@ -141,8 +141,8 @@ describe('PaymentPanel: open the drawer in place (CQ-3)', () => {
     const [first, second] = h.recordPayment.mock.calls.map(
       (c) => c[2] as { idempotencyKey: string; method: string },
     );
-    expect(second.method).toBe('cash');
-    expect(second.idempotencyKey).toBe(first.idempotencyKey);
+    expect(second?.method).toBe('cash');
+    expect(second?.idempotencyKey).toBe(first?.idempotencyKey);
     expect(paid).toHaveBeenCalled();
   });
 });
