@@ -434,6 +434,7 @@
     "cancelItem": false,
     "discount": false,
     "managerApproval": false,
+    "remoteApproval": false,
     "staffDiscountCap": false,
     "transfer": false,
     "split": false,

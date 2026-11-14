@@ -356,6 +356,7 @@
     "cancelItem": true,
     "discount": true,
     "managerApproval": false,
+    "remoteApproval": false,
     "staffDiscountCap": false,
     "transfer": true,
     "split": true,

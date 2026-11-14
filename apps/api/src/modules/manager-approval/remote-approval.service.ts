@@ -95,6 +95,31 @@ export function requestAuditDetails(
   };
 }
 
+function assertPercentage(value: number): void {
+  if (value > 100) {
+    throw new BadRequestException('A percentage discount is at most 100%.');
+  }
+}
+
+/**
+ * The approver must see what a discount takes off: a percentage needs a
+ * subtotal, and a fixed amount can't be more than it.
+ */
+function assertDiscountFits(
+  discount: { type: 'percentage' | 'fixed'; value: number },
+  subtotal: number | null,
+): void {
+  if (subtotal === null) {
+    if (discount.type !== 'percentage') return;
+    throw new BadRequestException(
+      'Send the cart subtotal with a percentage request, so the approver sees what it takes off.',
+    );
+  }
+  if (discount.type === 'fixed' && discount.value > subtotal) {
+    throw new BadRequestException('The discount is more than the subtotal.');
+  }
+}
+
 /** A line of the order's items JSON, by id. */
 function lineOf(
   items: unknown,
@@ -305,22 +330,9 @@ export class RemoteApprovalService {
   ): Promise<RequestColumns> {
     const discount = dto.discount;
     if (!discount) throw new BadRequestException('discount is required');
-    if (discount.type === 'percentage' && discount.value > 100) {
-      throw new BadRequestException('A percentage discount is at most 100%.');
-    }
+    if (discount.type === 'percentage') assertPercentage(discount.value);
     const subtotal = await this.subtotalFor(businessId, dto);
-    if (subtotal === null && discount.type === 'percentage') {
-      throw new BadRequestException(
-        'Send the cart subtotal with a percentage request, so the approver sees what it takes off.',
-      );
-    }
-    if (
-      subtotal !== null &&
-      discount.type === 'fixed' &&
-      discount.value > subtotal
-    ) {
-      throw new BadRequestException('The discount is more than the subtotal.');
-    }
+    assertDiscountFits(discount, subtotal);
     return {
       discountType: discount.type,
       discountValue: discount.value,
