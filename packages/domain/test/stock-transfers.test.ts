@@ -15,6 +15,8 @@ import {
   transferPartnerRefusal,
   transferSupplyType,
   type TransferPartyFacts,
+  transferReadiness,
+  transferVariantKey,
 } from '../src/index';
 
 const G = '27AAACR5055K1Z7';
@@ -113,5 +115,89 @@ describe('RX-11 transfer documents', () => {
         series: 'transfer_invoice',
       }).number,
     ).toBe('INV2627/B000004');
+  });
+});
+
+describe('transferReadiness (CQ-24)', () => {
+  const line = (
+    over: Partial<Parameters<typeof transferReadiness>[0][number]> = {},
+  ) => ({
+    lineId: 'l1',
+    sku: 'KUR-M',
+    name: 'Kurta · M',
+    catalogItemId: 'kurta',
+    variantId: 'v-m',
+    toItemId: null,
+    baseUnit: 'pc',
+    ...over,
+  });
+  const item = (over: Record<string, unknown> = {}) => ({
+    id: 'i1',
+    sku: 'kur-m',
+    baseUnit: 'pc',
+    isActive: true,
+    trackStock: true,
+    ...over,
+  });
+  const none = { recipes: [], items: [], autoLinked: new Set<string>() };
+
+  it('a variant linked there is placed', () => {
+    const r = transferReadiness([line()], {
+      recipes: [
+        {
+          ownerType: 'catalog_option',
+          menuItemId: 'kurta',
+          optionId: 'v-m',
+          lines: [{ inventoryItemId: 'i9' }],
+        },
+      ],
+      items: [item({ id: 'i9', sku: 'OTHER' })],
+      autoLinked: new Set(),
+    });
+    expect(r.ready).toBe(true);
+    expect(r.lines[0]!.state).toBe('placed');
+  });
+
+  it('a brand variant RX-39 links on receive is ready', () => {
+    const r = transferReadiness([line()], {
+      ...none,
+      autoLinked: new Set([transferVariantKey('kurta', 'v-m')]),
+    });
+    expect(r).toMatchObject({ ready: true, unready: [] });
+    expect(r.lines[0]!.state).toBe('auto_link');
+  });
+
+  it('falls back to the same SKU, case-insensitive', () => {
+    const r = transferReadiness(
+      [line({ catalogItemId: null, variantId: null })],
+      {
+        ...none,
+        items: [item()],
+      },
+    );
+    expect(r.ready).toBe(true);
+  });
+
+  it('none: missing; another unit or untracked are named too', () => {
+    expect(transferReadiness([line()], none).unready).toEqual([
+      { lineId: 'l1', name: 'Kurta · M', sku: 'KUR-M', state: 'missing' },
+    ]);
+    expect(
+      transferReadiness([line()], { ...none, items: [item({ baseUnit: 'g' })] })
+        .unready[0]!.state,
+    ).toBe('unit_mismatch');
+    expect(
+      transferReadiness([line()], {
+        ...none,
+        items: [item({ trackStock: false })],
+      }).unready[0]!.state,
+    ).toBe('not_tracked');
+    // An archived item never places a line.
+    expect(
+      transferReadiness([line()], {
+        ...none,
+        items: [item({ isActive: false })],
+      }).unready[0]!.state,
+    ).toBe('missing');
   });
 });

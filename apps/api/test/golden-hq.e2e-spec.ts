@@ -1269,7 +1269,7 @@ d(
         .invoicePrefix;
       saree.wh = (await stockItem(wh, saree.sku, 80, 1000)).id;
       saree.gj = (await stockItem(gj, saree.sku, 0, 0)).id;
-      const partners = await transfers.partnersOf(wh);
+      const { partners } = await transfers.partnersOf(wh);
       expect(partners.find((p) => p.id === gj)?.document).toBe('invoice');
       const { transfer } = await transfers.create(
         wh,

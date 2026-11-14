@@ -154,13 +154,12 @@ function setup(
     fn(prisma),
   );
   const transfers = {
-    partnersOf: jest
-      .fn()
-      .mockResolvedValue(
-        opts.partners ?? [
-          { id: 'wh-1', name: 'Central WH', kind: 'warehouse' },
-        ],
-      ),
+    partnersOf: jest.fn().mockResolvedValue({
+      partners: opts.partners ?? [
+        { id: 'wh-1', name: 'Central WH', kind: 'warehouse' },
+      ],
+      blocked: [],
+    }),
     create: jest.fn().mockResolvedValue({
       transfer: { id: 'tr-1', lineCount: 1 },
     }),

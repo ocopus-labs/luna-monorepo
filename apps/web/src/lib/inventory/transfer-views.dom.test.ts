@@ -12,7 +12,13 @@ import { createQueryClient, createStaffClient, type StockTransfer } from '@ocopu
 import QueryHarness from '$lib/returns/test/QueryHarness.svelte';
 import TransferReceive from './TransferReceive.svelte';
 import StockElsewhere from './StockElsewhere.svelte';
-import { receivedLabelLines, transferActions, transferTimeline } from './transfers';
+import {
+  dispatchPrefill,
+  receivedLabelLines,
+  transferActions,
+  transferTimeline,
+  unplaceableLinesOf,
+} from './transfers';
 
 /**
  * RX-10 transfer screens' building blocks: receive by scan puts each scan on
@@ -45,6 +51,7 @@ const line = (id: string, sku: string, variantId: string, sent: string) => ({
   variantId,
   fromItemId: null,
   toItemId: null,
+  onHand: null,
   qtyRequested: sent,
   qtySent: sent,
   qtyReceived: '0.000',
@@ -137,6 +144,70 @@ async function scan(root: HTMLElement, code: string) {
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   await settle();
 }
+
+describe('CQ-24 transfer helpers', () => {
+  it('dispatch starts at what was asked, never above what the source holds', () => {
+    expect(dispatchPrefill({ qtyRequested: '6.000', onHand: null })).toBe('6');
+    expect(dispatchPrefill({ qtyRequested: '6.000', onHand: '4.000' })).toBe('4');
+    expect(dispatchPrefill({ qtyRequested: '6.000', onHand: '-2.000' })).toBe('0');
+    expect(dispatchPrefill({ qtyRequested: '2.000', onHand: '9.000' })).toBe('2');
+  });
+
+  it('reads the unplaceable lines of a refused dispatch defensively', () => {
+    const l = { lineId: 'l1', name: 'Kurta', sku: 'K', reason: 'missing' };
+    expect(unplaceableLinesOf({ lines: [l, null, { name: 'x' }] })).toEqual([l]);
+    expect(unplaceableLinesOf(undefined)).toEqual([]);
+  });
+
+  it('a receive refused for a missing stock item offers to create it here, then sends createMissing', async () => {
+    let calls = 0;
+    const { client, sent } = harness((path) => {
+      if (!path.endsWith('/receive')) return json({});
+      calls++;
+      return calls === 1
+        ? json(
+            {
+              statusCode: 422,
+              code: 'TRANSFER_LINE_NO_STOCK_LINK',
+              message: 'no stock item',
+              details: { lineId: 'l-m', sku: 'KUR-M', item: 'Linen kurta · M', canCreate: true },
+            },
+            422,
+          )
+        : json({ transfer: { ...TRANSFER, status: 'partially_received' } });
+    });
+    const onReceived = vi.fn();
+    const root = mountIn(TransferReceive, {
+      client,
+      businessId: 'st',
+      transfer: TRANSFER,
+      onReceived,
+    });
+    await settle();
+    const mRow = root.querySelector('[data-receive-line="KUR-M"]')!;
+    const good = mRow.querySelectorAll('input')[0] as HTMLInputElement;
+    good.value = '3';
+    good.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    root.querySelector<HTMLButtonElement>('[data-transfer-receive-submit]')!.click();
+    await settle();
+    const offer = root.querySelector('[data-transfer-create-missing]')!;
+    expect(offer.textContent).toContain('Linen kurta · M');
+    expect(offer.textContent).toContain('KUR-M');
+    await noAxeViolations(root);
+    root.querySelector<HTMLButtonElement>('[data-transfer-create-here]')!.click();
+    await settle();
+    const posts = sent.filter((s) => s.path.endsWith('/transfers/t1/receive'));
+    expect(posts).toHaveLength(2);
+    expect(posts[0]!.body!.createMissing).toBeUndefined();
+    expect(posts[1]!.body).toMatchObject({
+      createMissing: true,
+      lines: [{ lineId: 'l-m', qtyReceived: 3 }],
+    });
+    expect(posts[1]!.body!.idempotencyKey).not.toBe(posts[0]!.body!.idempotencyKey);
+    expect(onReceived).toHaveBeenCalled();
+  });
+});
 
 describe('TransferReceive (RX-10)', () => {
   it('scans onto lines, previews short, sends quantities with one key, no axe violations', async () => {

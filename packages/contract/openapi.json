@@ -19891,6 +19891,10 @@
       },
       "DispatchTransferDto": {
         "properties": {
+          "createAtDestination": {
+            "description": "CQ-24: the sender confirms that lines with no stock item at the\ndestination go anyway (the receiver creates it on receipt). Without it\nsuch a dispatch is refused 422 `TRANSFER_DEST_UNPLACEABLE`.",
+            "type": "boolean"
+          },
           "idempotencyKey": {
             "maxLength": 100,
             "type": "string"
@@ -50643,6 +50647,10 @@
             "description": "Nothing more is coming: close the transfer now, recording what is still\nmissing as short. Without it, the transfer closes by itself once every\nline is accounted for.",
             "type": "boolean"
           },
+          "createMissing": {
+            "description": "CQ-24: a line with no stock item here gets one, made from the line\n(name, SKU, base unit; cost from the transfer), at this outlet only.\nWithout it such a receive is refused 422 `TRANSFER_LINE_NO_STOCK_LINK`.",
+            "type": "boolean"
+          },
           "idempotencyKey": {
             "maxLength": 100,
             "type": "string"
@@ -59980,6 +59988,13 @@
           },
           "transfer": {
             "$ref": "#/components/schemas/StockTransferDto"
+          },
+          "unplaceable": {
+            "description": "CQ-24, create only: lines the destination has no stock item for yet.\nDispatch refuses them unless the sender confirms `createAtDestination`.",
+            "items": {
+              "$ref": "#/components/schemas/TransferUnreadyLineDto"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -63994,6 +64009,45 @@
         ],
         "type": "object"
       },
+      "TransferBlockedPartnerDto": {
+        "properties": {
+          "fixHere": {
+            "description": "The fix is at this outlet (its GSTIN); else at the other one.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "store",
+              "warehouse"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "needs_gstin",
+              "needs_sale",
+              "inactive",
+              "uncovered",
+              "feature_off"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "reason",
+          "fixHere"
+        ],
+        "type": "object"
+      },
       "TransferBusinessDto": {
         "properties": {
           "name": {
@@ -64373,6 +64427,11 @@
           "name": {
             "type": "string"
           },
+          "onHand": {
+            "description": "CQ-24: the source's on hand of the line's stock item (base units, 3 dp),\nto the source while it is requested or approved; null otherwise.",
+            "nullable": true,
+            "type": "string"
+          },
           "qtyDamaged": {
             "type": "string"
           },
@@ -64456,6 +64515,7 @@
           "variantId",
           "fromItemId",
           "toItemId",
+          "onHand",
           "qtyRequested",
           "qtySent",
           "qtyReceived",
@@ -64567,6 +64627,12 @@
       },
       "TransferPartnersResponseDto": {
         "properties": {
+          "blocked": {
+            "items": {
+              "$ref": "#/components/schemas/TransferBlockedPartnerDto"
+            },
+            "type": "array"
+          },
           "partners": {
             "items": {
               "$ref": "#/components/schemas/TransferPartnerDto"
@@ -64575,7 +64641,8 @@
           }
         },
         "required": [
-          "partners"
+          "partners",
+          "blocked"
         ],
         "type": "object"
       },
@@ -64653,6 +64720,35 @@
         },
         "required": [
           "transfer"
+        ],
+        "type": "object"
+      },
+      "TransferUnreadyLineDto": {
+        "properties": {
+          "lineId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "`missing`: no stock item there; `unit_mismatch`; `not_tracked`.",
+            "enum": [
+              "missing",
+              "unit_mismatch",
+              "not_tracked"
+            ],
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "lineId",
+          "name",
+          "sku",
+          "reason"
         ],
         "type": "object"
       },

@@ -12,6 +12,7 @@ import {
 } from './transfer-lines';
 import {
   addressPartsOf,
+  challanQuantityTotal,
   transferChallanPdfDoc,
   transferEwbSource,
   type TransferDocInput,
@@ -319,6 +320,31 @@ describe('transfer documents (RX-09)', () => {
       'Authorised signatory',
     ]) {
       expect(doc).toContain(text);
+    }
+  });
+
+  it('CQ-24: totals the pieces per unit and leaves a receiver block to sign', () => {
+    expect(
+      challanQuantityTotal([
+        { qtySent: '6.000', baseUnit: 'pc' },
+        { qtySent: '0.500', baseUnit: 'g' },
+        { qtySent: '4.000', baseUnit: 'pc' },
+        { qtySent: '1000.250', baseUnit: 'g' },
+      ]),
+    ).toBe('10 pcs · 1000.75 g');
+    const doc = transferChallanPdfDoc(input);
+    expect(doc).toMatchSnapshot();
+    const text = JSON.stringify(doc);
+    for (const t of [
+      'Total quantity',
+      '6 pcs',
+      'RECEIVED BY TRENDZ ANDHERI',
+      'Name  ',
+      'Signature  ',
+      'Date  ',
+      'Pieces received',
+    ]) {
+      expect(text).toContain(t);
     }
   });
 

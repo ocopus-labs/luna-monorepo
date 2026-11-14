@@ -3,6 +3,8 @@ import type {
   StockElsewhereOutlet,
   StockTransfer,
   StockTransferLine,
+  TransferBlockedPartner,
+  TransferUnreadyLine,
 } from '@ocopus/client-core';
 import { formatQuantity, transferLineOutstanding } from '@ocopus/client-core';
 import type { BadgeTone } from '@ocopus/ui';
@@ -231,4 +233,48 @@ export function sortElsewhere(outlets: readonly StockElsewhereOutlet[]): StockEl
     if (qa !== qb) return qb - qa;
     return a.name.localeCompare(b.name);
   });
+}
+
+/** CQ-24: why an outlet of the business can't move stock with this one yet (and its fix). */
+export function blockedPartnerText(b: TransferBlockedPartner): string {
+  switch (b.reason) {
+    case 'needs_gstin':
+      return b.fixHere ? m.inv_tr_blocked_needs_gstin_here() : m.inv_tr_blocked_needs_gstin_there();
+    case 'needs_sale':
+      return m.inv_tr_blocked_needs_sale();
+    case 'inactive':
+      return m.inv_tr_blocked_inactive();
+    case 'uncovered':
+      return m.inv_tr_blocked_uncovered();
+    default:
+      return m.inv_tr_blocked_feature_off();
+  }
+}
+
+/** CQ-24: why a line has nowhere to land at the destination. */
+export function unplaceableText(reason: TransferUnreadyLine['reason']): string {
+  if (reason === 'unit_mismatch') return m.inv_tr_unplaceable_unit_mismatch();
+  if (reason === 'not_tracked') return m.inv_tr_unplaceable_not_tracked();
+  return m.inv_tr_unplaceable_missing();
+}
+
+/**
+ * CQ-24: what the dispatch dialog starts each line at: what was asked, but
+ * never more than the source holds (never below zero). The server decides.
+ */
+export function dispatchPrefill(line: Pick<StockTransferLine, 'qtyRequested' | 'onHand'>): string {
+  const asked = Number(line.qtyRequested);
+  if (line.onHand == null) return trimQty(asked);
+  return trimQty(Math.max(0, Math.min(asked, Number(line.onHand))));
+}
+
+/** CQ-24: the `details.lines` of a 422 `TRANSFER_DEST_UNPLACEABLE`, read defensively. */
+export function unplaceableLinesOf(details: unknown): TransferUnreadyLine[] {
+  const lines = (details as { lines?: unknown } | null)?.lines;
+  return Array.isArray(lines)
+    ? lines.filter(
+        (l): l is TransferUnreadyLine =>
+          !!l && typeof l === 'object' && typeof (l as { lineId?: unknown }).lineId === 'string',
+      )
+    : [];
 }

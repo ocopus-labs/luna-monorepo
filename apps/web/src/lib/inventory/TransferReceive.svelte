@@ -63,6 +63,8 @@
   let note = $state('');
   let busy = $state(false);
   let error = $state<string | null>(null);
+  // CQ-24: a line with no stock item here, which this outlet may create from the transfer.
+  let missing = $state<{ item: string; sku: string } | null>(null);
 
   const scope = $derived(attemptScope(businessId, 'receive', transfer.id));
   let pending = $derived<PendingTransferAttempt<ReceiveTransferInput> | null>(
@@ -123,7 +125,7 @@
   );
   let touched = $state(false);
 
-  function build(key: string): ReceiveTransferInput {
+  function build(key: string, createMissing = false): ReceiveTransferInput {
     return {
       idempotencyKey: key,
       lines: rows
@@ -135,14 +137,18 @@
         })),
       ...(close ? { close: true } : {}),
       ...(note.trim() ? { note: note.trim() } : {}),
+      ...(createMissing ? { createMissing: true } : {}),
     };
   }
 
-  async function send() {
+  async function send(createMissing = false) {
     busy = true;
     error = null;
-    const outcome = await runAttempt(scope, build, (body) =>
-      receiveTransfer(client, businessId, transfer.id, body),
+    missing = null;
+    const outcome = await runAttempt(
+      scope,
+      (key) => build(key, createMissing),
+      (body) => receiveTransfer(client, businessId, transfer.id, body),
     );
     busy = false;
     pending = readAttempt<ReceiveTransferInput>(scope);
@@ -162,8 +168,23 @@
       toast.success(m.inv_tr_toast_went_through());
       return;
     }
-    error =
-      outcome.kind === 'unknown' ? m.inv_tr_err_unknown() : toPresentedError(outcome.error).message;
+    if (outcome.kind === 'unknown') {
+      error = m.inv_tr_err_unknown();
+      return;
+    }
+    const presented = toPresentedError(outcome.error);
+    const d = presented.details as
+      { canCreate?: unknown; item?: unknown; sku?: unknown } | undefined;
+    if (
+      presented.code === 'TRANSFER_LINE_NO_STOCK_LINK' &&
+      d?.canCreate === true &&
+      typeof d.item === 'string' &&
+      typeof d.sku === 'string'
+    ) {
+      missing = { item: d.item, sku: d.sku };
+      return;
+    }
+    error = presented.message;
   }
 
   async function submit(event: SubmitEvent) {
@@ -350,6 +371,21 @@
     </Field.Root>
     {#if touched && !counted && !close}
       <p class="text-sm text-destructive" role="alert">{m.inv_tr_err_nothing_received()}</p>
+    {/if}
+    {#if missing}
+      <Alert tone="warning" class="max-w-2xl">
+        <div class="flex flex-col gap-3" data-transfer-create-missing>
+          <p>{m.inv_tr_create_here_help({ item: missing.item, sku: missing.sku })}</p>
+          <Button
+            size="sm"
+            class="self-start"
+            loading={busy}
+            disabled={!!pending}
+            onclick={() => void send(true)}
+            data-transfer-create-here>{m.inv_tr_create_here()}</Button
+          >
+        </div>
+      </Alert>
     {/if}
     {#if error}<Alert tone="destructive" class="max-w-2xl">{error}</Alert>{/if}
     <div>

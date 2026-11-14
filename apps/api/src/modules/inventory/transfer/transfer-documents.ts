@@ -90,6 +90,28 @@ export function stateLine(code: string | null | undefined): string | null {
 const UNIT_LABEL: Record<string, string> = { pc: 'pcs', g: 'g', ml: 'ml' };
 const trimQty = (q: string) => q.replace(/\.?0+$/, '') || '0';
 
+/**
+ * CQ-24: the pieces on the van, per unit, for the challan's total line:
+ * `12 pcs · 1500 g`, in the order units first appear. Sums thousandths
+ * exactly (quantities are 3 dp strings).
+ */
+export function challanQuantityTotal(
+  lines: ReadonlyArray<{ qtySent: string; baseUnit: string }>,
+): string {
+  const milli = new Map<string, bigint>();
+  for (const l of lines) {
+    const [whole = '0', frac = ''] = l.qtySent.split('.');
+    const m = BigInt(whole) * 1000n + BigInt((frac + '000').slice(0, 3));
+    milli.set(l.baseUnit, (milli.get(l.baseUnit) ?? 0n) + m);
+  }
+  return [...milli]
+    .map(([unit, m]) => {
+      const frac = (m % 1000n).toString().padStart(3, '0');
+      return `${trimQty(`${m / 1000n}.${frac}`)} ${UNIT_LABEL[unit] ?? unit}`;
+    })
+    .join(' · ');
+}
+
 /** The business's postal parts from its `address` JSON. */
 export function addressPartsOf(address: unknown): {
   lines: string[];
@@ -264,14 +286,30 @@ export function transferChallanPdfDoc(input: TransferDocInput) {
         columns: [
           { width: '*', text: '' },
           {
-            width: 220,
-            columns: [
-              { text: `Value of goods (${currency})`, color: INK500 },
+            width: 260,
+            stack: [
               {
-                text: input.value,
-                alignment: 'right',
-                color: INK900,
-                bold: true,
+                columns: [
+                  { text: 'Total quantity', color: INK500 },
+                  {
+                    text: challanQuantityTotal(input.lines),
+                    alignment: 'right',
+                    color: INK900,
+                    bold: true,
+                  },
+                ],
+                margin: [0, 0, 0, 4],
+              },
+              {
+                columns: [
+                  { text: `Value of goods (${currency})`, color: INK500 },
+                  {
+                    text: input.value,
+                    alignment: 'right',
+                    color: INK900,
+                    bold: true,
+                  },
+                ],
               },
             ],
           },
@@ -298,7 +336,28 @@ export function transferChallanPdfDoc(input: TransferDocInput) {
       },
       {
         columns: [
-          { text: 'Received in good condition', fontSize: 8, color: INK500 },
+          {
+            stack: [
+              {
+                text: `RECEIVED BY ${input.consignee.name.toUpperCase()}`,
+                fontSize: 8,
+                color: INK500,
+                characterSpacing: 0.6,
+                margin: [0, 0, 0, 10],
+              },
+              ...['Name', 'Signature', 'Date'].map((k) => ({
+                text: `${k}  ______________________________`,
+                fontSize: 8,
+                color: INK500,
+                margin: [0, 0, 0, 12],
+              })),
+              {
+                text: 'Pieces received ________  Damaged ________  Short ________',
+                fontSize: 8,
+                color: INK500,
+              },
+            ],
+          },
           {
             text: `For ${input.consigner.name}\n\n\nAuthorised signatory`,
             fontSize: 8,

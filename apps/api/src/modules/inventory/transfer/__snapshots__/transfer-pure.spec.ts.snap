@@ -1,0 +1,522 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`transfer documents (RX-09) CQ-24: totals the pieces per unit and leaves a receiver block to sign 1`] = `
+{
+  "content": [
+    {
+      "columns": [
+        {
+          "bold": true,
+          "color": "#111111",
+          "fontSize": 14,
+          "text": "Trendz DC",
+        },
+        {
+          "alignment": "right",
+          "bold": true,
+          "characterSpacing": 1,
+          "color": "#111111",
+          "fontSize": 10,
+          "text": "DELIVERY CHALLAN",
+        },
+      ],
+    },
+    {
+      "canvas": [
+        {
+          "lineColor": "#d4d4d4",
+          "lineWidth": 1,
+          "type": "line",
+          "x1": 0,
+          "x2": 515,
+          "y1": 6,
+          "y2": 6,
+        },
+      ],
+      "margin": [
+        0,
+        6,
+        0,
+        14,
+      ],
+    },
+    {
+      "columnGap": 16,
+      "columns": [
+        {
+          "stack": [
+            {
+              "characterSpacing": 0.6,
+              "color": "#6b6b6b",
+              "fontSize": 8,
+              "text": "CONSIGNER (FROM)",
+            },
+            {
+              "bold": true,
+              "color": "#111111",
+              "margin": [
+                0,
+                4,
+                0,
+                2,
+              ],
+              "text": "Trendz DC",
+            },
+            {
+              "color": "#6b6b6b",
+              "fontSize": 9,
+              "text": "1 Link Rd",
+            },
+            {
+              "color": "#6b6b6b",
+              "fontSize": 9,
+              "text": "GSTIN 27AAACR5055K1Z7",
+            },
+            {
+              "color": "#6b6b6b",
+              "fontSize": 9,
+              "text": "State 27 – Maharashtra",
+            },
+          ],
+        },
+        {
+          "stack": [
+            {
+              "characterSpacing": 0.6,
+              "color": "#6b6b6b",
+              "fontSize": 8,
+              "text": "CONSIGNEE (TO)",
+            },
+            {
+              "bold": true,
+              "color": "#111111",
+              "margin": [
+                0,
+                4,
+                0,
+                2,
+              ],
+              "text": "Trendz Andheri",
+            },
+            {
+              "color": "#6b6b6b",
+              "fontSize": 9,
+              "text": "GSTIN 27AAACR5055K1Z7",
+            },
+            {
+              "color": "#6b6b6b",
+              "fontSize": 9,
+              "text": "State 27 – Maharashtra",
+            },
+          ],
+        },
+        {
+          "stack": [
+            {
+              "columns": [
+                {
+                  "alignment": "right",
+                  "color": "#6b6b6b",
+                  "text": "Challan number",
+                  "width": "*",
+                },
+                {
+                  "bold": true,
+                  "color": "#111111",
+                  "margin": [
+                    8,
+                    0,
+                    0,
+                    0,
+                  ],
+                  "text": "WH2627/T000004",
+                  "width": "auto",
+                },
+              ],
+              "margin": [
+                0,
+                0,
+                0,
+                2,
+              ],
+            },
+            {
+              "columns": [
+                {
+                  "alignment": "right",
+                  "color": "#6b6b6b",
+                  "text": "Challan date",
+                  "width": "*",
+                },
+                {
+                  "bold": true,
+                  "color": "#111111",
+                  "margin": [
+                    8,
+                    0,
+                    0,
+                    0,
+                  ],
+                  "text": "25 Oct 2026",
+                  "width": "auto",
+                },
+              ],
+              "margin": [
+                0,
+                0,
+                0,
+                2,
+              ],
+            },
+            {
+              "columns": [
+                {
+                  "alignment": "right",
+                  "color": "#6b6b6b",
+                  "text": "Place of supply",
+                  "width": "*",
+                },
+                {
+                  "bold": true,
+                  "color": "#111111",
+                  "margin": [
+                    8,
+                    0,
+                    0,
+                    0,
+                  ],
+                  "text": "27 – Maharashtra",
+                  "width": "auto",
+                },
+              ],
+              "margin": [
+                0,
+                0,
+                0,
+                2,
+              ],
+            },
+            {
+              "columns": [
+                {
+                  "alignment": "right",
+                  "color": "#6b6b6b",
+                  "text": "Movement",
+                  "width": "*",
+                },
+                {
+                  "bold": true,
+                  "color": "#111111",
+                  "margin": [
+                    8,
+                    0,
+                    0,
+                    0,
+                  ],
+                  "text": "Branch transfer",
+                  "width": "auto",
+                },
+              ],
+              "margin": [
+                0,
+                0,
+                0,
+                2,
+              ],
+            },
+          ],
+        },
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        18,
+      ],
+    },
+    {
+      "layout": {
+        "hLineColor": [Function],
+        "hLineWidth": [Function],
+        "paddingBottom": [Function],
+        "paddingTop": [Function],
+        "vLineWidth": [Function],
+      },
+      "table": {
+        "body": [
+          [
+            {
+              "bold": true,
+              "color": "#6b6b6b",
+              "fontSize": 8,
+              "text": "#",
+            },
+            {
+              "bold": true,
+              "color": "#6b6b6b",
+              "fontSize": 8,
+              "text": "ITEM",
+            },
+            {
+              "bold": true,
+              "color": "#6b6b6b",
+              "fontSize": 8,
+              "text": "HSN",
+            },
+            {
+              "alignment": "right",
+              "bold": true,
+              "color": "#6b6b6b",
+              "fontSize": 8,
+              "text": "QTY",
+            },
+            {
+              "alignment": "right",
+              "bold": true,
+              "color": "#6b6b6b",
+              "fontSize": 8,
+              "text": "RATE (INR)",
+            },
+            {
+              "alignment": "right",
+              "bold": true,
+              "color": "#6b6b6b",
+              "fontSize": 8,
+              "text": "VALUE (INR)",
+            },
+          ],
+          [
+            {
+              "text": "1",
+            },
+            {
+              "stack": [
+                {
+                  "color": "#111111",
+                  "text": "Kurta · M",
+                },
+                {
+                  "color": "#6b6b6b",
+                  "fontSize": 8,
+                  "text": "KUR-M",
+                },
+              ],
+            },
+            {
+              "text": "6211",
+            },
+            {
+              "alignment": "right",
+              "text": "6 pcs",
+            },
+            {
+              "alignment": "right",
+              "text": "400.00",
+            },
+            {
+              "alignment": "right",
+              "text": "2400.00",
+            },
+          ],
+          [
+            {
+              "text": "2",
+            },
+            {
+              "stack": [
+                {
+                  "color": "#111111",
+                  "text": "Kurta · L",
+                },
+                {
+                  "color": "#6b6b6b",
+                  "fontSize": 8,
+                  "text": "KUR-L",
+                },
+              ],
+            },
+            {
+              "text": "—",
+            },
+            {
+              "alignment": "right",
+              "text": "0 pcs",
+            },
+            {
+              "alignment": "right",
+              "text": "0.00",
+            },
+            {
+              "alignment": "right",
+              "text": "0.00",
+            },
+          ],
+        ],
+        "headerRows": 1,
+        "widths": [
+          14,
+          "*",
+          50,
+          60,
+          60,
+          70,
+        ],
+      },
+    },
+    {
+      "columns": [
+        {
+          "text": "",
+          "width": "*",
+        },
+        {
+          "stack": [
+            {
+              "columns": [
+                {
+                  "color": "#6b6b6b",
+                  "text": "Total quantity",
+                },
+                {
+                  "alignment": "right",
+                  "bold": true,
+                  "color": "#111111",
+                  "text": "6 pcs",
+                },
+              ],
+              "margin": [
+                0,
+                0,
+                0,
+                4,
+              ],
+            },
+            {
+              "columns": [
+                {
+                  "color": "#6b6b6b",
+                  "text": "Value of goods (INR)",
+                },
+                {
+                  "alignment": "right",
+                  "bold": true,
+                  "color": "#111111",
+                  "text": "2400.00",
+                },
+              ],
+            },
+          ],
+          "width": 260,
+        },
+      ],
+      "margin": [
+        0,
+        12,
+        0,
+        0,
+      ],
+    },
+    {
+      "color": "#6b6b6b",
+      "fontSize": 8,
+      "margin": [
+        0,
+        18,
+        0,
+        0,
+      ],
+      "text": "Movement of goods between outlets on the same GST registration (CGST Rule 55). Not a tax invoice; no tax is charged. Values are at cost.",
+    },
+    {
+      "columns": [
+        {
+          "stack": [
+            {
+              "characterSpacing": 0.6,
+              "color": "#6b6b6b",
+              "fontSize": 8,
+              "margin": [
+                0,
+                0,
+                0,
+                10,
+              ],
+              "text": "RECEIVED BY TRENDZ ANDHERI",
+            },
+            {
+              "color": "#6b6b6b",
+              "fontSize": 8,
+              "margin": [
+                0,
+                0,
+                0,
+                12,
+              ],
+              "text": "Name  ______________________________",
+            },
+            {
+              "color": "#6b6b6b",
+              "fontSize": 8,
+              "margin": [
+                0,
+                0,
+                0,
+                12,
+              ],
+              "text": "Signature  ______________________________",
+            },
+            {
+              "color": "#6b6b6b",
+              "fontSize": 8,
+              "margin": [
+                0,
+                0,
+                0,
+                12,
+              ],
+              "text": "Date  ______________________________",
+            },
+            {
+              "color": "#6b6b6b",
+              "fontSize": 8,
+              "text": "Pieces received ________  Damaged ________  Short ________",
+            },
+          ],
+        },
+        {
+          "alignment": "right",
+          "color": "#6b6b6b",
+          "fontSize": 8,
+          "text": "For Trendz DC
+
+
+Authorised signatory",
+        },
+      ],
+      "margin": [
+        0,
+        36,
+        0,
+        0,
+      ],
+    },
+  ],
+  "defaultStyle": {
+    "color": "#333333",
+    "font": "Helvetica",
+    "fontSize": 9.5,
+    "lineHeight": 1.3,
+  },
+  "info": {
+    "creationDate": 2026-10-25T10:00:00.000Z,
+    "title": "Delivery challan WH2627/T000004",
+  },
+  "pageMargins": [
+    40,
+    50,
+    40,
+    50,
+  ],
+  "pageSize": "A4",
+}
+`;

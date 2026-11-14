@@ -3737,7 +3737,19 @@ export const ERROR_CODES = {
     httpStatus: 422,
     area: "inventory",
     description:
-      "RX-09: the destination has no stock item for a line: the product/variant isn't linked to one stock item there, and no stock item has the line's SKU. Link it (or create the stock item with that SKU) and receive again. `details` = {lineId, sku, item}.",
+      "RX-09: the destination has no stock item for a line: the product/variant isn't linked to one stock item there, and no stock item has the line's SKU. Link it (or create the stock item with that SKU) and receive again, or (CQ-24) receive with `createMissing`. `details` = {lineId, sku, item, canCreate}.",
+  },
+  TRANSFER_DEST_UNPLACEABLE: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "CQ-24: a dispatch would strand goods in transit: lines the destination has no usable stock item for (no link, no SKU match; or another unit / untracked). Send with `createAtDestination` (the receiver creates the item on receipt; `missing` lines only) or fix it there. `details` = {outlet, lines: [{lineId, name, sku, reason}], canCreate}.",
+  },
+  TRANSFER_SOURCE_NO_ITEM: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "CQ-24: asking for stock, the sending outlet carries the product neither in its catalog nor as an active stock item with its SKU. `details` = {index, item, sku, outlet}.",
   },
   TRANSFER_UNIT_MISMATCH: {
     httpStatus: 422,

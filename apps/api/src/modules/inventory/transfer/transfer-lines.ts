@@ -1,5 +1,20 @@
 import { UnprocessableEntityException } from '@nestjs/common';
-import { variantLabel } from '@ocopus/domain';
+import {
+  findStockRecipe,
+  stockLinkOf,
+  variantLabel,
+  type StockLinkRecipe,
+} from '@ocopus/domain';
+
+// Placement is pure and shared with the web (CQ-24 `transferReadiness`).
+export {
+  findStockRecipe,
+  placeAtDestination,
+  stockLinkOf,
+  type DestinationLineRef,
+  type DestinationStockItem,
+  type StockLinkRecipe,
+} from '@ocopus/domain';
 
 /**
  * Which stock item a transfer line moves, at each end (RX-09). Pure; the
@@ -18,13 +33,6 @@ import { variantLabel } from '@ocopus/domain';
  * local item, no link there), the stock item with the same SKU is used.
  */
 
-export interface StockLinkRecipe {
-  ownerType: string;
-  menuItemId: string | null;
-  optionId: string | null;
-  lines: Array<{ inventoryItemId: string }>;
-}
-
 export interface TransferCatalogItem {
   id: string;
   name: string;
@@ -35,37 +43,6 @@ export interface TransferCatalogItem {
     values: Record<string, string>;
     sku?: string;
   }>;
-}
-
-/** The single stock item a recipe links to, or null when it isn't exactly one. */
-export function stockLinkOf(
-  recipe: StockLinkRecipe | undefined,
-): string | null {
-  if (!recipe) return null;
-  const ids = [...new Set(recipe.lines.map((l) => l.inventoryItemId))];
-  const [only] = ids;
-  return ids.length === 1 && only ? only : null;
-}
-
-/** The recipe that links (item, variant) to stock, if any. */
-export function findStockRecipe(
-  recipes: readonly StockLinkRecipe[],
-  itemId: string,
-  variantId: string | null,
-): StockLinkRecipe | undefined {
-  return variantId
-    ? recipes.find(
-        (r) =>
-          r.ownerType === 'catalog_option' &&
-          r.menuItemId === itemId &&
-          r.optionId === variantId,
-      )
-    : recipes.find(
-        (r) =>
-          r.ownerType === 'catalog_item' &&
-          r.menuItemId === itemId &&
-          r.optionId === null,
-      );
 }
 
 const HSN = /^(\d{4}|\d{6}|\d{8})$/;
@@ -158,62 +135,6 @@ export function resolveCatalogLines(
       description,
       hsn: hsnOf(item.taxCode),
     });
-  }
-  return out;
-}
-
-/** What the destination knows, to place one line. */
-export interface DestinationLineRef {
-  lineId: string;
-  sku: string;
-  name: string;
-  catalogItemId: string | null;
-  variantId: string | null;
-  /** Set by an earlier receive: kept, never re-resolved. */
-  toItemId: string | null;
-}
-
-export interface DestinationStockItem {
-  id: string;
-  sku: string;
-  baseUnit: string;
-  isActive: boolean;
-  trackStock: boolean;
-}
-
-/**
- * The destination's stock item for each line: an earlier receive's choice;
- * else the variant's stock link there; else the active stock item with the
- * same SKU (case-insensitive). Null when none: the caller refuses with
- * `TRANSFER_LINE_NO_STOCK_LINK`.
- */
-export function placeAtDestination(
-  lines: readonly DestinationLineRef[],
-  recipes: readonly StockLinkRecipe[],
-  items: readonly DestinationStockItem[],
-): Map<string, string | null> {
-  const byId = new Map(items.map((i) => [i.id, i]));
-  const bySku = new Map<string, DestinationStockItem>();
-  for (const i of items) {
-    if (!i.isActive) continue;
-    const key = i.sku.trim().toLowerCase();
-    if (key && !bySku.has(key)) bySku.set(key, i);
-  }
-  const out = new Map<string, string | null>();
-  for (const l of lines) {
-    if (l.toItemId) {
-      out.set(l.lineId, l.toItemId);
-      continue;
-    }
-    let id: string | null = null;
-    if (l.catalogItemId) {
-      const linked = stockLinkOf(
-        findStockRecipe(recipes, l.catalogItemId, l.variantId),
-      );
-      if (linked && byId.get(linked)?.isActive) id = linked;
-    }
-    if (!id) id = bySku.get(l.sku.trim().toLowerCase())?.id ?? null;
-    out.set(l.lineId, id);
   }
   return out;
 }

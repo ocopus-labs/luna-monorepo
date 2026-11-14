@@ -4294,6 +4294,7 @@ export const zDispatchTransferLineDto = z.object({
 });
 
 export const zDispatchTransferDto = z.object({
+    createAtDestination: z.boolean().optional(),
     idempotencyKey: z.string().max(100),
     lines: z.array(zDispatchTransferLineDto).optional()
 });
@@ -13203,6 +13204,7 @@ export const zReceiveTransferLineDto = z.object({
 
 export const zReceiveTransferDto = z.object({
     close: z.boolean().optional(),
+    createMissing: z.boolean().optional(),
     idempotencyKey: z.string().max(100),
     lines: z.array(zReceiveTransferLineDto),
     note: z.string().optional()
@@ -17379,6 +17381,20 @@ export const zTransferActionDto = z.object({
     idempotencyKey: z.string().max(100)
 });
 
+export const zTransferBlockedPartnerDto = z.object({
+    fixHere: z.boolean(),
+    id: z.string(),
+    kind: z.enum(['store', 'warehouse']),
+    name: z.string(),
+    reason: z.enum([
+        'needs_gstin',
+        'needs_sale',
+        'inactive',
+        'uncovered',
+        'feature_off'
+    ])
+});
+
 export const zTransferBusinessDto = z.object({
     name: z.string(),
     type: z.string()
@@ -17474,6 +17490,7 @@ export const zTransferLineDto = z.object({
     igst: z.string().nullable(),
     lineNo: z.number(),
     name: z.string(),
+    onHand: z.string().nullable(),
     qtyDamaged: z.string(),
     qtyExcess: z.string(),
     qtyReceived: z.string(),
@@ -17517,6 +17534,7 @@ export const zTransferPartnerDto = z.object({
 });
 
 export const zTransferPartnersResponseDto = z.object({
+    blocked: z.array(zTransferBlockedPartnerDto),
     partners: z.array(zTransferPartnerDto)
 });
 
@@ -17575,11 +17593,6 @@ export const zStockTransferListResponseDto = z.object({
     transfers: z.array(zStockTransferDto)
 });
 
-export const zStockTransferResponseDto = z.object({
-    idempotentReplay: z.boolean().optional(),
-    transfer: zStockTransferDto
-});
-
 export const zTransferStartedDto = z.object({
     code: z.string(),
     expiresAt: z.iso.datetime(),
@@ -17588,6 +17601,23 @@ export const zTransferStartedDto = z.object({
 
 export const zTransferStartedResponseDto = z.object({
     transfer: zTransferStartedDto
+});
+
+export const zTransferUnreadyLineDto = z.object({
+    lineId: z.string(),
+    name: z.string(),
+    reason: z.enum([
+        'missing',
+        'unit_mismatch',
+        'not_tracked'
+    ]),
+    sku: z.string()
+});
+
+export const zStockTransferResponseDto = z.object({
+    idempotentReplay: z.boolean().optional(),
+    transfer: zStockTransferDto,
+    unplaceable: z.array(zTransferUnreadyLineDto).optional()
 });
 
 export const zTrendValuesDto = z.object({
