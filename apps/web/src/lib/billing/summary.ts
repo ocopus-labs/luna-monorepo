@@ -12,6 +12,7 @@ import {
 } from '@ocopus/client-core';
 import { METRIC_COPY, billingDate, gstSuffix, paise, planPrice } from './copy';
 import { planBlurb, tierFeatures } from './plan-features';
+import { fallbackPlan, freeUntil } from './plan-end';
 import { m } from '@ocopus/i18n/messages';
 
 /**
@@ -196,6 +197,60 @@ function checkoutNote(b: BusinessBilling, now = Date.now()): string {
   return m.billing_checkout_note();
 }
 
+/** The marked card's badge: on trial, granted, free until, or current. */
+function choiceBadge(b: BusinessBilling, granted: boolean): string {
+  if (b.entitled === 'trial') return m.billing_badge_on_trial();
+  if (granted) return m.billing_badge_granted();
+  if (b.entitled === 'comp') {
+    // CQ-28 (VE-22): "Your plan · free until …", even on a contact-sales plan.
+    return b.compUntil
+      ? m.billing_badge_yours_free_until({ date: billingDate(b.compUntil) })
+      : m.billing_badge_free_now();
+  }
+  return m.billing_badge_current();
+}
+
+/** The card of the plan held free right now (a comp, or a grant). */
+function isHeldPlan(b: BusinessBilling, plan: Plan, granted: boolean): boolean {
+  const held = granted || b.entitled === 'comp';
+  return held && plan.slug === b.plan.slug;
+}
+
+/**
+ * CQ-28: the held plan's own note: when it ends and where the business goes,
+ * as the comp-ending emails say it.
+ */
+function heldNote(b: BusinessBilling, plans: readonly Plan[]): string {
+  const until = freeUntil(b);
+  if (!until) return m.billing_choice_yours_no_charge();
+  const to = fallbackPlan(b, plans)?.name ?? m.billing_price_free();
+  return m.billing_choice_yours_until({ date: billingDate(until), plan: to });
+}
+
+/** The note under a card whose action is "current". */
+function currentNote(
+  b: BusinessBilling,
+  plan: Plan,
+  plans: readonly Plan[],
+  s: { granted: boolean; provisional: boolean; provisionalAt: string | null },
+): string {
+  if (isHeldPlan(b, plan, s.granted)) return heldNote(b, plans);
+  if (s.granted) {
+    return b.grantsValidUntil
+      ? m.billing_choice_own_plan_granted_until({
+          plan: b.plan.displayName,
+          date: billingDate(b.grantsValidUntil),
+        })
+      : m.billing_choice_own_plan_granted({ plan: b.plan.displayName });
+  }
+  if (s.provisional) {
+    return s.provisionalAt
+      ? m.billing_choice_where_goes_after({ date: billingDate(s.provisionalAt) })
+      : m.billing_choice_where_goes();
+  }
+  return m.billing_choice_on_plan();
+}
+
 /** What one plan card offers this business, in words (pa22, §4). */
 export function planChoice(b: BusinessBilling, plan: Plan, plans: readonly Plan[]): PlanChoice {
   const action = businessPlanAction(b, plan, plans);
@@ -217,18 +272,7 @@ export function planChoice(b: BusinessBilling, plan: Plan, plans: readonly Plan[
   let note: string | null = null;
   switch (action.kind) {
     case 'current':
-      note = granted
-        ? b.grantsValidUntil
-          ? m.billing_choice_own_plan_granted_until({
-              plan: b.plan.displayName,
-              date: billingDate(b.grantsValidUntil),
-            })
-          : m.billing_choice_own_plan_granted({ plan: b.plan.displayName })
-        : provisional
-          ? provisionalAt
-            ? m.billing_choice_where_goes_after({ date: billingDate(provisionalAt) })
-            : m.billing_choice_where_goes()
-          : m.billing_choice_on_plan();
+      note = currentNote(b, plan, plans, { granted, provisional, provisionalAt });
       break;
     case 'checkout':
       label =
@@ -278,15 +322,7 @@ export function planChoice(b: BusinessBilling, plan: Plan, plans: readonly Plan[
   return {
     action,
     marked,
-    badge: marked
-      ? b.entitled === 'trial'
-        ? m.billing_badge_on_trial()
-        : granted
-          ? m.billing_badge_granted()
-          : b.entitled === 'comp'
-            ? m.billing_badge_free_now()
-            : m.billing_badge_current()
-      : null,
+    badge: marked ? choiceBadge(b, granted) : null,
     label,
     note,
   };

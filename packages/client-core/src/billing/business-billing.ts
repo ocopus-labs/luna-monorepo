@@ -476,6 +476,18 @@ export type BusinessPlanAction =
   | { readonly kind: 'soon' }
   | { readonly kind: 'blocked'; readonly reason: string };
 
+/** On a plan through a comp or a grant, with no subscription paying for it. */
+function heldFree(
+  b: Pick<BusinessBilling, 'entitled'> & Partial<Pick<BusinessBilling, 'grantedTier'>>,
+): boolean {
+  return b.entitled === 'comp' || isGrantedPlan(b);
+}
+
+/** A plan this page can check out: priced self-serve and on sale. */
+function selfServe(target: Pick<Plan, 'contactSales' | 'purchasable'>): boolean {
+  return !target.contactSales && target.purchasable !== false;
+}
+
 /**
  * What choosing `target` means for this business (§4). Checkout only from
  * Free, trial or comp; a paid business changes in place; past due and a
@@ -496,7 +508,7 @@ export function businessPlanAction(
     | 'pendingPlanEffectiveAt'
     | 'canManage'
   > &
-    Partial<Pick<BusinessBilling, 'gateway' | 'razorpay'>>,
+    Partial<Pick<BusinessBilling, 'gateway' | 'razorpay' | 'grantedTier'>>,
   target: Plan,
   /** The plan list, for the billed plan's price (upgrade vs downgrade). */
   plans: readonly Plan[],
@@ -504,6 +516,11 @@ export function businessPlanAction(
   const current = b.hasPaidSubscription ? b.billedPlan : b.plan;
   const paid = b.hasPaidSubscription && b.entitled !== 'free';
   if (target.slug === current.slug && (paid || isFreePlan(target))) return { kind: 'current' };
+  // CQ-28: a plan held free (comp or grant) that can't be bought here
+  // (Enterprise, `contactSales`) is this business's plan, not "Talk to us".
+  if (!paid && target.slug === b.plan.slug && heldFree(b) && !selfServe(target)) {
+    return { kind: 'current' };
+  }
   if (!b.canManage) return { kind: 'blocked', reason: m.billing_cc_blocked_owner_only() };
   // AutoPay already approved for a later start (trial conversion, D5).
   if (b.razorpay?.checkout?.state === 'authorized') {

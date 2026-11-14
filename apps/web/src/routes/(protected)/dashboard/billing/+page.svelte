@@ -51,7 +51,9 @@
     `${tenantBase(row.type, row.slug)}/settings/billing`;
 
   let moveOpen = $state(false);
-  const trial = $derived(account.data ? trialLine(account.data.trial) : null);
+  const trial = $derived(
+    account.data ? trialLine(account.data.trial, account.data.businesses) : null,
+  );
   const migration = $derived(account.data?.migration ?? null);
 
   type BillingRow = NonNullable<typeof account.data>['businesses'][number];
@@ -78,7 +80,8 @@
             header: m.billing_dash_col_renews(),
             enableSorting: false,
             meta: { label: m.billing_dash_col_renews() },
-            cell: ({ row }: { row: { original: BillingRow } }) => renderSnippet(renewsCell, row.original),
+            cell: ({ row }: { row: { original: BillingRow } }) =>
+              renderSnippet(renewsCell, row.original),
           } satisfies ColumnDef<BillingRow>,
         ]
       : []),
@@ -107,7 +110,10 @@
 
 {#snippet nameCell(row: BillingRow)}
   {@const view = accountRowView(row)}
-  <a href={manageHref(row)} class="flex min-h-11 min-w-0 items-center gap-3 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-ring">
+  <a
+    href={manageHref(row)}
+    class="flex min-h-11 min-w-0 items-center gap-3 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-ring"
+  >
     <span
       class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground"
       aria-hidden="true"><Icon name={view.icon} size={20} /></span
@@ -145,7 +151,6 @@
     <span class="text-sm text-muted-foreground" title={m.billing_dash_no_renewal()}>—</span>
   {/if}
 {/snippet}
-
 
 <svelte:head><title>{m.billing_page_title()} · {env.PUBLIC_APP_NAME}</title></svelte:head>
 

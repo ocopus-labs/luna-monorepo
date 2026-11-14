@@ -398,8 +398,10 @@ export class BusinessBillingService {
       /^[1-9]\d{5}$/.test(address.postalCode)
         ? address.postalCode
         : null;
+    // The registered legal name ("… Hospitality LLP"), as e-invoices use it;
+    // the trade name only when tax settings have none (CQ-28, RE-9).
     return {
-      legalName: business.name,
+      legalName: text(tax.legalName, 120) ?? business.name,
       gstin,
       stateCode: state?.gstCode ?? (gstin ? gstin.slice(0, 2) : null),
       addressLine1: text(address.street, 200),

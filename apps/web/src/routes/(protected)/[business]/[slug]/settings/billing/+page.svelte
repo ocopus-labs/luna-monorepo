@@ -48,6 +48,7 @@
   import BillingHelp from '$lib/billing/BillingHelp.svelte';
   import InvoiceList from '$lib/billing/InvoiceList.svelte';
   import PlanCards from '$lib/billing/PlanCards.svelte';
+  import PlanEndChanges from '$lib/billing/PlanEndChanges.svelte';
   import PlanSummary from '$lib/billing/PlanSummary.svelte';
   import UsageMeters from '$lib/billing/UsageMeters.svelte';
   import { METRIC_COPY, billingDate } from '$lib/billing/copy';
@@ -446,6 +447,11 @@
           {/if}
         {/snippet}
       </PlanSummary>
+      <PlanEndChanges
+        billing={current}
+        plans={catalog.data?.plans ?? null}
+        businessType={ws.type}
+      />
       {#if autopayCheckout?.state === 'authorized'}
         <Alert tone="success" title={m.billing_page_autopay_approved()}>
           {autopayCheckout.firstChargeAt
