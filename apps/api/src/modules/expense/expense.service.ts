@@ -33,6 +33,8 @@ import {
   approvalColumns,
   approvalContext,
   decideApproval,
+  paidColumns,
+  paidOnCreate,
 } from './expense-approval';
 import {
   businessFinanceContext,
@@ -372,30 +374,16 @@ export class ExpenseService {
       await this.assertUsableCategory(tx, businessId, dto.categoryId);
       const who = await approvalContext(tx, businessId, userId, actorRole);
       const decision = decideApproval(who.role, who.otherApprovers);
+      // CQ-30: "already paid" only where mark-paid itself is allowed.
+      const paid = dto.paid === true;
+      if (paid) paidOnCreate(who.role, decision, dto.paymentMethod);
+      const now = new Date();
       const expense = await tx.expense.create({
         data: {
-          businessId,
-          categoryId: dto.categoryId,
-          title: dto.title.trim(),
-          description: dto.description,
-          amount: new Prisma.Decimal(dto.amount).toDecimalPlaces(2),
-          // Always the business's currency (BE-FIN-32): totals are per currency.
-          currency,
-          expenseDate: dateFromKey(dto.expenseDate),
-          paymentMethod: dto.paymentMethod,
-          vendorName: dto.vendorName,
-          vendorContact: dto.vendorContact,
-          receiptUrl: dto.receiptUrl,
-          receiptNumber: dto.receiptNumber,
-          taxAmount:
-            dto.taxAmount === undefined
-              ? undefined
-              : new Prisma.Decimal(dto.taxAmount).toDecimalPlaces(2),
-          taxPercentage: dto.taxPercentage,
+          ...this.newExpenseData(businessId, dto, currency),
           ...recurrence,
-          tags: dto.tags || [],
-          notes: dto.notes,
-          ...approvalColumns(decision, userId, new Date()),
+          ...approvalColumns(decision, userId, now),
+          ...(paid ? paidColumns(userId, now) : {}),
           createdBy: userId,
         },
         include: EXPENSE_INCLUDE,
@@ -427,6 +415,8 @@ export class ExpenseService {
         },
         context,
       );
+      if (paid)
+        await this.auditPaid(tx, expense, { businessId, userId, context });
 
       return toExpenseRow(expense);
     });
@@ -989,24 +979,10 @@ export class ExpenseService {
       this.assertExpectedVersion(expense, expectedUpdatedAt);
 
       const updated = await this.conditionalUpdate(tx, businessId, expense, {
-        status: EXPENSE_STATUSES.PAID,
-        paidBy: userId,
-        paidAt: new Date(),
+        ...paidColumns(userId, new Date()),
         ...(notes ? { notes } : {}),
       });
-      await this.audit(
-        tx,
-        businessId,
-        userId,
-        'MARK_PAID',
-        'expense',
-        id,
-        {
-          title: expense.title,
-          amount: expense.amount.toFixed(2),
-        },
-        context,
-      );
+      await this.auditPaid(tx, expense, { businessId, userId, context });
       return toExpenseRow(updated);
     });
   }
@@ -1215,6 +1191,58 @@ export class ExpenseService {
       cursor = page[page.length - 1].id;
     }
     return { rows, range, timeZone };
+  }
+
+  /** The columns a new expense takes from its form (BE-FIN-32: business currency). */
+  private newExpenseData(
+    businessId: string,
+    dto: CreateExpenseDto,
+    currency: string,
+  ): Omit<Prisma.ExpenseUncheckedCreateInput, 'createdBy'> {
+    return {
+      businessId,
+      categoryId: dto.categoryId,
+      title: dto.title.trim(),
+      description: dto.description,
+      amount: new Prisma.Decimal(dto.amount).toDecimalPlaces(2),
+      currency,
+      expenseDate: dateFromKey(dto.expenseDate),
+      paymentMethod: dto.paymentMethod,
+      vendorName: dto.vendorName,
+      vendorContact: dto.vendorContact,
+      receiptUrl: dto.receiptUrl,
+      receiptNumber: dto.receiptNumber,
+      taxAmount:
+        dto.taxAmount === undefined
+          ? undefined
+          : new Prisma.Decimal(dto.taxAmount).toDecimalPlaces(2),
+      taxPercentage: dto.taxPercentage,
+      tags: dto.tags || [],
+      notes: dto.notes,
+    };
+  }
+
+  /**
+   * The audit row of a payment, shared by mark-paid and an expense added as
+   * already paid (CQ-30). The books follow from the row's status through the
+   * caller's `touchAccounting` re-arm (RX-28), the same in both paths.
+   */
+  private auditPaid(
+    tx: Tx,
+    expense: { id: string; title: string; amount: Prisma.Decimal },
+    by: { businessId: string; userId: string; context?: AuditContext },
+  ): Promise<void> {
+    const { businessId, userId, context } = by;
+    return this.audit(
+      tx,
+      businessId,
+      userId,
+      'MARK_PAID',
+      'expense',
+      expense.id,
+      { title: expense.title, amount: expense.amount.toFixed(2) },
+      context,
+    );
   }
 
   private async audit(

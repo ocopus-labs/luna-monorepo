@@ -131,4 +131,13 @@ export class CreateExpenseDto {
   @IsOptional()
   @MaxLength(500)
   notes?: string;
+
+  /**
+   * CQ-30: the money has already gone out (by `paymentMethod`), so save it
+   * paid. Owners only, as mark-paid; anyone else gets 403
+   * `EXPENSE_PAID_NOT_ALLOWED`. Absent or false: approved or pending as before.
+   */
+  @IsBoolean()
+  @IsOptional()
+  paid?: boolean;
 }

@@ -1,6 +1,8 @@
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   EXPENSE_APPROVER_ROLES,
+  EXPENSE_SELF_APPROVING_ROLES,
   EXPENSE_STATUSES,
   expensePendingApprover,
   type ExpensePendingApprover,
@@ -67,6 +69,45 @@ export function approvalColumns(
         approvedAt: null,
         rejectionReason: null,
       };
+}
+
+/** The columns of a payment: mark-paid and "already paid" on create (CQ-30). */
+export function paidColumns(
+  userId: string,
+  now: Date,
+): Pick<Prisma.ExpenseUncheckedCreateInput, 'status' | 'paidBy' | 'paidAt'> {
+  return { status: EXPENSE_STATUSES.PAID, paidBy: userId, paidAt: now };
+}
+
+/**
+ * May an expense be saved as already paid (CQ-30)? Exactly when mark-paid
+ * would be allowed on it straight after: the author is an owner (mark-paid
+ * is owner-only, `EXPENSE_OWNER_ROLES` on the controller) and the expense is
+ * approved as it is added (D8). A manager's auto-approved expense still
+ * can't be marked paid by them, so it can't be added paid either. The
+ * payment method is where the money came from (Cash, UPI, …): required.
+ */
+export function paidOnCreate(
+  role: string | null | undefined,
+  decision: ApprovalDecision,
+  paymentMethod: string | null | undefined,
+): void {
+  const owner = (EXPENSE_SELF_APPROVING_ROLES as readonly string[]).includes(
+    role ?? '',
+  );
+  if (!owner || decision.status !== EXPENSE_STATUSES.APPROVED) {
+    throw new ForbiddenException({
+      code: 'EXPENSE_PAID_NOT_ALLOWED',
+      message:
+        'Only an owner can record an expense as already paid. Add it, and an owner marks it paid.',
+    });
+  }
+  if (!paymentMethod) {
+    throw new BadRequestException({
+      code: 'EXPENSE_PAYMENT_METHOD_REQUIRED',
+      message: 'Choose how this expense was paid.',
+    });
+  }
 }
 
 type Db = {

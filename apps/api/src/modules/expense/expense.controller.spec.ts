@@ -7,6 +7,7 @@ jest.mock('./expense.service', () => ({
 import 'reflect-metadata';
 import { ExpenseController } from './expense.controller';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import { EXPENSE_SELF_APPROVING_ROLES } from '@ocopus/domain';
 
 const rolesOf = (handler: keyof ExpenseController): string[] | undefined => {
   const fn = ExpenseController.prototype[handler] as unknown as object;
@@ -162,5 +163,28 @@ describe('ExpenseController: STAFF read only their own expenses', () => {
     await expect(
       controller.findById('b-1', 'e-1', session, reqAs(USER_ROLES.MANAGER)),
     ).resolves.toEqual({ expense: other });
+  });
+});
+
+describe('ExpenseController: an expense added as already paid (CQ-30)', () => {
+  it('who may add it paid is exactly who may mark paid', () => {
+    expect([...(rolesOf('markAsPaid') ?? [])].sort()).toEqual(
+      [...EXPENSE_SELF_APPROVING_ROLES].sort(),
+    );
+  });
+
+  it('forwards the caller’s role and says it was paid', async () => {
+    const service = {
+      create: jest.fn().mockResolvedValue({ id: 'e-1', status: 'paid' }),
+    };
+    const controller = new ExpenseController(service as never);
+    const res = await controller.create(
+      'b-1',
+      { paid: true } as never,
+      { user: { id: 'u-owner' } } as never,
+      { businessUser: { role: 'restaurant_owner' } } as never,
+    );
+    expect(service.create.mock.calls[0][4]).toBe('restaurant_owner');
+    expect(res.message).toBe('Expense added and paid');
   });
 });

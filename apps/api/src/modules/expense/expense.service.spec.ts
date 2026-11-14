@@ -1,6 +1,15 @@
 import { Prisma } from '@prisma/client';
-import { ExpenseService } from './expense.service';
 import { foldExpenseSummary, toMinor } from './expense-summary';
+
+import {
+  type Row,
+  D,
+  dec,
+  makeDb,
+  seed,
+  service,
+  codeOf,
+} from '../../../test/helpers/fake-expense-db';
 
 /**
  * Expense money path (finance-brief phase B): BE-FIN-05 (calendar-date
@@ -12,247 +21,6 @@ import { foldExpenseSummary, toMinor } from './expense-summary';
  * honour their `where` (status, updatedAt), so a lost race really leaves the
  * row as the winner wrote it.
  */
-
-type Row = Record<string, any>;
-
-const D = (key: string) => new Date(`${key}T00:00:00.000Z`);
-const dec = (v: string | number) => new Prisma.Decimal(v);
-
-function matchValue(actual: any, expected: any): boolean {
-  if (expected instanceof Date) {
-    return actual instanceof Date && actual.getTime() === expected.getTime();
-  }
-  if (expected && typeof expected === 'object' && !Array.isArray(expected)) {
-    return Object.entries(expected).every(([op, v]: [string, any]) => {
-      switch (op) {
-        case 'not':
-          return !matchValue(actual, v);
-        case 'in':
-          return (v as unknown[]).includes(actual);
-        case 'gte':
-          return actual >= v;
-        case 'lte':
-          return actual <= v;
-        case 'gt':
-          return actual > v;
-        case 'lt':
-          return actual < v;
-        default:
-          return false;
-      }
-    });
-  }
-  return actual === expected;
-}
-
-const matches = (row: Row, where: Row = {}) =>
-  Object.entries(where).every(([k, v]) => matchValue(row[k], v));
-
-const ROLES: Record<string, string> = {
-  'u-asha': 'staff',
-  'u-ravi': 'manager',
-  'u-priya': 'manager',
-  'u-owner': 'restaurant_owner',
-};
-
-function makeDb(opts: { currency?: string; approvers?: number } = {}) {
-  const expenses: Row[] = [];
-  const categories: Row[] = [
-    {
-      id: 'cat-rent',
-      businessId: 'r-1',
-      name: 'Rent',
-      color: 'chart-1',
-      isActive: true,
-    },
-    {
-      id: 'cat-food',
-      businessId: 'r-1',
-      name: 'Groceries',
-      color: 'chart-2',
-      isActive: true,
-    },
-    {
-      id: 'cat-old',
-      businessId: 'r-1',
-      name: 'Old',
-      color: 'chart-3',
-      isActive: false,
-    },
-    {
-      id: 'cat-other-biz',
-      businessId: 'r-2',
-      name: 'Theirs',
-      color: 'chart-4',
-      isActive: true,
-    },
-  ];
-  const audits: Row[] = [];
-  let clock = Date.parse('2026-10-08T10:00:00.000Z');
-  const tick = () => new Date((clock += 1000));
-  let seq = 0;
-  const withRefs = (e: Row) => ({
-    ...e,
-    category: categories.find((c) => c.id === e.categoryId) ?? null,
-    creator: { id: e.createdBy, name: `Name ${e.createdBy}` },
-    approver: e.approvedBy
-      ? { id: e.approvedBy, name: `Name ${e.approvedBy}` }
-      : null,
-    payer: e.paidBy ? { id: e.paidBy, name: `Name ${e.paidBy}` } : null,
-  });
-
-  const groupBy = ({ by, where, _sum, _count }: any) => {
-    const groups = new Map<string, Row>();
-    for (const e of expenses.filter((r) => matches(r, where))) {
-      const key = by
-        .map((k: string) =>
-          String(e[k] instanceof Date ? e[k].toISOString() : e[k]),
-        )
-        .join('|');
-      const g =
-        groups.get(key) ??
-        Object.fromEntries([
-          ...by.map((k: string) => [k, e[k]]),
-          ['_sum', { amount: _sum ? dec(0) : undefined }],
-          ['_count', { _all: 0 }],
-        ]);
-      if (_sum) g._sum.amount = g._sum.amount.add(e.amount);
-      if (_count) g._count._all += 1;
-      groups.set(key, g);
-    }
-    return Promise.resolve([...groups.values()]);
-  };
-
-  const db: any = {
-    expenses,
-    audits,
-    business: {
-      findUnique: jest.fn().mockResolvedValue({
-        timezone: 'Asia/Kolkata',
-        currency: opts.currency ?? 'INR',
-      }),
-    },
-    businessUser: {
-      // Other active direct approvers besides the author.
-      count: jest.fn().mockResolvedValue(opts.approvers ?? 3),
-      findFirst: jest.fn(({ where }: any) =>
-        Promise.resolve(
-          ROLES[where.userId] ? { role: ROLES[where.userId] } : null,
-        ),
-      ),
-    },
-    auditLog: {
-      findFirst: jest.fn(({ where }: any) =>
-        Promise.resolve(audits.find((a) => matches(a, where)) ?? null),
-      ),
-      create: jest.fn(({ data }: any) => {
-        audits.push(data);
-        return Promise.resolve(data);
-      }),
-    },
-    expenseCategory: {
-      findFirst: jest.fn(({ where }: any) =>
-        Promise.resolve(categories.find((c) => matches(c, where)) ?? null),
-      ),
-      findMany: jest.fn(({ where }: any) =>
-        Promise.resolve(categories.filter((c) => matches(c, where))),
-      ),
-    },
-    expense: {
-      create: jest.fn(({ data }: any) => {
-        const now = tick();
-        const row = {
-          id: `e-${++seq}`,
-          recurringSourceId: null,
-          approvedBy: null,
-          approvedAt: null,
-          paidBy: null,
-          paidAt: null,
-          rejectionReason: null,
-          createdAt: now,
-          updatedAt: now,
-          ...data,
-        };
-        expenses.push(row);
-        return Promise.resolve(withRefs(row));
-      }),
-      findFirst: jest.fn(({ where }: any) => {
-        const row = expenses.find((r) => matches(r, where));
-        return Promise.resolve(row ? withRefs({ ...row }) : null);
-      }),
-      findFirstOrThrow: jest.fn(),
-      findMany: jest.fn(({ where, take }: any) =>
-        Promise.resolve(
-          expenses
-            .filter((r) => matches(r, where))
-            .slice(0, take ?? undefined)
-            .map(withRefs),
-        ),
-      ),
-      count: jest.fn(({ where }: any) =>
-        Promise.resolve(expenses.filter((r) => matches(r, where)).length),
-      ),
-      updateMany: jest.fn(({ where, data }: any) => {
-        const hit = expenses.filter((r) => matches(r, where));
-        for (const r of hit) Object.assign(r, data, { updatedAt: tick() });
-        return Promise.resolve({ count: hit.length });
-      }),
-      deleteMany: jest.fn(({ where }: any) => {
-        const before = expenses.length;
-        for (let i = expenses.length - 1; i >= 0; i--) {
-          if (matches(expenses[i], where)) expenses.splice(i, 1);
-        }
-        return Promise.resolve({ count: before - expenses.length });
-      }),
-      groupBy: jest.fn(groupBy),
-    },
-    $transaction: jest.fn((cb: any) => cb(db)),
-  };
-  return db;
-}
-
-function seed(db: any, row: Partial<Row>): Row {
-  const now = new Date('2026-10-08T09:00:00.000Z');
-  const r: Row = {
-    id: row.id ?? `seed-${db.expenses.length + 1}`,
-    businessId: 'r-1',
-    categoryId: 'cat-rent',
-    title: 'Rent',
-    description: null,
-    amount: dec(1000),
-    currency: 'INR',
-    expenseDate: D('2026-10-03'),
-    paymentMethod: 'bank_transfer',
-    vendorName: null,
-    vendorContact: null,
-    receiptUrl: null,
-    receiptNumber: null,
-    taxAmount: null,
-    taxPercentage: null,
-    isRecurring: false,
-    recurringFrequency: null,
-    recurringEndDate: null,
-    recurringSourceId: null,
-    tags: [],
-    status: 'pending',
-    approvedBy: null,
-    approvedAt: null,
-    rejectionReason: null,
-    pendingApprover: 'manager_or_owner',
-    paidBy: null,
-    paidAt: null,
-    notes: null,
-    createdBy: 'u-asha',
-    createdAt: now,
-    updatedAt: now,
-    ...row,
-  };
-  db.expenses.push(r);
-  return r;
-}
-
-const service = (db: any) => new ExpenseService(db);
-const codeOf = (e: any) => e?.getResponse?.()?.code;
 
 describe('ExpenseService.getSummary (BE-FIN-08, -05)', () => {
   it('rejected spend never counts in the total, categories or months', async () => {
@@ -1068,7 +836,11 @@ describe('ExpenseService and a closed month (RX-45 hard lock)', () => {
     expect(String(db.$executeRaw.mock.calls[0][0].sql)).toContain(
       'pg_advisory_xact_lock_shared',
     );
-    await service(db).create('r-1', { ...base, expenseDate: '2026-10-01' }, 'u-owner');
+    await service(db).create(
+      'r-1',
+      { ...base, expenseDate: '2026-10-01' },
+      'u-owner',
+    );
     expect(db.expenses).toHaveLength(1);
   });
 
@@ -1077,7 +849,11 @@ describe('ExpenseService and a closed month (RX-45 hard lock)', () => {
     seed(db, { id: 'old', expenseDate: D('2026-09-20') });
     seed(db, { id: 'new', expenseDate: D('2026-10-05') });
     expect(
-      codeOf(await service(db).update('r-1', 'old', { amount: 5 }, 'u-owner').catch((e: unknown) => e)),
+      codeOf(
+        await service(db)
+          .update('r-1', 'old', { amount: 5 }, 'u-owner')
+          .catch((e: unknown) => e),
+      ),
     ).toBe('PERIOD_CLOSED');
     expect(
       codeOf(
@@ -1086,8 +862,12 @@ describe('ExpenseService and a closed month (RX-45 hard lock)', () => {
           .catch((e: unknown) => e),
       ),
     ).toBe('PERIOD_CLOSED');
-    expect(db.expenses.find((e: any) => e.id === 'old').amount.toFixed(2)).toBe('1000.00');
+    expect(db.expenses.find((e: any) => e.id === 'old').amount.toFixed(2)).toBe(
+      '1000.00',
+    );
     await service(db).update('r-1', 'new', { amount: 7 }, 'u-owner');
-    expect(db.expenses.find((e: any) => e.id === 'new').amount.toFixed(2)).toBe('7.00');
+    expect(db.expenses.find((e: any) => e.id === 'new').amount.toFixed(2)).toBe(
+      '7.00',
+    );
   });
 });

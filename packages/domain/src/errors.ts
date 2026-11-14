@@ -2329,6 +2329,18 @@ export const ERROR_CODES = {
     description:
       "The repeat settings are invalid: a repeating expense needs a frequency, its end date must be on or after the expense date, and only a repeating, non-rejected expense can have its repeat changed.",
   },
+  EXPENSE_PAID_NOT_ALLOWED: {
+    httpStatus: 403,
+    area: "finance",
+    description:
+      "Only an owner may add an expense as already paid (`paid: true`), the same people who may mark one paid (CQ-30). Add it without `paid` and an owner marks it paid.",
+  },
+  EXPENSE_PAYMENT_METHOD_REQUIRED: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "An expense added as already paid needs its payment method (where the money came from: cash, UPI, …), which the books credit (CQ-30).",
+  },
   EXPENSE_CATEGORY_INACTIVE: {
     httpStatus: 400,
     area: "finance",

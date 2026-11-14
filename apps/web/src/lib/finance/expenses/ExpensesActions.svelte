@@ -138,6 +138,7 @@
     {defaultDate}
     {today}
     role={p.role}
+    canMarkPaid={!!access.markPaid}
     expense={editing}
     onSaved={saved}
     onConflict={() => {

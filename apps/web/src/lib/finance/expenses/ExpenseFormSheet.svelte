@@ -35,6 +35,11 @@
    * defaults to the viewed day; the amount is a `MoneyInput` sent as a 2 dp
    * decimal; "Repeats" is collapsed until switched on. The server re-checks
    * every rule (calendar date, end ≥ date, active category).
+   *
+   * CQ-30: an owner adding an expense can save it "Already paid" (on by
+   * default, the payment method is already picked; picking another method
+   * turns it back on). Only shown to whoever may mark expenses paid and is
+   * saving it approved; the server re-checks both.
    */
   interface Props {
     open: boolean;
@@ -47,6 +52,8 @@
     today: string;
     /** The caller's business role: who approves what they save (D8). */
     role: string;
+    /** May mark expenses paid (owners): offers "Already paid" when adding. */
+    canMarkPaid?: boolean;
     /** Editing this expense (pending or approved); absent = add. */
     expense?: ExpenseRow | null;
     onSaved: (expense: ExpenseRow) => void;
@@ -61,6 +68,7 @@
     defaultDate,
     today,
     role,
+    canMarkPaid = false,
     expense = null,
     onSaved,
     onConflict,
@@ -68,6 +76,8 @@
 
   const editing = $derived(!!expense);
   const approver = $derived(expensePendingApprover(role));
+  /** Saved approved by an owner who may also mark it paid (CQ-30). */
+  const offerPaid = $derived(!editing && canMarkPaid && approver === null);
   const note = $derived.by(() => {
     if (approver === null)
       return editing ? m.finance_form_note_owner_edit() : m.finance_form_note_owner_add();
@@ -86,6 +96,7 @@
   let receiptUrl = $state('');
   let description = $state('');
   let notes = $state('');
+  let paid = $state(true);
   let repeats = $state(false);
   let frequency = $state<string>('monthly');
   let endDate = $state('');
@@ -106,6 +117,7 @@
     receiptUrl = e?.receiptUrl ?? '';
     description = e?.description ?? '';
     notes = e?.notes ?? '';
+    paid = true;
     repeats = e?.isRecurring ?? false;
     frequency = e?.recurringFrequency ?? 'monthly';
     endDate = e?.recurringEndDate ?? '';
@@ -176,7 +188,10 @@
             ...body,
             expectedUpdatedAt: expense.updatedAt,
           })
-        : await createExpense(client, businessId, body);
+        : await createExpense(client, businessId, {
+            ...body,
+            ...(offerPaid && paid ? { paid: true } : {}),
+          });
       open = false;
       onSaved(saved);
     } catch (e) {
@@ -241,9 +256,26 @@
           </Field.Root>
           <Field.Root required>
             <Field.Label>{m.finance_form_paid_by()}</Field.Label>
-            <Select value={method} options={methodOptions} onValueChange={(v) => (method = v)} />
+            <Select
+              value={method}
+              options={methodOptions}
+              onValueChange={(v) => {
+                method = v;
+                paid = true;
+              }}
+            />
           </Field.Root>
         </div>
+
+        {#if offerPaid}
+          <Field.Root orientation="horizontal" class="justify-between" data-expense-paid>
+            <div class="flex flex-col gap-0.5">
+              <Field.Label>{m.finance_form_already_paid()}</Field.Label>
+              <Field.Description>{m.finance_form_already_paid_desc()}</Field.Description>
+            </div>
+            <Switch bind:checked={paid} class="mt-0.5" />
+          </Field.Root>
+        {/if}
 
         <div class="grid gap-5 sm:grid-cols-2">
           <Field.Root>
