@@ -150,8 +150,13 @@ export class BrandCatalogService {
     franchiseId: string,
     userId: string,
   ): Promise<
-    | { started: true; catalog: BrandCatalogInfo; menu: MenuResponse }
-    | { started: false; catalog: null; menu: null }
+    | {
+        started: true;
+        catalog: BrandCatalogInfo;
+        menu: MenuResponse;
+        pricesIncludeTax: boolean | null;
+      }
+    | { started: false; catalog: null; menu: null; pricesIncludeTax: null }
   > {
     await this.franchises.validateFranchiseAccess(
       userId,
@@ -159,13 +164,23 @@ export class BrandCatalogService {
       FRANCHISE_ROLES.MEMBER,
     );
     try {
-      return {
-        started: true,
-        ...(await this.brand.readBrandCatalog(franchiseId)),
-      };
+      const read = await this.brand.readBrandCatalog(franchiseId);
+      // CQ-17b: the editor says whether brand prices include GST (one price
+      // per item, read the same way by every outlet).
+      const pricesIncludeTax =
+        await this.franchises.brandCatalogPricesIncludeTax(
+          franchiseId,
+          read.catalog.currency,
+        );
+      return { started: true, ...read, pricesIncludeTax };
     } catch (e) {
       if (e instanceof NotFoundException) {
-        return { started: false, catalog: null, menu: null };
+        return {
+          started: false,
+          catalog: null,
+          menu: null,
+          pricesIncludeTax: null,
+        };
       }
       throw e;
     }

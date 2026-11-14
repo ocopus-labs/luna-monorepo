@@ -12,6 +12,8 @@
 import { canSeeRevenue, getRoleRank, isOwnerRole, USER_ROLES } from './roles';
 import { findIndianState, GSTIN_PATTERN } from './onboarding';
 import { KITCHEN_BUSINESS_TYPES, type BusinessType } from './business-types';
+import { INVENTORY_CATEGORIES, type InventoryCategory } from './statuses';
+import type { Vertical } from './verticals';
 import {
   TRANSFER_INVOICE_VALUATIONS,
   type TransferInvoiceValuation,
@@ -500,6 +502,56 @@ export const TOLERANCE_GROUP_LABELS: Readonly<Record<ToleranceGroup, string>> = 
   consumables: 'Consumables',
   other: 'Other',
 };
+
+/**
+ * CQ-17b: the stock and supplier categories a business's vertical offers,
+ * in picker order. A café is never asked about garments and a clothing shop
+ * never about seafood. `keep` adds back any value already saved (a supplier
+ * tagged before the type changed), so a picker never drops a saved choice.
+ */
+const CATEGORIES_BY_VERTICAL: Readonly<Record<Vertical, readonly InventoryCategory[]>> = {
+  restaurant: [
+    'raw_materials',
+    'vegetables',
+    'fruits',
+    'dairy',
+    'meat',
+    'seafood',
+    'spices',
+    'condiments',
+    'beverages',
+    'packaging',
+    'cleaning',
+    'equipment',
+    'other',
+  ],
+  services: ['retail', 'professional', 'consumables', 'packaging', 'cleaning', 'equipment', 'other'],
+  retail: ['retail', 'garments', 'fabric', 'accessories', 'packaging', 'cleaning', 'equipment', 'other'],
+  default: INVENTORY_CATEGORIES,
+};
+
+export function inventoryCategoriesFor(
+  vertical: Vertical,
+  keep: readonly string[] = [],
+): InventoryCategory[] {
+  const own = CATEGORIES_BY_VERTICAL[vertical] ?? INVENTORY_CATEGORIES;
+  const kept = new Set<string>([...own, ...keep]);
+  return INVENTORY_CATEGORIES.filter((c) => kept.has(c)).sort(
+    (a, b) => rank(own, a) - rank(own, b),
+  );
+}
+
+/** Position in the vertical's list; kept extras go after it, `other` last. */
+function rank(own: readonly InventoryCategory[], c: InventoryCategory): number {
+  if (c === 'other') return Number.MAX_SAFE_INTEGER;
+  const i = own.indexOf(c);
+  return i === -1 ? own.length + INVENTORY_CATEGORIES.indexOf(c) : i;
+}
+
+/** The category a new stock item starts in for the vertical. */
+export function defaultInventoryCategory(vertical: Vertical): InventoryCategory {
+  return inventoryCategoriesFor(vertical)[0] ?? 'other';
+}
 
 /** Which group an item's band comes from: pieces, then prep, then category. */
 export function toleranceGroupOf(item: {

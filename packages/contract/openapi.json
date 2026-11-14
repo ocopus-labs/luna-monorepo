@@ -8270,6 +8270,11 @@
             "nullable": true,
             "type": "object"
           },
+          "pricesIncludeTax": {
+            "description": "CQ-17b: whether brand prices include GST, from the brand's oldest live\noutlet in the catalog's currency; null before any outlet opens.",
+            "nullable": true,
+            "type": "boolean"
+          },
           "started": {
             "description": "False until HQ starts the brand catalog (then `catalog` and `menu` are null).",
             "type": "boolean"
@@ -8278,6 +8283,7 @@
         "required": [
           "catalog",
           "menu",
+          "pricesIncludeTax",
           "started"
         ],
         "type": "object"
@@ -14269,7 +14275,10 @@
               "cleaning",
               "equipment",
               "professional",
-              "consumables"
+              "consumables",
+              "garments",
+              "fabric",
+              "accessories"
             ],
             "type": "string"
           },
@@ -59574,11 +59583,14 @@
                 "cleaning",
                 "equipment",
                 "professional",
-                "consumables"
+                "consumables",
+                "garments",
+                "fabric",
+                "accessories"
               ],
               "type": "string"
             },
-            "maxItems": 16,
+            "maxItems": 19,
             "type": "array"
           },
           "itemIds": {
@@ -66748,7 +66760,10 @@
               "cleaning",
               "equipment",
               "professional",
-              "consumables"
+              "consumables",
+              "garments",
+              "fabric",
+              "accessories"
             ],
             "type": "string"
           },
@@ -90394,7 +90409,10 @@
                 "cleaning",
                 "equipment",
                 "professional",
-                "consumables"
+                "consumables",
+                "garments",
+                "fabric",
+                "accessories"
               ],
               "type": "string"
             }

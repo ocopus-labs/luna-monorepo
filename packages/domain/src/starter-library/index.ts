@@ -21,6 +21,7 @@ import { CAFE_PACK } from './packs/cafe';
 import { ELECTRONICS_PACK } from './packs/electronics';
 import { KIRANA_PACK } from './packs/kirana';
 import { PHARMACY_PACK } from './packs/pharmacy';
+import { RESTAURANT_PACK } from './packs/restaurant';
 import { STATIONERY_PACK } from './packs/stationery';
 import type {
   StarterCategory,
@@ -43,6 +44,7 @@ export const STARTER_LIBRARY: readonly StarterPack[] = [
   APPAREL_PACK,
   PHARMACY_PACK,
   CAFE_PACK,
+  RESTAURANT_PACK,
   ELECTRONICS_PACK,
   STATIONERY_PACK,
 ];

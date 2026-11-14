@@ -11,6 +11,7 @@ import {
   invoicePrefixNeedsChange,
   type BusinessGateway,
   type InvoiceNumberFormat,
+  type Vertical,
 } from '@ocopus/domain/browser';
 import type { PaymentsReadinessView, TaxSettingsView } from './model';
 
@@ -165,6 +166,12 @@ export interface Essential {
   readonly ready: boolean;
   /** One line under the label: why it is or isn't ready. */
   readonly detail: string;
+  /**
+   * CQ-17b: a choice, not a launch essential (a gateway, hours, a service
+   * charge, the online store: setup says none of them block selling). It
+   * is never counted in "N of M" and never marked as needing attention.
+   */
+  readonly optional: boolean;
 }
 
 export interface EssentialsInput {
@@ -182,6 +189,11 @@ export interface EssentialsInput {
    * business (or the caller can't see it): the essential is left out.
    */
   readonly fssaiNumber?: string;
+  /**
+   * CQ-17b: whose essentials. A service charge is a restaurant's choice, so
+   * a shop or a salon isn't asked about it. Absent = restaurant.
+   */
+  readonly vertical?: Vertical;
 }
 
 /**
@@ -202,70 +214,84 @@ function fssaiEssential(fssaiNumber: string | undefined): Essential[] {
       label: 'FSSAI licence',
       ready: saved,
       detail: saved ? `Printed on bills (${fssaiNumber})` : 'Not on your bills yet',
+      optional: false,
     },
   ];
 }
 
-export function launchEssentials(input: EssentialsInput): Essential[] {
-  const out: Essential[] = [];
-  if (input.readiness !== undefined && input.readiness !== null) {
-    const r = input.readiness;
-    out.push({
+function gatewayEssential(r: PaymentsReadinessView | null | undefined): Essential[] {
+  if (r === undefined || r === null) return [];
+  return [
+    {
       id: 'gateway',
       label: 'Payment gateway',
       ready: r.ready,
       detail: r.ready
         ? `${r.activeProvider === 'stripe' ? 'Stripe' : 'Razorpay'} is ready`
         : readinessSentence(r.status),
-    });
-  }
-  if (input.tax !== undefined && input.tax !== null) {
-    const t = input.tax;
-    const configured = !t.enabled || (!!t.regime && t.regime !== 'custom');
-    out.push({
-      id: 'tax',
-      label: 'Tax',
-      ready: configured,
-      detail: !t.enabled
-        ? 'Not collecting tax'
-        : configured
-          ? `GST, default ${formatRate(t.defaultTaxRate)}`
-          : 'Choose GST',
-    });
-  }
-  if (input.businessHours !== undefined) {
-    const open = countOpenDays(input.businessHours);
-    out.push({
-      id: 'hours',
-      label: 'Opening hours',
-      ready: open > 0,
-      detail:
-        open === 0 ? 'Not set yet' : open === 7 ? 'Open every day' : `Open ${open} days a week`,
-    });
-  }
-  if (input.serviceCharge !== undefined) {
-    out.push({
+      optional: true,
+    },
+  ];
+}
+
+function taxEssential(t: EssentialsInput['tax']): Essential[] {
+  if (t === undefined || t === null) return [];
+  const configured = !t.enabled || (!!t.regime && t.regime !== 'custom');
+  let detail = 'Choose GST';
+  if (!t.enabled) detail = 'Not collecting tax';
+  else if (configured) detail = `GST, default ${formatRate(t.defaultTaxRate)}`;
+  return [{ id: 'tax', label: 'Tax', ready: configured, detail, optional: false }];
+}
+
+function hoursEssential(hours: EssentialsInput['businessHours']): Essential[] {
+  if (hours === undefined) return [];
+  const open = countOpenDays(hours);
+  let detail = `Open ${open} days a week`;
+  if (open === 0) detail = 'Not set yet';
+  else if (open === 7) detail = 'Open every day';
+  return [{ id: 'hours', label: 'Opening hours', ready: open > 0, detail, optional: true }];
+}
+
+/** A restaurant's choice only (CQ-17b): a shop or a salon isn't asked. */
+function serviceChargeEssential(input: EssentialsInput): Essential[] {
+  const charge = input.serviceCharge;
+  if (charge === undefined || (input.vertical ?? 'restaurant') !== 'restaurant') return [];
+  let detail = `${formatRate(charge ?? 0)} on dine-in bills`;
+  if (charge === null) detail = 'Not decided yet';
+  else if (charge === 0) detail = 'No service charge';
+  return [
+    {
       id: 'serviceCharge',
       label: 'Service charge',
-      ready: input.serviceCharge !== null,
-      detail:
-        input.serviceCharge === null
-          ? 'Not decided yet'
-          : input.serviceCharge === 0
-            ? 'No service charge'
-            : `${formatRate(input.serviceCharge)} on dine-in bills`,
-    });
-  }
-  out.push(...fssaiEssential(input.fssaiNumber));
-  if (input.onlineStoreEnabled !== undefined) {
-    out.push({
+      ready: charge !== null,
+      detail,
+      optional: true,
+    },
+  ];
+}
+
+function onlineStoreEssential(enabled: boolean | undefined): Essential[] {
+  if (enabled === undefined) return [];
+  return [
+    {
       id: 'onlineStore',
       label: 'Online store',
-      ready: input.onlineStoreEnabled,
-      detail: input.onlineStoreEnabled ? 'Taking orders' : 'Switched off',
-    });
-  }
-  return out;
+      ready: enabled,
+      detail: enabled ? 'Taking orders' : 'Switched off',
+      optional: true,
+    },
+  ];
+}
+
+export function launchEssentials(input: EssentialsInput): Essential[] {
+  return [
+    ...gatewayEssential(input.readiness),
+    ...taxEssential(input.tax),
+    ...hoursEssential(input.businessHours),
+    ...serviceChargeEssential(input),
+    ...fssaiEssential(input.fssaiNumber),
+    ...onlineStoreEssential(input.onlineStoreEnabled),
+  ];
 }
 
 export function countOpenDays(

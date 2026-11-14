@@ -69,6 +69,7 @@
         : undefined,
       // CQ-16: food businesses print their FSSAI number on every bill.
       fssaiNumber: printsFssai(business.data.type) ? business.data.fssaiNumber : undefined,
+      vertical: verticalOf(business.data.type),
     });
   });
   const ESSENTIAL_SECTION: Record<Essential['id'], SettingsSectionId> = {
@@ -83,6 +84,8 @@
     const out: Partial<Record<SettingsSectionId, 'ready' | 'attention'>> = {};
     for (const e of essentials) {
       const id = ESSENTIAL_SECTION[e.id];
+      // CQ-17b: an unset choice isn't a gap; it gets no mark.
+      if (!e.ready && e.optional) continue;
       if (!e.ready) out[id] = 'attention';
       else if (out[id] !== 'attention') out[id] = 'ready';
     }

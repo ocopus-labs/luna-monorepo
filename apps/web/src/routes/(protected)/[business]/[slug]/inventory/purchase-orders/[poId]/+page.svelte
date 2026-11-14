@@ -49,6 +49,9 @@
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
+  import TellSupplier from '$lib/inventory/TellSupplier.svelte';
+  import { TELL_PARAM, withoutTellParam } from '$lib/inventory/tell-supplier';
+  import { goto } from '$app/navigation';
   import {
     PO_STATUS_TONE,
     VERDICT_TONE,
@@ -125,6 +128,32 @@
   let emailTo = $state('');
   let emailNote = $state('');
   let pdfBusy = $state(false);
+  /**
+   * CQ-17b: the "Tell the supplier" step, after "Save & send" (`?tell=1`)
+   * or "Mark as sent" here, until dismissed.
+   */
+  let tellDismissed = $state(false);
+  let tellAfterSend = $state(false);
+  const tellOpen = $derived(
+    !tellDismissed && (tellAfterSend || page.url.searchParams.get(TELL_PARAM) === '1'),
+  );
+  /**
+   * Once the step is used or dismissed, drop `?tell=1` from the address
+   * (replaced, not pushed) so a reload doesn't open it again; a step still
+   * on screen stays (local state).
+   */
+  function settleTell(dismiss: boolean) {
+    if (dismiss) tellDismissed = true;
+    else tellAfterSend = true;
+    const href = withoutTellParam(page.url);
+    if (href) void goto(href, { replaceState: true, noScroll: true, keepFocus: true });
+  }
+  function openEmail(d: PurchaseOrder) {
+    actionError = null;
+    emailTo = d.supplier?.email ?? '';
+    emailNote = '';
+    emailing = true;
+  }
 
   async function pdfFile(d: PurchaseOrder): Promise<File> {
     const blob = await fetchPurchaseOrderPdf(client, p!.businessId, d.id);
@@ -267,12 +296,7 @@
       items.push({
         label: m.inv_po_email_supplier(),
         icon: 'mail',
-        onSelect: () => {
-          actionError = null;
-          emailTo = d.supplier?.email ?? '';
-          emailNote = '';
-          emailing = true;
-        },
+        onSelect: () => openEmail(d),
       });
     if (cancellable(d) && access?.managePurchasing)
       items.push({
@@ -379,7 +403,11 @@
       () => sendPurchaseOrder(client, p!.businessId, d.id, sendSupplier || undefined),
       m.inv_po_toast_sent({ number: d.orderNumber }),
     );
-    if (ok) sending = false;
+    if (ok) {
+      sending = false;
+      tellDismissed = false;
+      tellAfterSend = true;
+    }
   }
 </script>
 
@@ -499,6 +527,28 @@
           </PageHeader>
 
           {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
+          {#if tellOpen && shareable(d) && (access.poPdf || access.poEmail)}
+            <TellSupplier
+              number={d.orderNumber}
+              supplier={d.supplier?.name ?? null}
+              canShare={!!access.poPdf}
+              canEmail={!!access.poEmail}
+              busy={pdfBusy}
+              onWhatsApp={() => {
+                settleTell(false);
+                void shareWhatsApp(d);
+              }}
+              onPdf={() => {
+                settleTell(false);
+                void downloadPdf(d);
+              }}
+              onEmail={() => {
+                settleTell(false);
+                openEmail(d);
+              }}
+              onDone={() => settleTell(true)}
+            />
+          {/if}
           {#if d.status === 'pending_approval'}
             <Alert tone="warning">
               {access.approvePurchaseOrders ? m.inv_po_pending_owner() : m.inv_po_pending_wait()}

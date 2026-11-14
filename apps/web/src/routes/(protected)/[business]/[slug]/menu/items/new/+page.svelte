@@ -140,7 +140,7 @@
       modifierGroups={catalog.access.linkModifierGroups ? (groups.data ?? []) : null}
       defaultTaxRate={tax.data?.enabled ? tax.data.defaultTaxRate : null}
       taxRegime={tax.data?.enabled ? tax.data.regime : null}
-      pricesIncludeTax={tax.data?.pricesIncludeTax === true}
+      pricesIncludeTax={tax.data?.enabled ? tax.data.pricesIncludeTax === true : null}
       scannedBarcode={fromId ? null : scanned}
       onCreated={scanned && !fromId
         ? (saved) => scannedItemCreated(saved, { catalog, code: scanned, then, goto })

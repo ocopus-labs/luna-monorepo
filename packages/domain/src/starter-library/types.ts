@@ -101,6 +101,7 @@ export const STARTER_PACK_IDS = [
   'apparel',
   'pharmacy',
   'cafe',
+  'restaurant',
   'electronics',
   'stationery',
 ] as const;

@@ -33,7 +33,7 @@ export class StockCountScopeDto {
   /** cycle: these categories. */
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(16) // INVENTORY_CATEGORIES.length (a literal so OpenAPI documents it)
+  @ArrayMaxSize(19) // INVENTORY_CATEGORIES.length (a literal so OpenAPI documents it)
   @IsIn(INVENTORY_CATEGORIES, { each: true })
   categories?: InventoryCategory[];
 

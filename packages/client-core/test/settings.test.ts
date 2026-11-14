@@ -150,6 +150,37 @@ describe('launchEssentials (SET-FR-67)', () => {
     expect(items[3].detail).toBe('No service charge');
   });
 
+  it('CQ-17b: only tax (and FSSAI for food) are essentials; the rest are choices', () => {
+    const items = launchEssentials({
+      readiness,
+      tax: { enabled: true, regime: 'gst_india', defaultTaxRate: 5 },
+      businessHours: null,
+      serviceCharge: null,
+      onlineStoreEnabled: false,
+      fssaiNumber: '',
+    });
+    expect(items.filter((i) => !i.optional).map((i) => i.id)).toEqual(['tax', 'fssai']);
+    expect(items.filter((i) => i.optional).map((i) => i.id)).toEqual([
+      'gateway',
+      'hours',
+      'serviceCharge',
+      'onlineStore',
+    ]);
+  });
+
+  it('CQ-17b: a shop or a salon is never asked about a service charge', () => {
+    for (const vertical of ['retail', 'services', 'default'] as const) {
+      const items = launchEssentials({ serviceCharge: null, vertical });
+      expect(
+        items.some((i) => i.id === 'serviceCharge'),
+        vertical,
+      ).toBe(false);
+    }
+    expect(
+      launchEssentials({ serviceCharge: null, vertical: 'restaurant' }).map((i) => i.id),
+    ).toEqual(['serviceCharge']);
+  });
+
   it('tax switched off counts as decided', () => {
     const [tax] = launchEssentials({
       tax: { enabled: false, regime: 'custom', defaultTaxRate: 0 },

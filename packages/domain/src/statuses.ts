@@ -133,6 +133,10 @@ export const INVENTORY_CATEGORIES = [
   'retail',
   'professional',
   'consumables',
+  // CQ-17b: what a clothing shop buys (a supplier's "what they sell").
+  'garments',
+  'fabric',
+  'accessories',
   'other',
 ] as const;
 export type InventoryCategory = (typeof INVENTORY_CATEGORIES)[number];

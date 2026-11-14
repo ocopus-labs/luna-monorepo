@@ -18578,6 +18578,11 @@ export interface components {
             catalog: components["schemas"]["BrandCatalogInfoDto"] | null;
             /** @description The brand rows as a menu (ids shared by every member outlet). */
             menu: components["schemas"]["MenuResponseDto"] | null;
+            /**
+             * @description CQ-17b: whether brand prices include GST, from the brand's oldest live
+             *     outlet in the catalog's currency; null before any outlet opens.
+             */
+            pricesIncludeTax: boolean | null;
             /** @description False until HQ starts the brand catalog (then `catalog` and `menu` are null). */
             started: boolean;
         };
@@ -20479,7 +20484,7 @@ export interface components {
             barcode?: string;
             barcodeFormat?: string;
             /** @enum {string} */
-            category: "retail" | "other" | "raw_materials" | "beverages" | "dairy" | "meat" | "seafood" | "vegetables" | "fruits" | "spices" | "condiments" | "packaging" | "cleaning" | "equipment" | "professional" | "consumables";
+            category: "retail" | "other" | "raw_materials" | "beverages" | "dairy" | "meat" | "seafood" | "vegetables" | "fruits" | "spices" | "condiments" | "packaging" | "cleaning" | "equipment" | "professional" | "consumables" | "garments" | "fabric" | "accessories";
             /** @description Legacy alias of `unitCost`. */
             costPerUnit?: number;
             /** @description Legacy: opening stock in the display unit. */
@@ -33886,7 +33891,7 @@ export interface components {
         };
         StockCountScopeDto: {
             /** @description cycle: these categories. */
-            categories?: ("retail" | "other" | "raw_materials" | "beverages" | "dairy" | "meat" | "seafood" | "vegetables" | "fruits" | "spices" | "condiments" | "packaging" | "cleaning" | "equipment" | "professional" | "consumables")[];
+            categories?: ("retail" | "other" | "raw_materials" | "beverages" | "dairy" | "meat" | "seafood" | "vegetables" | "fruits" | "spices" | "condiments" | "packaging" | "cleaning" | "equipment" | "professional" | "consumables" | "garments" | "fabric" | "accessories")[];
             /** @description spot: these items. */
             itemIds?: string[];
             /** @description cycle: items not counted in this many days (or never). */
@@ -36035,7 +36040,7 @@ export interface components {
             barcode?: string;
             barcodeFormat?: string;
             /** @enum {string} */
-            category?: "retail" | "other" | "raw_materials" | "beverages" | "dairy" | "meat" | "seafood" | "vegetables" | "fruits" | "spices" | "condiments" | "packaging" | "cleaning" | "equipment" | "professional" | "consumables";
+            category?: "retail" | "other" | "raw_materials" | "beverages" | "dairy" | "meat" | "seafood" | "vegetables" | "fruits" | "spices" | "condiments" | "packaging" | "cleaning" | "equipment" | "professional" | "consumables" | "garments" | "fabric" | "accessories";
             /** @description Legacy alias of `unitCost`. */
             costPerUnit?: number;
             displayUnit?: string;
@@ -47695,7 +47700,7 @@ export interface operations {
                 /** @description YYYY-MM-DD, business time zone. */
                 from?: string;
                 to?: string;
-                category?: "retail" | "other" | "raw_materials" | "beverages" | "dairy" | "meat" | "seafood" | "vegetables" | "fruits" | "spices" | "condiments" | "packaging" | "cleaning" | "equipment" | "professional" | "consumables";
+                category?: "retail" | "other" | "raw_materials" | "beverages" | "dairy" | "meat" | "seafood" | "vegetables" | "fruits" | "spices" | "condiments" | "packaging" | "cleaning" | "equipment" | "professional" | "consumables" | "garments" | "fabric" | "accessories";
             };
             header?: never;
             path: {

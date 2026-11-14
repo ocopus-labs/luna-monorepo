@@ -252,7 +252,7 @@
           type: 'select' as const,
           allLabel: m.inv_all_categories(),
           get options() {
-            return categoryOptions();
+            return categoryOptions(vertical, category ? [category] : []);
           },
         },
       },

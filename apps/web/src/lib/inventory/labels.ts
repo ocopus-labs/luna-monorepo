@@ -45,6 +45,9 @@ const CATEGORY: Words = {
   retail: m.inv_cat_retail,
   professional: m.inv_cat_professional,
   consumables: m.inv_cat_consumables,
+  garments: m.inv_cat_garments,
+  fabric: m.inv_cat_fabric,
+  accessories: m.inv_cat_accessories,
   other: m.inv_other,
 };
 export const categoryWord = (c: string) => CATEGORY[c]?.() ?? c;

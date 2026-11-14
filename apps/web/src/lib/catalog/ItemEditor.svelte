@@ -95,8 +95,12 @@
     defaultTaxRate: number | null;
     /** CQ-6A: the business's tax regime when tax is on (explains a price slab), else null. */
     taxRegime?: string | null;
-    /** CQ-6A: prices include GST (MRP), for the slab's inclusive-band warning. */
-    pricesIncludeTax?: boolean;
+    /**
+     * CQ-6A: prices include GST (MRP), for the slab's inclusive-band warning.
+     * CQ-17b: also the price field's hint; `null` = not known (tax off, or a
+     * brand with no outlet yet), so the hint doesn't claim either way.
+     */
+    pricesIncludeTax?: boolean | null;
     /** Fields a previous save didn't keep (shown as an error). */
     dropped?: readonly string[];
     /** The item was created but its recipe save failed (kept on screen, not a toast). */
@@ -186,6 +190,11 @@
   const showMatrix = $derived(!item && retail && access.editItems);
   let matrix = $state<VariantGenerator | null>(null);
   let pendingVariants = $state(0);
+  /**
+   * CQ-17b: the sizes × colours grid (and its EAN-13 generator) is a shop's;
+   * a dish shows it only when it already has variants, so none is hidden.
+   */
+  const showVariants = $derived(!!item && (retail || item.variants.length > 0));
   /** RX-13: SKU and style code fields: shops, or an item that already has them. */
   const showRetailCodes = $derived(
     brand || catalog.businessType === 'retail' || !!item?.sku || !!item?.styleCode,
@@ -241,10 +250,23 @@
     const custom = d.customTaxRate.trim();
     if (custom !== '' && /^\d+(\.\d{1,2})?$/.test(custom))
       return m.catalog_item_rate_custom({ rate: custom });
+    // CQ-17b: a brand item has no business rate; each outlet applies its own.
+    if (brand) return m.catalog_item_rate_brand();
     return defaultTaxRate === null || defaultTaxRate <= 0
       ? m.catalog_item_rate_none()
       : m.catalog_item_rate_business({ rate: defaultTaxRate });
   });
+
+  // CQ-17b: the price hint says what the business's (or brand's) prices are.
+  const priceHint = $derived(
+    pricesIncludeTax === true
+      ? m.catalog_item_price_hint_incl()
+      : pricesIncludeTax === false
+        ? m.catalog_item_price_hint()
+        : brand
+          ? m.catalog_item_price_hint_brand()
+          : m.catalog_item_price_hint_plain(),
+  );
 
   // ── Barcode (CAT-FR-19): warn on a duplicate before saving ─────────────
   // Any item or variant barcode or SKU of the business counts (the unified
@@ -635,9 +657,7 @@
               disabled={readOnly || priceFromSizes}
             />
             {#if errors.price}<Field.Error>{errors.price}</Field.Error>{:else}<Field.Description
-                >{priceFromSizes
-                  ? m.catalog_item_price_from_sizes()
-                  : m.catalog_item_price_hint()}</Field.Description
+                >{priceFromSizes ? m.catalog_item_price_from_sizes() : priceHint}</Field.Description
               >{/if}
           </Field.Root>
         </div>
@@ -832,7 +852,7 @@
       </div>
     </SettingsGroup>
 
-    {#if item}
+    {#if item && showVariants}
       <!-- CAT-9: sizes and colours, a SKU each, saved on their own (full width: the grid). -->
       <VariantsEditor {catalog} {item} {readOnly} host={h} />
     {:else if showMatrix}
@@ -1031,7 +1051,12 @@
         <p class="text-sm text-muted-foreground" aria-live="polite">
           {m.catalog_in_effect()} <span class="font-medium text-foreground">{rateInEffect}</span>
         </p>
-        <TaxSlabHint hsn={d.taxCode ?? ''} regime={taxRegime} price={d.price} {pricesIncludeTax} />
+        <TaxSlabHint
+          hsn={d.taxCode ?? ''}
+          regime={taxRegime}
+          price={d.price}
+          pricesIncludeTax={pricesIncludeTax === true}
+        />
       </div>
     </SettingsGroup>
 

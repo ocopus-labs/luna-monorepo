@@ -124,6 +124,7 @@
         categories={loaded.categories}
         modifierGroups={null}
         defaultTaxRate={null}
+        pricesIncludeTax={loaded.pricesIncludeTax}
       />
     {/key}
   {:else}

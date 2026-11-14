@@ -9308,6 +9308,7 @@ export const zMenuResponseDto = z.object({
 export const zBrandCatalogResponseDto = z.object({
     catalog: zBrandCatalogInfoDto.nullable(),
     menu: zMenuResponseDto.nullable(),
+    pricesIncludeTax: z.boolean().nullable(),
     started: z.boolean()
 });
 
@@ -12872,7 +12873,10 @@ export const zCreateInventoryItemDto = z.object({
         'cleaning',
         'equipment',
         'professional',
-        'consumables'
+        'consumables',
+        'garments',
+        'fabric',
+        'accessories'
     ]),
     costPerUnit: z.number().gte(0).optional(),
     currentStock: z.number().gte(0).optional(),
@@ -15809,8 +15813,11 @@ export const zStockCountScopeDto = z.object({
         'cleaning',
         'equipment',
         'professional',
-        'consumables'
-    ])).max(16).optional(),
+        'consumables',
+        'garments',
+        'fabric',
+        'accessories'
+    ])).max(19).optional(),
     itemIds: z.array(z.string().max(64)).max(2000).optional(),
     notCountedDays: z.number().gte(1).lte(365).optional(),
     styleIds: z.array(z.string().max(64)).max(200).optional()
@@ -18276,7 +18283,10 @@ export const zUpdateInventoryItemDto = z.object({
         'cleaning',
         'equipment',
         'professional',
-        'consumables'
+        'consumables',
+        'garments',
+        'fabric',
+        'accessories'
     ]).optional(),
     costPerUnit: z.number().gte(0).optional(),
     displayUnit: z.string().optional(),
@@ -23340,7 +23350,10 @@ export const zCountControllerReportQuery = z.object({
         'cleaning',
         'equipment',
         'professional',
-        'consumables'
+        'consumables',
+        'garments',
+        'fabric',
+        'accessories'
     ]).optional()
 });
 

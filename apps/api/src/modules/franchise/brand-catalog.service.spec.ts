@@ -32,6 +32,7 @@ function setup(deny = false) {
   const franchises = {
     // RX-36: coverage is tested in franchise-coverage specs.
     assertHqWritable: jest.fn(() => Promise.resolve()),
+    brandCatalogPricesIncludeTax: jest.fn(() => Promise.resolve(true)),
     validateFranchiseAccess: jest.fn(() =>
       deny
         ? Promise.reject(
@@ -41,7 +42,9 @@ function setup(deny = false) {
     ),
   };
   const brand = {
-    readBrandCatalog: jest.fn(() => Promise.resolve({ catalog: {}, menu: {} })),
+    readBrandCatalog: jest.fn(() =>
+      Promise.resolve({ catalog: { currency: 'INR' }, menu: {} }),
+    ),
     createBrandCatalog: jest.fn(() => Promise.resolve({ id: 'c' })),
     setBrandPolicy: jest.fn(() =>
       Promise.resolve({
@@ -108,12 +111,17 @@ describe('BrandCatalogService (CAT-8a)', () => {
   });
 
   it('UI-0: a brand with no catalog yet is started: false, not a 404', async () => {
-    const { svc, brand } = setup();
+    const { svc, brand, franchises } = setup();
     expect(await svc.get('fr-1', 'u-2')).toEqual({
       started: true,
-      catalog: {},
+      catalog: { currency: 'INR' },
       menu: {},
+      pricesIncludeTax: true,
     });
+    expect(franchises.brandCatalogPricesIncludeTax).toHaveBeenCalledWith(
+      'fr-1',
+      'INR',
+    );
     brand.readBrandCatalog.mockImplementationOnce(() =>
       Promise.reject(new NotFoundException('This brand has no menu yet.')),
     );
@@ -121,6 +129,7 @@ describe('BrandCatalogService (CAT-8a)', () => {
       started: false,
       catalog: null,
       menu: null,
+      pricesIncludeTax: null,
     });
     brand.readBrandCatalog.mockImplementationOnce(() =>
       Promise.reject(new Error('db down')),
