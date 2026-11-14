@@ -96,6 +96,7 @@
   import { tableStatusLabel } from '$lib/i18n/labels';
   import { slot } from '$lib/i18n/rich';
   import { serviceCalls, tableCallBadge } from '$lib/service-calls/state.svelte';
+  import { tableBadge } from '$lib/tables/waiting-badge';
 
   /**
    * The floor (tables-brief §4; PRD 05 TBL-FR-04..18, -41..45). A plan of the
@@ -545,9 +546,12 @@
       ]),
     ),
   );
+  // CQ-12: a QR order waiting to be accepted marks its table too.
+  const awaiting = $derived(new Map(all.map((x) => [x.id, x.awaitingApproval])));
+  const badgeFor = (id: string) => tableBadge(callBadges.get(id), awaiting.get(id) ?? 0);
   const planTables = $derived(
     basePlan.map((b) => {
-      const call = callBadges.get(b.id);
+      const call = badgeFor(b.id);
       return call ? { ...b, call, description: `${b.description}, ${call.label}` } : b;
     }),
   );
@@ -719,7 +723,10 @@
             <Button
               variant="ghost"
               size="sm"
-              class={cn('h-11 min-w-11 gap-1 px-1.5 font-normal', highlight === l.key && 'bg-muted')}
+              class={cn(
+                'h-11 min-w-11 gap-1 px-1.5 font-normal',
+                highlight === l.key && 'bg-muted',
+              )}
               aria-pressed={highlight === l.key}
               aria-label="{l.label}: {stats.isError ? m.tables_layout_unknown() : (l.count ?? '…')}"
               onclick={() => (highlight = highlight === l.key ? null : l.key)}
@@ -1041,7 +1048,7 @@
                         ? m.tables_layout_booked_at({ time: f.next.time })
                         : null}
                       selected={selectedId === x.id}
-                      call={callBadges.get(x.id) ?? null}
+                      call={badgeFor(x.id)}
                       onclick={() => select(selectedId === x.id ? null : x.id)}
                     />
                   {/each}

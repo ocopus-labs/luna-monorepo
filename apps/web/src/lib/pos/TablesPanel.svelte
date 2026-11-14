@@ -4,6 +4,7 @@
   import { money } from './money';
   import { m } from '@ocopus/i18n/messages';
   import { businessVertical } from '$lib/i18n/vertical';
+  import { waitingOrderBadge } from '$lib/tables/waiting-badge';
 
   /**
    * Tables, in the menu's place (pos-redesign-brief §10). Every table shows:
@@ -197,6 +198,7 @@
                 : m.pos_tables_unavailable()}
             elapsed={st === 'occupied' ? elapsed(mins) : null}
             warn={mins !== null && mins >= warnAfter}
+            call={waitingOrderBadge(t.awaitingApproval)}
             selected={t.id === selectedId || open?.id === t.id}
             onclick={() => tap(t)}
           />

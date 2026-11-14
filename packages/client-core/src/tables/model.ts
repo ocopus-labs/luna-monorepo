@@ -91,6 +91,12 @@ export interface TableView {
   readonly areaId: string | null;
   /** The raw position, so a PATCH keeps fields the UI doesn't edit. */
   readonly position: Readonly<Record<string, unknown>>;
+  /**
+   * CQ-12: QR orders waiting for staff to accept. A waiting order doesn't
+   * seat the table, so a free table can have one. 0 when none or unknown
+   * (a copy restored on this device doesn't keep it).
+   */
+  readonly awaitingApproval: number;
 }
 
 function parseBooking(r: unknown): TableBooking | null {
@@ -131,6 +137,7 @@ export function parseTable(t: unknown, currency = 'INR'): TableView | null {
     minParty: nn(settings.minPartySize),
     maxParty: nn(settings.maxPartySize),
     reservable: settings.isReservable !== false,
+    awaitingApproval: Math.max(0, n(t.awaitingApproval, 0)),
     session: session
       ? {
           orderId: sn(session.orderId),

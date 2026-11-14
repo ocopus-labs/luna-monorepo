@@ -34777,6 +34777,12 @@ export interface components {
         };
         TableResponseDto: {
             areaId: string | null;
+            /**
+             * @description CQ-12: QR orders on this table waiting for staff to accept (`GET
+             *     …/tables` and the floor plan). A waiting order doesn't seat the table,
+             *     so a free table can have one. A count, no amounts.
+             */
+            awaitingApproval?: number;
             businessId: string;
             /** Format: date-time */
             callsMutedUntil: string | null;

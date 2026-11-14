@@ -44,6 +44,7 @@
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
   import type { PageProps } from './$types';
+  import { waitingOrderBadge } from '$lib/tables/waiting-badge';
 
   /**
    * Captain (NAT-04, native-apps-brief §2.1): the waiter's phone. Table
@@ -269,6 +270,7 @@
                   detail={detail(t)}
                   elapsed={st === 'occupied' ? elapsedLabel(mins) : null}
                   warn={mins !== null && mins >= WARN_AFTER}
+                  call={waitingOrderBadge(t.awaitingApproval)}
                   selected={sheetOpen && picked?.id === t.id}
                   onclick={() => tap(t)}
                 />

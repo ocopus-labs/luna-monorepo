@@ -62524,6 +62524,11 @@
             "nullable": true,
             "type": "string"
           },
+          "awaitingApproval": {
+            "description": "CQ-12: QR orders on this table waiting for staff to accept (`GET\n…/tables` and the floor plan). A waiting order doesn't seat the table,\nso a free table can have one. A count, no amounts.",
+            "minimum": 0,
+            "type": "number"
+          },
           "businessId": {
             "type": "string"
           },

@@ -88,6 +88,13 @@ export class TableResponseDto {
   reservations?: Record<string, unknown>[];
   /** MANAGER+ only. */
   qrCode?: TableQrLinkDto | null;
+  /**
+   * CQ-12: QR orders on this table waiting for staff to accept (`GET
+   * …/tables` and the floor plan). A waiting order doesn't seat the table,
+   * so a free table can have one. A count, no amounts.
+   */
+  @ApiProperty({ required: false, minimum: 0 })
+  awaitingApproval?: number;
 }
 
 /** `GET …/tables`. */

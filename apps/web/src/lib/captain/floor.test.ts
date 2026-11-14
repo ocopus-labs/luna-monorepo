@@ -21,6 +21,7 @@ function table(over: Partial<PosTable> = {}): PosTable {
     status: 'available',
     section: null,
     session: null,
+    awaitingApproval: 0,
     ...over,
   };
 }

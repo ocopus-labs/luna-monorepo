@@ -6,6 +6,7 @@
   import { ConnectionIndicator, PageEmpty, PageHeader, PageTabs } from '@ocopus/ui';
   import { page } from '$app/state';
   import OfflineBanner from '$lib/offline/OfflineBanner.svelte';
+  import WaitingOrdersChip from '$lib/orders/WaitingOrdersChip.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { tablesPage } from '$lib/tables/access';
   import { useFloorLive, useWaitlistLive } from '$lib/tables/live.svelte';
@@ -150,6 +151,7 @@
     <PageHeader title={m.nav_tables()}>
       {#snippet meta()}{today} · {timeZoneLabel(t.timezone)}{/snippet}
       {#snippet actions()}
+        <WaitingOrdersChip tenant={t.tenant} />
         {#if !onReservations}
           <ConnectionIndicator state={indicator} pollSeconds={onWaitlist ? 15 : 30} />
         {/if}

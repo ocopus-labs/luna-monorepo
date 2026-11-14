@@ -35,6 +35,7 @@ const makePrismaMock = () => ({
   },
   order: {
     findMany: jest.fn(),
+    groupBy: jest.fn().mockResolvedValue([]),
   },
   business: {
     findUnique: jest.fn().mockResolvedValue({ timezone: 'Asia/Kolkata' }),
@@ -260,6 +261,41 @@ describe('TableService — live session totals', () => {
     expect(sessionOf(result[1]).currentTotal).toBe(40);
     expect(sessionOf(result[2]).currentTotal).toBe(250);
     expect(result[3].currentSession).toBeNull();
+  });
+
+  it('counts QR orders waiting for approval per table, free tables included (CQ-12)', async () => {
+    prisma.table.findMany.mockResolvedValue([
+      table({ id: 't-1' }),
+      table({ id: 't-2', status: 'occupied', currentSession: session() }),
+      table({ id: 't-3' }),
+    ]);
+    prisma.order.findMany.mockResolvedValue([]);
+    prisma.order.groupBy.mockResolvedValue([
+      { tableId: 't-1', _count: { _all: 2 } },
+      { tableId: 't-2', _count: { _all: 1 } },
+    ]);
+
+    const result = await service.findAll('r-1');
+
+    expect(prisma.order.groupBy).toHaveBeenCalledTimes(1);
+    const args = prisma.order.groupBy.mock.calls[0][0];
+    // Tenant-scoped and limited to this floor's tables and waiting orders.
+    expect(args.where).toMatchObject({
+      businessId: 'r-1',
+      deletedAt: null,
+      status: 'pending_approval',
+    });
+    expect([...args.where.tableId.in].sort()).toEqual(['t-1', 't-2', 't-3']);
+    expect(result.map((t) => t.awaitingApproval)).toEqual([2, 1, 0]);
+    // A free table stays free: the order isn't accepted yet.
+    expect(result[0].status).toBe('available');
+  });
+
+  it('skips the waiting-orders lookup for a floor with no tables', async () => {
+    prisma.table.findMany.mockResolvedValue([]);
+
+    await expect(service.findAll('r-1')).resolves.toEqual([]);
+    expect(prisma.order.groupBy).not.toHaveBeenCalled();
   });
 
   it('scopes the order lookup by restaurantId', async () => {

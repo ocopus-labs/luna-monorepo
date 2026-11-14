@@ -784,6 +784,24 @@ export interface PosTable {
     /** Open bills on the table (absent on a seat this device made itself). */
     readonly openOrderCount?: number;
   } | null;
+  /** CQ-12: QR orders waiting for staff to accept (a free table can have one); 0 when none. */
+  readonly awaitingApproval: number;
+}
+
+const countOf = (v: unknown): number => (typeof v === 'number' && v > 0 ? v : 0);
+
+/** A table's seated session, when it names its order; else null. */
+function parsePosTableSession(raw: unknown, currency: string): PosTable['session'] {
+  if (!isRecord(raw) || typeof raw.orderId !== 'string') return null;
+  return {
+    orderId: raw.orderId,
+    orderNumber: s(raw.orderNumber),
+    startedAt: sn(raw.startedAt),
+    totalMinor:
+      typeof raw.currentTotal === 'number' ? minorFromApi(raw.currentTotal, currency) : null,
+    itemCount: countOf(raw.itemCount),
+    openOrderCount: countOf(raw.openOrderCount),
+  };
 }
 
 /** `GET …/tables` → `{ tables }`. */
@@ -794,7 +812,6 @@ export function parsePosTables(raw: unknown, currency = 'INR'): PosTable[] {
     .flatMap((t): PosTable[] => {
       if (!isRecord(t) || typeof t.id !== 'string') return [];
       const position = isRecord(t.position) ? t.position : {};
-      const session = isRecord(t.currentSession) ? t.currentSession : null;
       return [
         {
           id: t.id,
@@ -803,21 +820,8 @@ export function parsePosTables(raw: unknown, currency = 'INR'): PosTable[] {
           capacity: typeof t.capacity === 'number' ? t.capacity : 0,
           status: s(t.status) || 'available',
           section: sn(position.section),
-          session:
-            session && typeof session.orderId === 'string'
-              ? {
-                  orderId: session.orderId,
-                  orderNumber: s(session.orderNumber),
-                  startedAt: sn(session.startedAt),
-                  totalMinor:
-                    typeof session.currentTotal === 'number'
-                      ? minorFromApi(session.currentTotal, currency)
-                      : null,
-                  itemCount: typeof session.itemCount === 'number' ? session.itemCount : 0,
-                  openOrderCount:
-                    typeof session.openOrderCount === 'number' ? session.openOrderCount : 0,
-                }
-              : null,
+          awaitingApproval: countOf(t.awaitingApproval),
+          session: parsePosTableSession(t.currentSession, currency),
         },
       ];
     })

@@ -8,13 +8,20 @@
     writeFlag,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { APPROVAL_REMINDER_MS, POLL_INTERVALS } from '@ocopus/domain/browser';
+  import { POLL_INTERVALS } from '@ocopus/domain/browser';
   import { toast } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { useAlertSounds } from '$lib/kds/surface.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { onPushMessage } from '$lib/pwa/push-bridge';
+  import { untrack } from 'svelte';
+  import {
+    countAlert,
+    startApprovalReminder,
+    type AlertContext,
+    type ApprovalAlert,
+  } from './approval-alerts';
   import { approvals } from './approvals.svelte';
   import { useOrdersLive } from './live.svelte';
   import { countsQuery } from './workspace';
@@ -22,9 +29,10 @@
 
   /**
    * Approval alerts for managers, wherever they are in the app (ORD-FR-49;
-   * decision 2026-10-07): one chime per new order waiting, then a reminder
-   * every 60 s while any order waits; the device mute covers both. A toast
-   * with View appears unless the manager is already on the Approval tab.
+   * decision 2026-10-07; CQ-12): on load, if orders already wait, a chime and
+   * a toast with how many; then one per new order waiting, and a reminder
+   * every 60 s while any order waits. The device mute covers the chimes. The
+   * toast with View appears unless the manager is already on the Approval tab.
    * The count is the server's (`GET …/orders/counts`, one key shared with
    * the Approval tab and the Overview tile), for the Orders nav badge. Holds
    * the orders room, which the pages share (ref-counted), and refetches the
@@ -58,39 +66,47 @@
   }));
   const onApprovalPage = $derived(page.url.pathname.endsWith('/orders/pending-approval'));
 
+  // CQ-12: the first count this page load knows is announced too (a page
+  // opened with orders already waiting used to say nothing), then each rise,
+  // then a reminder every 60 s while any wait. Rules: `approval-alerts.ts`.
+  const ctx = (): AlertContext => ({ muted: approvals.muted, onApprovalPage });
+  let lastToast: number | null = null;
+  function announce(alert: ApprovalAlert) {
+    if (alert.chime) sounds.engine.play('approval');
+    if (!alert.toast) return;
+    const t = alert.toast;
+    // A reminder replaces the last toast instead of stacking.
+    if (lastToast !== null) toast.dismiss(lastToast);
+    lastToast = toast.warning(
+      t.kind === 'waiting'
+        ? t.count === 1
+          ? m.orders_alert_waiting_one()
+          : m.orders_alert_waiting_many({ count: t.count })
+        : t.added === 1
+          ? m.orders_alert_new_one()
+          : m.orders_alert_new_many({ count: t.added }),
+      {
+        description: m.orders_alert_body(),
+        action: {
+          label: m.common_view(),
+          onClick: () => void goto(`${tenant}/orders/pending-approval`),
+        },
+        duration: 10_000,
+      },
+    );
+  }
+
   let previous: number | null = null;
   $effect(() => {
     const total = count.data?.pendingApproval ?? null;
     approvals.count = total;
     if (total === null) return;
-    if (previous !== null && total > previous) {
-      sounds.engine.play('approval');
-      if (!onApprovalPage) {
-        toast.warning(
-          total - previous === 1
-            ? m.orders_alert_new_one()
-            : m.orders_alert_new_many({ count: total - previous }),
-          {
-            description: m.orders_alert_body(),
-            action: {
-              label: m.common_view(),
-              onClick: () => void goto(`${tenant}/orders/pending-approval`),
-            },
-            duration: 10_000,
-          },
-        );
-      }
-    }
+    announce(countAlert(previous, total, untrack(ctx)));
     previous = total;
   });
 
-  // Reminder while anything waits.
-  $effect(() => {
-    const id = setInterval(() => {
-      if ((approvals.count ?? 0) > 0) sounds.engine.play('approval');
-    }, APPROVAL_REMINDER_MS);
-    return () => clearInterval(id);
-  });
+  // Reminder while anything waits (chime per the device mute, and the toast).
+  $effect(() => startApprovalReminder(() => ({ count: approvals.count, ctx: ctx() }), announce));
 
   // A push for this business while the page is focused (pwa-brief §6.6):
   // the worker showed it silently and hands it here. Refreshing the count
