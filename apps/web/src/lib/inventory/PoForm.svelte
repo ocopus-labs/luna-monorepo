@@ -48,6 +48,7 @@
   } from '@ocopus/ui';
   import { untrack } from 'svelte';
   import { browser } from '$app/environment';
+  import { TELL_PARAM } from './tell-supplier';
   import { beforeNavigate, goto } from '$app/navigation';
   import type { InventoryAccess, InventoryPage } from './access';
   import { gstinMissing, priceInput, trimQty } from './purchasing';
@@ -566,7 +567,7 @@
       );
       // CQ-17b: "sent" only marks it; the PO page then offers to tell the supplier.
       await goto(
-        `${p.tenant}/inventory/purchase-orders/${po.id}${send && po.status === 'sent' ? '?tell=1' : ''}`,
+        `${p.tenant}/inventory/purchase-orders/${po.id}${send && po.status === 'sent' ? `?${TELL_PARAM}=1` : ''}`,
       );
     } catch (e) {
       mapError(e);

@@ -50,6 +50,8 @@
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
   import TellSupplier from '$lib/inventory/TellSupplier.svelte';
+  import { TELL_PARAM, withoutTellParam } from '$lib/inventory/tell-supplier';
+  import { goto } from '$app/navigation';
   import {
     PO_STATUS_TONE,
     VERDICT_TONE,
@@ -133,8 +135,19 @@
   let tellDismissed = $state(false);
   let tellAfterSend = $state(false);
   const tellOpen = $derived(
-    !tellDismissed && (tellAfterSend || page.url.searchParams.get('tell') === '1'),
+    !tellDismissed && (tellAfterSend || page.url.searchParams.get(TELL_PARAM) === '1'),
   );
+  /**
+   * Once the step is used or dismissed, drop `?tell=1` from the address
+   * (replaced, not pushed) so a reload doesn't open it again; a step still
+   * on screen stays (local state).
+   */
+  function settleTell(dismiss: boolean) {
+    if (dismiss) tellDismissed = true;
+    else tellAfterSend = true;
+    const href = withoutTellParam(page.url);
+    if (href) void goto(href, { replaceState: true, noScroll: true, keepFocus: true });
+  }
   function openEmail(d: PurchaseOrder) {
     actionError = null;
     emailTo = d.supplier?.email ?? '';
@@ -521,10 +534,19 @@
               canShare={!!access.poPdf}
               canEmail={!!access.poEmail}
               busy={pdfBusy}
-              onWhatsApp={() => shareWhatsApp(d)}
-              onPdf={() => downloadPdf(d)}
-              onEmail={() => openEmail(d)}
-              onDone={() => (tellDismissed = true)}
+              onWhatsApp={() => {
+                settleTell(false);
+                void shareWhatsApp(d);
+              }}
+              onPdf={() => {
+                settleTell(false);
+                void downloadPdf(d);
+              }}
+              onEmail={() => {
+                settleTell(false);
+                openEmail(d);
+              }}
+              onDone={() => settleTell(true)}
             />
           {/if}
           {#if d.status === 'pending_approval'}

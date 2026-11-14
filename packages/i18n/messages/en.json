@@ -12124,10 +12124,10 @@
         "vertical"
       ],
       "match": {
-        "vertical=restaurant": "{supplier} · Enter what the scale says. Within ±{pct} % closes the line.",
-        "vertical=services": "{supplier} · Enter what arrived. Within ±{pct} % closes the line.",
+        "vertical=restaurant": "{supplier} · Enter what the scale says. Weighed or measured lines close within ±{pct} %; counted ones when all of them are in.",
+        "vertical=services": "{supplier} · Enter what arrived. Weighed or measured lines close within ±{pct} %; counted ones when all of them are in.",
         "vertical=retail": "{supplier} · Count what arrived. A line closes when all of it is in, or when you close it short.",
-        "vertical=*": "{supplier} · Enter what arrived. Within ±{pct} % closes the line."
+        "vertical=*": "{supplier} · Enter what arrived. Weighed or measured lines close within ±{pct} %; counted ones when all of them are in."
       }
     }
   ],
