@@ -15,7 +15,15 @@ import { qrSimpleStore, type QrSimpleSeed } from './qr-simple-fixtures';
  *    details say so instead of only "Free · Start order".
  */
 
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'serial', timeout: 240_000 });
+
+/**
+ * The till and the floor are the app's largest pages: against a cold
+ * `vite dev` the first visit compiles them for well over 20 s, and the page
+ * sits on its server-rendered "Loading the menu…" until the client runs.
+ * The alerts only start once it does, so the first look waits that long.
+ */
+const FIRST_PAINT = 120_000;
 
 let seed: QrSimpleSeed;
 let n = 0;
@@ -84,7 +92,7 @@ test('a till opened with a QR order waiting says so, and keeps an "N waiting" li
   await passConsent(page);
 
   await expect(toasts(page).filter({ hasText: 'An order is waiting for approval' })).toBeVisible({
-    timeout: 20_000,
+    timeout: FIRST_PAINT,
   });
   // Who accepts: staff for a table QR order, a manager for an online one.
   await expect(toasts(page).first()).toContainText(
@@ -112,7 +120,7 @@ test('the floor marks the free table whose QR order waits', async ({ page }) => 
   const free = tableAt(seed, 1);
   const marked = page.locator(`[data-table-id="${free.id}"]`);
   await expect(marked).toHaveAttribute('aria-label', /QR orders waiting for approval: 1/, {
-    timeout: 20_000,
+    timeout: FIRST_PAINT,
   });
   await expect(chip(page)).toHaveText(/2 waiting/);
 
