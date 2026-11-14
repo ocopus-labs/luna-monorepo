@@ -1026,6 +1026,8 @@ export interface TrackedReceipt {
     readonly logo: string | null;
     readonly legalName: string | null;
     readonly gstin: string | null;
+    /** CQ-16: a food business's FSSAI number (on every food bill); null otherwise. */
+    readonly fssai: string | null;
     readonly address: string | null;
     readonly phone: string | null;
     readonly palette: string;
@@ -1095,6 +1097,7 @@ export function parseTrackedReceipt(raw: unknown): TrackedReceipt {
       logo: strOrNull(b.logo),
       legalName: strOrNull(b.legalName),
       gstin: strOrNull(b.gstin),
+      fssai: strOrNull(b.fssai),
       address: strOrNull(b.address),
       phone: strOrNull(b.phone),
       palette,

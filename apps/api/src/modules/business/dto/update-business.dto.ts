@@ -1,5 +1,15 @@
 import { ApiProperty, PartialType } from '@nestjs/swagger';
-import { IsEmpty, IsInt, IsOptional, Min } from 'class-validator';
+import { Transform } from 'class-transformer';
+import {
+  IsEmpty,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Min,
+  ValidateIf,
+} from 'class-validator';
+import { FSSAI_NUMBER_PATTERN } from '@ocopus/domain';
 import { CreateBusinessDto } from './create-business.dto';
 
 export enum BusinessStatus {
@@ -44,6 +54,29 @@ export class UpdateBusinessDto extends PartialType(CreateBusinessDto) {
     message: 'businessKind cannot be changed after the business is created.',
   })
   businessKind?: never;
+
+  /**
+   * CQ-16: the 14-digit FSSAI licence or registration number, printed on a
+   * food business's bills (FSSAI order of 8 June 2021). Spaces and dashes are
+   * removed; `null` or `''` clears it. Stored in `businessInfo.fssaiNumber`;
+   * part of the `identity` section.
+   */
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    type: String,
+    example: '10021022000123',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.replace(/[\s-]/g, '') : value,
+  )
+  @IsString()
+  @ValidateIf((_o, v) => v !== '')
+  @Matches(FSSAI_NUMBER_PATTERN, {
+    message: 'Enter the 14-digit FSSAI licence or registration number.',
+  })
+  fssaiNumber?: string | null;
 
   /**
    * The `identity` section version the form loaded (BE-SET-02). When the

@@ -1,6 +1,7 @@
 import type { Schema } from '@ocopus/contract';
 import {
   businessPinMeta,
+  fssaiNumberOf,
   cashDrawerRequired,
   type StoredLocationSource,
   staffLanguageOf,
@@ -96,6 +97,8 @@ export interface SettingsBusiness {
   readonly phone: string;
   readonly email: string;
   readonly website: string;
+  /** CQ-16: the 14-digit FSSAI number (`businessInfo.fssaiNumber`); '' when none. */
+  readonly fssaiNumber: string;
   readonly timezone: string;
   readonly currency: string;
   /** `settings.taxRate` as the decimal string the API stores. */
@@ -163,6 +166,7 @@ export function parseSettingsBusiness(raw: unknown): SettingsBusiness {
     phone: str(contact.phone),
     email: str(contact.email),
     website: str(contact.website),
+    fssaiNumber: fssaiNumberOf(b.businessInfo) ?? '',
     timezone: str(b.timezone, str(s.timezone, 'Asia/Kolkata')),
     currency: str(b.currency, str(s.currency, 'INR')),
     taxRate: typeof s.taxRate === 'number' ? String(s.taxRate) : str(s.taxRate, '0'),

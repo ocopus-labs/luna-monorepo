@@ -28549,11 +28549,17 @@ export interface components {
         };
         OrderReceiptBusinessDto: {
             address?: string;
+            /** @description CQ-16: a food business's 14-digit FSSAI licence/registration number; absent otherwise. */
+            fssai?: string;
             gstin?: string;
             /** @description Cloudinary URL of the business logo, when it has one. */
             logo?: string;
             name: string;
             phone?: string;
+        };
+        OrderReceiptCustomerDto: {
+            name: string;
+            phoneLast4?: string;
         };
         OrderReceiptDiscountDto: {
             amount: number;
@@ -28614,6 +28620,8 @@ export interface components {
             lineDiscount?: number;
             /** @description Chosen option names: size, spice level, add-ons. */
             modifiers: string[];
+            /** @description CQ-16: the per-unit MRP kept at the sale, when above the price charged. */
+            mrp?: number;
             name: string;
             /** @description RX-21: what schemes took off `totalPrice`. */
             promotionAmount?: number;
@@ -28644,6 +28652,8 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             currency: string;
+            /** @description CQ-16: the customer attached to the bill; absent when none. */
+            customer?: components["schemas"]["OrderReceiptCustomerDto"];
             /** @description BE-ORD-11 call number; null on older orders. */
             dailyNumber: number | null;
             /**
@@ -28754,6 +28764,8 @@ export interface components {
              */
             taxNote?: string | null;
             total: number;
+            /** @description CQ-16 (retail): what the bill saved against the MRPs; absent when nothing. */
+            youSaved?: number;
         };
         OrderReceiptResponseDto: {
             receipt: components["schemas"]["OrderReceiptDto"];
@@ -32760,6 +32772,10 @@ export interface components {
             /** @description M10: created in the range, not cancelled, not deleted. */
             orders: number;
         };
+        SalesReturnCustomerDto: {
+            name: string;
+            phoneLast4?: string;
+        };
         SalesReturnDto: {
             businessId: string;
             /** Format: date-time */
@@ -32775,6 +32791,8 @@ export interface components {
              */
             creditExpiresAt: string | null;
             currency: string;
+            /** @description CQ-16: the bill's customer, printed on the credit note; absent when none. */
+            customer?: components["schemas"]["SalesReturnCustomerDto"];
             id: string;
             invoiceNumber?: string | null;
             lines: components["schemas"]["SalesReturnLineDto"][];
@@ -32790,6 +32808,8 @@ export interface components {
             totalValue: string;
         };
         SalesReturnLineDto: {
+            /** @description CQ-16: the line's HSN/SAC as invoiced (its own, else the type's default). */
+            hsn?: string;
             id: string;
             lineQuantity: number;
             menuItemId: string | null;
@@ -35582,6 +35602,14 @@ export interface components {
              *     SETTINGS_CONFLICT.
              */
             expectedVersion?: number;
+            /**
+             * @description CQ-16: the 14-digit FSSAI licence or registration number, printed on a
+             *     food business's bills (FSSAI order of 8 June 2021). Spaces and dashes are
+             *     removed; `null` or `''` clears it. Stored in `businessInfo.fssaiNumber`;
+             *     part of the `identity` section.
+             * @example 10021022000123
+             */
+            fssaiNumber?: string | null;
             /** Format: uri */
             logo?: string;
             name?: string;

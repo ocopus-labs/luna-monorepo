@@ -24,6 +24,18 @@ export interface ReceiptData {
   businessPhone?: string;
   gstin?: string;
   /**
+   * CQ-16: a food business's 14-digit FSSAI licence or registration number
+   * (FSSAI order of 8 June 2021: on every bill from 1 Oct 2021), printed as
+   * "FSSAI Lic. No. …" under the GSTIN. Absent for other businesses.
+   */
+  fssai?: string;
+  /**
+   * CQ-16: the customer attached to the bill: their name and the last four
+   * digits of their phone (never the whole number: a bill is a staff-facing
+   * print as much as the customer's copy).
+   */
+  customer?: ReceiptCustomer;
+  /**
    * QA-F1 (RCP-1): the document's title, printed under the seller's details:
    * `TAX INVOICE` for a GST-registered seller's invoiced sale (CGST Act s.31,
    * Rule 46), `BILL OF SUPPLY` for a composition dealer (Rule 49). Absent on
@@ -83,6 +95,11 @@ export interface ReceiptData {
      * beside the rate. The rupee prints as `Rs.` on text printers.
      */
     taxRateNote?: string;
+    /**
+     * CQ-16: the per-unit MRP kept at the sale, printed under the line
+     * ("MRP 1,499.00") when it is above what the line charged per unit.
+     */
+    mrp?: number;
   }>;
   subtotal: number;
   /** Service charge, delivery fee: after the subtotal, before the tax lines. */
@@ -130,6 +147,8 @@ export interface ReceiptData {
   change?: number;
   /** Tips on top of the bill (card/UPI). */
   tips?: number;
+  /** CQ-16 (retail): what the bill saved against the MRPs, printed under the total. */
+  youSaved?: number;
   /** Still owed (a part-paid bill). */
   balanceDue?: number;
   timestamp: Date | string;
@@ -185,6 +204,23 @@ export interface ReceiptData {
     /** Reprinted after a void or a change (§4.5). */
     revised?: boolean;
   };
+}
+
+/** CQ-16: the customer on a bill: name, and the last four phone digits. */
+export interface ReceiptCustomer {
+  name: string;
+  phoneLast4?: string;
+}
+
+/** CQ-16: `Customer: Priya S., Ph ******3210` (the phone always masked). */
+export function receiptCustomerLine(c: ReceiptCustomer): string {
+  const phone = c.phoneLast4 ? `Ph ******${c.phoneLast4}` : null;
+  return `Customer: ${[c.name, phone].filter(Boolean).join(', ')}`;
+}
+
+/** CQ-16: `FSSAI Lic. No. 10021022000123`. */
+export function receiptFssaiLine(fssai: string): string {
+  return `FSSAI Lic. No. ${fssai}`;
 }
 
 export interface LayoutOptions {
@@ -251,6 +287,7 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
   if (data.businessAddress) doc.line(data.businessAddress);
   if (data.businessPhone) doc.line(`Ph: ${data.businessPhone}`);
   if (data.gstin) doc.line(`GSTIN: ${data.gstin}`);
+  if (data.fssai) doc.line(receiptFssaiLine(data.fssai));
   if (data.documentTitle && !data.provisional) {
     doc.bold(true).line(data.documentTitle).bold(false);
   }
@@ -280,6 +317,7 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
   if (data.captainName) doc.line(`Captain: ${data.captainName}`);
   if (data.salesperson) doc.line(`Salesperson: ${data.salesperson}`);
   if (data.guestCount) doc.line(`Guests: ${data.guestCount}`);
+  if (data.customer?.name) doc.line(receiptCustomerLine(data.customer));
   doc.line(`Date: ${fmt(at)}`).rule();
 
   for (const item of data.items) {
@@ -287,10 +325,14 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
     doc.pair(`${item.quantity}x ${item.name}`, total);
     if (item.localName && item.localName !== item.name) doc.line(`   ${item.localName}`);
     if (item.modifiers) doc.line(`   ${item.modifiers}`);
+    if (item.mrp && item.mrp * item.quantity > (item.lineTotal ?? item.quantity * item.price)) {
+      doc.line(`   MRP ${money(item.mrp)}`);
+    }
     if (item.promotion && item.promotion.amount > 0) {
       doc.pair(`   ${item.promotion.name || 'Offer'}`, `-${money(item.promotion.amount)}`);
     }
-    if (item.lineDiscount && item.lineDiscount > 0) doc.pair('   Line discount', `-${money(item.lineDiscount)}`);
+    if (item.lineDiscount && item.lineDiscount > 0)
+      doc.pair('   Line discount', `-${money(item.lineDiscount)}`);
     const taxLine = [
       item.hsn ? `HSN ${item.hsn}` : null,
       item.taxRate !== undefined ? `GST ${percent(item.taxRate)}` : null,
@@ -323,6 +365,9 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
   if (data.tips && data.tips > 0) doc.pair('Tips', money(data.tips));
   if (data.balanceDue && data.balanceDue > 0) {
     doc.bold(true).pair('Balance due', money(data.balanceDue)).bold(false);
+  }
+  if (data.youSaved && data.youSaved > 0) {
+    doc.bold(true).pair('You saved', money(data.youSaved)).bold(false);
   }
   if (data.gstSummary?.length && !data.provisional) {
     // QA-F1 (RCP-1): CGST Rule 46: the taxable value and each head's rate
@@ -362,7 +407,10 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
   if (data.provisional) {
     doc.rule().align('center');
     if (data.provisional.revised) doc.bold(true).line('REVISED').bold(false);
-    doc.line(data.provisional.note ?? 'Not a tax invoice. Your tax invoice will be available at the counter.');
+    doc.line(
+      data.provisional.note ??
+        'Not a tax invoice. Your tax invoice will be available at the counter.',
+    );
   }
   loyaltySection(doc, data);
   doc.rule().align('center').line('Thank you! Visit again.');

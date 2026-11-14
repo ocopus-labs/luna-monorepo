@@ -84,7 +84,13 @@ export {
 } from '@ocopus/print';
 
 /** OFF-05a: a tax invoice's invoice date and date of supply (business zone). */
-export { percent, receiptDueDate, receiptInvoiceDates } from '@ocopus/print';
+export {
+  percent,
+  receiptCustomerLine,
+  receiptDueDate,
+  receiptFssaiLine,
+  receiptInvoiceDates,
+} from '@ocopus/print';
 
 /** RX-19: Code 128 B bars, for the browser receipt's invoice barcode. */
 export { code128Widths, isCode128B } from '@ocopus/print';

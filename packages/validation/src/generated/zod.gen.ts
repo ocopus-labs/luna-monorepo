@@ -10198,10 +10198,16 @@ export const zOrderQuoteLoyaltyDto = z.object({
 
 export const zOrderReceiptBusinessDto = z.object({
     address: z.string().optional(),
+    fssai: z.string().optional(),
     gstin: z.string().optional(),
     logo: z.string().optional(),
     name: z.string(),
     phone: z.string().optional()
+});
+
+export const zOrderReceiptCustomerDto = z.object({
+    name: z.string(),
+    phoneLast4: z.string().optional()
 });
 
 export const zOrderReceiptDiscountDto = z.object({
@@ -10242,6 +10248,7 @@ export const zOrderReceiptLineDto = z.object({
     hsn: z.string().optional(),
     lineDiscount: z.number().optional(),
     modifiers: z.array(z.string()),
+    mrp: z.number().optional(),
     name: z.string(),
     promotionAmount: z.number().optional(),
     promotionName: z.string().optional(),
@@ -10268,6 +10275,7 @@ export const zOrderReceiptOrderDto = z.object({
     ]).optional(),
     createdAt: z.iso.datetime(),
     currency: z.string(),
+    customer: zOrderReceiptCustomerDto.optional(),
     dailyNumber: z.number().nullable(),
     documentKind: z.enum(['tax_invoice', 'bill_of_supply']).optional(),
     dueDate: z.string().nullish(),
@@ -10336,7 +10344,8 @@ export const zOrderReceiptPricingDto = z.object({
     taxInclusive: zOrderReceiptTaxInclusiveDto.nullish(),
     taxLines: z.array(zOrderReceiptTaxLineDto),
     taxNote: z.string().nullish(),
-    total: z.number()
+    total: z.number(),
+    youSaved: z.number().optional()
 });
 
 export const zOrderReceiptTotalsDto = z.object({
@@ -14693,7 +14702,13 @@ export const zSalesOrderCountsDto = z.object({
     orders: z.number()
 });
 
+export const zSalesReturnCustomerDto = z.object({
+    name: z.string(),
+    phoneLast4: z.string().optional()
+});
+
 export const zSalesReturnLineDto = z.object({
+    hsn: z.string().optional(),
     id: z.string(),
     lineQuantity: z.number(),
     menuItemId: z.string().nullable(),
@@ -14725,6 +14740,7 @@ export const zSalesReturnDto = z.object({
     creditBalance: z.string().nullable(),
     creditExpiresAt: z.iso.datetime().nullable(),
     currency: z.string(),
+    customer: zSalesReturnCustomerDto.optional(),
     id: z.string(),
     invoiceNumber: z.string().nullish(),
     lines: z.array(zSalesReturnLineDto),
@@ -17867,6 +17883,7 @@ export const zUpdateBusinessDto = z.object({
     contact: zContactDto.optional(),
     description: z.string().max(500).optional(),
     expectedVersion: z.number().gte(0).optional(),
+    fssaiNumber: z.string().nullish(),
     logo: z.url().optional(),
     name: z.string().min(2).max(100).optional(),
     settings: zCreateBusinessSettingsDto.optional(),
@@ -19591,6 +19608,7 @@ export const zUpdateBusinessDtoWritable = z.object({
     contact: zContactDto.optional(),
     description: z.string().max(500).optional(),
     expectedVersion: z.number().gte(0).optional(),
+    fssaiNumber: z.string().nullish(),
     logo: z.url().optional(),
     name: z.string().min(2).max(100).optional(),
     settings: zCreateBusinessSettingsDto.optional(),

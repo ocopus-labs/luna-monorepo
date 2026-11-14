@@ -4,6 +4,7 @@
   import { Button, EmptyState, ErrorState, Icon, Img } from '@ocopus/ui';
   import {
     formatDateTime,
+    receiptFssaiLine,
     receiptInvoiceDates,
     trackerPath,
     type TrackedReceiptLine,
@@ -171,6 +172,7 @@
           <p class="text-sm text-muted-foreground tabular-nums">{m.store_receipt_phone()} {r.business.phone}</p>
         {/if}
         {#if r.business.gstin}<p class="text-sm tabular-nums">GSTIN {r.business.gstin}</p>{/if}
+        {#if r.business.fssai}<p class="text-sm tabular-nums" data-testid="receipt-fssai">{receiptFssaiLine(r.business.fssai)}</p>{/if}
         <p class="mt-4 text-base font-semibold" data-testid="receipt-kind">
           {r.order.invoice ? m.store_track_tax_invoice() : m.store_receipt_title()}
         </p>

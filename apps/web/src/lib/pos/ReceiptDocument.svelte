@@ -4,7 +4,9 @@
     formatDateTime,
     formatPoints,
     percent,
+    receiptCustomerLine,
     receiptDueDate,
+    receiptFssaiLine,
     receiptInvoiceDates,
     type PosReceipt,
   } from '@ocopus/client-core';
@@ -85,6 +87,12 @@
     {#if receipt.business.gstin}<p class="text-xs text-muted-foreground">
         GSTIN {receipt.business.gstin}
       </p>{/if}
+    {#if receipt.business.fssai}
+      <!-- CQ-16: FSSAI order of 8 June 2021, on every food bill (a split share too). -->
+      <p class="text-xs text-muted-foreground tabular-nums" data-receipt-fssai>
+        {receiptFssaiLine(receipt.business.fssai)}
+      </p>
+    {/if}
     {#if title}
       <p
         class="pt-1 text-xs font-semibold tracking-wide text-foreground uppercase"
@@ -107,6 +115,21 @@
     <p class="text-xs text-muted-foreground">
       {formatDateTime(receipt.createdAt, { timeZone: timezone })}
     </p>
+    {#if receipt.customer}
+      <!-- CQ-16: the customer's name and the last four phone digits, never the number. -->
+      <p class="text-xs text-muted-foreground" data-receipt-customer>
+        {receiptCustomerLine({
+          name: receipt.customer.name,
+          ...(receipt.customer.phoneLast4 ? { phoneLast4: receipt.customer.phoneLast4 } : {}),
+        })}
+      </p>
+    {/if}
+    {#if receipt.salespeople?.length}
+      <!-- RX-20 / CQ-16: who sold it, as the printed bill says. -->
+      <p class="text-xs text-muted-foreground" data-receipt-salesperson>
+        Salesperson: {receipt.salespeople.join(', ')}
+      </p>
+    {/if}
     {#if receipt.splitOf}
       <!-- QA P2-1: one guest's share of a split bill; the tax invoice is the whole bill. -->
       <p class="pt-1 text-sm font-semibold text-foreground" data-receipt-split>
@@ -140,6 +163,12 @@
         {#if line.quantity > 1}<span class="text-xs text-muted-foreground tabular-nums"
             >{m(line.unitMinor)} each</span
           >{/if}
+        {#if line.mrpMinor && line.mrpMinor > line.unitMinor}
+          <!-- CQ-16: the MRP kept at the sale, above what was charged. -->
+          <span class="text-xs text-muted-foreground tabular-nums" data-receipt-mrp
+            >MRP {m(line.mrpMinor)}</span
+          >
+        {/if}
         {#if line.promotionMinor && line.promotionMinor > 0n}
           <!-- RX-21: the scheme on the line; the subtotal is net of it. -->
           <div class="flex justify-between gap-3 text-xs text-muted-foreground">
@@ -221,6 +250,13 @@
       <dt>Total</dt>
       <dd class="tabular-nums" data-receipt-total>{m(receipt.totalMinor)}</dd>
     </div>
+    {#if receipt.youSavedMinor && receipt.youSavedMinor > 0n && !receipt.splitOf}
+      <!-- CQ-16 (retail): what the MRPs saved. -->
+      <div class="flex justify-between font-semibold" data-receipt-saved>
+        <dt>You saved</dt>
+        <dd class="tabular-nums">{m(receipt.youSavedMinor)}</dd>
+      </div>
+    {/if}
   </dl>
   {#if gstSummary.length && !receipt.taxNote}
     <!-- QA-F1 (RCP-1, CGST Rule 46): taxable value and each head's rate and amount, per rate. -->

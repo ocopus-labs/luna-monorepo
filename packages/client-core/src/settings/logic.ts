@@ -157,7 +157,7 @@ function followingFinancialYear(label: string): string {
 
 // ── Launch essentials ───────────────────────────────────────────────────
 
-export type EssentialId = 'gateway' | 'tax' | 'hours' | 'serviceCharge' | 'onlineStore';
+export type EssentialId = 'gateway' | 'tax' | 'hours' | 'serviceCharge' | 'onlineStore' | 'fssai';
 
 export interface Essential {
   readonly id: EssentialId;
@@ -177,6 +177,11 @@ export interface EssentialsInput {
   readonly serviceCharge?: number | null;
   /** `undefined` = the store feature is off or the caller can't see it. */
   readonly onlineStoreEnabled?: boolean;
+  /**
+   * CQ-16: the FSSAI number saved ('' = none). `undefined` = not a food
+   * business (or the caller can't see it): the essential is left out.
+   */
+  readonly fssaiNumber?: string;
 }
 
 /**
@@ -232,6 +237,17 @@ export function launchEssentials(input: EssentialsInput): Essential[] {
           : input.serviceCharge === 0
             ? 'No service charge'
             : `${formatRate(input.serviceCharge)} on dine-in bills`,
+    });
+  }
+  if (input.fssaiNumber !== undefined) {
+    // CQ-16: FSSAI order of 8 June 2021, the number on every food bill. A
+    // reminder, never a block on selling.
+    const saved = input.fssaiNumber !== '';
+    out.push({
+      id: 'fssai',
+      label: 'FSSAI licence',
+      ready: saved,
+      detail: saved ? `Printed on bills (${input.fssaiNumber})` : 'Not on your bills yet',
     });
   }
   if (input.onlineStoreEnabled !== undefined) {

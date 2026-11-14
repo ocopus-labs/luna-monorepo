@@ -78,6 +78,7 @@ import {
 import {
   assertSectionVersions,
   changedType,
+  fssaiUpdateOf,
   isIdentityChange,
   mergeSettingsChanges,
   nestedSettingsUpdate,
@@ -86,6 +87,7 @@ import {
   readUpdateBefore,
   updateColumns,
   validateUpdate,
+  withFssaiNumber,
   type PreparedLogo,
   type UpdateBefore,
 } from './business-update-steps';
@@ -452,6 +454,15 @@ export class BusinessService {
       dto.settings || dto.type ? await readUpdateBefore(tx, id) : null;
     const enabledFeatures = await this.featuresForTypeChange(tx, plan, before);
     if (enabledFeatures) updateData.enabledFeatures = enabledFeatures;
+    const fssai = fssaiUpdateOf(dto.fssaiNumber);
+    if (fssai !== undefined) {
+      // CQ-16: merged into `businessInfo` as committed, under the row lock.
+      const row = await tx.business.findUnique({
+        where: { id },
+        select: { businessInfo: true },
+      });
+      updateData.businessInfo = withFssaiNumber(row?.businessInfo, fssai);
+    }
     if (plan.touchesIdentity) {
       assertSettingsVersion(currentSettings, 'identity', dto.expectedVersion);
       currentSettings = bumpSettingsVersions(currentSettings, ['identity']);

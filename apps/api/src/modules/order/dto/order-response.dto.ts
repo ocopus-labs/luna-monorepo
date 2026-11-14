@@ -592,6 +592,14 @@ export class OrderReceiptBusinessDto {
   address?: string;
   phone?: string;
   gstin?: string;
+  /** CQ-16: a food business's 14-digit FSSAI licence/registration number; absent otherwise. */
+  fssai?: string;
+}
+
+/** CQ-16: the customer on the bill: name and the last four phone digits only. */
+export class OrderReceiptCustomerDto {
+  name: string;
+  phoneLast4?: string;
 }
 
 export class OrderReceiptOrderDto {
@@ -644,6 +652,8 @@ export class OrderReceiptOrderDto {
   staffName: string | null;
   /** RX-20: the sale's salespeople by first name; absent when none. */
   salespeople?: string[];
+  /** CQ-16: the customer attached to the bill; absent when none. */
+  customer?: OrderReceiptCustomerDto;
   currency: string;
   createdAt: Date;
   /** AG-03: the app and its order id, for the bill header; null on other orders. */
@@ -677,6 +687,8 @@ export class OrderReceiptLineDto {
   taxRate?: number;
   /** CQ-6A: the rate rule that set `taxRate` (the apparel slab), on a tax invoice; absent = the item's own rate. */
   taxRule?: string;
+  /** CQ-16: the per-unit MRP kept at the sale, when above the price charged. */
+  mrp?: number;
 }
 
 /** QA-F1 (RCP-1): one head (CGST, SGST, IGST, cess) at one GST rate. */
@@ -762,6 +774,8 @@ export class OrderReceiptPricingDto {
    */
   @ApiProperty({ type: [OrderReceiptGstRateDto], required: false })
   gstSummary?: OrderReceiptGstRateDto[];
+  /** CQ-16 (retail): what the bill saved against the MRPs; absent when nothing. */
+  youSaved?: number;
   total: number;
 }
 

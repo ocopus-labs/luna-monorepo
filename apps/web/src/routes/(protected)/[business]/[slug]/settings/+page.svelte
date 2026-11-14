@@ -11,7 +11,14 @@
     toPresentedError,
     type SettingsBusiness,
   } from '@ocopus/client-core';
-  import { RETENTION, defaultOrderTypeFor, type PosDefaultOrderType } from '@ocopus/domain/browser';
+  import {
+    RETENTION,
+    defaultOrderTypeFor,
+    isValidFssaiNumber,
+    normalizeFssaiNumber,
+    printsFssai,
+    type PosDefaultOrderType,
+  } from '@ocopus/domain/browser';
   import { orderTypeLabel } from '$lib/i18n/labels';
   import BusinessLocationField from '$lib/maps/BusinessLocationField.svelte';
   import {
@@ -43,6 +50,7 @@
   import { imageToDataUrl, timezoneOptions } from '$lib/onboarding/essentials';
   import { MANAGERS_PLUS, OWNERS_ONLY } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
+  import FssaiRow from '$lib/settings/FssaiRow.svelte';
   import { businessQuery, settingsWorkspace, taxQuery } from '$lib/settings/context.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import RateInEffect from '$lib/settings/RateInEffect.svelte';
@@ -80,6 +88,8 @@
     phone: string;
     email: string;
     website: string;
+    /** CQ-16: the FSSAI licence/registration number (food businesses only). */
+    fssai: string;
   }
   interface Defaults {
     timezone: string;
@@ -108,6 +118,7 @@
     phone: b.phone,
     email: b.email,
     website: b.website,
+    fssai: b.fssaiNumber,
   });
   const toDefaults = (b: SettingsBusiness): Defaults => ({
     timezone: b.timezone,
@@ -156,6 +167,8 @@
     inactiveOptions.find((o) => o.value === v)?.label ?? m.settings_general_inactive_never();
 
   const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  /** CQ-16: FSSAI order of 8 June 2021, every food bill carries it. */
+  const foodBills = $derived(printsFssai(business.data?.type));
   const RATE = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
 
   function accept(saved: SettingsBusiness) {
@@ -181,6 +194,8 @@
         if (d.email && !EMAIL.test(d.email.trim())) e.email = m.settings_general_err_email();
         if (d.website && !/^https?:\/\/\S+\.\S+/.test(d.website.trim()))
           e.website = m.settings_general_err_url();
+        if (foodBills && d.fssai.trim() && !isValidFssaiNumber(d.fssai))
+          e.fssai = m.settings_general_err_fssai();
         const digits = d.phone.replace(/\D/g, '');
         if (d.phone && (digits.length < 10 || digits.length > 12))
           e.phone = m.settings_general_err_phone();
@@ -197,6 +212,8 @@
             ...(d.phone.trim() ? { phone: d.phone.trim() } : {}),
             ...(d.website.trim() ? { website: d.website.trim() } : {}),
           },
+          // CQ-16: '' clears it; only food businesses print or edit it.
+          ...(foodBills ? { fssaiNumber: normalizeFssaiNumber(d.fssai) ?? null } : {}),
           expectedVersion: business.data?.versions.identity ?? 0,
         });
         accept(saved);
@@ -414,6 +431,7 @@
           <SettingRow label={m.settings_general_website()}>
             {#snippet control()}{@render value(d.website)}{/snippet}
           </SettingRow>
+          {#if foodBills}<FssaiRow value={d.fssai} editable={false} />{/if}
           {#if d.description}
             <SettingRow label={m.settings_general_description()} layout="stacked">
               {#snippet control()}<p class="text-sm text-pretty text-foreground">
@@ -494,6 +512,10 @@
               />
             {/snippet}
           </SettingRow>
+          {#if foodBills}
+            <!-- CQ-16: printed as "FSSAI Lic. No." on every bill (FSSAI order of 8 June 2021). -->
+            <FssaiRow bind:value={identity.draft!.fssai} error={ie.fssai} editable />
+          {/if}
         {/if}
         {#snippet footnote()}{#if !identity.editable}<ReadOnlyNote
               text={OWNERS_ONLY}

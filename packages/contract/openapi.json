@@ -41330,6 +41330,10 @@
           "address": {
             "type": "string"
           },
+          "fssai": {
+            "description": "CQ-16: a food business's 14-digit FSSAI licence/registration number; absent otherwise.",
+            "type": "string"
+          },
           "gstin": {
             "type": "string"
           },
@@ -41341,6 +41345,20 @@
             "type": "string"
           },
           "phone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "OrderReceiptCustomerDto": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "phoneLast4": {
             "type": "string"
           }
         },
@@ -41568,6 +41586,10 @@
             },
             "type": "array"
           },
+          "mrp": {
+            "description": "CQ-16: the per-unit MRP kept at the sale, when above the price charged.",
+            "type": "number"
+          },
           "name": {
             "type": "string"
           },
@@ -41657,6 +41679,14 @@
           },
           "currency": {
             "type": "string"
+          },
+          "customer": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderReceiptCustomerDto"
+              }
+            ],
+            "description": "CQ-16: the customer attached to the bill; absent when none."
           },
           "dailyNumber": {
             "description": "BE-ORD-11 call number; null on older orders.",
@@ -41891,6 +41921,10 @@
             "type": "string"
           },
           "total": {
+            "type": "number"
+          },
+          "youSaved": {
+            "description": "CQ-16 (retail): what the bill saved against the MRPs; absent when nothing.",
             "type": "number"
           }
         },
@@ -55818,6 +55852,20 @@
         ],
         "type": "object"
       },
+      "SalesReturnCustomerDto": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "phoneLast4": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "SalesReturnDto": {
         "properties": {
           "businessId": {
@@ -55848,6 +55896,14 @@
           },
           "currency": {
             "type": "string"
+          },
+          "customer": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesReturnCustomerDto"
+              }
+            ],
+            "description": "CQ-16: the bill's customer, printed on the credit note; absent when none."
           },
           "id": {
             "type": "string"
@@ -55922,6 +55978,10 @@
       },
       "SalesReturnLineDto": {
         "properties": {
+          "hsn": {
+            "description": "CQ-16: the line's HSN/SAC as invoiced (its own, else the type's default).",
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -65489,6 +65549,12 @@
             "description": "The `identity` section version the form loaded (BE-SET-02). When the\nname, description, address or contact changed since, 409\nSETTINGS_CONFLICT.",
             "minimum": 0,
             "type": "number"
+          },
+          "fssaiNumber": {
+            "description": "CQ-16: the 14-digit FSSAI licence or registration number, printed on a\nfood business's bills (FSSAI order of 8 June 2021). Spaces and dashes are\nremoved; `null` or `''` clears it. Stored in `businessInfo.fssaiNumber`;\npart of the `identity` section.",
+            "example": "10021022000123",
+            "nullable": true,
+            "type": "string"
           },
           "logo": {
             "format": "uri",

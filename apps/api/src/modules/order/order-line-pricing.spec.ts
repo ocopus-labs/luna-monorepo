@@ -350,10 +350,12 @@ describe('buildOrderReceipt (BE-POS-07)', () => {
     ]);
   });
 
-  it('carries no customer data', () => {
-    const text = JSON.stringify(buildOrderReceipt(order, payments, business));
-    expect(text).not.toContain('Rahul');
+  it('CQ-16: carries the customer as name + last four digits only, never the number or email', () => {
+    const r = buildOrderReceipt(order, payments, business);
+    const text = JSON.stringify(r);
+    expect(r.order.customer).toEqual({ name: 'Rahul', phoneLast4: '5678' });
     expect(text).not.toContain('9812345678');
+    expect(text).not.toMatch(/@/);
   });
 
   it('a partly paid order shows the balance; deleted payments are ignored', () => {

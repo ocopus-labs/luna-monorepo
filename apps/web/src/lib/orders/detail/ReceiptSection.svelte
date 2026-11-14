@@ -2,6 +2,7 @@
   import {
     fetchOrderReceipt,
     fetchReceiptDeliveries,
+    ordersKeys,
     sendReceipt,
     toPresentedError,
     type PolicyClient,
@@ -44,7 +45,7 @@
   }: Props = $props();
   const queryClient = useQueryClient();
 
-  const receiptKey = $derived(['biz', businessId, 'orders', 'receipt', orderId] as const);
+  const receiptKey = $derived(ordersKeys.receipt(businessId, orderId));
   const deliveriesKey = $derived([
     'biz',
     businessId,

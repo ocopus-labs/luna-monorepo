@@ -140,6 +140,8 @@ export interface ReceiptLine {
   readonly taxRate?: number;
   /** CQ-6A: the rate rule that set `taxRate` (the apparel slab), on a tax invoice. */
   readonly taxRule?: string;
+  /** CQ-16: the per-unit MRP kept at the sale, when above the price charged. */
+  readonly mrpMinor?: bigint;
 }
 
 /** QA-F1 (RCP-1, CGST Rule 46): the taxable value and each head at one GST rate. */
@@ -221,7 +223,11 @@ export interface PosReceipt {
     readonly address: string | null;
     readonly phone: string | null;
     readonly gstin: string | null;
+    /** CQ-16: a food business's 14-digit FSSAI number; null otherwise. */
+    readonly fssai?: string | null;
   };
+  /** CQ-16: the customer on the bill (name, last four phone digits); null when none. */
+  readonly customer?: { readonly name: string; readonly phoneLast4: string | null } | null;
   readonly orderId: string;
   readonly orderNumber: string;
   readonly dailyNumber: number | null;
@@ -277,6 +283,8 @@ export interface PosReceipt {
   /** AG-03: "Swiggy #4521" for an app order; null otherwise. */
   readonly appOrder: string | null;
   readonly totalMinor: bigint;
+  /** CQ-16 (retail): what the bill saved against the MRPs (`0n` = nothing). */
+  readonly youSavedMinor?: bigint;
   readonly payments: readonly ReceiptPayment[];
   readonly paidMinor: bigint;
   readonly balanceDueMinor: bigint;
@@ -350,7 +358,11 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
       address: r.business.address || null,
       phone: r.business.phone || null,
       gstin: r.business.gstin || null,
+      fssai: r.business.fssai || null,
     },
+    customer: r.order.customer?.name
+      ? { name: r.order.customer.name, phoneLast4: r.order.customer.phoneLast4 || null }
+      : null,
     orderId: r.order.id,
     orderNumber: r.order.orderNumber,
     dailyNumber: dailyOf(r.order.dailyNumber),
@@ -388,6 +400,7 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
         ? { promotionName: l.promotionName ?? '', promotionMinor: m(l.promotionAmount) }
         : {}),
       ...receiptLineTax(l),
+      ...(l.mrp ? { mrpMinor: m(l.mrp) } : {}),
       ...(() => {
         const translations = (l as { translations?: unknown }).translations;
         return translations !== undefined && translations !== null ? { translations } : {};
@@ -419,6 +432,7 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
       ? aggregatorOrderLabel(r.order.channel, r.order.externalOrderId)
       : null,
     totalMinor: m(r.pricing.total),
+    youSavedMinor: m(r.pricing.youSaved),
     payments: r.payments.map((p) => ({
       id: p.id,
       method: p.method,
@@ -709,6 +723,8 @@ export function receiptForSplit(receipt: PosReceipt, paymentId: string): PosRece
     pointsRedeemed: 0,
     // CQ-26: a share's receipt doesn't repeat the bill's points line.
     loyalty: null,
+    // CQ-16: nor the bill's MRP saving (its lines are the share's).
+    youSavedMinor: 0n,
     serviceChargeMinor: split.serviceChargeMinor,
     deliveryFeeMinor: split.deliveryFeeMinor,
     taxMinor: split.taxMinor,

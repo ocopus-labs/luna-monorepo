@@ -3,6 +3,7 @@
 // (TAX-2) and the rate rules of the sale's date (TAX-1).
 import {
   assertLineWithinMrp,
+  lineMrpSnapshot,
   pricedLineMrp,
   withTaxRules,
 } from '@ocopus/domain';
@@ -102,6 +103,9 @@ function stampLines(b: CreateBasis, tax: CreateTaxResolution): void {
   for (const [lineIndex, item] of b.start.items.entries()) {
     const info = tax.rateFor(item.menuItemId);
     stampLineTax(item, info);
+    // CQ-16: the MRP as sold, for the bill's MRP and "You saved" lines.
+    const mrp = lineMrpSnapshot(pricedLineMrp(b.lines.priced[lineIndex]));
+    if (mrp !== undefined) item.mrp = mrp;
     assertWithinMrp({
       item,
       lineIndex,

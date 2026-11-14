@@ -92,6 +92,7 @@ import {
   reviewEligibility,
   isPayAtDoorMethod,
   settingsVersionOf,
+  billFssaiNumber,
 } from '@ocopus/domain';
 import type { BusinessId, OrderId, UserId } from '@ocopus/domain';
 import { StockAvailabilityService } from 'src/modules/inventory';
@@ -1580,6 +1581,7 @@ export class CustomerOrderService {
         address: true,
         contact: true,
         businessInfo: true,
+        type: true,
       },
     });
     assertBusinessPubliclyUsable(business?.status);
@@ -1625,6 +1627,8 @@ export class CustomerOrderService {
         logo: business.logo,
         legalName: seller.legalName,
         gstin: seller.gstin,
+        // CQ-16: a food business's FSSAI number, on every bill.
+        fssai: billFssaiNumber(business),
         address: invoice || visible.address ? seller.address : null,
         phone,
         palette: resolveBusinessPalette(settings.palette),

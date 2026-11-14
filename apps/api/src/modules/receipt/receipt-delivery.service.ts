@@ -1,9 +1,5 @@
-import {
-  inclusiveTaxSummary,
-  printedPaymentMethod,
-  registeredGstinOf,
-  section95BillLine,
-} from '@ocopus/domain';
+import { printedPaymentMethod, taxRuleInvoiceNote } from '@ocopus/domain';
+import { receiptDocumentTitle } from '@ocopus/print';
 import {
   Injectable,
   Logger,
@@ -19,8 +15,14 @@ import {
 } from 'src/lib/common/services/pdf.service';
 import { maskEmail, maskPhone } from 'src/lib/common/utils/pii-mask';
 import { Prisma } from '@prisma/client';
-import { openContact, openText, sealText } from 'src/lib/crypto';
+import { maskContact, openText, sealText } from 'src/lib/crypto';
+import {
+  buildOrderReceipt,
+  salespeopleNames,
+  type OrderReceipt,
+} from 'src/modules/order';
 import { loyaltyEmailLine, orderLoyaltyLine } from 'src/lib/loyalty';
+import { receiptEmailHtml } from './receipt-email';
 
 /**
  * A receipt delivery as staff see it: the recipient masked (it is sealed at
@@ -190,7 +192,8 @@ export class ReceiptDeliveryService {
   private async invoiceDataFor(order: InvoiceOrder): Promise<InvoicePdfData> {
     // The order was read inside its business; its own id scopes the rest.
     const businessId = order.businessId;
-    const data = buildInvoicePdfData(order);
+    const salespeople = await salespeopleNames(this.prisma, businessId, order);
+    const data = buildInvoicePdfData(order, salespeople);
     data.einvoice = await einvoicePrintFor(this.prisma, businessId, order);
     data.ewayBill = await ewayBillPrintFor(this.prisma, businessId, order);
     data.loyalty = await orderLoyaltyLine(this.prisma, businessId, order.id);
@@ -223,66 +226,9 @@ export class ReceiptDeliveryService {
     );
   }
 
-  /**
-   * Build a simple HTML email body for the receipt.
-   */
+  /** CQ-16: the receipt email's body (`receiptEmailHtml`, unit-tested). */
   private buildReceiptEmailHtml(data: InvoicePdfData): string {
-    const itemRows = data.items
-      .map(
-        (item) =>
-          `<tr>
-            <td style="padding:6px 12px;border-bottom:1px solid #eee;">${item.name}</td>
-            <td style="padding:6px 12px;border-bottom:1px solid #eee;text-align:right;">${item.quantity}</td>
-            <td style="padding:6px 12px;border-bottom:1px solid #eee;text-align:right;">${item.rate.toFixed(2)}</td>
-            <td style="padding:6px 12px;border-bottom:1px solid #eee;text-align:right;">${item.amount.toFixed(2)}</td>
-          </tr>`,
-      )
-      .join('');
-
-    const taxRows = (data.taxBreakdown || [])
-      .map(
-        (t) =>
-          `<tr><td colspan="3" style="padding:4px 12px;text-align:right;">${t.name} (${t.rate})</td><td style="padding:4px 12px;text-align:right;">${t.amount.toFixed(2)}</td></tr>`,
-      )
-      .join('');
-
-    const discountRow = data.discount
-      ? `<tr><td colspan="3" style="padding:4px 12px;text-align:right;">Discount</td><td style="padding:4px 12px;text-align:right;">-${data.discount.toFixed(2)}</td></tr>`
-      : '';
-
-    return `
-      <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;">
-        <h2 style="text-align:center;">${data.businessName}</h2>
-        ${data.businessAddress ? `<p style="text-align:center;color:#666;">${data.businessAddress}</p>` : ''}
-        ${data.gstin ? `<p style="text-align:center;color:#666;">GSTIN: ${data.gstin}</p>` : ''}
-        <hr/>
-        <p><strong>Invoice:</strong> ${data.invoiceNumber} &nbsp; <strong>Date:</strong> ${data.date.toLocaleDateString()}</p>
-        ${data.customerName ? `<p><strong>Customer:</strong> ${data.customerName}</p>` : ''}
-        <table style="width:100%;border-collapse:collapse;margin:16px 0;">
-          <thead>
-            <tr style="background:#f5f5f5;">
-              <th style="padding:8px 12px;text-align:left;">Item</th>
-              <th style="padding:8px 12px;text-align:right;">Qty</th>
-              <th style="padding:8px 12px;text-align:right;">Rate</th>
-              <th style="padding:8px 12px;text-align:right;">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${itemRows}
-          </tbody>
-          <tfoot>
-            <tr><td colspan="3" style="padding:4px 12px;text-align:right;">Subtotal</td><td style="padding:4px 12px;text-align:right;">${data.subtotal.toFixed(2)}</td></tr>
-            ${taxRows}
-            ${discountRow}
-            <tr style="font-weight:bold;font-size:1.1em;"><td colspan="3" style="padding:8px 12px;text-align:right;">Total</td><td style="padding:8px 12px;text-align:right;">${data.total.toFixed(2)}</td></tr>
-          </tfoot>
-        </table>
-        <p>Paid via <strong>${data.paymentMethod}</strong>: ${data.amountPaid.toFixed(2)}</p>
-        ${loyaltyEmailLine(data.loyalty)}
-        <hr/>
-        <p style="text-align:center;color:#999;font-size:12px;">Thank you for your purchase!</p>
-      </div>
-    `;
+    return receiptEmailHtml(data, loyaltyEmailLine(data.loyalty));
   }
 }
 
@@ -291,74 +237,159 @@ export type InvoiceOrder = Prisma.OrderGetPayload<{
   include: { orderItems: true; payments: true; business: true };
 }>;
 
-/**
- * The invoice PDF data for an order (pure; exported so the tenant
- * offboarding e2e can prove an offboarded order still renders, compliance
- * PR-3). The guest copy is opened here only; an erased one reads
- * "Erased customer" with no phone.
- */
-export function buildInvoicePdfData(order: InvoiceOrder): InvoicePdfData {
-  const restaurant = order.business;
-  const address =
-    typeof restaurant.address === 'object' && restaurant.address
-      ? (restaurant.address as Record<string, any>)
-      : {};
-  const contact =
-    typeof restaurant.contact === 'object' && restaurant.contact
-      ? (restaurant.contact as Record<string, any>)
-      : {};
-  const pricing =
-    typeof order.pricing === 'object' && order.pricing
-      ? (order.pricing as Record<string, any>)
-      : {};
-  // Sealed at rest (compliance PR-2): opened for the invoice only.
-  const customerInfo = openContact(order.customerInfo) as Record<string, any>;
+/** `12.5` → `12.5%`, `5` → `5%`. */
+const pct = (rate: number) => `${Number(rate.toFixed(3))}%`;
 
-  const latestPayment = order.payments[0] || null;
-
-  return {
-    businessName: restaurant.name,
-    businessAddress: address.full || address.street || undefined,
-    businessPhone: contact.phone || undefined,
-    // QA-F1 (RCP-1): the registration saved in Settings › Tax first.
-    gstin:
-      registeredGstinOf(restaurant.settings) ||
-      (restaurant.businessInfo as Record<string, any>)?.gstin ||
-      undefined,
-    invoiceNumber: order.invoiceNumber || order.orderNumber,
-    date: order.createdAt,
-    customerName: customerInfo.name || undefined,
-    customerPhone: customerInfo.phone || undefined,
-    items: order.orderItems.map((item) => ({
+/** The invoice's lines: the receipt's (HSN and rate on a tax invoice), else the legacy rows. */
+function invoiceItems(
+  order: InvoiceOrder,
+  receipt: OrderReceipt,
+): InvoicePdfData['items'] {
+  if (receipt.lines.length === 0) {
+    return order.orderItems.map((item) => ({
       name: item.name,
       quantity: item.quantity,
       rate: Number(item.unitPrice),
       amount: Number(item.totalPrice),
-    })),
-    subtotal: pricing.subtotal ?? 0,
-    taxBreakdown: pricing.taxes || undefined,
-    discount: pricing.discount ?? undefined,
-    total: pricing.total ?? pricing.grandTotal ?? 0,
-    // QA-F1 (RCP-2): the tender's printed word, never the stored code.
-    paymentMethod: latestPayment
-      ? printedPaymentMethod(latestPayment.method)
-      : 'unpaid',
-    amountPaid: latestPayment ? Number(latestPayment.amount) : 0,
-    // AG-03: a 9(5) app order is a bill with the operator's GST line.
-    ...(order.taxRegime === 'ecom_9_5' && {
-      taxNote: section95BillLine(order.channel),
+    }));
+  }
+  return receipt.lines.map((l) => {
+    const note = taxRuleInvoiceNote(l.taxRule);
+    return {
+      name: l.name,
+      quantity: l.quantity,
+      rate: l.unitPrice,
+      amount: l.totalPrice,
+      ...(l.hsn && { hsnCode: l.hsn }),
+      ...(l.taxRate !== undefined && { taxRate: l.taxRate }),
+      ...(note && { taxRateNote: note }),
+      ...(l.mrp && { mrp: l.mrp }),
+    };
+  });
+}
+
+/** The GST lines: the receipt's heads, else a legacy row's `pricing.taxes`. */
+function invoiceTaxes(
+  receipt: OrderReceipt,
+  pricing: Record<string, any>,
+): InvoicePdfData['taxBreakdown'] {
+  if (receipt.pricing.taxNote) return undefined;
+  if (receipt.pricing.taxLines.length) {
+    return receipt.pricing.taxLines.map((t) => ({
+      name: t.name,
+      rate: '',
+      amount: t.amount,
+    }));
+  }
+  return Array.isArray(pricing.taxes)
+    ? (pricing.taxes as InvoicePdfData['taxBreakdown'])
+    : undefined;
+}
+
+/** Service charge and delivery fee, between the subtotal and the tax. */
+function invoiceCharges(receipt: OrderReceipt): InvoicePdfData['charges'] {
+  const out: { label: string; amount: number }[] = [];
+  if (receipt.pricing.serviceCharge > 0)
+    out.push({
+      label: 'Service charge',
+      amount: receipt.pricing.serviceCharge,
+    });
+  if (receipt.pricing.deliveryFee > 0)
+    out.push({ label: 'Delivery fee', amount: receipt.pricing.deliveryFee });
+  return out.length ? out : undefined;
+}
+
+/**
+ * The invoice PDF and email data for an order (pure; exported so the tenant
+ * offboarding e2e can prove an offboarded order still renders, compliance
+ * PR-3). CQ-16: built from the same receipt as the till's tax invoice
+ * (`buildOrderReceipt`), so the emailed copy carries what CGST Rule 46 asks
+ * and the printed one has: the title, HSN/SAC and GST rate per line (with the
+ * slab note), the taxable value and each head per rate, every tender, a food
+ * business's FSSAI number, the salesperson and (retail) MRP savings. The
+ * customer is their name and the last four phone digits; nothing is
+ * decrypted here. An erased guest reads "Erased customer".
+ */
+export function buildInvoicePdfData(
+  order: InvoiceOrder,
+  salespeople?: readonly string[],
+): InvoicePdfData {
+  const receipt = buildOrderReceipt(
+    order,
+    order.payments,
+    order.business,
+    salespeople,
+  );
+  const pricing =
+    typeof order.pricing === 'object' && order.pricing
+      ? (order.pricing as Record<string, any>)
+      : {};
+  const contactName = (maskContact(order.customerInfo) as { name?: unknown })
+    .name;
+  const customer = receipt.order.customer;
+  const documentTitle = receiptDocumentTitle(receipt.order.documentKind);
+  const discount =
+    receipt.pricing.discountAmount + receipt.pricing.pointsDiscount ||
+    Number(pricing.discount) ||
+    0;
+  const tenders = receipt.payments.map((p) => ({
+    label: printedPaymentMethod(p.method),
+    amount: p.amount,
+  }));
+
+  return {
+    businessName: receipt.business.name,
+    businessAddress: receipt.business.address,
+    businessPhone: receipt.business.phone,
+    // QA-F1 (RCP-1): the registration saved in Settings › Tax first.
+    gstin: receipt.business.gstin,
+    ...(receipt.business.fssai && { fssai: receipt.business.fssai }),
+    ...(documentTitle && { documentTitle }),
+    invoiceNumber: order.invoiceNumber || order.orderNumber,
+    date: order.invoicedAt ?? order.createdAt,
+    customerName:
+      customer?.name ??
+      (typeof contactName === 'string' && contactName
+        ? contactName
+        : undefined),
+    customerPhone: customer?.phoneLast4
+      ? `******${customer.phoneLast4}`
+      : undefined,
+    ...(receipt.order.salespeople?.length && {
+      salesperson: receipt.order.salespeople.join(', '),
     }),
+    items: invoiceItems(order, receipt),
+    subtotal: receipt.pricing.subtotal || Number(pricing.subtotal) || 0,
+    charges: invoiceCharges(receipt),
+    taxBreakdown: invoiceTaxes(receipt, pricing),
+    ...(receipt.pricing.gstSummary.length && {
+      gstSummary: receipt.pricing.gstSummary.map((g) => ({
+        rate: pct(g.rate),
+        taxableValue: g.taxableValue,
+        components: g.components.map((c) => ({
+          name: `${c.name} ${pct(c.rate)}`,
+          amount: c.amount,
+        })),
+      })),
+    }),
+    discount: discount > 0 ? discount : undefined,
+    total: receipt.pricing.total || Number(pricing.grandTotal) || 0,
+    ...(receipt.pricing.youSaved && { youSaved: receipt.pricing.youSaved }),
+    currency: receipt.order.currency || 'INR',
+    // QA-F1 (RCP-2): the tender's printed word, never the stored code.
+    paymentMethod: tenders.length
+      ? [...new Set(tenders.map((t) => t.label))].join(' + ')
+      : 'unpaid',
+    amountPaid: receipt.totals.netPaid,
+    ...(tenders.length > 1 && { tenders }),
+    // AG-03: a 9(5) app order is a bill with the operator's GST line.
+    ...(receipt.pricing.taxNote && { taxNote: receipt.pricing.taxNote }),
     // TAX-2: the GST inside tag prices, under the totals.
-    ...(() => {
-      const incl = inclusiveTaxSummary(order.pricing);
-      return incl
-        ? {
-            taxInclusive: {
-              taxableValue: incl.taxableValue,
-              taxIncluded: incl.taxIncluded,
-            },
-          }
-        : {};
-    })(),
+    ...(receipt.pricing.taxInclusive && {
+      taxInclusive: {
+        taxableValue: receipt.pricing.taxInclusive.taxableValue,
+        taxIncluded: receipt.pricing.taxInclusive.taxIncluded,
+      },
+    }),
   };
 }

@@ -161,6 +161,8 @@ export function receiptDataFromPosReceipt(
     ...(r.business.address && { businessAddress: r.business.address }),
     ...(r.business.phone && { businessPhone: r.business.phone }),
     ...(r.business.gstin && { gstin: r.business.gstin }),
+    // CQ-16: a food business's FSSAI number, on every bill (a share too).
+    ...(r.business.fssai && { fssai: r.business.fssai }),
     ...(documentTitle && { documentTitle }),
     ...(taxInvoice &&
       r.gstSummary?.length && {
@@ -190,6 +192,13 @@ export function receiptDataFromPosReceipt(
     ...(r.tableNumber && { tableName: r.tableNumber }),
     ...(r.staffName && { captainName: r.staffName }),
     ...(r.salespeople?.length && { salesperson: r.salespeople.join(', ') }),
+    // CQ-16: the customer's name and the last four phone digits.
+    ...(r.customer && {
+      customer: {
+        name: r.customer.name,
+        ...(r.customer.phoneLast4 && { phoneLast4: r.customer.phoneLast4 }),
+      },
+    }),
     items: r.lines.map((l) => {
       const localName = local ? translatedName(l.translations, local) : null;
       return {
@@ -206,6 +215,7 @@ export function receiptDataFromPosReceipt(
             promotion: { name: l.promotionName ?? '', amount: m(l.promotionMinor) },
           }),
         ...(taxInvoice && invoiceLineTax(l)),
+        ...(l.mrpMinor && l.mrpMinor > 0n && { mrp: m(l.mrpMinor) }),
       };
     }),
     subtotal: m(r.subtotalMinor),
@@ -238,6 +248,7 @@ export function receiptDataFromPosReceipt(
     ...(r.dueDate && !r.splitOf && { dueDate: receiptDueDate(r.dueDate) }),
     ...(change > 0n && { change: m(change) }),
     ...(r.tipsMinor > 0n && { tips: m(r.tipsMinor) }),
+    ...(r.youSavedMinor && r.youSavedMinor > 0n && { youSaved: m(r.youSavedMinor) }),
     ...(r.balanceDueMinor > 0n && { balanceDue: m(r.balanceDueMinor) }),
     // RX-24: the IRP's IRN and signed QR, on the whole bill only (a split
     // share's receipt is not the tax invoice).

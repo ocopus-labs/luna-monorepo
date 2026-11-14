@@ -12,23 +12,51 @@ export interface InvoicePdfData {
   businessAddress?: string;
   businessPhone?: string;
   gstin?: string;
+  /** CQ-16: a food business's FSSAI licence/registration number (14 digits). */
+  fssai?: string;
+  /**
+   * CQ-16: `TAX INVOICE` (CGST Rule 46) or `BILL OF SUPPLY` (Rule 49), as
+   * the till prints it; absent when the bill is no GST document.
+   */
+  documentTitle?: string;
   invoiceNumber: string;
   date: Date;
   customerName?: string;
+  /** CQ-16: masked (`******3210`); never the whole number. */
   customerPhone?: string;
+  /** CQ-16: the sale's salespeople ("Arun, Priya"). */
+  salesperson?: string;
   items: Array<{
     name: string;
     quantity: number;
     rate: number;
     amount: number;
     hsnCode?: string;
+    /** CQ-16 (Rule 46): the GST rate charged on the line, percent. */
+    taxRate?: number;
+    /** CQ-6A: why the line has that rate ("price above Rs.2,500"). */
+    taxRateNote?: string;
+    /** CQ-16: the per-unit MRP kept at the sale. */
+    mrp?: number;
   }>;
   subtotal: number;
+  /** CQ-16: service charge, delivery fee (between subtotal and tax). */
+  charges?: Array<{ label: string; amount: number }>;
   taxBreakdown?: Array<{ name: string; rate: string; amount: number }>;
+  /** CQ-16 (Rule 46): the taxable value and each head per GST rate. */
+  gstSummary?: Array<{
+    rate: string;
+    taxableValue: number;
+    components: Array<{ name: string; amount: number }>;
+  }>;
   discount?: number;
   total: number;
+  /** CQ-16 (retail): what the bill saved against the MRPs. */
+  youSaved?: number;
   paymentMethod: string;
   amountPaid: number;
+  /** CQ-16: each tender when there are several (a split bill). */
+  tenders?: Array<{ label: string; amount: number }>;
   /** Currency ISO code, e.g. 'INR'. Defaults to INR. */
   currency?: string;
   /** Optional brand context (logo + accent). Falls back to platform defaults. */
@@ -326,6 +354,79 @@ async function loadPdfMake(): Promise<PdfMake> {
   return pdfmakeInstance;
 }
 
+type InvoiceItem = InvoicePdfData['items'][number];
+
+/** CQ-16: the line's GST rate (with the slab note, CQ-6A), or ''. */
+function invoiceGstText(i: InvoiceItem): string {
+  if (i.taxRate === undefined) return '';
+  const rate = `${Number(i.taxRate.toFixed(3))}%`;
+  return i.taxRateNote ? `${rate}\n(${i.taxRateNote})` : rate;
+}
+
+/** CQ-16: the line's name, with its MRP under it when above the price. */
+function invoiceNameCell(i: InvoiceItem, fmt: (n: number) => string): unknown {
+  if (!i.mrp || i.mrp * i.quantity <= i.amount) {
+    return { text: i.name, color: COLORS.ink900 };
+  }
+  return {
+    stack: [
+      { text: i.name, color: COLORS.ink900 },
+      { text: `MRP ${fmt(i.mrp)}`, style: 'muted' },
+    ],
+  };
+}
+
+/** CQ-16: each tender of a split bill, else the one amount paid. */
+function invoiceTenderLines(
+  data: InvoicePdfData,
+  fmt: (n: number) => string,
+): unknown[] {
+  const lines = data.tenders?.length
+    ? data.tenders.map((t) => `${t.label} ${fmt(t.amount)}`)
+    : [`${fmt(data.amountPaid)} paid`];
+  return lines.map((text) => ({ text, style: 'muted', alignment: 'right' }));
+}
+
+/**
+ * CQ-16 (CGST Rule 46): the taxable value and each head per GST rate,
+ * under the totals (TAX-2's "prices include GST" block too).
+ */
+function gstSummaryBlock(
+  rows: NonNullable<InvoicePdfData['gstSummary']>,
+  fmt: (n: number) => string,
+  inclusive: boolean,
+): unknown {
+  const body: unknown[][] = [];
+  for (const g of rows) {
+    body.push([
+      { text: `Taxable @ ${g.rate}`, style: 'muted' },
+      { text: fmt(g.taxableValue), alignment: 'right' },
+    ]);
+    for (const c of g.components) {
+      body.push([
+        { text: c.name, style: 'muted', margin: [10, 0, 0, 0] },
+        { text: fmt(c.amount), alignment: 'right' },
+      ]);
+    }
+  }
+  return {
+    columns: [
+      { width: '*', text: '' },
+      {
+        width: 240,
+        stack: [
+          {
+            text: inclusive ? 'PRICES INCLUDE GST' : 'GST SUMMARY',
+            style: 'label',
+            margin: [0, 12, 0, 4],
+          },
+          { table: { widths: ['*', 'auto'], body }, layout: 'noBorders' },
+        ],
+      },
+    ],
+  };
+}
+
 @Injectable()
 export class PdfService {
   private readonly logger = new Logger(PdfService.name);
@@ -482,24 +583,37 @@ export class PdfService {
       ...platformBrand(),
       appName: data.businessName,
       address: data.businessAddress,
-      taxId: data.gstin ? `GSTIN: ${data.gstin}` : undefined,
+      taxId:
+        [
+          data.gstin ? `GSTIN: ${data.gstin}` : null,
+          data.fssai ? `FSSAI Lic. No. ${data.fssai}` : null,
+        ]
+          .filter(Boolean)
+          .join('  ·  ') || undefined,
     };
     const accent = brand.accent;
     const currency = data.currency || 'INR';
     const fmt = (n: number) => this.formatCurrency(n, currency);
     const hasHsn = data.items.some((i) => i.hsnCode);
+    const hasGst = data.items.some((i) => i.taxRate !== undefined);
 
     const itemBody: any[] = [
       [
         { text: 'DESCRIPTION', style: 'tableHeader' },
-        ...(hasHsn ? [{ text: 'HSN', style: 'tableHeader' }] : []),
+        ...(hasHsn ? [{ text: 'HSN/SAC', style: 'tableHeader' }] : []),
+        ...(hasGst
+          ? [{ text: 'GST', style: 'tableHeader', alignment: 'right' }]
+          : []),
         { text: 'QTY', style: 'tableHeader', alignment: 'right' },
         { text: 'RATE', style: 'tableHeader', alignment: 'right' },
         { text: 'AMOUNT', style: 'tableHeader', alignment: 'right' },
       ],
       ...data.items.map((item) => [
-        { text: item.name, color: COLORS.ink900 },
+        invoiceNameCell(item, fmt),
         ...(hasHsn ? [{ text: item.hsnCode || '', style: 'muted' }] : []),
+        ...(hasGst
+          ? [{ text: invoiceGstText(item), style: 'muted', alignment: 'right' }]
+          : []),
         { text: String(item.quantity), alignment: 'right' },
         { text: fmt(item.rate), alignment: 'right' },
         { text: fmt(item.amount), alignment: 'right', color: COLORS.ink900 },
@@ -512,6 +626,10 @@ export class PdfService {
         { text: 'Subtotal', style: 'muted', alignment: 'right' },
         { text: fmt(data.subtotal), alignment: 'right' },
       ],
+      ...(data.charges || []).map((c) => [
+        { text: c.label, style: 'muted', alignment: 'right' },
+        { text: fmt(c.amount), alignment: 'right' },
+      ]),
       ...(data.taxBreakdown || []).map((t) => [
         {
           text: `${t.name}${t.rate ? ` (${t.rate})` : ''}`,
@@ -584,7 +702,10 @@ export class PdfService {
               margin: [0, 4, 0, 0],
             },
             ...(data.customerPhone
-              ? [{ text: data.customerPhone, style: 'muted' }]
+              ? [{ text: `Ph ${data.customerPhone}`, style: 'muted' }]
+              : []),
+            ...(data.salesperson
+              ? [{ text: `Salesperson: ${data.salesperson}`, style: 'muted' }]
               : []),
           ],
         },
@@ -598,11 +719,7 @@ export class PdfService {
               alignment: 'right',
               margin: [0, 4, 0, 0],
             },
-            {
-              text: `${fmt(data.amountPaid)} paid`,
-              style: 'muted',
-              alignment: 'right',
-            },
+            ...invoiceTenderLines(data, fmt),
           ],
           width: 'auto',
         },
@@ -622,7 +739,7 @@ export class PdfService {
         ...this.headerBand({
           brand,
           accent,
-          rightTitle: data.taxNote ? 'BILL' : 'INVOICE',
+          rightTitle: data.taxNote ? 'BILL' : (data.documentTitle ?? 'INVOICE'),
           rightMeta: [
             [data.taxNote ? 'Bill no.' : 'Invoice no.', data.invoiceNumber],
             [
@@ -639,9 +756,14 @@ export class PdfService {
         {
           table: {
             headerRows: 1,
-            widths: hasHsn
-              ? ['*', 'auto', 'auto', 'auto', 'auto']
-              : ['*', 'auto', 'auto', 'auto'],
+            widths: [
+              '*',
+              ...(hasHsn ? ['auto'] : []),
+              ...(hasGst ? ['auto'] : []),
+              'auto',
+              'auto',
+              'auto',
+            ],
             body: itemBody,
           },
           layout: {
@@ -672,7 +794,20 @@ export class PdfService {
               },
             ]
           : []),
-        ...(data.taxInclusive && !data.taxNote
+        ...(data.youSaved
+          ? [
+              {
+                text: `You saved ${fmt(data.youSaved)}`,
+                bold: true,
+                alignment: 'right',
+                margin: [0, 8, 0, 0],
+              },
+            ]
+          : []),
+        ...(data.gstSummary?.length && !data.taxNote
+          ? [gstSummaryBlock(data.gstSummary, fmt, !!data.taxInclusive)]
+          : []),
+        ...(data.taxInclusive && !data.taxNote && !data.gstSummary?.length
           ? [
               {
                 text: `Prices include GST. Taxable value ${fmt(data.taxInclusive.taxableValue)}, GST ${fmt(data.taxInclusive.taxIncluded)}.`,

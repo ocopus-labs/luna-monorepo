@@ -210,6 +210,8 @@ export class SalesReturnLineDto {
   taxValue: string;
   totalValue: string;
   restock: boolean;
+  /** CQ-16: the line's HSN/SAC as invoiced (its own, else the type's default). */
+  hsn?: string;
 }
 
 export class SalesReturnRefundDto {
@@ -222,6 +224,12 @@ export class SalesReturnRefundDto {
   creditNoteFinancialYear: string | null;
 }
 
+/** CQ-16: the bill's customer on the credit note: name and last four phone digits. */
+export class SalesReturnCustomerDto {
+  name: string;
+  phoneLast4?: string;
+}
+
 export class SalesReturnDto {
   id: string;
   businessId: string;
@@ -229,6 +237,8 @@ export class SalesReturnDto {
   /** The bill's order number and tax invoice number, for lists. */
   orderNumber?: string | null;
   invoiceNumber?: string | null;
+  /** CQ-16: the bill's customer, printed on the credit note; absent when none. */
+  customer?: SalesReturnCustomerDto;
   settlement: string;
   currency: string;
   taxableValue: string;
