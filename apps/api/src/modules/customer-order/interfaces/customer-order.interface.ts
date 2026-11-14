@@ -91,7 +91,9 @@ export const DEFAULT_ONLINE_ORDERING_CONFIG: OnlineOrderingConfig = {
   acceptsDelivery: false,
   acceptsTakeaway: true,
   minOrderAmount: 0,
-  acceptedPaymentMethods: ['cash', 'online'],
+  // CQ-15: cash only; `online` is added at read/save time when payments are
+  // ready (`defaultOnlinePaymentMethods`), never by a static default.
+  acceptedPaymentMethods: ['cash'],
   estimatedPrepTime: 30,
   authEnabled: false,
   requirePhoneVerification: false,

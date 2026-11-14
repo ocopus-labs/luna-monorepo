@@ -194,6 +194,7 @@
 
   const METHOD_HINT: Record<OnlinePaymentMethod, () => string> = {
     cash: m.settings_online_hint_cash,
+    upi: m.settings_online_hint_upi,
     online: m.settings_online_hint_online,
     card: m.settings_online_hint_card,
   };

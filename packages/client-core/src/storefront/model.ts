@@ -470,7 +470,7 @@ export function parseStoreConfig(raw: unknown): StoreConfig {
 
 /** A way to pay at the storefront checkout; `value` is the checkout's `paymentMethod`. */
 export interface CheckoutPaymentOption {
-  readonly value: 'razorpay' | 'dodo' | 'cash';
+  readonly value: 'razorpay' | 'dodo' | 'cash' | 'upi';
   readonly label: string;
   readonly description: string;
 }
@@ -497,14 +497,29 @@ export function checkoutPaymentOptions(
   if (config.gateways.dodo.enabled && isCheckoutMethodAccepted(accepted, 'dodo')) {
     opts.push({ value: 'dodo', label: 'Pay with card', description: 'Secure hosted checkout' });
   }
+  const upi = accepted.includes('upi');
   if (accepted.includes('cash')) {
     opts.push({
       value: 'cash',
       label: isDelivery ? 'Pay on delivery' : 'Pay at pickup',
-      description: 'Cash or UPI to the restaurant',
+      description: upi ? 'Cash to the restaurant' : 'Cash or UPI to the restaurant',
+    });
+  }
+  // CQ-15: UPI to the business's own QR, paid when the order is collected
+  // (or to the rider); staff show the QR for the exact amount.
+  if (upi) {
+    opts.push({
+      value: 'upi',
+      label: isDelivery ? 'UPI on delivery' : 'UPI at pickup',
+      description: "Scan the restaurant’s UPI QR when you pay",
     });
   }
   return opts;
+}
+
+/** A checkout option paid in person, not online now: the order is placed and the guest pays later. */
+export function paysInPerson(value: string): boolean {
+  return value === 'cash' || value === 'upi';
 }
 
 /** QR self-order business info (`GET /public/order/:slug`). */

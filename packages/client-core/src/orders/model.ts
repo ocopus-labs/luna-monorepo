@@ -1,5 +1,6 @@
 import {
   DEFAULT_BUSINESS_PALETTE,
+  expectedTenderOf,
   isAggregatorChannel,
   isOpenSelfReport,
   lineKotRound,
@@ -8,6 +9,7 @@ import {
   type AggregatorChannel,
   type MenuNameTranslations,
   type OrderTaxRegime,
+  type PayAtDoorMethod,
 } from '@ocopus/domain/browser';
 import { minorFromApi, orderOptionNames, parsePricing, type PosPricing } from '../pos/model';
 import { dailyOf } from '../pos/till';
@@ -124,6 +126,12 @@ export interface OrderView {
   readonly externalOrderId: string | null;
   /** `ecom_9_5`: the operator pays the GST (s.9(5)); no tax invoice number. */
   readonly taxRegime: OrderTaxRegime;
+  /**
+   * CQ-15: how the guest said they'd pay at the counter or door (online
+   * checkout `cash` / `upi` / `card`): "UPI expected", and the payment opens
+   * on that tender. Null for an order paid online or with no choice.
+   */
+  readonly expectedTender: PayAtDoorMethod | null;
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -251,6 +259,7 @@ export function parseOrder(raw: unknown): OrderView {
     channel: isAggregatorChannel(r.channel) ? r.channel : null,
     externalOrderId: isAggregatorChannel(r.channel) ? sn(r.externalOrderId) : null,
     taxRegime: r.taxRegime === 'ecom_9_5' ? 'ecom_9_5' : 'regular',
+    expectedTender: expectedTenderOf(customer.paymentMethod),
   };
 }
 

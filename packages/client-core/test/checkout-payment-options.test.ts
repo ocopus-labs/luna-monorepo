@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkoutPaymentOptions, parseStoreConfig } from '../src/storefront/model';
+import { checkoutPaymentOptions, parseStoreConfig, paysInPerson } from '../src/storefront/model';
 
 /** The storefront config as `GET /public/order-online/:slug/config` sends it. */
 const config = (
@@ -45,5 +45,33 @@ describe('checkoutPaymentOptions', () => {
 
   it('does not treat `online` as the platform (Dodo) checkout', () => {
     expect(values(config(['online'], {}, true))).toEqual([]);
+  });
+});
+
+describe('CQ-15: UPI on pickup at checkout', () => {
+  it('offers UPI at pickup next to cash, without a gateway', () => {
+    const opts = checkoutPaymentOptions(config(['cash', 'upi'], {}), false);
+    expect(opts.map((o) => o.value)).toEqual(['cash', 'upi']);
+    expect(opts[0]).toMatchObject({ label: 'Pay at pickup', description: 'Cash to the restaurant' });
+    expect(opts[1]).toMatchObject({ label: 'UPI at pickup' });
+  });
+
+  it('names delivery for UPI and offers it alone', () => {
+    const opts = checkoutPaymentOptions(config(['upi'], {}), true);
+    expect(opts).toHaveLength(1);
+    expect(opts[0]).toMatchObject({ value: 'upi', label: 'UPI on delivery' });
+  });
+
+  it('keeps "cash or UPI" wording when UPI is not its own choice', () => {
+    expect(checkoutPaymentOptions(config(['cash'], {}), false)[0]!.description).toBe(
+      'Cash or UPI to the restaurant',
+    );
+  });
+
+  it('cash and UPI are placed now and paid in person; gateways are paid now', () => {
+    expect(paysInPerson('cash')).toBe(true);
+    expect(paysInPerson('upi')).toBe(true);
+    expect(paysInPerson('razorpay')).toBe(false);
+    expect(paysInPerson('dodo')).toBe(false);
   });
 });

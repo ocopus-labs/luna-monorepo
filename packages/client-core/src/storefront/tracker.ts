@@ -1,4 +1,5 @@
 import { ApiError } from '@ocopus/contract';
+import { expectedTenderOf } from '@ocopus/domain/browser';
 import { m } from '@ocopus/i18n/messages';
 import { formatUserTime } from '../format/date';
 import { formatMoney } from '../format/money';
@@ -353,7 +354,8 @@ export function paymentLine(order: TrackedOrder, money: (n: number) => string): 
       if (isTableQrOrder(order)) return { label: m.store_pay_at_end(), tone: 'muted' };
       // QA-5 P2-4: cash on delivery, on its way: the rider takes the balance.
       if (order.payRider) return { label: m.store_pay_rider({ amount: money(order.balanceDue) }), tone: 'muted' };
-      if (order.paymentMethod === 'cash') {
+      // Cash, UPI or a card at the counter / door (CQ-15): paid in person.
+      if (expectedTenderOf(order.paymentMethod)) {
         return {
           label: order.orderType === 'delivery' ? m.store_pay_on_delivery() : m.store_pay_at_pickup(),
           tone: 'muted',

@@ -85,8 +85,10 @@
   import { classifyWrite } from '$lib/orders/errors';
   import {
     dateTimeLabel,
+    expectedTenderLabel,
     orderStatus,
     paymentStatus,
+    payOpensOn,
     placeLabel,
     shortNumber,
     sourceLabel,
@@ -213,6 +215,12 @@
   const visiblePayments = $derived(payments.filter((p) => p.id !== report?.id));
   const status = $derived(order ? orderStatus(order.status) : null);
   const pay = $derived(order ? paymentStatus(order.paymentStatus) : null);
+  // CQ-15: "UPI expected" while the guest's pay-at-counter choice is unpaid.
+  const expected = $derived(
+    order && ['pending', 'partial'].includes(order.paymentStatus)
+      ? expectedTenderLabel(order.expectedTender)
+      : null,
+  );
   const late = $derived(
     order && !['completed', 'cancelled', 'refunded'].includes(order.status)
       ? lateByMinutes(order.targetAt, now.current)
@@ -632,6 +640,9 @@
           label={orderState!.label}
         />
         <StatusBadge tone={pay!.tone === 'primary' ? 'info' : pay!.tone} label={pay!.label} />
+        {#if expected}
+          <StatusBadge tone="info" label={expected} />
+        {/if}
         {#if late}
           <StatusBadge tone="destructive" label={m.orders_late_by({ min: late })} />
         {/if}
@@ -1420,7 +1431,7 @@
               order={posOrder}
               businessId={o.businessId}
               {tenders}
-              initialTender={tenders[0] ?? 'cash'}
+              initialTender={payOpensOn(tenders, order.expectedTender)}
               upiQr={access.upiQr && tenderList.upiQrReady}
               businessName={o.businessName}
               quotedTotalMinor={null}

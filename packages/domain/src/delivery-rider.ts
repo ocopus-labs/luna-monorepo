@@ -183,12 +183,25 @@ export function isRiderCollectMethod(value: unknown): value is RiderCollectMetho
 }
 
 /**
- * Checkout methods the guest pays at the door or the counter (cash, a card
- * on delivery): the rider collects these. Anything else (`online`, the
- * business's gateway) is paid online; a rider never collects it unless staff
- * converted the order to cash on delivery.
+ * Checkout methods the guest pays at the door or the counter (cash, UPI to
+ * the business's own QR, a card on delivery): the rider collects cash and UPI.
+ * Anything else (`online`, the business's gateway) is paid online; a rider
+ * never collects it unless staff converted the order to cash on delivery.
  */
-export const PAY_AT_DOOR_METHODS = ['cash', 'card'] as const;
+export const PAY_AT_DOOR_METHODS = ['cash', 'upi', 'card'] as const;
+export type PayAtDoorMethod = (typeof PAY_AT_DOOR_METHODS)[number];
+
+/**
+ * The till tender a guest's checkout method says to expect (CQ-15): "UPI
+ * expected" opens the payment on UPI, whose QR carries the exact amount.
+ * Null for a method paid online (or none chosen).
+ */
+export function expectedTenderOf(method: unknown): PayAtDoorMethod | null {
+  return typeof method === 'string' &&
+    (PAY_AT_DOOR_METHODS as readonly string[]).includes(method)
+    ? (method as PayAtDoorMethod)
+    : null;
+}
 
 /**
  * Whether the guest's checkout method is paid at the door. No method (a till

@@ -36,6 +36,8 @@ export function localisePaymentOptions(
   isDelivery: boolean,
   testMode: boolean,
 ): { value: string; label: string; description: string }[] {
+  // CQ-15: with UPI its own choice, "pay at pickup" means cash only.
+  const withUpi = options.some((o) => o.value === 'upi');
   return options.map((o) => {
     switch (o.value) {
       case 'razorpay':
@@ -54,7 +56,13 @@ export function localisePaymentOptions(
         return {
           value: o.value,
           label: isDelivery ? m.store_pay_on_delivery() : m.store_pay_at_pickup(),
-          description: m.store_payopt_cash_desc(),
+          description: withUpi ? m.store_payopt_cash_only_desc() : m.store_payopt_cash_desc(),
+        };
+      case 'upi':
+        return {
+          value: o.value,
+          label: isDelivery ? m.store_payopt_upi_delivery() : m.store_payopt_upi_pickup(),
+          description: m.store_payopt_upi_desc(),
         };
       default:
         return { ...o };
