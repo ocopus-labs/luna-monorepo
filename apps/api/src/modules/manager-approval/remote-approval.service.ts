@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -30,11 +29,14 @@ import {
   ManagerApprovalChangedEvent,
 } from 'src/lib/events/manager-approval.events';
 import type { CreateRemoteApprovalDto, RemoteApprovalDecisionDto } from './dto';
+import { APPROVAL_TTL_MS, newApprovalToken } from './manager-approval.tokens';
+import { assertLineFields } from './manager-approval.service';
 import {
-  APPROVAL_TTL_MS,
-  discountAmountOn,
-  newApprovalToken,
-} from './manager-approval.tokens';
+  actionColumns,
+  discountColumns,
+  pendingItem,
+  requestAuditDetails,
+} from './remote-approval.terms';
 
 /** Wrong re-auth passwords in this window before the password stops being offered. */
 export const REAUTH_FAILURE_WINDOW_MS = 15 * 60_000;
@@ -198,7 +200,13 @@ export class RemoteApprovalService {
   ) {
     const order = await db.order.findFirst({
       where: { id: orderId, businessId },
-      select: { id: true, status: true, deletedAt: true, pricing: true },
+      select: {
+        id: true,
+        status: true,
+        deletedAt: true,
+        pricing: true,
+        items: true,
+      },
     });
     if (!order) throw new NotFoundException('Order not found');
     if (order.deletedAt || CLOSED_ORDER_STATUSES.includes(order.status)) {
@@ -212,7 +220,10 @@ export class RemoteApprovalService {
 
   // ── The till ────────────────────────────────────────────────────────────
 
-  /** A cashier asks for a discount approval from a manager's phone. */
+  /**
+   * A cashier asks a manager's phone to approve a discount or (CQ-11) a void
+   * after the KOT or a cancel of a sent or paid order.
+   */
   async create(
     businessId: string,
     requestedByUserId: string,
@@ -220,43 +231,14 @@ export class RemoteApprovalService {
     context?: AuditContext,
     now: Date = new Date(),
   ) {
-    if (dto.discount.type === 'percentage' && dto.discount.value > 100) {
-      throw new BadRequestException('A percentage discount is at most 100%.');
-    }
-    // The subtotal the approver decides on: the order's own (server) when the
-    // request is bound to one, else the till's quoted cart subtotal. The cap
-    // computed from it travels with the token, and the order routes refuse a
-    // discount worth more (the cart can't grow after the approval).
-    let subtotal: number | null = null;
-    if (dto.orderId) {
-      const order = await this.loadOpenOrder(
-        this.prisma,
-        businessId,
-        dto.orderId,
-      );
-      const s = Number(
-        (order.pricing as { subtotal?: unknown } | null)?.subtotal,
-      );
-      subtotal = Number.isFinite(s) ? s : null;
-    } else if (dto.subtotal !== undefined) {
-      subtotal = dto.subtotal;
-    }
-    if (subtotal === null && dto.discount.type === 'percentage') {
-      throw new BadRequestException(
-        'Send the cart subtotal with a percentage request, so the approver sees what it takes off.',
-      );
-    }
-    if (
-      subtotal !== null &&
-      dto.discount.type === 'fixed' &&
-      dto.discount.value > subtotal
-    ) {
-      throw new BadRequestException('The discount is more than the subtotal.');
-    }
-    const maxAmount =
-      subtotal === null
-        ? dto.discount.value
-        : discountAmountOn(dto.discount, subtotal);
+    const action = dto.action ?? 'discount';
+    assertLineFields(action, dto);
+    const loadOrder = (orderId: string) =>
+      this.loadOpenOrder(this.prisma, businessId, orderId);
+    const columns =
+      action === 'discount'
+        ? await discountColumns(dto, loadOrder)
+        : await actionColumns(action, dto, loadOrder);
 
     const open = await this.prisma.managerApprovalRequest.count({
       where: {
@@ -281,12 +263,9 @@ export class RemoteApprovalService {
       data: {
         businessId,
         requestedByUserId,
-        action: 'discount',
-        discountType: dto.discount.type,
-        discountValue: dto.discount.value,
+        action,
+        ...columns,
         orderId: dto.orderId ?? null,
-        subtotal,
-        maxAmount,
         status: 'pending',
         expiresAt: new Date(
           now.getTime() + REMOTE_APPROVAL_LIMITS.requestTtlMs,
@@ -300,10 +279,8 @@ export class RemoteApprovalService {
       'manager_approval_request',
       row.id,
       {
-        discountType: dto.discount.type,
-        discountValue: dto.discount.value,
-        maxAmount,
-        ...(dto.orderId && { orderId: dto.orderId }),
+        ...requestAuditDetails(row),
+        ...(action === 'discount' && { maxAmount: columns.maxAmount }),
       },
       context,
     );
@@ -460,10 +437,15 @@ export class RemoteApprovalService {
           approverMemberId: row.decidedByMemberId!,
           approverUserId: row.decidedByUserId,
           requestedByUserId: row.requestedByUserId,
-          action: 'discount',
+          // The request's own terms (CQ-11: a discount, or an order action
+          // bound to its order, line and units), so the order routes'
+          // existing checks apply unchanged.
+          action: row.action,
           discountType: row.discountType,
           discountValue: row.discountValue,
           orderId: row.orderId,
+          itemId: row.itemId,
+          approvedQuantity: row.approvedQuantity,
           // What the approver saw it take off: the order routes refuse more.
           maxAmount: row.maxAmount,
           tokenHash,
@@ -491,9 +473,7 @@ export class RemoteApprovalService {
         requestedBy: userId,
         remote: true,
         requestId,
-        discountType: result.row.discountType,
-        discountValue: Number(result.row.discountValue),
-        ...(result.row.orderId && { orderId: result.row.orderId }),
+        ...requestAuditDetails(result.row),
       },
       context,
     );
@@ -537,7 +517,13 @@ export class RemoteApprovalService {
       }),
       this.prisma.order.findMany({
         where: { id: { in: orderIds }, businessId },
-        select: { id: true, orderNumber: true, pricing: true, currency: true },
+        select: {
+          id: true,
+          orderNumber: true,
+          pricing: true,
+          currency: true,
+          items: true,
+        },
       }),
     ]);
     const nameOf = new Map(users.map((u) => [u.id, u.name]));
@@ -550,12 +536,13 @@ export class RemoteApprovalService {
       const subtotal = r.subtotal === null ? null : Number(r.subtotal);
       return {
         id: r.id,
-        action: 'discount' as const,
-        discount: {
-          type: r.discountType as 'percentage' | 'fixed',
-          value,
-          amount,
-        },
+        action: r.action as 'discount' | 'void_after_kot' | 'cancel_order',
+        discount:
+          r.action === 'discount'
+            ? { type: r.discountType as 'percentage' | 'fixed', value, amount }
+            : null,
+        // CQ-11: what a void takes off, by the line's name on the order.
+        item: pendingItem(r, order?.items),
         requestedBy: {
           userId: r.requestedByUserId,
           name: nameOf.get(r.requestedByUserId) ?? null,
@@ -814,11 +801,9 @@ export class RemoteApprovalService {
       row.id,
       {
         requestedBy: row.requestedByUserId,
-        discountType: row.discountType,
-        discountValue: Number(row.discountValue),
+        ...requestAuditDetails(row),
         via,
         ...(deviceId && { deviceId }),
-        ...(row.orderId && { orderId: row.orderId }),
       },
       context,
     );
@@ -826,7 +811,7 @@ export class RemoteApprovalService {
     return { id: row.id, status: 'approved' as const, decidedAt: now };
   }
 
-  /** Deny from a phone. No re-auth: denying can only take a discount away. */
+  /** Deny from a phone. No re-auth: denying only refuses (nothing changes). */
   async deny(
     businessId: string,
     approver: RemoteApprover,

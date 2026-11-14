@@ -368,10 +368,13 @@ Table manager_approval_requests {
   id String [pk]
   businessId String [not null]
   requestedByUserId String [not null]
-  action String [not null, default: 'discount', note: '`discount` (the only action manager approval covers today).']
-  discountType String [not null]
+  action String [not null, default: 'discount', note: '`discount`, or (CQ-11) an order action: `void_after_kot` | `cancel_order`.']
+  discountType String [not null, note: 'An order action stores `none` / 0 here (as `manager_approvals` does).']
   discountValue Decimal [not null]
   orderId String
+  itemId String [note: 'CQ-11: a `void_after_kot` request\'s line (the order item id).']
+  approvedQuantity Int [note: 'CQ-11 (CQ-8): the units of that line the void takes off; null = all of
+it, and on every other action. CHECK > 0 in the migration.']
   subtotal Decimal [note: 'The subtotal the approver is shown: the order\'s own (server) when bound
 to one, else the till\'s quoted cart subtotal for a new sale.']
   maxAmount Decimal [note: 'What the discount takes off that subtotal: the cap the token carries.']

@@ -481,7 +481,7 @@ export class ManagerApprovalService {
  * The line a `void_after_kot` names is on the order, and a part (CQ-8) is
  * fewer than the line holds.
  */
-function assertApprovableLine(
+export function assertApprovableLine(
   items: unknown,
   dto: Pick<RequestManagerApprovalDto, 'itemId' | 'quantity'>,
 ): void {
@@ -500,7 +500,7 @@ function assertApprovableLine(
  * A void is approved for one line (CQ-8: and for part of it, a quantity);
  * nothing else names a line or a quantity.
  */
-function assertLineFields(
+export function assertLineFields(
   action: string,
   dto: Pick<RequestManagerApprovalDto, 'itemId' | 'quantity'>,
 ): void {

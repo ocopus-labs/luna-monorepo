@@ -3,14 +3,19 @@
   import {
     TRIAL_INELIGIBLE_COPY,
     daysLeft,
+    fetchApprovers,
     fetchBusinessBilling,
     fetchPaymentCredentials,
+    fetchPinStatus,
+    fetchTeamStats,
+    managerPinCheck,
     fetchPlanCatalog,
     hoursReadiness,
     paymentsReadiness,
     serviceChargeReadiness,
     toPresentedError,
     type BusinessBilling,
+    type ManagerPinCheck,
     type Readiness,
   } from '@ocopus/client-core';
   import { billingDate } from '$lib/billing/copy';
@@ -19,6 +24,7 @@
   import { printsFssai, verticalOf } from '@ocopus/domain/browser';
   import { browserStaffClient } from '$lib/session/staff';
   import HoursSheet from '../HoursSheet.svelte';
+  import SetOwnPinDialog from '$lib/team/SetOwnPinDialog.svelte';
   import PalettePicker from '../PalettePicker.svelte';
   import type { Wizard } from '../wizard.svelte';
   import { planIntentNote } from '../plan-intent';
@@ -75,6 +81,33 @@
   }
   $effect(() => {
     void readPayments();
+  });
+
+  // CQ-11 (R-5): once there are STAFF members, someone must be able to
+  // approve their voids and discounts at the till. A read that fails just
+  // leaves the row out (it's a reminder, never a block).
+  let managerPin = $state<ManagerPinCheck | null>(null);
+  let pinOpen = $state(false);
+  async function readManagerPin() {
+    const client = browserStaffClient();
+    try {
+      const stats = await fetchTeamStats(client, business.id);
+      const staffCount = stats.byRole['staff'] ?? 0;
+      if (staffCount === 0) {
+        managerPin = null;
+        return;
+      }
+      const [approvers, own] = await Promise.all([
+        fetchApprovers(client, business.id),
+        fetchPinStatus(client, business.id).catch(() => null),
+      ]);
+      managerPin = managerPinCheck({ staffCount, approvers, own });
+    } catch {
+      managerPin = null;
+    }
+  }
+  $effect(() => {
+    void readManagerPin();
   });
 
   // pa25: what plan the new business starts on, and why (platform-admin §3.5).
@@ -348,6 +381,40 @@
           <Icon name="arrow-up-right" class="size-4" />
         </a>
       </li>
+      {#if managerPin}
+        <li class={rowClass} data-testid="launch-manager-pin">
+          <div class="flex min-w-0 flex-col">
+            <span class="text-sm font-medium text-foreground"
+              >{m.onboarding_manager_pin_title()}</span
+            >
+            <span class="text-sm text-muted-foreground">
+              {managerPin.state === 'ready'
+                ? m.onboarding_manager_pin_ready()
+                : m.onboarding_manager_pin_missing()}
+            </span>
+          </div>
+          <div class="justify-self-end">
+            <Badge tone={managerPin.state === 'ready' ? 'success' : 'warning'}>
+              {managerPin.state === 'ready' ? m.onboarding_ready() : m.onboarding_needs_attention()}
+            </Badge>
+          </div>
+          {#if managerPin.state === 'missing' && managerPin.canSetOwn}
+            <Button
+              variant="outline"
+              size="sm"
+              class="col-span-2 justify-self-start sm:col-span-1 sm:justify-self-end"
+              onclick={() => (pinOpen = true)}
+            >
+              {m.onboarding_manager_pin_action()}
+            </Button>
+          {:else if managerPin.state === 'missing'}
+            <a href="{base}/team" class={actionClass}>
+              {m.onboarding_manager_pin_team()}
+              <Icon name="arrow-up-right" class="size-4" />
+            </a>
+          {/if}
+        </li>
+      {/if}
       {#if fssaiNeeded}
         <li class={rowClass} data-testid="launch-fssai">
           <div class="flex min-w-0 flex-col">
@@ -386,3 +453,10 @@
 </div>
 
 <HoursSheet bind:open={hoursOpen} {business} onSaved={(b) => (wizard.business = b)} />
+<SetOwnPinDialog
+  bind:open={pinOpen}
+  client={browserStaffClient()}
+  businessId={business.id}
+  changing={false}
+  onSaved={readManagerPin}
+/>

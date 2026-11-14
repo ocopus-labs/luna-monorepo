@@ -21,6 +21,7 @@
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
   import { m } from '@ocopus/i18n/messages';
+  import { remoteDeniedMessage } from './approval-dialog';
 
   /**
    * Ask an owner or manager to approve from their phone (BE-NAT-01, NAT-08),
@@ -36,6 +37,16 @@
     businessId: string;
     discount: CartDiscount | null;
     /**
+     * CQ-11: an order action to ask for instead of a discount, bound like
+     * the PIN path's (action, order, and a void's line and units).
+     */
+    action?: {
+      kind: 'void_after_kot' | 'cancel_order';
+      orderId: string;
+      itemId?: string;
+      quantity?: number;
+    } | null;
+    /**
      * The cart's subtotal from a fresh server quote without the discount.
      * The approver sees what the discount takes off it, and the token never
      * allows more (so the cart can't grow after the approval).
@@ -44,7 +55,7 @@
     onApproved: (approval: Approval) => void;
   }
 
-  let { businessId, discount, quoteSubtotal, onApproved }: Props = $props();
+  let { businessId, discount, action = null, quoteSubtotal, onApproved }: Props = $props();
   const client = browserStaffClient();
 
   type Phase =
@@ -129,15 +140,25 @@
     }
   });
 
+  /** What the request asks for: the order action, else the discount on the quoted cart. */
+  async function requestBody() {
+    if (action) {
+      return {
+        action: action.kind,
+        orderId: action.orderId,
+        ...(action.itemId ? { itemId: action.itemId } : {}),
+        ...(action.quantity ? { quantity: action.quantity } : {}),
+      };
+    }
+    const subtotal = await quoteSubtotal();
+    return { discount: { type: discount!.type, value: Number(discount!.value) }, subtotal };
+  }
+
   async function send() {
-    if (!discount) return;
+    if (!discount && !action) return;
     phase = { kind: 'sending' };
     try {
-      const subtotal = await quoteSubtotal();
-      const r = await createRemoteApproval(client, businessId, {
-        discount: { type: discount.type, value: Number(discount.value) },
-        subtotal,
-      });
+      const r = await createRemoteApproval(client, businessId, await requestBody());
       now = Date.now();
       phase = { kind: 'waiting', id: r.id, expiresAt: r.expiresAt };
     } catch (failure) {
@@ -163,7 +184,7 @@
 <div class="flex flex-col gap-5" data-remote-approval={phase.kind}>
   {#if phase.kind === 'idle' || phase.kind === 'sending'}
     <p class="text-sm leading-6 text-pretty text-muted-foreground">
-      {m.pos_remote_explainer()}
+      {action ? m.pos_remote_explainer_action() : m.pos_remote_explainer()}
     </p>
     <Button size="touch" loading={phase.kind === 'sending'} onclick={send}>
       <Icon name="bell" size={20} />{m.pos_remote_send()}
@@ -187,7 +208,7 @@
     {/if}
   {:else if phase.kind === 'denied'}
     <Alert tone="warning" role="alert" title={m.pos_remote_denied_title()}>
-      {phase.by ? m.pos_remote_denied_by({ name: phase.by }) : m.pos_remote_denied()}
+      {remoteDeniedMessage(action?.kind ?? 'discount', phase.by)}
     </Alert>
     <Button variant="outline" size="touch" onclick={() => (phase = { kind: 'idle' })}>
       {m.pos_remote_ask_again()}

@@ -8,8 +8,7 @@ import { zonedDayStart } from '../format/date';
 
 /** What `PATCH …/permissions` (owners) or `PATCH …/:id` (managers) receives. */
 export type PermissionsSavePayload =
-  | { readonly resetToRoleDefaults: true }
-  | { readonly permissions: readonly string[] };
+  { readonly resetToRoleDefaults: true } | { readonly permissions: readonly string[] };
 
 /**
  * TEAM-FR-24: the set equal to the role defaults is a reset; a non-empty
@@ -92,4 +91,24 @@ export function zonedDayRange(
 /** Days remaining until an instant, rounded up ("Expires in 5 days"). */
 export function daysUntil(instant: string | Date, now: number = Date.now()): number {
   return Math.ceil((new Date(instant).getTime() - now) / 86_400_000);
+}
+
+/**
+ * CQ-11 (R-5): the launch checklist's manager-PIN row. Only once there are
+ * STAFF members (they are the ones who need an approval): `ready` when an
+ * owner or manager can approve at the till now (a PIN that isn't locked),
+ * else `missing`, with `canSetOwn` when the person looking may hold a PIN
+ * and has none, so they can set it right there.
+ */
+export type ManagerPinCheck =
+  { readonly state: 'ready' } | { readonly state: 'missing'; readonly canSetOwn: boolean };
+
+export function managerPinCheck(input: {
+  readonly staffCount: number;
+  readonly approvers: readonly { readonly locked: boolean }[];
+  readonly own: { readonly set: boolean; readonly allowed: boolean } | null;
+}): ManagerPinCheck | null {
+  if (input.staffCount <= 0) return null;
+  if (input.approvers.some((a) => !a.locked)) return { state: 'ready' };
+  return { state: 'missing', canSetOwn: !!input.own && input.own.allowed && !input.own.set };
 }

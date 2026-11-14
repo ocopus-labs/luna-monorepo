@@ -110,12 +110,20 @@ export interface RemoteRequestCreated {
 export async function createRemoteApproval(
   client: PolicyClient,
   businessId: string,
-  body: {
-    discount: { type: 'fixed' | 'percentage'; value: number };
-    orderId?: string;
-    /** A new sale: the cart subtotal from a server quote (the approval's cap is priced on it). */
-    subtotal?: number;
-  },
+  body:
+    | {
+        discount: { type: 'fixed' | 'percentage'; value: number };
+        orderId?: string;
+        /** A new sale: the cart subtotal from a server quote (the approval's cap is priced on it). */
+        subtotal?: number;
+      }
+    | {
+        /** CQ-11: an order action, bound to its order (and a void to its line and units). */
+        action: 'void_after_kot' | 'cancel_order';
+        orderId: string;
+        itemId?: string;
+        quantity?: number;
+      },
 ): Promise<RemoteRequestCreated> {
   const raw = await unwrap(
     client.api.POST('/api/v1/business/{businessId}/manager-approvals/requests', {
@@ -205,6 +213,30 @@ export function discountWords(
   return d.type === 'percentage'
     ? m.dash_cc_discount_percent_off({ value: String(Number(d.value)) })
     : m.dash_cc_discount_amount_off({ amount: money(d.value) });
+}
+
+/** The short order number an approver reads (`ORD-…-0042` → `0042`). */
+const shortOrder = (orderNumber: string | undefined): string =>
+  orderNumber?.split('-').at(-1) ?? '';
+
+/**
+ * CQ-11: what an approver reads for any request: the discount ("15% off"),
+ * or the void ("Void 2 of Butter Naan") or cancel ("Cancel order 0042").
+ */
+export function approvalWords(
+  r: Pick<PendingApproval, 'action' | 'discount' | 'item' | 'order'>,
+  money: (v: number) => string,
+): string {
+  if (r.action === 'cancel_order') {
+    return m.dash_approval_what_cancel({ number: shortOrder(r.order?.orderNumber) });
+  }
+  if (r.action === 'void_after_kot') {
+    const item = r.item?.name ?? m.dash_approval_a_line();
+    return r.item?.quantity
+      ? m.dash_approval_what_void_part({ count: r.item.quantity, item })
+      : m.dash_approval_what_void({ item });
+  }
+  return r.discount ? discountWords(r.discount, money) : '';
 }
 
 /** An alert path we may navigate to: ours, absolute, no scheme or protocol-relative. */

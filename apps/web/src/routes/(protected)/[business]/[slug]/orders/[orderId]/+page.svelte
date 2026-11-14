@@ -814,6 +814,7 @@
             canItemStatus={access.itemStatus}
             canEdit={access.cancelItem}
             canAskManager={access.managerApproval}
+            canAskRemote={access.remoteApproval}
             {lockedForStaff}
             showKitchen={kitchenOn}
             onChanged={refresh}
@@ -1370,6 +1371,7 @@
           summary: m.pos_approval_for_cancel({ number: shortNumber(order) }),
         }}
         currency={order.currency}
+        remote={access.remoteApproval}
         onApproved={(a) => {
           cancelApprovalOpen = false;
           void cancelOrder(a.token);

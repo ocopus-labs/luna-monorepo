@@ -403,6 +403,7 @@
     "cancelItem": false,
     "discount": false,
     "managerApproval": true,
+    "remoteApproval": false,
     "staffDiscountCap": true,
     "transfer": false,
     "split": false,

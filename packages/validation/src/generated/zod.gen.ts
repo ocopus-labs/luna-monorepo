@@ -8889,8 +8889,15 @@ export const zManagerApprovalDiscountDto = z.object({
 });
 
 export const zCreateRemoteApprovalDto = z.object({
-    discount: zManagerApprovalDiscountDto,
+    action: z.enum([
+        'discount',
+        'void_after_kot',
+        'cancel_order'
+    ]).optional(),
+    discount: zManagerApprovalDiscountDto.optional(),
+    itemId: z.string().max(64).optional(),
     orderId: z.string().max(64).optional(),
+    quantity: z.number().gte(1).lte(999).optional(),
     subtotal: z.number().gte(0).lte(9999999.99).optional()
 });
 
@@ -13538,6 +13545,13 @@ export const zRemoteApprovalPendingDiscountDto = z.object({
     value: z.number()
 });
 
+export const zRemoteApprovalPendingItemDto = z.object({
+    id: z.string(),
+    lineQuantity: z.number().nullable(),
+    name: z.string().nullable(),
+    quantity: z.number().nullable()
+});
+
 export const zRemoteApprovalPendingOrderDto = z.object({
     currency: z.string(),
     id: z.string(),
@@ -13551,11 +13565,16 @@ export const zRemoteApprovalPendingRequesterDto = z.object({
 });
 
 export const zRemoteApprovalPendingDto = z.object({
-    action: z.enum(['discount']),
+    action: z.enum([
+        'discount',
+        'void_after_kot',
+        'cancel_order'
+    ]),
     createdAt: z.iso.datetime(),
-    discount: zRemoteApprovalPendingDiscountDto,
+    discount: zRemoteApprovalPendingDiscountDto.nullable(),
     expiresAt: z.iso.datetime(),
     id: z.string(),
+    item: zRemoteApprovalPendingItemDto.nullable(),
     order: zRemoteApprovalPendingOrderDto.nullable(),
     own: z.boolean(),
     requestedBy: zRemoteApprovalPendingRequesterDto,

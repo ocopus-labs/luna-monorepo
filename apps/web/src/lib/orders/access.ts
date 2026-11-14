@@ -20,6 +20,8 @@ export interface OrdersAccess {
   readonly cancelItem: boolean;
   readonly discount: boolean;
   readonly managerApproval: boolean;
+  /** CQ-11: STAFF may ask a manager's phone for a void or cancel (BE-NAT-01). */
+  readonly remoteApproval: boolean;
   readonly staffDiscountCap: boolean;
   readonly transfer: boolean;
   readonly split: boolean;

@@ -15,242 +15,26 @@ import { REMOTE_APPROVAL_LIMITS } from '@ocopus/domain';
 import { APPROVAL_REQUESTED_EVENT } from 'src/lib/events/push.events';
 import { MANAGER_APPROVAL_CHANGED_EVENT } from 'src/lib/events/manager-approval.events';
 import {
-  RemoteApprovalService,
   effectiveStatus,
   reauthMethodsFor,
   type ReauthEvidence,
-  type RemoteApprover,
 } from './remote-approval.service';
 import {
   consumeManagerApproval,
   findUsableManagerApproval,
 } from './manager-approval.tokens';
-
-type Row = Record<string, any>;
-
-const T0 = new Date('2026-10-14T08:00:00Z');
-const at = (ms: number) => new Date(T0.getTime() + ms);
-
-function matches(row: Row, where: Row): boolean {
-  return Object.entries(where).every(([k, v]) => {
-    if (v && typeof v === 'object' && !(v instanceof Date)) {
-      if ('gt' in v) return row[k] > v.gt;
-      if ('in' in v) return (v.in as unknown[]).includes(row[k]);
-      return false;
-    }
-    if (v === null) return row[k] === null || row[k] === undefined;
-    return row[k] === v;
-  });
-}
-
-function world() {
-  const requests: Row[] = [];
-  const approvals: Row[] = [];
-  const audit: Row[] = [];
-  const emitted: { event: string; payload: any }[] = [];
-  const orders: Row[] = [
-    {
-      id: 'o-open',
-      businessId: 'r-1',
-      status: 'active',
-      deletedAt: null,
-      pricing: { subtotal: 1180 },
-    },
-    {
-      id: 'o-paid',
-      businessId: 'r-1',
-      status: 'completed',
-      deletedAt: null,
-      pricing: { subtotal: 500 },
-    },
-    {
-      id: 'o-other',
-      businessId: 'r-2',
-      status: 'active',
-      deletedAt: null,
-      pricing: { subtotal: 900 },
-    },
-  ];
-  const users = new Map([
-    ['u-staff', 'Sam'],
-    ['u-owner', 'Olivia'],
-    ['u-mgr', 'Meera'],
-  ]);
-  let seq = 0;
-  const prisma: any = {
-    managerApprovalRequest: {
-      create: jest.fn(async ({ data }: any) => {
-        const row = {
-          id: `mar-${++seq}`,
-          createdAt: T0,
-          decidedByUserId: null,
-          decidedByMemberId: null,
-          decidedAt: null,
-          claimedAt: null,
-          approvalId: null,
-          ...data,
-        };
-        requests.push(row);
-        return row;
-      }),
-      count: jest.fn(
-        async ({ where }: any) =>
-          requests.filter((r) => matches(r, where)).length,
-      ),
-      findFirst: jest.fn(
-        async ({ where }: any) =>
-          requests.find((r) => matches(r, where)) ?? null,
-      ),
-      findMany: jest.fn(async ({ where }: any) =>
-        requests.filter((r) => matches(r, where)),
-      ),
-      updateMany: jest.fn(async ({ where, data }: any) => {
-        const hit = requests.filter((r) => matches(r, where));
-        for (const r of hit) Object.assign(r, data);
-        return { count: hit.length };
-      }),
-    },
-    managerApproval: {
-      create: jest.fn(async ({ data }: any) => {
-        const row = { id: `ma-${++seq}`, usedAt: null, ...data };
-        approvals.push(row);
-        return row;
-      }),
-      findUnique: jest.fn(
-        async ({ where }: any) =>
-          approvals.find((a) => a.tokenHash === where.tokenHash) ?? null,
-      ),
-      updateMany: jest.fn(async ({ where, data }: any) => {
-        const hit = approvals.filter((a) => matches(a, where));
-        for (const a of hit) Object.assign(a, data);
-        return { count: hit.length };
-      }),
-    },
-    order: {
-      findFirst: jest.fn(
-        async ({ where }: any) => orders.find((o) => matches(o, where)) ?? null,
-      ),
-      findMany: jest.fn(async ({ where }: any) =>
-        orders
-          .filter((o) => matches(o, where))
-          .map((o) => ({
-            ...o,
-            orderNumber: 'ORD-1',
-            pricing: { subtotal: 1180 },
-            currency: 'INR',
-          })),
-      ),
-    },
-    user: {
-      findUnique: jest.fn(async ({ where }: any) =>
-        users.has(where.id) ? { name: users.get(where.id) } : null,
-      ),
-      findMany: jest.fn(async ({ where }: any) =>
-        (where.id.in as string[]).map((id) => ({ id, name: users.get(id) })),
-      ),
-    },
-  };
-  const members: Row[] = [
-    {
-      id: 'bu-owner',
-      businessId: 'r-1',
-      userId: 'u-owner',
-      role: 'restaurant_owner',
-      status: 'active',
-    },
-    {
-      id: 'bu-mgr',
-      businessId: 'r-1',
-      userId: 'u-mgr',
-      role: 'manager',
-      status: 'active',
-    },
-  ];
-  prisma.businessUser = {
-    findFirst: jest.fn(
-      async ({ where }: any) => members.find((m) => matches(m, where)) ?? null,
-    ),
-  };
-  // The password brake counts this user's REAUTH_FAILED refusals.
-  prisma.auditLog = {
-    count: jest.fn(
-      async ({ where }: any) =>
-        audit.filter(
-          (a) =>
-            a.action === where.action &&
-            a.userId === where.userId &&
-            a.details?.code === where.details.equals,
-        ).length,
-    ),
-  };
-  prisma.$executeRaw = jest.fn(async () => 0);
-  prisma.$transaction = jest.fn(async (fn: (tx: any) => any) => fn(prisma));
-  const auditLog: any = {
-    create: jest.fn(async (...args: any[]) => {
-      audit.push({
-        userId: args[1],
-        action: args[2],
-        resourceId: args[4],
-        details: args[5],
-      });
-    }),
-  };
-  const events: any = {
-    emit: jest.fn((event: string, payload: any) => {
-      emitted.push({ event, payload });
-      return true;
-    }),
-  };
-  class TestService extends RemoteApprovalService {
-    password = 'correct horse';
-    protected async verifyPassword(_userId: string, password: string) {
-      return password === this.password;
-    }
-  }
-  const svc = new TestService(prisma, auditLog, events, {} as any);
-  return { svc, prisma, requests, approvals, audit, emitted, members };
-}
-
-const OWNER: RemoteApprover = {
-  userId: 'u-owner',
-  role: 'restaurant_owner',
-  memberId: 'bu-owner',
-};
-const MGR: RemoteApprover = {
-  userId: 'u-mgr',
-  role: 'manager',
-  memberId: 'bu-mgr',
-};
-
-/** A browser session signed in an hour ago: only the password works. */
-const OLD_SESSION: ReauthEvidence = {
-  session: { createdAt: at(-3_600_000), deviceId: null },
-  device: null,
-};
-/** The owner's own phone, signed in a week ago, session bound to it. */
-const OWNER_PHONE: ReauthEvidence = {
-  session: { createdAt: at(-7 * 86_400_000), deviceId: 'dev-owner' },
-  device: {
-    id: 'dev-owner',
-    businessId: null,
-    userId: 'u-owner',
-    kind: 'personal',
-    mode: null,
-  },
-};
-
-const DISCOUNT = { type: 'percentage' as const, value: 15 };
-
-async function pending(w: ReturnType<typeof world>, over: Row = {}) {
-  return w.svc.create(
-    'r-1',
-    'u-staff',
-    // A new sale sends the till's quoted subtotal (₹40 here).
-    { discount: DISCOUNT, subtotal: 40, ...over },
-    undefined,
-    T0,
-  );
-}
+import {
+  DISCOUNT,
+  MGR,
+  OLD_SESSION,
+  OWNER,
+  OWNER_PHONE,
+  T0,
+  at,
+  pending,
+  world,
+  type Row,
+} from './remote-approval.spec-world';
 
 describe('reauthMethodsFor (brief §7.2)', () => {
   it('a session bound to the approver’s own personal device can use `device`', () => {

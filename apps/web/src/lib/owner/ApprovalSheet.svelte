@@ -1,10 +1,10 @@
 <script lang="ts">
   import {
     ApiError,
+    approvalWords,
     approveRemoteRequest,
     clockLeft,
     detectRuntime,
-    discountWords,
     formatMoney,
     formatTime,
     rejectRemoteRequest,
@@ -74,9 +74,11 @@
   const left = $derived(request ? secondsUntil(request.expiresAt, now) : 0);
   const expired = $derived(!!request && left === 0);
   const money = (v: number) => formatMoney(v, request?.order?.currency ?? currency);
-  const what = $derived(request ? discountWords(request.discount, money) : '');
+  // CQ-11: a discount, or a void after the KOT or a cancel of a sent order.
+  const what = $derived(request ? approvalWords(request, money) : '');
+  const isDiscount = $derived(request?.action === 'discount');
   const amount = $derived(
-    request && request.discount.type === 'percentage' && request.discount.amount !== null
+    request?.discount?.type === 'percentage' && request.discount.amount !== null
       ? money(request.discount.amount)
       : null,
   );
@@ -178,7 +180,9 @@
   <Dialog.Content class="max-w-lg gap-6">
     {#if request}
       <Dialog.Header class="gap-1 pr-10 text-left">
-        <Dialog.Title class="text-lg">{m.dash_approval_title()}</Dialog.Title>
+        <Dialog.Title class="text-lg"
+          >{isDiscount ? m.dash_approval_title() : m.dash_approval_title_action()}</Dialog.Title
+        >
         <Dialog.Description>
           {m.dash_approval_asked_at({
             name: request.requestedBy.name ?? m.dash_a_cashier(),
@@ -192,9 +196,15 @@
           {what}
         </p>
         <p class="text-sm text-muted-foreground">
-          {amount
-            ? m.dash_approval_summary_amount({ subtotal: subtotalWords, amount })
-            : m.dash_approval_summary({ subtotal: subtotalWords })}
+          {#if !isDiscount}
+            {m.dash_approval_action_summary({
+              number: request.order?.orderNumber.split('-').at(-1) ?? '',
+            })}
+          {:else if amount}
+            {m.dash_approval_summary_amount({ subtotal: subtotalWords, amount })}
+          {:else}
+            {m.dash_approval_summary({ subtotal: subtotalWords })}
+          {/if}
         </p>
       </div>
 

@@ -21024,10 +21024,22 @@ export interface components {
             supplierId: string;
         };
         CreateRemoteApprovalDto: {
-            /** @description The exact discount to approve; the token issued later is valid for it only. */
-            discount: components["schemas"]["ManagerApprovalDiscountDto"];
-            /** @description Bind the request to an existing open order; omit for a new sale. */
+            /**
+             * @description What is asked for (CQ-11): `discount` (the default), `void_after_kot` or
+             *     `cancel_order`. An order action needs `orderId` (and a void its
+             *     `itemId`); the token claimed later is valid for that action on that
+             *     order (and line and quantity) only, exactly like the PIN path's.
+             * @enum {string}
+             */
+            action?: "discount" | "void_after_kot" | "cancel_order";
+            /** @description The exact discount to approve; the token issued later is valid for it only. Required for `discount`. */
+            discount?: components["schemas"]["ManagerApprovalDiscountDto"];
+            /** @description The line a `void_after_kot` voids (the order item id): required for it, refused otherwise. */
+            itemId?: string;
+            /** @description Bind the request to an existing open order; omit for a new sale. Required for an order action. */
             orderId?: string;
+            /** @description CQ-8: a `void_after_kot` for part of the line: this many units. Omit for the whole line. */
+            quantity?: number;
             /**
              * @description A new sale only (no `orderId`): the cart subtotal the till's last server
              *     quote returned. Required with a percentage. The approver is shown what
@@ -31644,14 +31656,20 @@ export interface components {
             value: number;
         };
         RemoteApprovalPendingDto: {
-            /** @enum {string} */
-            action: "discount";
+            /**
+             * @description CQ-11: a discount or an order action (`void_after_kot`, `cancel_order`).
+             * @enum {string}
+             */
+            action: "discount" | "void_after_kot" | "cancel_order";
             /** Format: date-time */
             createdAt: string;
-            discount: components["schemas"]["RemoteApprovalPendingDiscountDto"];
+            /** @description The discount asked for; null for an order action. */
+            discount: components["schemas"]["RemoteApprovalPendingDiscountDto"] | null;
             /** Format: date-time */
             expiresAt: string;
             id: string;
+            /** @description The line a void acts on; null otherwise. */
+            item: components["schemas"]["RemoteApprovalPendingItemDto"] | null;
             /** @description The order it is bound to; null for a new sale not yet saved. */
             order: components["schemas"]["RemoteApprovalPendingOrderDto"] | null;
             /** @description The caller's own request (they can't decide it). */
@@ -31664,6 +31682,15 @@ export interface components {
              * @enum {string}
              */
             subtotalSource: "order" | "till";
+        };
+        RemoteApprovalPendingItemDto: {
+            id: string;
+            /** @description The units the line holds now. */
+            lineQuantity: number | null;
+            /** @description The line's name on the order; null when the line is gone. */
+            name: string | null;
+            /** @description The units the void takes off; null = the whole line. */
+            quantity: number | null;
         };
         RemoteApprovalPendingListDto: {
             requests: components["schemas"]["RemoteApprovalPendingDto"][];

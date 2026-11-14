@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { getRolePermissions } from '@ocopus/domain';
 import {
+  managerPinCheck,
   formatDuration,
   minutesBetween,
   permissionsSavePayload,
@@ -19,7 +20,9 @@ describe('permissionsSavePayload (TEAM-FR-24)', () => {
   });
 
   it('a subset is that list', () => {
-    expect(permissionsSavePayload(staff.slice(1), 'staff')).toEqual({ permissions: staff.slice(1) });
+    expect(permissionsSavePayload(staff.slice(1), 'staff')).toEqual({
+      permissions: staff.slice(1),
+    });
   });
 
   it('nothing on is refused, never []', () => {
@@ -108,5 +111,42 @@ describe('business days and weeks', () => {
     const r = zonedDayRange('2026-10-26', '2026-11-01', 'America/New_York');
     expect(r.from).toBe('2026-10-26T04:00:00.000Z');
     expect(r.to).toBe('2026-11-02T05:00:00.000Z');
+  });
+});
+
+describe('managerPinCheck (CQ-11 launch checklist)', () => {
+  const own = (set: boolean, allowed = true) => ({ set, allowed });
+  it('says nothing until there are STAFF members', () => {
+    expect(managerPinCheck({ staffCount: 0, approvers: [], own: own(false) })).toBeNull();
+  });
+  it('is ready once an owner or manager can approve now', () => {
+    expect(
+      managerPinCheck({
+        staffCount: 2,
+        approvers: [{ locked: true }, { locked: false }],
+        own: own(false),
+      }),
+    ).toEqual({ state: 'ready' });
+  });
+  it('is missing when nobody can approve, and offers to set your own PIN only if you may and have none', () => {
+    expect(managerPinCheck({ staffCount: 1, approvers: [], own: own(false) })).toEqual({
+      state: 'missing',
+      canSetOwn: true,
+    });
+    // Your PIN is set but locked: nothing to set.
+    expect(
+      managerPinCheck({ staffCount: 1, approvers: [{ locked: true }], own: own(true) }),
+    ).toEqual({
+      state: 'missing',
+      canSetOwn: false,
+    });
+    expect(managerPinCheck({ staffCount: 1, approvers: [], own: own(false, false) })).toEqual({
+      state: 'missing',
+      canSetOwn: false,
+    });
+    expect(managerPinCheck({ staffCount: 1, approvers: [], own: null })).toEqual({
+      state: 'missing',
+      canSetOwn: false,
+    });
   });
 });

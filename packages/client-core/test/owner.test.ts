@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  approvalWords,
   approveRemoteRequest,
   claimRemoteApproval,
   clockLeft,
@@ -117,5 +118,73 @@ describe('pure helpers', () => {
     expect(safeAlertPath('https://evil.example')).toBeNull();
     expect(safeAlertPath(String.raw`/\evil.example`)).toBeNull();
     expect(safeAlertPath(null)).toBeNull();
+  });
+});
+
+describe('CQ-11: order actions asked of a phone', () => {
+  it('the till sends the action bound to its order, line and units, and nothing priced', async () => {
+    const { client, calls } = fakeClient({
+      id: 'r1',
+      status: 'pending',
+      expiresAt: '2026-10-14T08:03:00Z',
+    });
+    await createRemoteApproval(client, 'b1', {
+      action: 'void_after_kot',
+      orderId: 'o1',
+      itemId: 'line-1',
+      quantity: 1,
+    });
+    expect((calls[0]!.init as { body: object }).body).toEqual({
+      action: 'void_after_kot',
+      orderId: 'o1',
+      itemId: 'line-1',
+      quantity: 1,
+    });
+  });
+
+  it('an approver reads the void or cancel, not a discount', () => {
+    const money = (v: number) => `₹${v}`;
+    const order = {
+      id: 'o1',
+      orderNumber: 'ORD-20261014-0042',
+      subtotal: 500,
+      currency: 'INR',
+    };
+    expect(
+      approvalWords(
+        {
+          action: 'void_after_kot',
+          discount: null,
+          item: { id: 'l1', name: 'Butter Naan', quantity: 2, lineQuantity: 4 },
+          order,
+        },
+        money,
+      ),
+    ).toBe('Void 2 of Butter Naan');
+    expect(
+      approvalWords(
+        {
+          action: 'void_after_kot',
+          discount: null,
+          item: { id: 'l1', name: null, quantity: null, lineQuantity: null },
+          order,
+        },
+        money,
+      ),
+    ).toBe('Void a line');
+    expect(
+      approvalWords({ action: 'cancel_order', discount: null, item: null, order }, money),
+    ).toBe('Cancel order 0042');
+    expect(
+      approvalWords(
+        {
+          action: 'discount',
+          discount: { type: 'fixed', value: 50, amount: 50 },
+          item: null,
+          order: null,
+        },
+        money,
+      ),
+    ).toBe(discountWords({ type: 'fixed', value: 50 }, money));
   });
 });

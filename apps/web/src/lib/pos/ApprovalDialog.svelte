@@ -23,6 +23,7 @@
     Skeleton,
   } from '@ocopus/ui';
   import RemoteApproval from './RemoteApproval.svelte';
+  import { noPinMessage, preselectApprover } from './approval-dialog';
   import { managerPinSchema } from '@ocopus/validation';
   import { browserStaffClient } from '$lib/session/staff';
   import { m } from '@ocopus/i18n/messages';
@@ -40,7 +41,10 @@
    *
    * With `action` (QA P1-7) the same PIN approves a void after the KOT or a
    * cancel of a sent or paid order instead of a discount: the token is bound
-   * to that action on that order (PIN only; no remote request).
+   * to that action on that order (and a void to its line and units). CQ-11:
+   * a phone can approve it too (the request is bound the same way), the
+   * only approver who can approve is picked already (RE-4), and the copy
+   * names what is being approved, not a discount (R-5).
    */
   interface Props {
     open: boolean;
@@ -97,6 +101,13 @@
   let busy = $state(false);
 
   const list = $derived(approvers.data ?? []);
+  const kind = $derived(action?.kind ?? 'discount');
+  // A phone can approve a discount or an order action (CQ-11).
+  const canRemote = $derived(remote && (!!action || !!discount));
+  // RE-4: the only approver who can approve now is chosen already.
+  $effect(() => {
+    approverId = preselectApprover(list, approverId);
+  });
   const options = $derived(
     list.map((a) => ({
       value: a.memberId,
@@ -182,7 +193,7 @@
       </Dialog.Description>
     </Dialog.Header>
 
-    {#if remote && !action}
+    {#if canRemote}
       <SegmentedControl
         aria-label={m.pos_approval_how()}
         value={mode}
@@ -200,10 +211,11 @@
       />
     {/if}
 
-    {#if remote && !action && mode === 'remote'}
+    {#if canRemote && mode === 'remote'}
       <RemoteApproval
         {businessId}
         {discount}
+        {action}
         {quoteSubtotal}
         onApproved={(approval) => {
           onApproved(approval);
@@ -225,8 +237,14 @@
       </div>
     {:else if list.length === 0}
       <Alert tone="info" role="status" title={m.pos_approval_no_pin_title()}>
-        {m.pos_approval_no_pin_body()}
+        {noPinMessage(kind)}
       </Alert>
+      {#if canRemote}
+        <!-- R-5: no PIN on this till is not a dead end when a phone can approve. -->
+        <Button variant="outline" size="touch" onclick={() => (mode = 'remote')}>
+          {m.pos_approval_ask_phone()}
+        </Button>
+      {/if}
     {:else}
       <form class="flex flex-col gap-5" onsubmit={submit} novalidate autocomplete="off">
         <Field.Root required>

@@ -56,6 +56,8 @@
     lockedForStaff: boolean;
     /** The caller may ask a manager to approve on this screen (QA P1-7). */
     canAskManager?: boolean;
+    /** CQ-11: the void may be approved from a manager's phone too. */
+    canAskRemote?: boolean;
     onChanged: () => void;
     /** Menu item id → its current photo, from the cached menu (decoration only). */
     images?: ReadonlyMap<string, string | null>;
@@ -70,6 +72,7 @@
     canEdit,
     lockedForStaff,
     canAskManager = false,
+    canAskRemote = false,
     onChanged,
     images = new Map(),
     showKitchen = true,
@@ -454,6 +457,7 @@
       }
     : null}
   currency={order.currency}
+  remote={canAskRemote}
   onApproved={(a) => void approved(a.token)}
   onOpenChange={(o) => {
     approvalOpen = o;

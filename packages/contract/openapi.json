@@ -15567,18 +15567,38 @@
       },
       "CreateRemoteApprovalDto": {
         "properties": {
+          "action": {
+            "description": "What is asked for (CQ-11): `discount` (the default), `void_after_kot` or\n`cancel_order`. An order action needs `orderId` (and a void its\n`itemId`); the token claimed later is valid for that action on that\norder (and line and quantity) only, exactly like the PIN path's.",
+            "enum": [
+              "discount",
+              "void_after_kot",
+              "cancel_order"
+            ],
+            "type": "string"
+          },
           "discount": {
             "allOf": [
               {
                 "$ref": "#/components/schemas/ManagerApprovalDiscountDto"
               }
             ],
-            "description": "The exact discount to approve; the token issued later is valid for it only."
+            "description": "The exact discount to approve; the token issued later is valid for it only. Required for `discount`."
           },
-          "orderId": {
-            "description": "Bind the request to an existing open order; omit for a new sale.",
+          "itemId": {
+            "description": "The line a `void_after_kot` voids (the order item id): required for it, refused otherwise.",
             "maxLength": 64,
             "type": "string"
+          },
+          "orderId": {
+            "description": "Bind the request to an existing open order; omit for a new sale. Required for an order action.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "quantity": {
+            "description": "CQ-8: a `void_after_kot` for part of the line: this many units. Omit for the whole line.",
+            "maximum": 999,
+            "minimum": 1,
+            "type": "number"
           },
           "subtotal": {
             "description": "A new sale only (no `orderId`): the cart subtotal the till's last server\nquote returned. Required with a percentage. The approver is shown what\nthe discount takes off it, and the token never allows more than that.",
@@ -15587,9 +15607,6 @@
             "type": "number"
           }
         },
-        "required": [
-          "discount"
-        ],
         "type": "object"
       },
       "CreateReplenishmentDraftsDto": {
@@ -51675,8 +51692,11 @@
       "RemoteApprovalPendingDto": {
         "properties": {
           "action": {
+            "description": "CQ-11: a discount or an order action (`void_after_kot`, `cancel_order`).",
             "enum": [
-              "discount"
+              "discount",
+              "void_after_kot",
+              "cancel_order"
             ],
             "type": "string"
           },
@@ -51685,7 +51705,14 @@
             "type": "string"
           },
           "discount": {
-            "$ref": "#/components/schemas/RemoteApprovalPendingDiscountDto"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RemoteApprovalPendingDiscountDto"
+              }
+            ],
+            "description": "The discount asked for; null for an order action.",
+            "nullable": true,
+            "type": "object"
           },
           "expiresAt": {
             "format": "date-time",
@@ -51693,6 +51720,16 @@
           },
           "id": {
             "type": "string"
+          },
+          "item": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RemoteApprovalPendingItemDto"
+              }
+            ],
+            "description": "The line a void acts on; null otherwise.",
+            "nullable": true,
+            "type": "object"
           },
           "order": {
             "allOf": [
@@ -51729,6 +51766,7 @@
           "id",
           "action",
           "discount",
+          "item",
           "subtotal",
           "subtotalSource",
           "requestedBy",
@@ -51736,6 +51774,35 @@
           "own",
           "createdAt",
           "expiresAt"
+        ],
+        "type": "object"
+      },
+      "RemoteApprovalPendingItemDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lineQuantity": {
+            "description": "The units the line holds now.",
+            "nullable": true,
+            "type": "number"
+          },
+          "name": {
+            "description": "The line's name on the order; null when the line is gone.",
+            "nullable": true,
+            "type": "string"
+          },
+          "quantity": {
+            "description": "The units the void takes off; null = the whole line.",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "quantity",
+          "lineQuantity"
         ],
         "type": "object"
       },
