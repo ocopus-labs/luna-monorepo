@@ -3,6 +3,7 @@ import {
   ONBOARDING_STEP_LABELS,
   getDefaultFeatures,
   isOnboardingStepId,
+  isWarehouse,
   type OnboardingStepId,
 } from '@ocopus/domain/browser';
 import type { OnboardingState } from './model';
@@ -22,7 +23,9 @@ const STEP_WORDS = {
   payment: m.onboarding_step_payment,
   launch: m.onboarding_step_launch,
 } as const satisfies Record<keyof typeof ONBOARDING_STEP_LABELS, () => string>;
-const stepWord = (id: keyof typeof ONBOARDING_STEP_LABELS): string => STEP_WORDS[id]();
+/** ML-3: a warehouse's payment step is its tax step (it takes no payments). */
+const stepWord = (id: keyof typeof ONBOARDING_STEP_LABELS, kind?: string | null): string =>
+  id === 'payment' && isWarehouse(kind) ? m.onboarding_step_tax() : STEP_WORDS[id]();
 
 /**
  * The wizard's step model (PRD 02 ONB-FR-03, -29, -30). Pure functions over
@@ -69,11 +72,20 @@ export const STEP_ORDER = (id: string): number =>
 /**
  * Visible steps for a set of enabled features: `catalog` only with `menu`
  * (services is deferred at launch), `tables` only with `tables`.
+ *
+ * ML-3: a warehouse (`kind`) sells nothing, so it never gets the catalog or
+ * tables step even though it keeps `menu` (its stock links are per brand
+ * variant, and the brand catalog comes from HQ). Its `payment` step is tax
+ * only: GSTIN and state, which its transfer invoices and challans need.
  */
-export function visibleSteps(features: readonly string[]): OnboardingStepId[] {
+export function visibleSteps(
+  features: readonly string[],
+  kind?: string | null,
+): OnboardingStepId[] {
+  const sells = !isWarehouse(kind);
   return ONBOARDING_STEP_IDS.filter((id) => {
-    if (id === 'catalog') return features.includes('menu');
-    if (id === 'tables') return features.includes('tables');
+    if (id === 'catalog') return sells && features.includes('menu');
+    if (id === 'tables') return sells && features.includes('tables');
     return true;
   });
 }
@@ -117,6 +129,7 @@ export function deriveSteps(
   state: OnboardingState,
   visible: readonly OnboardingStepId[],
   catalog?: CatalogCount | null,
+  kind?: string | null,
 ): DerivedStep[] {
   const current = resolveVisible(state.currentStepId, visible);
   const furthest = state.furthestStepId ?? current;
@@ -125,7 +138,7 @@ export function deriveSteps(
 
   return visible.map((id) => ({
     id,
-    label: stepWord(id),
+    label: stepWord(id, kind),
     state: stateOf(id, ctx),
     summary: summaryOf(id, state, catalog),
     reachable: STEP_ORDER(id) <= furthestOrder,
@@ -191,6 +204,7 @@ export interface ResumeSummary {
 export function resumeSummary(
   state: OnboardingState,
   catalog?: CatalogCount | null,
+  kind?: string | null,
 ): ResumeSummary {
   const features = state.selectedFeatures;
   const current = isOnboardingStepId(state.currentStepId) ? state.currentStepId : 'essentials';
@@ -199,28 +213,28 @@ export function resumeSummary(
     .filter(isOnboardingStepId)
     .filter((id) => !(id === 'catalog' && hasItems))
     .sort((a, b) => STEP_ORDER(a) - STEP_ORDER(b))
-    .map((id) => stepWord(id));
+    .map((id) => stepWord(id, kind));
   if (!features) {
     return {
       progress: null,
-      currentLabel: stepWord(current),
+      currentLabel: stepWord(current, kind),
       skippedLabels,
       steps: null,
     };
   }
-  const visible = visibleSteps(features);
-  const steps = deriveSteps(state, visible, catalog);
+  const visible = visibleSteps(features, kind);
+  const steps = deriveSteps(state, visible, catalog, kind);
   return {
     progress: stepProgress(steps),
-    currentLabel: stepWord(resolveVisible(current, visible)),
+    currentLabel: stepWord(resolveVisible(current, visible), kind),
     skippedLabels,
     steps,
   };
 }
 
-/** Features a new business of `type` starts with (core + default extras). */
-export function initialFeatures(type: string): string[] {
-  return getDefaultFeatures(type);
+/** Features a new business of `type` (and `kind`) starts with (core + default extras). */
+export function initialFeatures(type: string, kind?: string | null): string[] {
+  return getDefaultFeatures(type, kind);
 }
 
 /**
@@ -228,6 +242,9 @@ export function initialFeatures(type: string): string[] {
  * chosen type's own steps, or, until a type is chosen, only the steps every
  * type has. Never a restaurant's Menu and Tables by default.
  */
-export function previewSteps(type: string | null | undefined): OnboardingStepId[] {
-  return visibleSteps(type ? initialFeatures(type) : []);
+export function previewSteps(
+  type: string | null | undefined,
+  kind?: string | null,
+): OnboardingStepId[] {
+  return visibleSteps(type ? initialFeatures(type, kind) : [], kind);
 }

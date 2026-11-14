@@ -65,7 +65,12 @@
   });
   let hoursOpen = $state(false);
 
+  // ML-3: a warehouse sells nothing, so the selling checklist (gateway, hours,
+  // service charge, till approvals, FSSAI on bills) isn't shown or read.
+  const sells = $derived(!wizard.warehouse);
+
   async function readPayments() {
+    if (!sells) return;
     if (!canReadCredentials) {
       payments = { status: 'unknown', detail: m.onboarding_rd_owner_gateway() };
       return;
@@ -89,6 +94,7 @@
   let managerPin = $state<ManagerPinCheck | null>(null);
   let pinOpen = $state(false);
   async function readManagerPin() {
+    if (!sells) return;
     const client = browserStaffClient();
     try {
       const stats = await fetchTeamStats(client, business.id);
@@ -207,10 +213,12 @@
             ? `${base}/menu/items`
             : id === 'tables'
               ? `${base}/tables/layout`
-              : `${base}/settings/payments`;
+              : wizard.warehouse
+                ? `${base}/settings/tax`
+                : `${base}/settings/payments`;
         return {
           id,
-          label: stepLabel(id, verticalOf(business.type)),
+          label: stepLabel(id, verticalOf(business.type), wizard.warehouse),
           state: step.state,
           summary: step.summary,
           href,
@@ -308,134 +316,140 @@
     </ul>
   </section>
 
-  <section class="flex flex-col gap-3" aria-labelledby="review-next">
-    <div class="flex flex-col gap-1">
-      <h2 id="review-next" class="text-base font-semibold text-foreground">
-        {m.onboarding_next_title()}
-      </h2>
-      <p class="text-sm text-muted-foreground">
-        {m.onboarding_next_lead()}
-      </p>
-    </div>
-    <ul class="flex flex-col divide-y border-y">
-      <li class={rowClass}>
-        <div class="flex min-w-0 flex-col">
-          <span class="text-sm font-medium text-foreground">{m.onboarding_next_payments()}</span>
-          {#if payments.status === 'loading'}
-            <Skeleton class="mt-1 h-3.5 w-40" />
-          {:else}
-            <span class="text-sm text-muted-foreground">{readinessDetail(payments.detail)}</span>
-          {/if}
-        </div>
-        <div class="justify-self-end">
-          {#if payments.status === 'ready'}
-            <Badge tone="success">{m.onboarding_ready()}</Badge>
-          {:else if payments.status === 'attention'}
-            <Badge tone="warning">{m.onboarding_needs_attention()}</Badge>
-          {:else if payments.status === 'error'}
-            <Button variant="ghost" size="sm" onclick={readPayments}>{m.common_retry()}</Button>
-          {/if}
-        </div>
-        <a href="{base}/settings/payments/credentials" class={actionClass}>
-          {m.onboarding_connect_gateway()}
-          <Icon name="arrow-up-right" class="size-4" />
-        </a>
-      </li>
-      <li class={rowClass}>
-        <div class="flex min-w-0 flex-col">
-          <span class="text-sm font-medium text-foreground">{m.onboarding_hours_title()}</span>
-          <span class="text-sm text-muted-foreground">{readinessDetail(hours.detail)}</span>
-        </div>
-        <div class="justify-self-end">
-          <Badge tone={hours.status === 'ready' ? 'success' : 'warning'}>
-            {hours.status === 'ready' ? m.onboarding_ready() : m.onboarding_needs_attention()}
-          </Badge>
-        </div>
-        {#if canSaveHours}
-          <Button
-            variant="outline"
-            size="sm"
-            class="col-span-2 justify-self-start sm:col-span-1 sm:justify-self-end"
-            onclick={() => (hoursOpen = true)}
-          >
-            {hours.status === 'ready' ? m.onboarding_edit_hours() : m.onboarding_set_hours()}
-          </Button>
-        {/if}
-      </li>
-      <li class={rowClass}>
-        <div class="flex min-w-0 flex-col">
-          <span class="text-sm font-medium text-foreground">{m.onboarding_service_charge()}</span>
-          <span class="text-sm text-muted-foreground">{readinessDetail(serviceCharge.detail)}</span>
-        </div>
-        <div class="justify-self-end">
-          {#if serviceCharge.status !== 'unknown'}
-            <Badge tone={serviceCharge.status === 'ready' ? 'success' : 'warning'}>
-              {serviceCharge.status === 'ready'
-                ? m.onboarding_ready()
-                : m.onboarding_needs_attention()}
-            </Badge>
-          {/if}
-        </div>
-        <a href="{base}/settings/tax" class={actionClass}>
-          {m.onboarding_tax_charges()}
-          <Icon name="arrow-up-right" class="size-4" />
-        </a>
-      </li>
-      {#if managerPin}
-        <li class={rowClass} data-testid="launch-manager-pin">
+  {#if sells}
+    <section class="flex flex-col gap-3" aria-labelledby="review-next">
+      <div class="flex flex-col gap-1">
+        <h2 id="review-next" class="text-base font-semibold text-foreground">
+          {m.onboarding_next_title()}
+        </h2>
+        <p class="text-sm text-muted-foreground">
+          {m.onboarding_next_lead()}
+        </p>
+      </div>
+      <ul class="flex flex-col divide-y border-y">
+        <li class={rowClass}>
           <div class="flex min-w-0 flex-col">
-            <span class="text-sm font-medium text-foreground"
-              >{m.onboarding_manager_pin_title()}</span
-            >
-            <span class="text-sm text-muted-foreground">
-              {managerPin.state === 'ready'
-                ? m.onboarding_manager_pin_ready()
-                : m.onboarding_manager_pin_missing()}
-            </span>
+            <span class="text-sm font-medium text-foreground">{m.onboarding_next_payments()}</span>
+            {#if payments.status === 'loading'}
+              <Skeleton class="mt-1 h-3.5 w-40" />
+            {:else}
+              <span class="text-sm text-muted-foreground">{readinessDetail(payments.detail)}</span>
+            {/if}
           </div>
           <div class="justify-self-end">
-            <Badge tone={managerPin.state === 'ready' ? 'success' : 'warning'}>
-              {managerPin.state === 'ready' ? m.onboarding_ready() : m.onboarding_needs_attention()}
+            {#if payments.status === 'ready'}
+              <Badge tone="success">{m.onboarding_ready()}</Badge>
+            {:else if payments.status === 'attention'}
+              <Badge tone="warning">{m.onboarding_needs_attention()}</Badge>
+            {:else if payments.status === 'error'}
+              <Button variant="ghost" size="sm" onclick={readPayments}>{m.common_retry()}</Button>
+            {/if}
+          </div>
+          <a href="{base}/settings/payments/credentials" class={actionClass}>
+            {m.onboarding_connect_gateway()}
+            <Icon name="arrow-up-right" class="size-4" />
+          </a>
+        </li>
+        <li class={rowClass}>
+          <div class="flex min-w-0 flex-col">
+            <span class="text-sm font-medium text-foreground">{m.onboarding_hours_title()}</span>
+            <span class="text-sm text-muted-foreground">{readinessDetail(hours.detail)}</span>
+          </div>
+          <div class="justify-self-end">
+            <Badge tone={hours.status === 'ready' ? 'success' : 'warning'}>
+              {hours.status === 'ready' ? m.onboarding_ready() : m.onboarding_needs_attention()}
             </Badge>
           </div>
-          {#if managerPin.state === 'missing' && managerPin.canSetOwn}
+          {#if canSaveHours}
             <Button
               variant="outline"
               size="sm"
               class="col-span-2 justify-self-start sm:col-span-1 sm:justify-self-end"
-              onclick={() => (pinOpen = true)}
+              onclick={() => (hoursOpen = true)}
             >
-              {m.onboarding_manager_pin_action()}
+              {hours.status === 'ready' ? m.onboarding_edit_hours() : m.onboarding_set_hours()}
             </Button>
-          {:else if managerPin.state === 'missing'}
-            <a href="{base}/team" class={actionClass}>
-              {m.onboarding_manager_pin_team()}
-              <Icon name="arrow-up-right" class="size-4" />
-            </a>
           {/if}
         </li>
-      {/if}
-      {#if fssaiNeeded}
-        <li class={rowClass} data-testid="launch-fssai">
+        <li class={rowClass}>
           <div class="flex min-w-0 flex-col">
-            <span class="text-sm font-medium text-foreground">{m.onboarding_fssai_title()}</span>
-            <span class="text-sm text-muted-foreground">
-              {fssaiSaved ? m.onboarding_fssai_saved() : m.onboarding_fssai_missing()}
-            </span>
+            <span class="text-sm font-medium text-foreground">{m.onboarding_service_charge()}</span>
+            <span class="text-sm text-muted-foreground"
+              >{readinessDetail(serviceCharge.detail)}</span
+            >
           </div>
           <div class="justify-self-end">
-            <Badge tone={fssaiSaved ? 'success' : 'warning'}>
-              {fssaiSaved ? m.onboarding_ready() : m.onboarding_needs_attention()}
-            </Badge>
+            {#if serviceCharge.status !== 'unknown'}
+              <Badge tone={serviceCharge.status === 'ready' ? 'success' : 'warning'}>
+                {serviceCharge.status === 'ready'
+                  ? m.onboarding_ready()
+                  : m.onboarding_needs_attention()}
+              </Badge>
+            {/if}
           </div>
-          <a href="{base}/settings#identity" class={actionClass}>
-            {m.onboarding_fssai_action()}
+          <a href="{base}/settings/tax" class={actionClass}>
+            {m.onboarding_tax_charges()}
             <Icon name="arrow-up-right" class="size-4" />
           </a>
         </li>
-      {/if}
-    </ul>
-  </section>
+        {#if managerPin}
+          <li class={rowClass} data-testid="launch-manager-pin">
+            <div class="flex min-w-0 flex-col">
+              <span class="text-sm font-medium text-foreground"
+                >{m.onboarding_manager_pin_title()}</span
+              >
+              <span class="text-sm text-muted-foreground">
+                {managerPin.state === 'ready'
+                  ? m.onboarding_manager_pin_ready()
+                  : m.onboarding_manager_pin_missing()}
+              </span>
+            </div>
+            <div class="justify-self-end">
+              <Badge tone={managerPin.state === 'ready' ? 'success' : 'warning'}>
+                {managerPin.state === 'ready'
+                  ? m.onboarding_ready()
+                  : m.onboarding_needs_attention()}
+              </Badge>
+            </div>
+            {#if managerPin.state === 'missing' && managerPin.canSetOwn}
+              <Button
+                variant="outline"
+                size="sm"
+                class="col-span-2 justify-self-start sm:col-span-1 sm:justify-self-end"
+                onclick={() => (pinOpen = true)}
+              >
+                {m.onboarding_manager_pin_action()}
+              </Button>
+            {:else if managerPin.state === 'missing'}
+              <a href="{base}/team" class={actionClass}>
+                {m.onboarding_manager_pin_team()}
+                <Icon name="arrow-up-right" class="size-4" />
+              </a>
+            {/if}
+          </li>
+        {/if}
+        {#if fssaiNeeded}
+          <li class={rowClass} data-testid="launch-fssai">
+            <div class="flex min-w-0 flex-col">
+              <span class="text-sm font-medium text-foreground">{m.onboarding_fssai_title()}</span>
+              <span class="text-sm text-muted-foreground">
+                {fssaiSaved ? m.onboarding_fssai_saved() : m.onboarding_fssai_missing()}
+              </span>
+            </div>
+            <div class="justify-self-end">
+              <Badge tone={fssaiSaved ? 'success' : 'warning'}>
+                {fssaiSaved ? m.onboarding_ready() : m.onboarding_needs_attention()}
+              </Badge>
+            </div>
+            <a href="{base}/settings#identity" class={actionClass}>
+              {m.onboarding_fssai_action()}
+              <Icon name="arrow-up-right" class="size-4" />
+            </a>
+          </li>
+        {/if}
+      </ul>
+    </section>
+  {/if}
 
   {#if canChoosePalette}
     <section class="flex flex-col gap-3" aria-labelledby="review-look">

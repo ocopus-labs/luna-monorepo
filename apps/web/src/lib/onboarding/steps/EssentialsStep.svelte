@@ -278,6 +278,8 @@
           ...(type.value === 'restaurant' && subType ? { subType } : {}),
           ...(description.value.trim() ? { description: description.value.trim() } : {}),
           ...(logo && !options.withoutLogo ? { logo } : {}),
+          // ML-3: only the franchise path accepts it (the API refuses it elsewhere).
+          ...(wizard.warehouse && franchiseId ? { businessKind: 'warehouse' as const } : {}),
           address,
           contact,
           settings: { timezone: timezone.value, currency: country.defaultCurrency },
@@ -344,7 +346,7 @@
   <FormSection
     id="ess-about"
     title={m.onboarding_ess_about()}
-    description={m.onboarding_ess_about_desc()}
+    description={wizard.warehouse ? m.onboarding_wh_about_desc() : m.onboarding_ess_about_desc()}
   >
     <Field.Root required disabled={locked}>
       <Field.Label>{m.onboarding_ess_name()}</Field.Label>
@@ -357,7 +359,9 @@
         onblur={name.blur}
       />
       {#if name.error}<Field.Error message={name.error} />{:else}<Field.Description
-          >{m.onboarding_ess_name_hint()}</Field.Description
+          >{wizard.warehouse
+            ? m.onboarding_wh_name_hint()
+            : m.onboarding_ess_name_hint()}</Field.Description
         >{/if}
     </Field.Root>
 

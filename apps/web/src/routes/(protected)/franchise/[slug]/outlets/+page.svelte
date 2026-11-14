@@ -133,6 +133,8 @@
   const vertical = $derived(brandVertical(list.map((o) => o.type)));
   // CQ-25: "Create outlet" first says the new outlet has its own plan.
   let createOpen = $state(false);
+  // ML-3: so does "Add a warehouse", and what a warehouse is (no selling).
+  let warehouseOpen = $state(false);
 
   /**
    * MAP-3: owners set a company outlet's address and map pin from here (a
@@ -238,6 +240,12 @@
             onclick={() => (createOpen = true)}
             data-testid="hq-create-outlet"><Icon name="store" /> {m.hq_outlets_create()}</Button
           >
+          <Button
+            variant="outline"
+            onclick={() => (warehouseOpen = true)}
+            data-testid="hq-add-warehouse"
+            ><Icon name="inventory" /> {m.hq_outlets_add_warehouse()}</Button
+          >
         {/if}
       {/snippet}
     </PageHeader>
@@ -314,6 +322,14 @@
       description={m.hq_outlets_create_warn_body()}
       confirmLabel={m.hq_outlets_create_continue()}
       onConfirm={() => goto(createOutletHref(brand.id))}
+    />
+
+    <ConfirmDialog
+      bind:open={warehouseOpen}
+      title={m.hq_outlets_warehouse_warn_title()}
+      description={m.hq_outlets_warehouse_warn_body()}
+      confirmLabel={m.hq_outlets_create_continue()}
+      onConfirm={() => goto(createOutletHref(brand.id, 'warehouse'))}
     />
   {/if}
 

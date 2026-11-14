@@ -41,6 +41,8 @@ import { BusinessService } from 'src/modules/business/business.service';
 import { CapabilitiesService } from 'src/modules/capabilities/capabilities.service';
 import { isGuestSlugRoute } from 'src/lib/common/guards/guest-store.guard';
 import { purgeBusinesses } from './helpers/golden-cleanup';
+import { coverOutlets } from './helpers/franchise-coverage';
+import { FranchiseService } from 'src/modules/franchise/franchise.service';
 import { Reflector } from '@nestjs/core';
 import type { ExecutionContext } from '@nestjs/common';
 import { FeatureAccessGuard } from 'src/lib/common/guards/feature-access.guard';
@@ -146,6 +148,51 @@ d('RX-08 warehouse business kind on pos_test', () => {
     ).rejects.toMatchObject({
       response: { code: 'WAREHOUSE_NEEDS_FRANCHISE' },
     });
+  });
+
+  // ML-3: HQ › Outlets "Add a warehouse" posts to
+  // `POST /franchise/:id/businesses/create` with `businessKind: 'warehouse'`;
+  // this is that call's service, against the database.
+  it('HQ creates a warehouse through the franchise path (ML-3)', async () => {
+    await prisma.franchiseUser.create({
+      data: {
+        franchiseId,
+        userId: ownerId,
+        role: 'franchise_owner',
+        status: 'active',
+      },
+    });
+    // HQ writes need a covered outlet (RX-36), as for any new outlet.
+    await coverOutlets(prisma, [store.id]);
+    const w = await app
+      .get(FranchiseService)
+      .createBusiness(
+        franchiseId,
+        dto(`Trendz DC2 ${run}`, 'warehouse') as never,
+        ownerId,
+      );
+    created.push(w.id);
+    const row = await prisma.business.findUniqueOrThrow({
+      where: { id: w.id },
+      select: { businessKind: true, franchiseId: true, enabledFeatures: true },
+    });
+    expect(row.businessKind).toBe('warehouse');
+    expect(row.franchiseId).toBe(franchiseId);
+    expect(row.enabledFeatures).not.toContain('pos');
+    const audit = await prisma.franchiseAuditLog.findFirst({
+      where: {
+        franchiseId,
+        businessId: w.id,
+        action: 'franchise.outlet_created',
+      },
+      select: { details: true },
+    });
+    expect(audit?.details).toMatchObject({ businessKind: 'warehouse' });
+    // Its guest pages are closed like any warehouse's.
+    const res = await request(app.getHttpServer()).get(
+      `/api/v1/order-online/${w.slug}/menu`,
+    );
+    expect(res.status).toBe(404);
   });
 
   it('the column refuses an unknown kind (CHECK)', async () => {

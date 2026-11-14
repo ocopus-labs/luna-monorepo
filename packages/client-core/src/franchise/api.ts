@@ -379,9 +379,15 @@ export const HQ_ACTIVITY_PAGE = 50;
 /** The API reads at most offset 10 000: the last page HQ can open. */
 export const HQ_ACTIVITY_MAX_PAGE = Math.floor(10_000 / HQ_ACTIVITY_PAGE);
 
-/** Create an outlet linked to the brand: the setup wizard in franchise mode. */
-export function createOutletHref(brandId: string): string {
-  return `/business/setup?franchise=${encodeURIComponent(brandId)}`;
+/**
+ * Create an outlet linked to the brand: the setup wizard in franchise mode.
+ * ML-3: `warehouse` opens the warehouse step set (no POS, catalog or tables);
+ * the wizard sends `businessKind: 'warehouse'` through the same franchise
+ * create path, the only one the API accepts it on.
+ */
+export function createOutletHref(brandId: string, kind: 'store' | 'warehouse' = 'store'): string {
+  const base = `/business/setup?franchise=${encodeURIComponent(brandId)}`;
+  return kind === 'warehouse' ? `${base}&kind=warehouse` : base;
 }
 
 /** Unlink an outlet: it keeps working on its own; brand items go. */

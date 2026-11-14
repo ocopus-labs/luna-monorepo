@@ -85,29 +85,43 @@ export const load: PageLoad = async (event) => {
 
   // ── New business: the franchise check. There is no location limit (D6):
   // each business has its own plan, so creating one is never plan-gated.
-  let mode: SetupMode = { kind: 'new' };
-  if (franchiseId) {
-    let franchises;
-    try {
-      franchises = await fetchFranchises(api);
-    } catch (cause) {
-      unauthorized(cause);
-      error(503, { message: toPresentedError(cause).message, kind: 'unreachable' });
-    }
-    // ONB-FR-01: the name comes from the API, never from the query.
-    const franchise = franchises.find((f) => f.id === franchiseId);
-    if (
-      !franchise ||
-      mapFranchiseRoleToBusinessRole(franchise.userRole) !== USER_ROLES.FRANCHISE_OWNER
-    ) {
-      return {
-        gate: { kind: 'not-franchise-owner', franchiseSlug: franchise?.slug ?? null } as SetupGate,
-        business: null,
-        mode,
-      };
-    }
-    mode = { kind: 'franchise', franchise };
+  if (!franchiseId) return { gate: null, mode: { kind: 'new' } as SetupMode, business: null };
+  let franchises;
+  try {
+    franchises = await fetchFranchises(api);
+  } catch (cause) {
+    unauthorized(cause);
+    error(503, { message: toPresentedError(cause).message, kind: 'unreachable' });
   }
-
-  return { gate: null, mode, business: null };
+  return franchiseSetup(franchises, franchiseId, params.get('kind'));
 };
+
+/**
+ * Franchise mode for a new location (ONB-FR-01): only the brand's owner, and
+ * the name comes from the API, never from the query. ML-3: a warehouse is
+ * only ever made from the brand (the API refuses it anywhere else), so the
+ * kind is read here only.
+ */
+function franchiseSetup(
+  franchises: Awaited<ReturnType<typeof fetchFranchises>>,
+  franchiseId: string,
+  kind: string | null,
+) {
+  const franchise = franchises.find((f) => f.id === franchiseId);
+  if (
+    !franchise ||
+    mapFranchiseRoleToBusinessRole(franchise.userRole) !== USER_ROLES.FRANCHISE_OWNER
+  ) {
+    return {
+      gate: { kind: 'not-franchise-owner', franchiseSlug: franchise?.slug ?? null } as SetupGate,
+      business: null,
+      mode: { kind: 'new' } as SetupMode,
+    };
+  }
+  const mode: SetupMode = {
+    kind: 'franchise',
+    franchise,
+    ...(kind === 'warehouse' && { businessKind: 'warehouse' as const }),
+  };
+  return { gate: null, mode, business: null };
+}

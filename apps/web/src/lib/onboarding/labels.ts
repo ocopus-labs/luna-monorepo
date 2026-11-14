@@ -18,8 +18,16 @@ const STEP_LABELS: Readonly<Record<OnboardingStepId, (vertical: Vertical) => str
   launch: m.onboarding_step_launch,
 };
 
-/** "Essentials", "Payments & tax", …; `vertical` names the catalog step. */
-export function stepLabel(id: OnboardingStepId, vertical: Vertical = 'restaurant'): string {
+/**
+ * "Essentials", "Payments & tax", …; `vertical` names the catalog step. ML-3:
+ * a warehouse takes no payments, so its payment step is "Tax".
+ */
+export function stepLabel(
+  id: OnboardingStepId,
+  vertical: Vertical = 'restaurant',
+  warehouse = false,
+): string {
+  if (warehouse && id === 'payment') return m.onboarding_step_tax();
   return STEP_LABELS[id](vertical);
 }
 
