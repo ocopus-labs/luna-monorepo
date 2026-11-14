@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { DeliverySettings } from '@ocopus/domain';
+import { defaultOnlinePaymentMethods } from '@ocopus/domain';
 import { normaliseBusinessHoursInput } from 'src/lib/common/utils/business-hours.util';
 import type { UpdateOnlineOrderingSettingsDto } from './dto';
 import type { OnlineOrderingConfig } from './interfaces';
@@ -106,13 +107,20 @@ export function saveNeedsGatewayReadiness(
   return dto.enabled === true || dto.acceptedPaymentMethods !== undefined;
 }
 
-/** The config a save produces: defaults, then what is stored, then the patch. */
+/**
+ * The config a save produces: defaults, then what is stored, then the patch.
+ * CQ-15: payment methods nobody saved default to cash, plus `online` only
+ * when `paymentsReady`, so `{ enabled: true }` alone never trips
+ * `PAYMENT_GATEWAY_NOT_READY`; stored or sent methods are kept as they are.
+ */
 export function nextOnlineOrderingConfig(
   storedOnline: Partial<OnlineOrderingConfig>,
   dto: OnlineOrderingSettingsPatch,
+  paymentsReady = false,
 ): OnlineOrderingConfig {
   return {
     ...DEFAULT_ONLINE_ORDERING_CONFIG,
+    acceptedPaymentMethods: defaultOnlinePaymentMethods(paymentsReady),
     ...storedOnline,
     ...dto,
     // CX5: delivery rules merge key by key over what is stored.

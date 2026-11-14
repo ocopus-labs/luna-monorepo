@@ -3,6 +3,7 @@ import {
   formatDateTime,
   formatTime,
   callNumber,
+  type ManualTender,
   type OrderView,
 } from '@ocopus/client-core';
 import {
@@ -12,6 +13,7 @@ import {
   ORDER_PAYMENT_STATUS_META,
   ORDER_STATUS_META,
   statusTone,
+  type PayAtDoorMethod,
 } from '@ocopus/domain/browser';
 import { m } from '@ocopus/i18n/messages';
 import { uiDateLocale } from '@ocopus/client-core';
@@ -82,6 +84,30 @@ export const paymentStatus = (s: string) => ({
   label: orderPaymentStatusLabel(s),
   tone: statusTone(ORDER_PAYMENT_STATUS_META, s),
 });
+const EXPECTED_TENDER_LABELS: Readonly<Record<PayAtDoorMethod, () => string>> = {
+  cash: m.orders_expected_cash,
+  upi: m.orders_expected_upi,
+  card: m.orders_expected_card,
+};
+
+/** CQ-15: "UPI expected": how the online guest said they'd pay in person; null when none. */
+export function expectedTenderLabel(expected: PayAtDoorMethod | null): string | null {
+  return expected ? EXPECTED_TENDER_LABELS[expected]() : null;
+}
+
+/**
+ * The tender "Take payment" opens on: the one the guest said they'd use when
+ * the till offers it (UPI opens on the QR for the exact amount), else the
+ * first tender.
+ */
+export function payOpensOn(
+  tenders: readonly ManualTender[],
+  expected: PayAtDoorMethod | null,
+): ManualTender {
+  if (expected && (tenders as readonly string[]).includes(expected)) return expected;
+  return tenders[0] ?? 'cash';
+}
+
 export const itemStatus = (s: string) => ({
   label: itemStatusLabel(s),
   tone: statusTone(ITEM_STATUS_META, s),

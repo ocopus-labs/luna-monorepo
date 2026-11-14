@@ -185,17 +185,33 @@ export function settingsVersionOf(
 /**
  * Payment methods a storefront (online ordering) can accept. `online` is a
  * gateway payment and needs payments readiness (`PAYMENT_GATEWAY_NOT_READY`).
+ * `cash`, `upi` and `card` are paid at the counter or to the rider
+ * (`PAY_AT_DOOR_METHODS`); `upi` is the business's own UPI QR, shown by staff
+ * for the exact amount when they settle (CQ-15).
  */
-export const ONLINE_PAYMENT_METHODS = ["cash", "online", "card"] as const;
+export const ONLINE_PAYMENT_METHODS = ["cash", "upi", "online", "card"] as const;
 export type OnlinePaymentMethod = (typeof ONLINE_PAYMENT_METHODS)[number];
 
 export const ONLINE_PAYMENT_METHOD_LABELS: Readonly<
   Record<OnlinePaymentMethod, string>
 > = {
   cash: "Cash on pickup",
+  upi: "UPI on pickup",
   online: "Pay online",
   card: "Card on pickup",
 };
+
+/**
+ * The methods a store starts with until its owner saves their own (CQ-15):
+ * cash at the counter, plus `online` only when the business's payments are
+ * ready, so a default can never trip `PAYMENT_GATEWAY_NOT_READY`. Saved
+ * choices are never replaced by this.
+ */
+export function defaultOnlinePaymentMethods(
+  paymentsReady: boolean,
+): OnlinePaymentMethod[] {
+  return paymentsReady ? ["cash", "online"] : ["cash"];
+}
 
 // ── Payments readiness (SET-FR-20/41, BE-SET-03) ──────────────────────────
 

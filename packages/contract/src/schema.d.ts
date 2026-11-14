@@ -28103,7 +28103,7 @@ export interface components {
             quantity: number;
         };
         OnlineOrderingConfigDto: {
-            acceptedPaymentMethods: ("cash" | "online" | "card")[];
+            acceptedPaymentMethods: ("cash" | "upi" | "online" | "card")[];
             acceptsDelivery: boolean;
             acceptsTakeaway: boolean;
             authEnabled: boolean;
@@ -28117,7 +28117,7 @@ export interface components {
             settings: components["schemas"]["OnlineOrderingSettingsViewDto"];
         };
         OnlineOrderingSettingsViewDto: {
-            acceptedPaymentMethods: ("cash" | "online" | "card")[];
+            acceptedPaymentMethods: ("cash" | "upi" | "online" | "card")[];
             acceptsDelivery: boolean;
             acceptsTakeaway: boolean;
             authEnabled: boolean;
@@ -36323,7 +36323,7 @@ export interface components {
         };
         UpdateOnlineOrderingSettingsDto: {
             /** @description From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway. */
-            acceptedPaymentMethods?: ("card" | "online" | "cash")[];
+            acceptedPaymentMethods?: ("upi" | "card" | "online" | "cash")[];
             acceptsDelivery?: boolean;
             acceptsTakeaway?: boolean;
             authEnabled?: boolean;

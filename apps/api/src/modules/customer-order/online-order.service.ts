@@ -76,6 +76,7 @@ import {
   deliveryBlockerFrom,
   deliveryClosedBlocker,
   deliverySettingsFrom,
+  hasSavedPaymentMethods,
   onlineOrderingConfigOf,
   onlineOrderingDisabled,
   orderTypeBlocker,
@@ -88,6 +89,7 @@ import {
   BUSINESS_GATEWAYS,
   COD_REFUSAL_CODES,
   codRefusal,
+  defaultOnlinePaymentMethods,
   freeDeliveryApplies,
   haversineKm,
   storefrontMapPoint,
@@ -110,7 +112,6 @@ import {
   resolveCustomerPhone,
 } from 'src/lib/crypto';
 import type { OrderingSettings, OnlineOrderingConfig } from './interfaces';
-import { DEFAULT_ORDERING_SETTINGS } from './interfaces';
 import type {
   OnlineOrderCheckoutDto,
   OnlineQuoteDto,
@@ -1888,12 +1889,35 @@ export class OnlineOrderService {
     }
 
     const settings = restaurant.settings as Record<string, unknown>;
-    const config = this.getOnlineOrderingConfig(settings);
+    const config = await this.withResolvedPaymentMethods(
+      businessId,
+      settings,
+      this.getOnlineOrderingConfig(settings),
+    );
     return {
       ...config,
       // CX5: the delivery rules with their defaults filled in.
       delivery: deliverySettingsFrom(config),
       version: settingsVersionOf(settings, 'onlineOrdering'),
+    };
+  }
+
+  /**
+   * CQ-15: methods the owner never saved are shown as they would be saved:
+   * cash, plus `online` only when payments are ready. Saved methods are
+   * returned as saved (a broken gateway is warned about, not dropped).
+   */
+  private async withResolvedPaymentMethods(
+    businessId: BusinessId,
+    settings: unknown,
+    config: OnlineOrderingConfig,
+  ): Promise<OnlineOrderingConfig> {
+    if (hasSavedPaymentMethods(settings)) return config;
+    const readiness =
+      await this.paymentCredentialsService.getReadiness(businessId);
+    return {
+      ...config,
+      acceptedPaymentMethods: defaultOnlinePaymentMethods(readiness.ready),
     };
   }
 
@@ -1944,18 +1968,23 @@ export class OnlineOrderService {
   ): Promise<OnlineOrderingConfig & { version: number }> {
     const { businessId, dto } = save;
     const existingSettings = await readSettingsForUpdate(tx, businessId);
-    const existingOrdering = {
-      ...DEFAULT_ORDERING_SETTINGS,
-      ...(existingSettings?.ordering as Partial<OrderingSettings>),
-    };
     assertSettingsVersion(
       existingSettings,
       'onlineOrdering',
       save.expectedVersion,
     );
-    const storedOnline = (existingOrdering.onlineOrdering ||
-      {}) as Partial<OnlineOrderingConfig>;
-    const newOnlineConfig = nextOnlineOrderingConfig(storedOnline, dto);
+    // What the owner saved, not the defaults (CQ-15: unsaved payment methods
+    // are resolved from readiness in `nextOnlineOrderingConfig`).
+    const storedOnline = ((
+      existingSettings?.ordering as Partial<OrderingSettings> | undefined
+    )?.onlineOrdering ?? {}) as Partial<OnlineOrderingConfig>;
+    // CQ-15: unsaved methods default to cash, plus `online` when this save
+    // read a ready gateway (an unrelated save never reads it: cash only).
+    const newOnlineConfig = nextOnlineOrderingConfig(
+      storedOnline,
+      dto,
+      save.readiness?.ready === true,
+    );
     assertOnlineOrderingConfig(newOnlineConfig, save.readiness);
 
     // The QR keys are written back as stored, never as defaults: a

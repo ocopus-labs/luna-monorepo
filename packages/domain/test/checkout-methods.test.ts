@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { BUSINESS_GATEWAYS, ONLINE_PAYMENT_METHODS, isCheckoutMethodAccepted } from '../src';
+import {
+  BUSINESS_GATEWAYS,
+  ONLINE_PAYMENT_METHODS,
+  ONLINE_PAYMENT_METHOD_LABELS,
+  defaultOnlinePaymentMethods,
+  expectedTenderOf,
+  isCheckoutMethodAccepted,
+  isPayAtDoorMethod,
+} from '../src';
 
 describe('isCheckoutMethodAccepted', () => {
   it('accepts a method the store lists as is', () => {
@@ -23,5 +31,31 @@ describe('isCheckoutMethodAccepted', () => {
     expect(isCheckoutMethodAccepted(['online'], 'dodo')).toBe(false);
     expect(isCheckoutMethodAccepted(['online'], 'cash')).toBe(false);
     expect(isCheckoutMethodAccepted(['online'], 'card')).toBe(false);
+  });
+});
+
+describe('CQ-15: storefront payment defaults and UPI on pickup', () => {
+  it('lists UPI on pickup as a storefront method', () => {
+    expect(ONLINE_PAYMENT_METHODS).toContain('upi');
+    expect(ONLINE_PAYMENT_METHOD_LABELS.upi).toBe('UPI on pickup');
+    expect(isCheckoutMethodAccepted(['cash', 'upi'], 'upi')).toBe(true);
+    expect(isCheckoutMethodAccepted(['cash'], 'upi')).toBe(false);
+    // `online` never stretches to UPI at the counter.
+    expect(isCheckoutMethodAccepted(['online'], 'upi')).toBe(false);
+  });
+
+  it('defaults to cash, adding Pay online only when payments are ready', () => {
+    expect(defaultOnlinePaymentMethods(false)).toEqual(['cash']);
+    expect(defaultOnlinePaymentMethods(true)).toEqual(['cash', 'online']);
+  });
+
+  it('UPI on pickup is paid in person and expects the UPI tender', () => {
+    expect(isPayAtDoorMethod('upi')).toBe(true);
+    expect(expectedTenderOf('upi')).toBe('upi');
+    expect(expectedTenderOf('cash')).toBe('cash');
+    expect(expectedTenderOf('card')).toBe('card');
+    for (const prepaid of ['online', 'razorpay', 'stripe', 'dodo', '', null, undefined, 3]) {
+      expect(expectedTenderOf(prepaid)).toBeNull();
+    }
   });
 });

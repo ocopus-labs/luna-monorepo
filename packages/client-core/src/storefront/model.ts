@@ -470,7 +470,7 @@ export function parseStoreConfig(raw: unknown): StoreConfig {
 
 /** A way to pay at the storefront checkout; `value` is the checkout's `paymentMethod`. */
 export interface CheckoutPaymentOption {
-  readonly value: 'razorpay' | 'dodo' | 'cash';
+  readonly value: 'razorpay' | 'dodo' | 'cash' | 'upi' | 'card';
   readonly label: string;
   readonly description: string;
 }
@@ -497,14 +497,40 @@ export function checkoutPaymentOptions(
   if (config.gateways.dodo.enabled && isCheckoutMethodAccepted(accepted, 'dodo')) {
     opts.push({ value: 'dodo', label: 'Pay with card', description: 'Secure hosted checkout' });
   }
-  if (accepted.includes('cash')) {
-    opts.push({
-      value: 'cash',
-      label: isDelivery ? 'Pay on delivery' : 'Pay at pickup',
-      description: 'Cash or UPI to the restaurant',
-    });
-  }
+  opts.push(...inPersonOptions(accepted, isDelivery));
   return opts;
+}
+
+/** The in-person methods in checkout order, with their pickup / delivery names. */
+const IN_PERSON: readonly {
+  readonly value: 'cash' | 'upi' | 'card';
+  readonly pickup: string;
+  readonly delivery: string;
+  readonly description: string;
+}[] = [
+  { value: 'cash', pickup: 'Pay at pickup', delivery: 'Pay on delivery', description: 'Cash or UPI to the restaurant' },
+  { value: 'upi', pickup: 'UPI at pickup', delivery: 'UPI on delivery', description: 'Scan the restaurant’s UPI QR when you pay' },
+  { value: 'card', pickup: 'Card at pickup', delivery: 'Card on delivery', description: 'Pay by card when you get your order' },
+];
+
+/**
+ * Cash, UPI to the business's own QR and a card, each paid when the order is
+ * collected or delivered (CQ-15): one option per method the owner accepts.
+ * Staff open the payment on that tender (UPI shows the QR for the exact
+ * amount). With UPI its own choice, cash says "cash".
+ */
+function inPersonOptions(accepted: readonly string[], isDelivery: boolean): CheckoutPaymentOption[] {
+  const upi = accepted.includes('upi');
+  return IN_PERSON.filter((m) => accepted.includes(m.value)).map((m) => ({
+    value: m.value,
+    label: isDelivery ? m.delivery : m.pickup,
+    description: m.value === 'cash' && upi ? 'Cash to the restaurant' : m.description,
+  }));
+}
+
+/** A checkout option paid in person, not online now: the order is placed and the guest pays later. */
+export function paysInPerson(value: string): boolean {
+  return IN_PERSON.some((m) => m.value === value);
 }
 
 /** QR self-order business info (`GET /public/order/:slug`). */

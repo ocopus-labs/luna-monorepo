@@ -20,6 +20,7 @@
     browserStorage,
     checkoutOnline,
     checkoutPaymentOptions,
+    paysInPerson,
     createRazorpayOrder,
     deliverySpotComplete,
     deliverySpotTitle,
@@ -111,7 +112,7 @@
       isDelivery,
       !!config.gateways.razorpay.test,
     ).map((o) =>
-      o.value === 'cash' && codWords ? { ...o, disabled: true, description: codWords } : o,
+      paysInPerson(o.value) && codWords ? { ...o, disabled: true, description: codWords } : o,
     ),
   );
   const payable = $derived(paymentOptions.filter((o) => !o.disabled));
@@ -292,7 +293,7 @@
       };
       attempts.write(bound);
       cart.clear();
-      guestTrack('guest_order_placed', { surface: 'online', prepaid: paymentMethod !== 'cash' });
+      guestTrack('guest_order_placed', { surface: 'online', prepaid: !paysInPerson(paymentMethod) });
       // CH-1b: a replayed checkout may be partly paid by now; the API
       // charges (and checks against) the balance due, not the total.
       await pay(bound, await payableAfterPlace(storeClient(), placed));
@@ -304,7 +305,7 @@
 
   async function pay(a: CheckoutAttempt, total: number) {
     if (!a.orderId || !a.trackingToken) return;
-    if (a.gateway === 'cash') {
+    if (a.gateway && paysInPerson(a.gateway)) {
       attempts.clear();
       await goto(storePath(`${trackerPath(a.trackingToken)}?placed=1`));
       return;
@@ -488,7 +489,7 @@
   }
 
   const placeLabel = $derived(
-    paymentMethod === 'cash' ? m.store_checkout_place() : m.store_checkout_pay_now(),
+    paysInPerson(paymentMethod) ? m.store_checkout_place() : m.store_checkout_pay_now(),
   );
 </script>
 

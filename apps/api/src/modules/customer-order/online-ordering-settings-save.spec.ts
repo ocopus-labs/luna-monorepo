@@ -193,18 +193,67 @@ describe('OnlineOrderService.updateOnlineOrderingSettings', () => {
     expect(m.paymentCredentials.getReadiness).toHaveBeenCalledWith('r-1');
   });
 
-  it('{enabled:true} alone with the default ["cash","online"] and a non-ready gateway is 409 PAYMENT_GATEWAY_NOT_READY, nothing written', async () => {
+  it('CQ-15: {enabled:true} alone with no gateway saves with cash only (the default never trips the gateway check)', async () => {
+    const m = makeMocks({}, NOT_READY);
+    const res = await m.service.updateOnlineOrderingSettings(
+      'r-1',
+      { enabled: true },
+      'u-1',
+    );
+    expect(m.paymentCredentials.getReadiness).toHaveBeenCalledWith('r-1');
+    const online = writtenSettings(m).ordering.onlineOrdering;
+    expect(online.enabled).toBe(true);
+    expect(online.acceptedPaymentMethods).toEqual(['cash']);
+    expect(res.acceptedPaymentMethods).toEqual(['cash']);
+  });
+
+  it('CQ-15: choosing "online" with no gateway is still a clear 409 PAYMENT_GATEWAY_NOT_READY, nothing written', async () => {
     const m = makeMocks({}, NOT_READY);
     const err = await m.service
-      .updateOnlineOrderingSettings('r-1', { enabled: true }, 'u-1')
+      .updateOnlineOrderingSettings(
+        'r-1',
+        { enabled: true, acceptedPaymentMethods: ['cash', 'online'] },
+        'u-1',
+      )
       .catch((e) => e);
-    expect(m.paymentCredentials.getReadiness).toHaveBeenCalledWith('r-1');
     expect(err).toBeInstanceOf(ConflictException);
     expect(err.getResponse()).toMatchObject({
       code: 'PAYMENT_GATEWAY_NOT_READY',
+      message: expect.stringContaining('webhook secret'),
       details: { status: 'webhook_secret_missing' },
     });
     expectNothingWritten(m);
+  });
+
+  it('CQ-15: a saved ["cash","online"] is kept, not dropped: opening the store without a gateway still says why', async () => {
+    const m = makeMocks(
+      {
+        ordering: {
+          onlineOrdering: { acceptedPaymentMethods: ['cash', 'online'] },
+        },
+      },
+      NOT_READY,
+    );
+    const err = await m.service
+      .updateOnlineOrderingSettings('r-1', { enabled: true }, 'u-1')
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.getResponse()).toMatchObject({
+      code: 'PAYMENT_GATEWAY_NOT_READY',
+    });
+    expectNothingWritten(m);
+  });
+
+  it('CQ-15: UPI on pickup saves without a gateway', async () => {
+    const m = makeMocks({}, NOT_READY);
+    await m.service.updateOnlineOrderingSettings(
+      'r-1',
+      { enabled: true, acceptedPaymentMethods: ['cash', 'upi'] },
+      'u-1',
+    );
+    expect(
+      writtenSettings(m).ordering.onlineOrdering.acceptedPaymentMethods,
+    ).toEqual(['cash', 'upi']);
   });
 
   it('with a ready gateway: writes under the row lock, bumps versions.onlineOrdering, returns version', async () => {
@@ -293,5 +342,37 @@ describe('OnlineOrderService.updateOnlineOrderingSettings keeps the QR keys as s
     expect(ordering).not.toHaveProperty('qrTablePin');
     expect(ordering.selfOrderEnabled).toBe(true);
     expect(ordering.onlineOrdering.estimatedPrepTime).toBe(25);
+  });
+});
+
+describe('OnlineOrderService.getOnlineOrderingSettings resolves unsaved payment methods (CQ-15)', () => {
+  const read = (settings: Record<string, unknown>, readiness = NOT_READY) => {
+    const m = makeMocks(settings, readiness);
+    m.prisma.business.findUnique.mockResolvedValue({ settings });
+    return m;
+  };
+
+  it('never saved, no gateway: cash only', async () => {
+    const m = read({});
+    const res = await m.service.getOnlineOrderingSettings('r-1');
+    expect(res.acceptedPaymentMethods).toEqual(['cash']);
+    expect(m.paymentCredentials.getReadiness).toHaveBeenCalledWith('r-1');
+  });
+
+  it('never saved, payments ready: cash and Pay online', async () => {
+    const m = read({}, READY);
+    const res = await m.service.getOnlineOrderingSettings('r-1');
+    expect(res.acceptedPaymentMethods).toEqual(['cash', 'online']);
+  });
+
+  it("saved methods come back as saved, without a readiness read, even when the gateway broke", async () => {
+    const m = read({
+      ordering: {
+        onlineOrdering: { acceptedPaymentMethods: ['cash', 'online'] },
+      },
+    });
+    const res = await m.service.getOnlineOrderingSettings('r-1');
+    expect(res.acceptedPaymentMethods).toEqual(['cash', 'online']);
+    expect(m.paymentCredentials.getReadiness).not.toHaveBeenCalled();
   });
 });

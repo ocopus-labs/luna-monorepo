@@ -35,6 +35,17 @@ export function onlineOrderingConfigOf(
 }
 
 /**
+ * Whether the owner has saved their own storefront payment methods. Unsaved,
+ * the methods are resolved from payments readiness (CQ-15).
+ */
+export function hasSavedPaymentMethods(settings: unknown): boolean {
+  const ordering = (settings as { ordering?: unknown } | null)?.ordering as
+    | { onlineOrdering?: { acceptedPaymentMethods?: unknown } }
+    | undefined;
+  return Array.isArray(ordering?.onlineOrdering?.acceptedPaymentMethods);
+}
+
+/**
  * Coded reasons the storefront can't take an order. The checkout throws them
  * as 400s; the public quote returns them as `blockers` so the page can say why
  * before the customer fills in a form (PRD 06 ONL-FR-09, -10, -14, -29).
@@ -200,9 +211,9 @@ const COD_ERROR_BODIES = {
 
 /**
  * Methods paid at the door or counter, unpaid when the order is placed:
- * cash and a card on delivery / pickup. The COD rules cover all of them.
+ * cash, UPI and a card on delivery / pickup. The COD rules cover all of them.
  */
-export const PAY_AT_DOOR_METHODS: readonly string[] = ['cash', 'card'];
+export const PAY_AT_DOOR_METHODS: readonly string[] = ['cash', 'upi', 'card'];
 
 /**
  * The COD refusal for an order as a coded 400 (plan §4.12), or null. Only

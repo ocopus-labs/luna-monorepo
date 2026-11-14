@@ -560,3 +560,16 @@ describe('orders/counts (perf PR 2)', () => {
     expect(ordersKeys.counts('b-1').slice(0, 3)).toEqual(ordersKeys.all('b-1'));
   });
 });
+
+describe('parseOrder expectedTender (CQ-15)', () => {
+  it('reads the online guest’s pay-in-person choice from customerInfo', () => {
+    const at = (paymentMethod: unknown) =>
+      parseOrder({ id: 'o', customerInfo: { name: 'Asha', paymentMethod } }).expectedTender;
+    expect(at('upi')).toBe('upi');
+    expect(at('cash')).toBe('cash');
+    expect(at('card')).toBe('card');
+    expect(at('razorpay')).toBeNull();
+    expect(at(undefined)).toBeNull();
+    expect(parseOrder({ id: 'till' }).expectedTender).toBeNull();
+  });
+});

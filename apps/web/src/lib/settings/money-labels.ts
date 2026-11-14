@@ -35,6 +35,7 @@ export function tenderLabel(tender: PaymentTender): string {
 
 const ONLINE_METHOD_LABELS: Readonly<Record<OnlinePaymentMethod, () => string>> = {
   cash: m.settings_online_method_cash,
+  upi: m.settings_online_method_upi,
   online: m.settings_online_method_online,
   card: m.settings_online_method_card,
 };
