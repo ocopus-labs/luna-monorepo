@@ -47,6 +47,11 @@ export interface BrandCatalogInfo extends BrandCatalogPolicy {
 
 export interface BrandCatalog {
   readonly catalog: BrandCatalogInfo;
+  /**
+   * CQ-17b: whether brand prices include GST (the brand's oldest outlet's
+   * setting); null before any outlet opens.
+   */
+  readonly pricesIncludeTax: boolean | null;
   readonly categories: readonly CatalogCategory[];
   /** Live brand items, by name. */
   readonly items: readonly CatalogItem[];
@@ -84,6 +89,7 @@ export async function fetchBrandCatalog(
     if (raw.started === false || !raw.catalog || !raw.menu) return null;
     return {
       catalog: policyOf(raw.catalog),
+      pricesIncludeTax: raw.pricesIncludeTax ?? null,
       categories: parseCatalogCategories({ categories: raw.menu.categories ?? [] }),
       items: parseCatalogItems({ items: raw.menu.items ?? [] })
         .slice()

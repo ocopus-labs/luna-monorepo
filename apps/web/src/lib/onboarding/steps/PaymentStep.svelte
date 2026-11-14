@@ -385,13 +385,17 @@
     <FormSection
       id="pay-tax"
       title={m.onboarding_pay_gst()}
-      description={m.onboarding_pay_gst_desc()}
+      description={wizard.warehouse ? m.onboarding_wh_gst_desc() : m.onboarding_pay_gst_desc()}
     >
       {#snippet aside()}{@render saved(status.tax)}{/snippet}
       {#if errors.tax}<Alert tone="destructive">{errors.tax}</Alert>{/if}
       <Field.Root orientation="horizontal" disabled={!can.saveTax || busy}>
         <Switch bind:checked={collectTax} />
-        <Field.Label class="font-normal">{m.onboarding_pay_charge_gst()}</Field.Label>
+        <Field.Label class="font-normal"
+          >{wizard.warehouse
+            ? m.onboarding_wh_charge_gst()
+            : m.onboarding_pay_charge_gst()}</Field.Label
+        >
       </Field.Root>
       {#if collectTax}
         <div class="grid gap-5 sm:grid-cols-2">

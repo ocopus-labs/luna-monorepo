@@ -25,19 +25,22 @@
   }
 
   let { groups, base, active, essentials, marks, onNavigate, label }: Props = $props();
-  const done = $derived(essentials.filter((e) => e.ready).length);
+  // CQ-17b: only what launch needs is counted; choices (a gateway, hours, the
+  // online store) are marked on their rows when set, never as missing.
+  const required = $derived(essentials.filter((e) => !e.optional));
+  const done = $derived(required.filter((e) => e.ready).length);
   // CQ-10: help sits under the sections, where an owner setting up looks for it.
   const helpLinks = currentHelpLinks();
 </script>
 
 <nav aria-label={label ?? m.nav_settings()} class="flex flex-col gap-6">
-  {#if essentials.length > 0}
+  {#if required.length > 0}
     <div class="flex flex-col gap-2 px-3" data-testid="launch-essentials">
       <p class="text-sm font-medium text-foreground">
-        {m.settings_rail_essentials({ done, total: essentials.length })}
+        {m.settings_rail_essentials({ done, total: required.length })}
       </p>
       <div class="flex gap-1" aria-hidden="true">
-        {#each essentials as e (e.id)}
+        {#each required as e (e.id)}
           <span class={cn('h-1 flex-1 rounded-full', e.ready ? 'bg-primary-ink' : 'bg-border')}
           ></span>
         {/each}

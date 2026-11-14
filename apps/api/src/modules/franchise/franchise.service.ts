@@ -846,11 +846,41 @@ export class FranchiseService {
     type: string | undefined,
     currency: string | undefined,
   ): Promise<boolean | undefined> {
+    return this.oldestOutletPricesIncludeTax(
+      franchiseId,
+      type || 'restaurant',
+      currency,
+    );
+  }
+
+  /**
+   * CQ-17b: the price convention HQ edits the brand catalog under, from the
+   * brand's oldest live outlet selling in the catalog's currency (any type).
+   * Null when no outlet has opened yet, so the editor doesn't guess.
+   */
+  async brandCatalogPricesIncludeTax(
+    franchiseId: string,
+    currency: string,
+  ): Promise<boolean | null> {
+    return (
+      (await this.oldestOutletPricesIncludeTax(
+        franchiseId,
+        undefined,
+        currency,
+      )) ?? null
+    );
+  }
+
+  private async oldestOutletPricesIncludeTax(
+    franchiseId: string,
+    type: string | undefined,
+    currency: string | undefined,
+  ): Promise<boolean | undefined> {
     const sibling = await TenantContext.runCrossTenant(() =>
       this.prisma.business.findFirst({
         where: {
           franchiseId,
-          type: type || 'restaurant',
+          ...(type ? { type } : {}),
           // Only a sibling selling the same brand prices (same currency).
           ...(currency ? { currency } : {}),
           status: { not: 'deleted' },

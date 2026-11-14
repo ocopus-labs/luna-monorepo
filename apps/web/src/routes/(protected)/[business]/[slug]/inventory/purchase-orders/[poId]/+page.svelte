@@ -49,6 +49,7 @@
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
+  import TellSupplier from '$lib/inventory/TellSupplier.svelte';
   import {
     PO_STATUS_TONE,
     VERDICT_TONE,
@@ -125,6 +126,21 @@
   let emailTo = $state('');
   let emailNote = $state('');
   let pdfBusy = $state(false);
+  /**
+   * CQ-17b: the "Tell the supplier" step, after "Save & send" (`?tell=1`)
+   * or "Mark as sent" here, until dismissed.
+   */
+  let tellDismissed = $state(false);
+  let tellAfterSend = $state(false);
+  const tellOpen = $derived(
+    !tellDismissed && (tellAfterSend || page.url.searchParams.get('tell') === '1'),
+  );
+  function openEmail(d: PurchaseOrder) {
+    actionError = null;
+    emailTo = d.supplier?.email ?? '';
+    emailNote = '';
+    emailing = true;
+  }
 
   async function pdfFile(d: PurchaseOrder): Promise<File> {
     const blob = await fetchPurchaseOrderPdf(client, p!.businessId, d.id);
@@ -267,12 +283,7 @@
       items.push({
         label: m.inv_po_email_supplier(),
         icon: 'mail',
-        onSelect: () => {
-          actionError = null;
-          emailTo = d.supplier?.email ?? '';
-          emailNote = '';
-          emailing = true;
-        },
+        onSelect: () => openEmail(d),
       });
     if (cancellable(d) && access?.managePurchasing)
       items.push({
@@ -379,7 +390,11 @@
       () => sendPurchaseOrder(client, p!.businessId, d.id, sendSupplier || undefined),
       m.inv_po_toast_sent({ number: d.orderNumber }),
     );
-    if (ok) sending = false;
+    if (ok) {
+      sending = false;
+      tellDismissed = false;
+      tellAfterSend = true;
+    }
   }
 </script>
 
@@ -499,6 +514,19 @@
           </PageHeader>
 
           {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
+          {#if tellOpen && shareable(d) && (access.poPdf || access.poEmail)}
+            <TellSupplier
+              number={d.orderNumber}
+              supplier={d.supplier?.name ?? null}
+              canShare={!!access.poPdf}
+              canEmail={!!access.poEmail}
+              busy={pdfBusy}
+              onWhatsApp={() => shareWhatsApp(d)}
+              onPdf={() => downloadPdf(d)}
+              onEmail={() => openEmail(d)}
+              onDone={() => (tellDismissed = true)}
+            />
+          {/if}
           {#if d.status === 'pending_approval'}
             <Alert tone="warning">
               {access.approvePurchaseOrders ? m.inv_po_pending_owner() : m.inv_po_pending_wait()}

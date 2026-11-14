@@ -36,6 +36,8 @@
   import { untrack } from 'svelte';
   import QtyUnitField from './QtyUnitField.svelte';
   import { m } from '@ocopus/i18n/messages';
+  import { defaultInventoryCategory } from '@ocopus/domain/browser';
+  import { businessVertical } from '$lib/i18n/vertical';
   import { categoryOptions } from './format';
   import { kindHelp, kindWord, unitFamilyLabel } from './labels';
   import ScanInput from '$lib/scan/ScanInput.svelte';
@@ -85,7 +87,7 @@
 
   let name = $state(init?.name ?? '');
   let kind = $state<InventoryKind>((init?.kind as InventoryKind) ?? 'raw');
-  let category = $state<string>(init?.category ?? 'raw_materials');
+  let category = $state<string>(init?.category ?? defaultInventoryCategory(businessVertical()));
   let displayUnit = $state(init?.displayUnit ?? 'kg');
   let units = $state<UnitRow[]>(seedUnits());
   let openingQty = $state('');
@@ -252,7 +254,10 @@
     <div class="grid gap-5 sm:grid-cols-2">
       <Field.Root>
         <Field.Label>{m.inv_category()}</Field.Label>
-        <Select bind:value={category} options={categoryOptions()} />
+        <Select
+          bind:value={category}
+          options={categoryOptions(businessVertical(), init?.category ? [init.category] : [])}
+        />
       </Field.Root>
       <Field.Root invalid={!!unitError}>
         <Field.Label>{m.inv_unit()}</Field.Label>

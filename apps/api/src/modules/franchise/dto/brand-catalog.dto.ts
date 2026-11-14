@@ -69,6 +69,12 @@ export class BrandCatalogResponseDto {
   /** The brand rows as a menu (ids shared by every member outlet). */
   @ApiProperty({ type: MenuResponseDto, nullable: true })
   menu!: MenuResponseDto | null;
+  /**
+   * CQ-17b: whether brand prices include GST, from the brand's oldest live
+   * outlet in the catalog's currency; null before any outlet opens.
+   */
+  @ApiProperty({ type: Boolean, nullable: true })
+  pricesIncludeTax!: boolean | null;
 }
 
 export class BrandCatalogCreatedResponseDto {

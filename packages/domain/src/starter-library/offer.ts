@@ -18,13 +18,17 @@ const RETAIL_DEFAULT: readonly StarterPackId[] = [
   'electronics',
 ];
 
+/**
+ * CQ-17b: a restaurant opens on the Indian restaurant pack (the cafe's
+ * drinks and snacks second); a cafe, food truck or bar the other way round.
+ */
 const BY_TYPE: Readonly<Record<string, readonly StarterPackId[]>> = {
-  cafe: ['cafe'],
-  restaurant: ['cafe'],
-  food_truck: ['cafe'],
-  bar: ['cafe'],
+  cafe: ['cafe', 'restaurant'],
+  restaurant: ['restaurant', 'cafe'],
+  food_truck: ['cafe', 'restaurant'],
+  bar: ['cafe', 'restaurant'],
   clinic: ['pharmacy'],
-  other: [...RETAIL_DEFAULT, 'cafe'],
+  other: [...RETAIL_DEFAULT, 'cafe', 'restaurant'],
 };
 
 /**

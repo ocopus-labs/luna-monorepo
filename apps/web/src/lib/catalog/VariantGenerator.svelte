@@ -12,6 +12,7 @@
   import type { CatalogPage } from './access';
   import { businessCatalogHost, type CatalogHost } from './host';
   import { axisKey, comboCount, previewSku, splitValues } from './variant-matrix';
+  import { catalogVertical } from './vertical';
 
   /**
    * RX-13: the variant matrix generator. Each axis takes a label and its
@@ -104,7 +105,12 @@
   const styleCode = $derived(deferred ? formStyleCode : ownStyleCode);
   let pattern = $state('');
   let patternTouched = $state(false);
-  let barcode = $state<'internal' | 'none'>('internal');
+  // CQ-17b: in-store EAN-13s by default for a shop (or a brand's shops);
+  // a kitchen's sizes have no barcodes unless asked for.
+  // svelte-ignore state_referenced_locally
+  let barcode = $state<'internal' | 'none'>(
+    catalogVertical(catalog, host?.kind === 'brand') === 'retail' ? 'internal' : 'none',
+  );
   let price = $state('');
   let mrp = $state('');
   // svelte-ignore state_referenced_locally

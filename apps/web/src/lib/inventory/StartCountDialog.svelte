@@ -184,7 +184,7 @@
         <fieldset class="flex flex-col gap-3">
           <legend class="mb-2 text-sm font-medium text-foreground">{m.inv_categories()}</legend>
           <div class="grid grid-cols-2 gap-x-4 gap-y-1">
-            {#each categoryOptions() as c (c.value)}
+            {#each categoryOptions(businessVertical(), categories) as c (c.value)}
               <Field.Root orientation="horizontal" class="min-h-11 items-center gap-3">
                 <Checkbox
                   checked={categories.includes(c.value)}

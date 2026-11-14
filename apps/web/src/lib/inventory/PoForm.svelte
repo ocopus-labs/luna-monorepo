@@ -292,6 +292,15 @@
         .join(' · '),
     })),
   );
+  /**
+   * CQ-17b: "Add by size and colour" only for a catalogue with variants
+   * (latched once any product shows some), or a draft already ordered so.
+   */
+  let catalogHasVariants = $state(false);
+  $effect(() => {
+    if ((products.data ?? []).some((i) => i.variantCount > 0)) catalogHasVariants = true;
+  });
+  const showVariantGrid = $derived(catalogHasVariants || lines.some((l) => !!l.variant));
   let gridOpen = $state(false);
   let gridLoading = $state(false);
   let gridError = $state<string | null>(null);
@@ -555,7 +564,10 @@
           ? m.inv_po_toast_sent({ number: po.orderNumber })
           : m.inv_po_toast_draft({ number: po.orderNumber }),
       );
-      await goto(`${p.tenant}/inventory/purchase-orders/${po.id}`);
+      // CQ-17b: "sent" only marks it; the PO page then offers to tell the supplier.
+      await goto(
+        `${p.tenant}/inventory/purchase-orders/${po.id}${send && po.status === 'sent' ? '?tell=1' : ''}`,
+      );
     } catch (e) {
       mapError(e);
     } finally {
@@ -773,23 +785,23 @@
           />
           <Field.Error message={linesError ?? undefined} />
         </Field.Root>
-        <Field.Root>
-          <Field.Label>{m.inv_po_add_by_variant()}</Field.Label>
-          <Combobox
-            options={productOptions}
-            bind:value={productPick}
-            placeholder={m.inv_po_search_products()}
-            emptyText={products.isError
-              ? m.inv_search_error()
-              : products.isPending
-                ? m.inv_searching()
-                : m.inv_nothing_called({ q: productQuery })}
-            onSearch={(q) => (productQuery = q.trim())}
-            onValueChange={(v) => v && openGrid(v)}
-            class="max-w-xl"
-          />
-          <Field.Description>{m.inv_po_add_by_variant_help()}</Field.Description>
-        </Field.Root>
+        {#if showVariantGrid}<Field.Root data-po-variant-grid>
+            <Field.Label>{m.inv_po_add_by_variant()}</Field.Label>
+            <Combobox
+              options={productOptions}
+              bind:value={productPick}
+              placeholder={m.inv_po_search_products()}
+              emptyText={products.isError
+                ? m.inv_search_error()
+                : products.isPending
+                  ? m.inv_searching()
+                  : m.inv_nothing_called({ q: productQuery })}
+              onSearch={(q) => (productQuery = q.trim())}
+              onValueChange={(v) => v && openGrid(v)}
+              class="max-w-xl"
+            />
+            <Field.Description>{m.inv_po_add_by_variant_help()}</Field.Description>
+          </Field.Root>{/if}
         {#if lines.length}
           <p class="text-sm text-muted-foreground">
             {m.inv_po_lines_count({ count: lines.length })}

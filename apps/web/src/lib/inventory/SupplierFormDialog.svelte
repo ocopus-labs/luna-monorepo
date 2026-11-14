@@ -35,6 +35,7 @@
     toast,
   } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
+  import { businessVertical } from '$lib/i18n/vertical';
   import { categoryOptions } from './format';
 
   /**
@@ -446,7 +447,7 @@
       <fieldset class="flex flex-col gap-3">
         <legend class="mb-2 text-sm font-medium text-foreground">{m.inv_supplier_what()}</legend>
         <div class="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3">
-          {#each categoryOptions() as c (c.value)}
+          {#each categoryOptions(businessVertical(), supplier?.categories ?? []) as c (c.value)}
             <Field.Root orientation="horizontal" class="min-h-11 items-center gap-2.5">
               <Checkbox
                 checked={categories.includes(c.value)}

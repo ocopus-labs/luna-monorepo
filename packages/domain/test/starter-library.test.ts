@@ -67,9 +67,10 @@ describe('starter library: shape', () => {
     expect(STARTER_LIBRARY.map((p) => p.id).sort()).toEqual([...STARTER_PACK_IDS].sort());
   });
 
-  it('holds about 150–300 items, and no pack is bigger than one request', () => {
+  // CQ-17b: the Indian restaurant pack took it past 300; one request is per pack.
+  it('holds about 150–350 items, and no pack is bigger than one request', () => {
     expect(items.length).toBeGreaterThanOrEqual(150);
-    expect(items.length).toBeLessThanOrEqual(300);
+    expect(items.length).toBeLessThanOrEqual(350);
     for (const p of STARTER_LIBRARY) expect(p.items.length).toBeLessThanOrEqual(STARTER_LIBRARY_MAX_ITEMS);
   });
 
@@ -266,7 +267,10 @@ describe('starter library: who sees what', () => {
     expect(starterPacksFor('retail', 'electronics')[0]).toBe('electronics');
     expect(starterPacksFor('retail', 'general')[0]).toBe('kirana');
     expect(starterPacksFor('retail', null)).toContain('pharmacy');
-    expect(starterPacksFor('cafe')).toEqual(['cafe']);
+    expect(starterPacksFor('cafe')).toEqual(['cafe', 'restaurant']);
+    // CQ-17b: a restaurant opens on Indian restaurant dishes, not cafe drinks.
+    expect(starterPacksFor('restaurant')).toEqual(['restaurant', 'cafe']);
+    expect(starterPacksFor('bar')[0]).toBe('cafe');
     expect(starterPacksFor('clinic')).toEqual(['pharmacy']);
   });
 

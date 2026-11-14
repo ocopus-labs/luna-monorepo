@@ -1,4 +1,9 @@
-import { INVENTORY_CATEGORIES, type StockStatus } from '@ocopus/domain/browser';
+import {
+  INVENTORY_CATEGORIES,
+  inventoryCategoriesFor,
+  type StockStatus,
+  type Vertical,
+} from '@ocopus/domain/browser';
 import type { BadgeTone } from '@ocopus/ui';
 import type { StockMovementRow } from '@ocopus/client-core';
 import { m } from '@ocopus/i18n/messages';
@@ -17,9 +22,13 @@ import {
 
 export const categoryLabel = (c: string) => categoryWord(c);
 
-/** The category picker's options, in the current language. */
-export const categoryOptions = () =>
-  INVENTORY_CATEGORIES.map((c) => ({ value: c, label: categoryLabel(c) }));
+/**
+ * The category picker's options for the business's vertical (CQ-17b: no
+ * seafood for a clothing shop), plus any value already saved (`keep`), in
+ * the current language.
+ */
+export const categoryOptions = (vertical: Vertical, keep: readonly string[] = []) =>
+  inventoryCategoriesFor(vertical, keep).map((c) => ({ value: c, label: categoryLabel(c) }));
 
 /** Whether a `?category=` value is a known category. */
 export const isCategory = (c: string) => (INVENTORY_CATEGORIES as readonly string[]).includes(c);
