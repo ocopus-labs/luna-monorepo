@@ -13,16 +13,18 @@ export type Row = Record<string, any>;
 export const T0 = new Date('2026-10-14T08:00:00Z');
 export const at = (ms: number) => new Date(T0.getTime() + ms);
 
+/** One `where` value: `{ gt }`, `{ in }`, null (absent too) or an exact value. */
+function matchesValue(actual: unknown, v: unknown): boolean {
+  if (v === null) return (actual ?? null) === null;
+  if (typeof v !== 'object') return actual === v;
+  if (v instanceof Date) return actual === v;
+  if ('gt' in v) return (actual as number) > (v as { gt: number }).gt;
+  if ('in' in v) return (v as { in: unknown[] }).in.includes(actual);
+  return false;
+}
+
 export function matches(row: Row, where: Row): boolean {
-  return Object.entries(where).every(([k, v]) => {
-    if (v && typeof v === 'object' && !(v instanceof Date)) {
-      if ('gt' in v) return row[k] > v.gt;
-      if ('in' in v) return (v.in as unknown[]).includes(row[k]);
-      return false;
-    }
-    if (v === null) return row[k] === null || row[k] === undefined;
-    return row[k] === v;
-  });
+  return Object.entries(where).every(([k, v]) => matchesValue(row[k], v));
 }
 
 const findIn =
