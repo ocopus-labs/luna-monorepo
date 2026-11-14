@@ -369,6 +369,8 @@ export const STAFF_TABLE_FIELDS = [
   'updatedAt',
   'reservations',
   'area',
+  // CQ-12: QR orders waiting for staff to accept (a count, no amounts).
+  'awaitingApproval',
 ] as const;
 
 /**

@@ -16919,6 +16919,7 @@ export const zTableSessionResponseDto = z.object({
 
 export const zTableResponseDto = z.object({
     areaId: z.string().nullable(),
+    awaitingApproval: z.number().gte(0).optional(),
     businessId: z.string(),
     callsMutedUntil: z.iso.datetime().nullable(),
     capacity: z.number(),

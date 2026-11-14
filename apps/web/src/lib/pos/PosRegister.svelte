@@ -207,6 +207,7 @@
   import { alterationServiceItems } from '$lib/alterations/format';
   import { clockLabel } from '$lib/settings/notifications/present';
   import CallsButton from '$lib/service-calls/CallsButton.svelte';
+  import WaitingOrdersChip from '$lib/orders/WaitingOrdersChip.svelte';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import {
     compactInvoiceNumber,
@@ -3554,6 +3555,8 @@
         </span>
       {/if}
       <div class="ml-auto flex shrink-0 items-center gap-3">
+        <!-- CQ-12: QR/online orders waiting, even with the rail collapsed. -->
+        <WaitingOrdersChip tenant={page.tenant} touch />
         <CallsButton />
         {#if clock?.enabled}
           <ClockControl

@@ -28,6 +28,7 @@
   import type { TablesWorkspace } from './workspace';
   import { nowTime, tileFacts } from './format';
   import TableCalls from '$lib/service-calls/TableCalls.svelte';
+  import { approvals } from '$lib/orders/approvals.svelte';
 
   /**
    * The table details panel (TBL-FR-44, -07, -08, -45; brief §4.3; R04):
@@ -183,6 +184,29 @@
 
   <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
     <TableCalls tableId={table.id} tableName={table.name} timezone={w.page.timezone} />
+    {#if table.awaitingApproval > 0}
+      <!-- CQ-12: the table reads free until someone accepts the guest's order. -->
+      <section
+        class="flex items-start gap-3 border-b bg-warning-soft px-5 py-4 text-warning-soft-foreground"
+        data-waiting-order
+      >
+        <Icon name="qr" size={20} class="mt-0.5 shrink-0" />
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <p class="text-[0.9375rem] font-medium">
+            {m.tables_waiting_label({ count: table.awaitingApproval })}
+          </p>
+          <p class="text-[0.8125rem]">{m.tables_details_waiting()}</p>
+          {#if approvals.count !== null}
+            <Button
+              href={`${w.page.tenant}/orders/pending-approval`}
+              variant="outline"
+              size="sm"
+              class="mt-1 self-start">{m.tables_details_waiting_review()}</Button
+            >
+          {/if}
+        </div>
+      </section>
+    {/if}
     {#if orderId}
       <section
         class="flex flex-col gap-3 border-b px-5 py-4"

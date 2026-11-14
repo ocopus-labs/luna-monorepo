@@ -384,10 +384,60 @@ export class TableService {
       },
     });
 
-    const withTotals = await this.attachLiveSessionTotals(businessId, tables);
-    // BE-OO-26: no session PIN or device hashes past the service; the
-    // controllers also apply the staff allow-list (`presentTable`).
-    return withTotals.map((t) => redactTableQr(openTableReservations(t)));
+    return this.withFloorState(businessId, tables);
+  }
+
+  /**
+   * The list rows' live state: the seated party's running bill, the QR
+   * orders waiting (CQ-12) and today's bookings, with no session PIN or
+   * device hashes past the service (BE-OO-26; the controllers also apply
+   * the staff allow-list, `presentTable`).
+   */
+  private async withFloorState<
+    T extends { id: string; currentSession: unknown },
+  >(businessId: string, tables: T[]) {
+    const [withTotals, waiting] = await Promise.all([
+      this.attachLiveSessionTotals(businessId, tables),
+      this.awaitingApprovalByTable(
+        businessId,
+        tables.map((t) => t.id),
+      ),
+    ]);
+    return withTotals.map((t) =>
+      redactTableQr(
+        openTableReservations({
+          ...t,
+          awaitingApproval: waiting.get(t.id) ?? 0,
+        }),
+      ),
+    );
+  }
+
+  /**
+   * CQ-12: QR orders waiting for staff to accept, per table. Such an order
+   * doesn't seat the table (that happens on accept), so without this the
+   * floor shows a table with a guest's order waiting as free. A count only:
+   * no amounts, so STAFF see it too. One grouped, tenant-scoped query for
+   * the floor, on the same poll and `order:created` refresh as the tables.
+   */
+  private async awaitingApprovalByTable(
+    businessId: string,
+    tableIds: string[],
+  ): Promise<Map<string, number>> {
+    if (tableIds.length === 0) return new Map();
+    const rows = await this.prisma.order.groupBy({
+      by: ['tableId'],
+      where: {
+        businessId,
+        tableId: { in: tableIds },
+        deletedAt: null,
+        status: 'pending_approval',
+      },
+      _count: { _all: true },
+    });
+    return new Map(
+      rows.flatMap((r) => (r.tableId ? [[r.tableId, r._count._all]] : [])),
+    );
   }
 
   async findById(businessId: string, id: string): Promise<Table | null> {
@@ -474,10 +524,7 @@ export class TableService {
 
     // Filtering to `occupied` is exactly the billing sweep, so this path needs
     // totals at least as much as the unfiltered one.
-    const withTotals = await this.attachLiveSessionTotals(businessId, tables);
-    // BE-OO-26: no session PIN or device hashes past the service; the
-    // controllers also apply the staff allow-list (`presentTable`).
-    return withTotals.map((t) => redactTableQr(openTableReservations(t)));
+    return this.withFloorState(businessId, tables);
   }
 
   async update(

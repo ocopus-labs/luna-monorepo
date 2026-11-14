@@ -784,6 +784,8 @@ export interface PosTable {
     /** Open bills on the table (absent on a seat this device made itself). */
     readonly openOrderCount?: number;
   } | null;
+  /** CQ-12: QR orders waiting for staff to accept (a free table can have one); 0 when none. */
+  readonly awaitingApproval: number;
 }
 
 /** `GET …/tables` → `{ tables }`. */
@@ -803,6 +805,8 @@ export function parsePosTables(raw: unknown, currency = 'INR'): PosTable[] {
           capacity: typeof t.capacity === 'number' ? t.capacity : 0,
           status: s(t.status) || 'available',
           section: sn(position.section),
+          awaitingApproval:
+            typeof t.awaitingApproval === 'number' ? Math.max(0, t.awaitingApproval) : 0,
           session:
             session && typeof session.orderId === 'string'
               ? {
