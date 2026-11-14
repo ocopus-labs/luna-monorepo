@@ -247,8 +247,58 @@ describe('money-path edges (review)', () => {
     expect(s.total.range).toBe(800);
   });
 
-  it('CQ-5 (A-16): each payment counts net of its money refunds, on the day it was taken', async () => {
-    const R5 = 'r-5';
+  it('pieces follow the tax point (supplied_at), and the cut stops at now', async () => {
+    const f = await itemsSoldWindows(client, {
+      businessId: R3,
+      currency: 'INR',
+      timeZone: TZ,
+      windows: windows(),
+    });
+    expect(f.previous).toBe(4);
+    expect(f.byDay.get('2026-10-27')).toBe(4);
+    expect(f.cut).toBe(4);
+    expect(f.range).toBe(6);
+  });
+
+  it('card for a non-INR business, in that currency only', async () => {
+    await sale('2026-11-03 10:00', 3, {
+      rid: 'r-4',
+      method: 'card',
+      currency: 'AED',
+    });
+    await sale('2026-11-03 10:05', 1, {
+      rid: 'r-4',
+      method: 'cash',
+      currency: 'AED',
+    });
+    await sale('2026-11-03 10:06', 1, {
+      rid: 'r-4',
+      method: 'card',
+      currency: 'INR',
+    });
+    const s = await paymentShareWindows(client, {
+      businessId: 'r-4',
+      currency: 'AED',
+      timeZone: TZ,
+      method: 'card',
+      windows: windows(),
+    });
+    expect(s.method.cut).toBe(300);
+    expect(s.total.cut).toBe(400);
+  });
+
+  it('a past range: the cut is the whole range', () => {
+    const range = parseFinanceRange('2026-10-25', '2026-10-31', TZ);
+    const cmp = compareRange(range, NOW);
+    expect(cmp.current).toEqual({ start: range.start, end: range.end });
+    expect(cmp.previous.from).toBe('2026-10-18');
+    expect(cmp.previous.to).toBe('2026-10-24');
+  });
+});
+
+describe('CQ-5 (A-16): shares net of refunds', () => {
+  const R5 = 'r-5';
+  beforeAll(async () => {
     await seedCatalog(db, R5, {
       categories: [{ id: 'cat-main', name: 'Mains' }],
       items: [
@@ -316,6 +366,9 @@ describe('money-path edges (review)', () => {
       method: 'cash',
       rid: OTHER,
     });
+  });
+
+  it('each payment counts net of its money refunds, on the day it was taken', async () => {
     const s = await paymentShareWindows(client, {
       businessId: R5,
       currency: 'INR',
@@ -332,53 +385,5 @@ describe('money-path edges (review)', () => {
       cash: 230,
       card: 60,
     });
-  });
-
-  it('pieces follow the tax point (supplied_at), and the cut stops at now', async () => {
-    const f = await itemsSoldWindows(client, {
-      businessId: R3,
-      currency: 'INR',
-      timeZone: TZ,
-      windows: windows(),
-    });
-    expect(f.previous).toBe(4);
-    expect(f.byDay.get('2026-10-27')).toBe(4);
-    expect(f.cut).toBe(4);
-    expect(f.range).toBe(6);
-  });
-
-  it('card for a non-INR business, in that currency only', async () => {
-    await sale('2026-11-03 10:00', 3, {
-      rid: 'r-4',
-      method: 'card',
-      currency: 'AED',
-    });
-    await sale('2026-11-03 10:05', 1, {
-      rid: 'r-4',
-      method: 'cash',
-      currency: 'AED',
-    });
-    await sale('2026-11-03 10:06', 1, {
-      rid: 'r-4',
-      method: 'card',
-      currency: 'INR',
-    });
-    const s = await paymentShareWindows(client, {
-      businessId: 'r-4',
-      currency: 'AED',
-      timeZone: TZ,
-      method: 'card',
-      windows: windows(),
-    });
-    expect(s.method.cut).toBe(300);
-    expect(s.total.cut).toBe(400);
-  });
-
-  it('a past range: the cut is the whole range', () => {
-    const range = parseFinanceRange('2026-10-25', '2026-10-31', TZ);
-    const cmp = compareRange(range, NOW);
-    expect(cmp.current).toEqual({ start: range.start, end: range.end });
-    expect(cmp.previous.from).toBe('2026-10-18');
-    expect(cmp.previous.to).toBe('2026-10-24');
   });
 });
