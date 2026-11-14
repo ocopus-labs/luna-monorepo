@@ -20,6 +20,16 @@ test.describe.configure({ mode: 'serial' });
 let host: Owner;
 const slow = { timeout: 60_000 };
 
+/** One run of the flow: the page and what it has made so far. */
+interface Flow {
+  page: Page;
+  brandName: string;
+  whName: string;
+  hqBase: string;
+  brandId: string;
+  whId: string;
+}
+
 async function db<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
   const url = process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL ?? '';
   if (!/\/pos_test(\?|$)/.test(url)) throw new Error('golden-ml3 writes only to pos_test');
@@ -45,7 +55,7 @@ async function onEnterprise(businessId: string): Promise<void> {
 }
 
 /** A brand with the owner's store as its outlet; returns HQ's path. */
-async function createBrand(page: Page, brandName: string): Promise<string> {
+async function createBrand({ page, brandName }: Flow): Promise<string> {
   await page.goto('/franchise/new');
   await page.getByLabel('Brand name').fill(brandName);
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -58,7 +68,7 @@ async function createBrand(page: Page, brandName: string): Promise<string> {
 }
 
 /** HQ › Outlets: "Add a warehouse" says what it is and that it has its own plan. */
-async function openWarehouseWizard(page: Page, hqBase: string): Promise<string> {
+async function openWarehouseWizard({ page, hqBase }: Flow): Promise<string> {
   await page.goto(`${hqBase}/outlets`);
   await expect(page.getByTestId('hq-outlets')).toContainText(host.business.name, slow);
   await page.waitForLoadState('networkidle');
@@ -73,7 +83,7 @@ async function openWarehouseWizard(page: Page, hqBase: string): Promise<string> 
 }
 
 /** Essentials with the warehouse step set (no menu or tables step); returns its id. */
-async function createWarehouse(page: Page, brandName: string, whName: string): Promise<string> {
+async function createWarehouse({ page, brandName, whName }: Flow): Promise<string> {
   await expect(page.getByText(`New warehouse · ${brandName}`).first()).toBeVisible(slow);
   await page.waitForLoadState('networkidle');
   await page.getByLabel(/^Business name/).fill(whName);
@@ -92,7 +102,7 @@ async function createWarehouse(page: Page, brandName: string, whName: string): P
 }
 
 /** Features, tax only (no payment methods or UPI), a review without the selling checklist, launch. */
-async function finishWarehouseSetup(page: Page, hqBase: string): Promise<void> {
+async function finishWarehouseSetup({ page, hqBase }: Flow): Promise<void> {
   await expect(page.locator('#step-title')).toHaveText('Choose what you’ll use', slow);
   await page.getByRole('button', { name: /Save and continue/ }).click();
   await expect(page.locator('#step-title')).toHaveText('GST registration', slow);
@@ -110,7 +120,7 @@ async function finishWarehouseSetup(page: Page, hqBase: string): Promise<void> {
 }
 
 /** Outlets and HQ Stock mark it; the store can move stock with it. */
-async function expectHoldsAndMoves(page: Page, hqBase: string, whId: string, whName: string) {
+async function expectHoldsAndMoves({ page, hqBase, whId, whName }: Flow) {
   // Its own plan (ML-4 will cover it automatically); stock and transfers on.
   await onEnterprise(whId);
   await grantFeatures(whId, ['inventory', 'stock-transfers']);
@@ -145,7 +155,7 @@ async function expectHoldsAndMoves(page: Page, hqBase: string, whId: string, whN
 }
 
 /** It never sells: the POS write and its guest pages are refused. */
-async function expectNeverSells(page: Page, whId: string, slug: string) {
+async function expectNeverSells({ page, whId }: Flow, slug: string) {
   await expect(
     host.call('POST', `/api/v1/business/${whId}/orders`, {
       orderType: 'takeaway',
@@ -170,24 +180,31 @@ test('ml-3: HQ adds a warehouse; it holds stock, takes transfers and never sells
   // A cold dev server compiles every route on first visit.
   test.setTimeout(420_000);
   const problems = watchConsole(page);
-  const brandName = `QA ML3 Brand ${Date.now().toString(36)}`;
-  const whName = `QA ML3 DC ${Date.now().toString(36)}`;
+  const run = Date.now().toString(36);
+  const flow: Flow = {
+    page,
+    brandName: `QA ML3 Brand ${run}`,
+    whName: `QA ML3 DC ${run}`,
+    hqBase: '',
+    brandId: '',
+    whId: '',
+  };
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInAs(page, host.email);
 
-  const hqBase = await createBrand(page, brandName);
-  const brandId = await openWarehouseWizard(page, hqBase);
-  const whId = await createWarehouse(page, brandName, whName);
-  await finishWarehouseSetup(page, hqBase);
+  flow.hqBase = await createBrand(flow);
+  flow.brandId = await openWarehouseWizard(flow);
+  flow.whId = await createWarehouse(flow);
+  await finishWarehouseSetup(flow);
 
   // The API made a warehouse in the brand (franchise create path).
   const outlets = await host.call<{
     businesses: { id: string; slug: string; businessKind: string }[];
-  }>('GET', `/api/v1/franchise/${brandId}/businesses`);
-  const wh = outlets.businesses.find((b) => b.id === whId)!;
+  }>('GET', `/api/v1/franchise/${flow.brandId}/businesses`);
+  const wh = outlets.businesses.find((b) => b.id === flow.whId)!;
   expect(wh.businessKind).toBe('warehouse');
 
-  await expectHoldsAndMoves(page, hqBase, whId, whName);
-  await expectNeverSells(page, whId, wh.slug);
+  await expectHoldsAndMoves(flow);
+  await expectNeverSells(flow, wh.slug);
   expect(problems).toEqual([]);
 });
