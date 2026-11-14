@@ -270,14 +270,17 @@ describe('MenuService: stable modifier option ids (BE-04)', () => {
       'item-1',
       {
         modifiers: {
-          sizes: [{ id: 'sz-lg', name: 'Large', price: 20, sortOrder: 1 }],
+          sizes: [
+            { id: 'sz-rg', name: 'Regular', price: 0, sortOrder: 0 },
+            { id: 'sz-lg', name: 'Large', price: 20, sortOrder: 1 },
+          ],
           addOns: [{ name: 'Cheese', price: 10, sortOrder: 1 }],
         },
       },
       'u-1',
     );
     const cheeseId = created.modifiers!.addOns![0].id;
-    expect(created.modifiers!.sizes![0].id).toBe('sz-lg');
+    expect(created.modifiers!.sizes![1].id).toBe('sz-lg');
     expect(cheeseId).toEqual(expect.any(String));
 
     // The old POS sent crypto.randomUUID() for every option on every save.
@@ -286,13 +289,16 @@ describe('MenuService: stable modifier option ids (BE-04)', () => {
       'item-1',
       {
         modifiers: {
-          sizes: [{ id: 'random-1', name: 'Large', price: 25, sortOrder: 1 }],
+          sizes: [
+            { id: 'random-0', name: 'Regular', price: 0, sortOrder: 0 },
+            { id: 'random-1', name: 'Large', price: 25, sortOrder: 1 },
+          ],
           addOns: [{ id: 'random-2', name: 'Cheese', price: 10, sortOrder: 1 }],
         },
       },
       'u-1',
     );
-    expect(edited.modifiers!.sizes![0]).toMatchObject({
+    expect(edited.modifiers!.sizes![1]).toMatchObject({
       id: 'sz-lg',
       price: 25,
     });
@@ -413,7 +419,7 @@ describe('MenuService: the multilingual menu (i18n PR 4)', () => {
           sizes: [
             {
               name: 'Large',
-              price: 20,
+              price: 0,
               sortOrder: 1,
               translations: { mr: { name: 'मोठा' }, hi: { name: '  ' } },
             },
@@ -424,7 +430,7 @@ describe('MenuService: the multilingual menu (i18n PR 4)', () => {
     );
     expect(item.modifiers!.sizes![0]).toMatchObject({
       name: 'Large',
-      price: 20,
+      price: 0,
       translations: { mr: { name: 'मोठा' } },
     });
 
@@ -586,6 +592,68 @@ describe('MenuService: an item that needs a price stays off the till (RX-71)', (
       'u-1',
     );
     expect(shown).toMatchObject({ price: 99, isAvailable: true });
+  });
+});
+
+describe('MenuService: one size at the item price (CQ-1)', () => {
+  const sizes = (...prices: number[]) => ({
+    modifiers: {
+      sizes: prices.map((price, i) => ({
+        name: `Size ${i}`,
+        price,
+        sortOrder: i,
+      })),
+    },
+  });
+  const refused = {
+    response: expect.objectContaining({ code: 'MENU_SIZE_BASE_MISSING' }),
+  };
+
+  it('refuses an edit whose sizes all cost extra, and writes nothing', async () => {
+    const { service, db } = makeService();
+    const before = structuredClone(db.row.categories.items[0]);
+    await expect(
+      service.updateItem('r-1', 'item-1', sizes(150, 80), 'u-1'),
+    ).rejects.toMatchObject(refused);
+    expect(db.row.categories.items[0]).toEqual(before);
+  });
+
+  it('saves Half 230 / Full 380 as base 230 with Half +0, Full +150', async () => {
+    const { service } = makeService();
+    const item = await service.updateItem(
+      'r-1',
+      'item-1',
+      { price: 230, ...sizes(0, 150) },
+      'u-1',
+    );
+    expect(item.price).toBe(230);
+    expect(item.modifiers!.sizes!.map((s) => s.price)).toEqual([0, 150]);
+  });
+
+  it('allows sizes tied at the item price, and edits that leave sizes alone', async () => {
+    const { service } = makeService();
+    await expect(
+      service.updateItem('r-1', 'item-1', sizes(0, 0, 40), 'u-1'),
+    ).resolves.toBeDefined();
+    await expect(
+      service.updateItem('r-1', 'item-1', { price: 99 }, 'u-1'),
+    ).resolves.toMatchObject({ price: 99 });
+  });
+
+  it('refuses a new item with no size at its price', async () => {
+    const { service } = makeService();
+    await expect(
+      service.createItem(
+        'r-1',
+        {
+          name: 'Biryani',
+          price: 230,
+          categoryId: 'cat-1',
+          ...sizes(150),
+        } as never,
+        'u-1',
+      ),
+    ).rejects.toMatchObject(refused);
   });
 });
 

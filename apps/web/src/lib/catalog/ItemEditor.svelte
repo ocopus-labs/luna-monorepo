@@ -51,6 +51,7 @@
   import ConflictAlert from './ConflictAlert.svelte';
   import ImageField from './ImageField.svelte';
   import OptionListEditor from './OptionListEditor.svelte';
+  import SizesEditor from './SizesEditor.svelte';
   import OptionTranslationFields from './OptionTranslationFields.svelte';
   import TextTranslationFields from './TextTranslationFields.svelte';
   import { m } from '@ocopus/i18n/messages';
@@ -162,6 +163,12 @@
   );
   const showFood = $derived(!retail || usesFoodMarks);
   const showOptions = $derived(!retail || usesOptions);
+  /**
+   * CQ-1: sizes take a full price each (on by default for food), the item's
+   * price then being the cheapest size's, set from Sizes.
+   */
+  let eachSizeChoice = $state<boolean | null>(null);
+  const eachSize = $derived(eachSizeChoice ?? !retail);
   const showCombo = $derived(!brand && (!retail || !!item?.isCombo));
   const showKitchen = $derived(!retail || (!!item && item.requiresKitchen !== null));
   const showPrepTime = $derived(!retail || (!!item && item.preparationTime !== null));
@@ -178,6 +185,7 @@
   );
   const readOnly = $derived(!access.editItems);
   const d = $derived(form.draft);
+  const priceFromSizes = $derived(showOptions && eachSize && d.modifiers.sizes.length > 0);
   const errors = $derived(form.errors);
   let formRef = $state<HTMLFormElement | null>(null);
   let uploading = $state(false);
@@ -614,9 +622,15 @@
           </Field.Root>
           <Field.Root required invalid={!!errors.price} data-field="price">
             <Field.Label>{m.catalog_price()}</Field.Label>
-            <MoneyInput bind:value={d.price} currency={catalog.currency} disabled={readOnly} />
+            <MoneyInput
+              bind:value={d.price}
+              currency={catalog.currency}
+              disabled={readOnly || priceFromSizes}
+            />
             {#if errors.price}<Field.Error>{errors.price}</Field.Error>{:else}<Field.Description
-                >{m.catalog_item_price_hint()}</Field.Description
+                >{priceFromSizes
+                  ? m.catalog_item_price_from_sizes()
+                  : m.catalog_item_price_hint()}</Field.Description
               >{/if}
           </Field.Root>
         </div>
@@ -699,15 +713,14 @@
           <div class="flex flex-col gap-1.5" data-field="modifiers.sizes">
             <h3 class="text-sm font-medium">{m.catalog_sizes()}</h3>
             <p class="text-sm text-muted-foreground">{m.catalog_sizes_hint()}</p>
-            <OptionListEditor
-              label={m.catalog_sizes()}
-              bind:options={d.modifiers.sizes}
+            <SizesEditor
+              bind:price={d.price}
+              bind:sizes={d.modifiers.sizes}
               currency={catalog.currency}
-              pickOne
+              {eachSize}
+              onEachSizeChange={(on) => (eachSizeChoice = on)}
               errors={form.errorsUnder('modifiers.sizes')}
               disabled={readOnly}
-              addLabel={m.catalog_add_size()}
-              example={m.catalog_example_full()}
             />
           </div>
           <div class="flex flex-col gap-1.5 border-t pt-5" data-field="modifiers.addOns">

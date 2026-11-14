@@ -2,29 +2,37 @@ import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { finishMoneyInput, moneyMinorDigits, sanitizeMoneyInput } from '../src';
+import { finishMoneyInput, moneyBelowZero, moneyMinorDigits, sanitizeMoneyInput } from '../src';
 import CatalogHarness from './fixtures/CatalogHarness.svelte';
 import { expectAccessible } from './axe';
 
 describe('sanitizeMoneyInput', () => {
   it('keeps digits and one point, drops grouping commas', () => {
-    expect(sanitizeMoneyInput('1,23,456.50', 2, false)).toBe('123456.50');
-    expect(sanitizeMoneyInput('12.3.4', 2, false)).toBe('12.34');
-    expect(sanitizeMoneyInput('₹ 99abc', 2, false)).toBe('99');
+    expect(sanitizeMoneyInput('1,23,456.50', 2)).toBe('123456.50');
+    expect(sanitizeMoneyInput('12.3.4', 2)).toBe('12.34');
+    expect(sanitizeMoneyInput('₹ 99abc', 2)).toBe('99');
   });
 
   it("caps the fraction at the currency's minor digits", () => {
-    expect(sanitizeMoneyInput('12.345', 2, false)).toBe('12.34');
-    expect(sanitizeMoneyInput('12.', 2, false)).toBe('12.');
+    expect(sanitizeMoneyInput('12.345', 2)).toBe('12.34');
+    expect(sanitizeMoneyInput('12.', 2)).toBe('12.');
     expect(moneyMinorDigits('JPY')).toBe(0);
-    expect(sanitizeMoneyInput('1500.75', moneyMinorDigits('JPY'), false)).toBe('150075');
+    expect(sanitizeMoneyInput('1500.75', moneyMinorDigits('JPY'))).toBe('150075');
     expect(moneyMinorDigits('KWD')).toBe(3);
   });
 
-  it('allows a leading minus only when negatives are allowed', () => {
-    expect(sanitizeMoneyInput('-10.5', 2, false)).toBe('10.5');
-    expect(sanitizeMoneyInput('-10.5', 2, true)).toBe('-10.5');
-    expect(sanitizeMoneyInput('10-5', 2, true)).toBe('105');
+  it('keeps one leading minus only', () => {
+    expect(sanitizeMoneyInput('-10.5', 2)).toBe('-10.5');
+    expect(sanitizeMoneyInput('10-5', 2)).toBe('105');
+    expect(sanitizeMoneyInput('--5', 2)).toBe('-5');
+  });
+
+  it("CQ-1: keeps a typed minus even where negatives aren't allowed (the field says so)", () => {
+    expect(sanitizeMoneyInput('-150', 2)).toBe('-150');
+    expect(moneyBelowZero('-150', false)).toBe(true);
+    expect(moneyBelowZero('-', false)).toBe(true);
+    expect(moneyBelowZero('-150', true)).toBe(false);
+    expect(moneyBelowZero('150', false)).toBe(false);
   });
 
   it('drops a trailing point on blur, never pads', () => {
@@ -45,6 +53,22 @@ describe('MoneyInput', () => {
     expect(screen.getByTestId('price')).toHaveTextContent('1234.56');
     expect(screen.getByRole('textbox', { name: 'Bulk price (INR)' })).toBeInTheDocument();
     await expectAccessible();
+  });
+
+  it("CQ-1: a typed minus stays visible and the field says it can't be below 0", async () => {
+    const user = userEvent.setup();
+    render(CatalogHarness);
+    const price = screen.getByLabelText('Price');
+    await user.type(price, '-150');
+    expect(price).toHaveValue('-150');
+    expect(screen.getByTestId('price')).toHaveTextContent('-150');
+    expect(price).toHaveAttribute('aria-invalid', 'true');
+    expect(price).toHaveAccessibleDescription("Can't be below 0");
+    await expectAccessible();
+    await user.clear(price);
+    await user.type(price, '150');
+    expect(price).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText("Can't be below 0")).not.toBeInTheDocument();
   });
 
   it('trims a trailing point on blur', async () => {
