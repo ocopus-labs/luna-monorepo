@@ -46,7 +46,8 @@ describe('moneyString (CAT-FR-10, decimal-safe)', () => {
     ['', 'Enter a price.'],
     ['  ', 'Enter a price.'],
     ['NaN', 'Enter an amount like 120 or 120.50.'],
-    ['-5', 'Enter an amount like 120 or 120.50.'],
+    ['-5', "Can't be below 0."],
+    ['-', "Can't be below 0."],
     ['1,200', 'Enter an amount like 120 or 120.50.'],
     ['12.345', 'Use at most 2 decimal places.'],
     ['10000000', 'That amount is too large.'],
@@ -141,6 +142,28 @@ describe('menuItemDraftSchema: one schema for create and edit (GAPS-41)', () => 
       'modifiers.sizes.1.name': 'This option is listed twice.',
       'modifiers.sizes': 'Choose at most one default.',
     });
+  });
+  const sized = (...prices: string[]) =>
+    item({
+      modifiers: {
+        sizes: prices.map((price, i) => ({ name: `Size ${i + 1}`, price, isDefault: false })),
+        spiceLevels: [],
+        addOns: [],
+        removals: [],
+      },
+    });
+  it('CQ-1: one size must sit at the item price (extra 0); ties are fine', () => {
+    expect(errorsOf(schema, sized('150', '80'))).toMatchObject({
+      'modifiers.sizes': expect.stringMatching(/^One size needs an extra price of 0/),
+    });
+    expect(schema.safeParse(sized('0', '150')).success).toBe(true);
+    expect(schema.safeParse(sized('0', '0.00', '50')).success).toBe(true);
+    expect(schema.safeParse(item()).success).toBe(true);
+  });
+  it('CQ-1: a negative size price says so, and the list rule waits for valid prices', () => {
+    const errors = errorsOf(schema, sized('-150', '0'));
+    expect(errors).toMatchObject({ 'modifiers.sizes.0.price': "Can't be below 0." });
+    expect(errorsOf(schema, sized('', '20'))).not.toHaveProperty(['modifiers.sizes']);
   });
 });
 

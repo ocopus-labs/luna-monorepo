@@ -150,6 +150,7 @@ export * from './admin/incidents';
 export * from './privacy/requests';
 export * from './catalog/model';
 export * from './catalog/requests';
+export * from './catalog/size-prices';
 export * from './catalog/api';
 export * from './catalog/product-suggestion';
 export * from './catalog/brand-overrides';

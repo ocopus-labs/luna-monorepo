@@ -46,6 +46,7 @@ export {
   finishMoneyInput,
   moneyMinorDigits,
   moneySymbol,
+  moneyBelowZero,
   sanitizeMoneyInput,
 } from './money-input/sanitize';
 

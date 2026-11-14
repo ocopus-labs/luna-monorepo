@@ -1,4 +1,6 @@
+import { sizesMissingBase } from '@ocopus/domain';
 import * as z from 'zod';
+import { moneyIssue } from './money-issue';
 
 /**
  * Catalog form schemas (PRD 08 CAT-FR-10, -30, -34; GAPS-41). One schema per
@@ -41,7 +43,8 @@ const DECIMAL = /^\d+(?:\.\d+)?$/;
 /**
  * A money amount typed into a `MoneyInput`: a non-negative decimal string
  * with at most the currency's minor digits (2 for INR; 0 for JPY, since the
- * code stays currency-generic). Blank is refused unless `optional`.
+ * code stays currency-generic). Blank is refused unless `optional`. A minus
+ * is refused with its own message (CQ-1: the field keeps what was typed).
  */
 export function moneyString(
   options: { minorDigits?: number; optional?: boolean; label?: string } = {},
@@ -52,31 +55,13 @@ export function moneyString(
     .string()
     .trim()
     .superRefine((value, ctx) => {
-      if (value === '') {
-        if (!options.optional) ctx.addIssue({ code: 'custom', message: `Enter ${label}.` });
-        return;
-      }
-      if (!DECIMAL.test(value)) {
-        ctx.addIssue({
-          code: 'custom',
-          message: digits > 0 ? 'Enter an amount like 120 or 120.50.' : 'Enter a whole amount.',
-        });
-        return;
-      }
-      if (Number(value.split('.')[0]) > 9_999_999) {
-        ctx.addIssue({ code: 'custom', message: 'That amount is too large.' });
-        return;
-      }
-      const fraction = value.split('.')[1] ?? '';
-      if (fraction.length > digits) {
-        ctx.addIssue({
-          code: 'custom',
-          message:
-            digits === 0
-              ? 'This currency has no decimal places.'
-              : `Use at most ${digits} decimal places.`,
-        });
-      }
+      const message =
+        value === ''
+          ? options.optional
+            ? null
+            : `Enter ${label}.`
+          : moneyIssue({ value, digits });
+      if (message) ctx.addIssue({ code: 'custom', message });
     });
 }
 
@@ -161,8 +146,24 @@ const optionList = z
     }
   });
 
+/**
+ * CQ-1: sizes are extras on top of the item's price, so one size must have
+ * an extra of 0 (the API's `MENU_SIZE_BASE_MISSING`). Checked once every
+ * price is a valid amount; a bad price shows its own error first.
+ */
+const sizeList = optionList.superRefine((sizes, ctx) => {
+  if (!sizes.every((o) => DECIMAL.test(o.price.trim()))) return;
+  if (sizesMissingBase(sizes)) {
+    ctx.addIssue({
+      code: 'custom',
+      message:
+        "One size needs an extra price of 0: the item's price is that size's price. Or turn on Price for each size.",
+    });
+  }
+});
+
 export const itemModifiersDraftSchema = z.object({
-  sizes: optionList,
+  sizes: sizeList,
   spiceLevels: optionList,
   addOns: optionList,
   removals: z.array(z.string().trim().min(1).max(CATALOG_LIMITS.optionName)).max(50),

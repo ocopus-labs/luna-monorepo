@@ -21,6 +21,7 @@ import {
   reconcileGroupOptions,
   reconcileItemModifiers,
 } from './menu-option-ids';
+import { assertSizesHaveBase } from './menu-size-base';
 import {
   applyTranslations,
   withOptionTranslations,
@@ -757,6 +758,8 @@ export class MenuService {
     if (dto.modifiers === null) {
       delete item.modifiers;
     } else if (dto.modifiers !== undefined) {
+      // CQ-1: one size at the item's price (extra 0); nothing written if not.
+      assertSizesHaveBase(dto.modifiers.sizes);
       // Existing option ids survive the edit (BE-04), checked against every
       // option of the rows read under the lock.
       item.modifiers = withOptionTranslations(

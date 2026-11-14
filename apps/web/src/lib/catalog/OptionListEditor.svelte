@@ -24,6 +24,16 @@
     addLabel?: string;
     /** Placeholder for a new row's name. */
     example?: string;
+    /** The price column's heading; the extra over the item's price by default. */
+    priceLabel?: string;
+    /**
+     * CQ-1 "Price for each size": show and take a price other than the
+     * option's stored extra (`SizesEditor`). Absent = the field is `price`.
+     */
+    priceField?: {
+      get: (option: OptionDraft) => string;
+      set: (option: OptionDraft, value: string) => void;
+    };
   }
 
   let {
@@ -35,7 +45,15 @@
     disabled = false,
     addLabel,
     example,
+    priceLabel,
+    priceField,
   }: Props = $props();
+
+  const priceOf = (option: OptionDraft) => (priceField ? priceField.get(option) : option.price);
+  function setPrice(option: OptionDraft, value: string) {
+    if (priceField) priceField.set(option, value);
+    else option.price = value;
+  }
 
   function add() {
     options = [...options, { name: '', price: '0', isDefault: false }];
@@ -58,7 +76,7 @@
     <div class="flex gap-2 text-xs font-medium text-muted-foreground" aria-hidden="true">
       <span class="w-11 shrink-0"></span>
       <span class="min-w-0 flex-1">{m.common_name()}</span>
-      <span class="w-32 shrink-0 sm:w-36">{m.catalog_opt_extra_price()}</span>
+      <span class="w-32 shrink-0 sm:w-36">{priceLabel ?? m.catalog_opt_extra_price()}</span>
       {#if pickOne}<span class="w-16 shrink-0 text-center">{m.catalog_opt_default()}</span>{/if}
       <span class="w-11 shrink-0"></span>
     </div>
@@ -89,9 +107,15 @@
           </Field.Root>
           <Field.Root invalid={!!priceError} class="w-32 shrink-0 gap-1 sm:w-36">
             <Field.Label class="sr-only"
-              >{m.catalog_opt_row_price({ list: label, n: index + 1 })}</Field.Label
+              >{priceField
+                ? m.catalog_opt_row_full_price({ list: label, n: index + 1 })
+                : m.catalog_opt_row_price({ list: label, n: index + 1 })}</Field.Label
             >
-            <MoneyInput bind:value={item.price} {currency} {disabled} />
+            <MoneyInput
+              bind:value={() => priceOf(item), (v) => setPrice(item, v)}
+              {currency}
+              {disabled}
+            />
             {#if priceError}<Field.Error>{priceError}</Field.Error>{/if}
           </Field.Root>
           {#if pickOne}

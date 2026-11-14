@@ -31,15 +31,13 @@ export function moneySymbol(currency: string, locale: string): string {
 /**
  * Keep digits and one decimal point, drop grouping commas and anything else,
  * cap the fraction at `minorDigits` (no point at all for a 0-digit currency)
- * and allow one leading `-` only when negatives are allowed.
+ * and keep one leading `-`. A minus is never dropped silently (CQ-1: a typed
+ * "-150" once became +150): where negatives aren't allowed the field keeps
+ * it and says so (`moneyBelowZero`), and the form refuses to save it.
  */
-export function sanitizeMoneyInput(
-  raw: string,
-  minorDigits: number,
-  allowNegative: boolean,
-): string {
+export function sanitizeMoneyInput(raw: string, minorDigits: number): string {
   const trimmed = raw.trim();
-  const negative = allowNegative && trimmed.startsWith('-');
+  const negative = trimmed.startsWith('-');
   let whole = '';
   let fraction = '';
   let seenPoint = false;
@@ -53,6 +51,11 @@ export function sanitizeMoneyInput(
   }
   fraction = fraction.slice(0, minorDigits);
   return `${negative ? '-' : ''}${whole}${seenPoint ? `.${fraction}` : ''}`;
+}
+
+/** A typed amount below zero in a field that doesn't take negatives. */
+export function moneyBelowZero(value: string, allowNegative: boolean): boolean {
+  return !allowNegative && value.trim().startsWith('-');
 }
 
 /** On blur: a trailing point means nothing, so drop it (`'12.'` → `'12'`). */

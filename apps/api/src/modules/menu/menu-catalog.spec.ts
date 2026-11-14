@@ -211,7 +211,10 @@ const FULL_OPTIONALS = {
   comboComponents: [{ menuItemId: 'item-2', quantity: 2 }],
   preparationTime: 15,
   modifiers: {
-    sizes: [{ name: 'Large', price: 30, sortOrder: 1 }],
+    sizes: [
+      { name: 'Regular', price: 0, sortOrder: 0 },
+      { name: 'Large', price: 30, sortOrder: 1 },
+    ],
     spiceLevels: [{ name: 'Hot', price: 0, sortOrder: 1 }],
     preparation: ['Well done'],
     addOns: [{ name: 'Bacon', price: 40.5, sortOrder: 1 }],
@@ -242,7 +245,10 @@ function expectFullOptionals(item: MenuItem) {
     ...BLOB_OPTIONALS,
     comboComponents: [{ menuItemId: 'item-2', name: 'Fries', quantity: 2 }],
     modifiers: {
-      sizes: [{ id: expect.any(String), name: 'Large', price: 30 }],
+      sizes: [
+        { id: expect.any(String), name: 'Regular', price: 0 },
+        { id: expect.any(String), name: 'Large', price: 30 },
+      ],
       spiceLevels: [{ id: expect.any(String), name: 'Hot', price: 0 }],
       preparation: ['Well done'],
       addOns: [{ id: expect.any(String), name: 'Bacon', price: 40.5 }],
@@ -524,14 +530,15 @@ describe('MenuService modifier option ids (BE-04)', () => {
       'item-1',
       {
         modifiers: {
-          sizes: [{ id: large.id, name: 'Large', price: 35, sortOrder: 1 }],
+          // CQ-1: the one size left is at the item's price.
+          sizes: [{ id: large.id, name: 'Large', price: 0, sortOrder: 1 }],
         },
       },
       'u-1',
     );
 
     expect(second.modifiers.sizes).toEqual([
-      { id: large.id, name: 'Large', price: 35, sortOrder: 1 },
+      { id: large.id, name: 'Large', price: 0, sortOrder: 1 },
     ]);
     expect(second.modifiers.sizes.map((o) => o.id)).not.toContain(regular.id);
   });

@@ -1500,6 +1500,12 @@ export const ERROR_CODES = {
     description:
       "CAT-3: an item, category, modifier group or quick group was edited with an `expectedVersion` older than the stored row (someone else saved it first). Nothing was written. `details` = `{ kind, id, currentVersion }`; reload the row and reapply, or resend without `expectedVersion` to overwrite.",
   },
+  MENU_SIZE_BASE_MISSING: {
+    httpStatus: 400,
+    area: "catalog",
+    description:
+      "CQ-1: an item's sizes are extras on top of its price, and none of them has an extra of 0, so no size costs the item's price (the tile's \"from\" price would be wrong). Nothing was written. Set the cheapest size's extra to 0 and make the item's price that size's price, or send a full price for each size from the editor's \"Price for each size\" mode.",
+  },
   ITEM_NEEDS_PRICE: {
     httpStatus: 400,
     area: "catalog",
