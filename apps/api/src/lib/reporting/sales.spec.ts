@@ -646,11 +646,12 @@ describe('items, hours and counts', () => {
   });
 
   it('CQ-5 (RE-8): net sales by hour follow the headline, so the hours add up to it', async () => {
-    const day = (d: string) => parseFinanceRange(d, d, TZ);
+    const fourthDay = parseFinanceRange('2026-10-04', '2026-10-04', TZ);
+    const fifthDay = parseFinanceRange('2026-10-05', '2026-10-05', TZ);
     const q = { scope: R, currency: 'INR', timeZone: TZ };
     const fourth = await netSalesByHour(client, {
       ...q,
-      window: day('2026-10-04'),
+      window: fourthDay,
     });
     expect(fourth).toHaveLength(24);
     expect(fourth[19]).toBe(1000);
@@ -660,19 +661,19 @@ describe('items, hours and counts', () => {
     const head4 = await salesFigures(client, {
       scope: R,
       currency: 'INR',
-      window: day('2026-10-04'),
+      window: fourthDay,
     });
     expect(fourth.reduce((a, b) => a + b, 0)).toBe(head4.netSales);
     // The refund lowers the hour it was made in.
     const fifth = await netSalesByHour(client, {
       ...q,
-      window: day('2026-10-05'),
+      window: fifthDay,
     });
     expect(fifth[12]).toBe(-300);
     const head5 = await salesFigures(client, {
       scope: R,
       currency: 'INR',
-      window: day('2026-10-05'),
+      window: fifthDay,
     });
     expect(fifth.reduce((a, b) => a + b, 0)).toBe(head5.netSales);
   });

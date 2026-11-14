@@ -270,27 +270,52 @@ describe('money-path edges (review)', () => {
       amount: 100,
       status: 'partially_refunded',
     });
-    const refund = (
-      id: string,
-      paymentId: string,
-      amount: number,
-      method: string,
-      status = 'completed',
-      rid = R5,
-    ) =>
+    type RefundRow = {
+      id: string;
+      paymentId: string;
+      amount: number;
+      method: string;
+      status?: string;
+      rid?: string;
+    };
+    const refund = (r: RefundRow) =>
       db.query(
         `INSERT INTO refunds (id, payment_id, business_id, amount, method, status) VALUES ($1,$2,$3,$4,$5,$6)`,
-        [id, paymentId, rid, amount, method, status],
+        [
+          r.id,
+          r.paymentId,
+          r.rid ?? R5,
+          r.amount,
+          r.method,
+          r.status ?? 'completed',
+        ],
       );
     const upi = `pay-o${n - 2}`;
     const card = `pay-o${n}`;
-    await refund('rf-1', upi, 380, 'upi');
-    await refund('rf-2', card, 40, 'cash');
+    await refund({ id: 'rf-1', paymentId: upi, amount: 380, method: 'upi' });
+    await refund({ id: 'rf-2', paymentId: card, amount: 40, method: 'cash' });
     // Not money out: a pending gateway refund, a refund to store credit,
     // and a row of another tenant naming the same payment.
-    await refund('rf-3', card, 10, 'original', 'pending');
-    await refund('rf-4', card, 5, 'store_credit');
-    await refund('rf-5', card, 50, 'cash', 'completed', OTHER);
+    await refund({
+      id: 'rf-3',
+      paymentId: card,
+      amount: 10,
+      method: 'original',
+      status: 'pending',
+    });
+    await refund({
+      id: 'rf-4',
+      paymentId: card,
+      amount: 5,
+      method: 'store_credit',
+    });
+    await refund({
+      id: 'rf-5',
+      paymentId: card,
+      amount: 50,
+      method: 'cash',
+      rid: OTHER,
+    });
     const s = await paymentShareWindows(client, {
       businessId: R5,
       currency: 'INR',
