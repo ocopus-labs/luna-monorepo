@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { deriveSteps, parseMenuCsv, previewSteps, resumeSummary, visibleSteps } from '../src';
+import {
+  deriveSteps,
+  parseCsv,
+  parseMenuCsv,
+  previewSteps,
+  resumeSummary,
+  visibleSteps,
+} from '../src';
 
 /**
  * CQ-13 (QA A-11, A-22, V-7, V-19, V-28): the setup wizard counts the
@@ -135,5 +142,19 @@ describe('setup CSV columns (V-7, R-11)', () => {
   it('without a header, counts filled columns past the fourth', () => {
     expect(parseMenuCsv('Tea,20,Drinks,Hot,6109,5').unreadColumns).toBe(2);
     expect(parseMenuCsv('Tea,20,Drinks,Hot,,').unreadColumns).toBe(0);
+  });
+});
+
+describe('parseCsv after the CQ-13 split', () => {
+  it('keeps line breaks inside quotes, drops blank lines, treats CRLF as one break', () => {
+    const CRLF = String.fromCharCode(13, 10);
+    const text = ['a,"multi', 'line"', '', 'b,c', ''].join(CRLF) + 'x,"q ""z"""y,';
+    expect(parseCsv(text)).toEqual([
+      ['a', 'multi' + CRLF + 'line'],
+      ['b', 'c'],
+      ['x', 'q "z"y', ''],
+    ]);
+    expect(parseCsv('a"b,c')).toEqual([['a"b', 'c']]);
+    expect(parseCsv('')).toEqual([]);
   });
 });

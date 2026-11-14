@@ -6,55 +6,72 @@
  * doesn't read are reported (CQ-13), never dropped silently.
  */
 
+/** A read position in the pasted text. */
+interface Cursor {
+  readonly input: string;
+  at: number;
+}
+
+/** A quoted field's body from the opening quote; `""` is a quote. Leaves the cursor after the closing quote. */
+function readQuoted(c: Cursor): string {
+  let field = '';
+  c.at += 1;
+  while (c.at < c.input.length) {
+    const ch = c.input[c.at]!;
+    if (ch !== '"') {
+      field += ch;
+      c.at += 1;
+    } else if (c.input[c.at + 1] === '"') {
+      field += '"';
+      c.at += 2;
+    } else {
+      c.at += 1;
+      return field;
+    }
+  }
+  return field;
+}
+
+const CR = String.fromCharCode(13);
+const LF = String.fromCharCode(10);
+const BREAKS = [',', CR, LF];
+
+/** Unquoted text up to the next comma or line break (a quote here is literal). */
+function readBare(c: Cursor): string {
+  const start = c.at;
+  while (c.at < c.input.length && !BREAKS.includes(c.input[c.at]!)) c.at += 1;
+  return c.input.slice(start, c.at);
+}
+
+function readField(c: Cursor): string {
+  const quoted = c.input[c.at] === '"' ? readQuoted(c) : '';
+  return quoted + readBare(c);
+}
+
+/** Past one line break (CRLF counts as one). */
+function skipLineBreak(c: Cursor): void {
+  c.at += c.input[c.at] === CR && c.input[c.at + 1] === LF ? 2 : 1;
+}
+
+const isBlankRow = (row: readonly string[]) => row.length === 1 && row[0]!.trim() === '';
+
 /** Parse CSV text into rows of fields. Blank lines are dropped. */
 export function parseCsv(text: string): string[][] {
+  const c: Cursor = { input: text.charCodeAt(0) === 0xfeff ? text.slice(1) : text, at: 0 };
   const rows: string[][] = [];
   let row: string[] = [];
-  let field = '';
-  let inQuotes = false;
-  let i = 0;
-  const input = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-
-  const endField = () => {
-    row.push(field);
-    field = '';
-  };
-  const endRow = () => {
-    endField();
-    if (!(row.length === 1 && row[0]!.trim() === '')) rows.push(row);
-    row = [];
-  };
-
-  while (i < input.length) {
-    const ch = input[i]!;
-    if (inQuotes) {
-      if (ch === '"') {
-        if (input[i + 1] === '"') {
-          field += '"';
-          i += 2;
-          continue;
-        }
-        inQuotes = false;
-        i += 1;
-        continue;
-      }
-      field += ch;
-      i += 1;
+  while (c.at < c.input.length) {
+    row.push(readField(c));
+    if (c.input[c.at] === ',') {
+      c.at += 1;
       continue;
     }
-    if (ch === '"' && field.length === 0) {
-      inQuotes = true;
-    } else if (ch === ',') {
-      endField();
-    } else if (ch === '\n' || ch === '\r') {
-      endRow();
-      if (ch === '\r' && input[i + 1] === '\n') i += 1;
-    } else {
-      field += ch;
-    }
-    i += 1;
+    if (!isBlankRow(row)) rows.push(row);
+    row = [];
+    skipLineBreak(c);
   }
-  if (field.length > 0 || row.length > 0) endRow();
+  // Text ending in a comma ends with an empty field.
+  if (row.length > 0) rows.push([...row, '']);
   return rows;
 }
 
@@ -211,16 +228,38 @@ function readTranslations(
   return translations;
 }
 
-const tooLong = (text: string, max: number, what: string): string | null =>
-  text.length > max ? `${what} is longer than ${max} characters` : null;
-
-function nameError(name: string): string | null {
-  return name ? tooLong(name, 100, 'Name') : 'Name is missing';
+interface RowDraft {
+  readonly name: string;
+  readonly priceText: string;
+  readonly price: number | null;
+  readonly category: string;
+  readonly description: string;
 }
 
-function priceError(priceText: string, price: number | null): string | null {
-  if (!priceText) return 'Price is missing';
-  return price === null ? 'Price must be a number above 0, like 120 or 99.50' : null;
+const LIMITS = {
+  name: { max: 100, what: 'Name' },
+  category: { max: 50, what: 'Category' },
+  description: { max: 500, what: 'Description' },
+} as const;
+
+function overLimit(row: RowDraft, key: keyof typeof LIMITS): string | null {
+  const { max, what } = LIMITS[key];
+  return row[key].length > max ? `${what} is longer than ${max} characters` : null;
+}
+
+function priceError(row: RowDraft): string | null {
+  if (!row.priceText) return 'Price is missing';
+  return row.price === null ? 'Price must be a number above 0, like 120 or 99.50' : null;
+}
+
+/** The row's problems, in the order the preview lists them. */
+function rowErrors(row: RowDraft): string[] {
+  return [
+    row.name ? overLimit(row, 'name') : 'Name is missing',
+    priceError(row),
+    overLimit(row, 'category'),
+    overLimit(row, 'description'),
+  ].filter((e): e is string => e !== null);
 }
 
 function readRow(cells: readonly string[], idx: number, layout: CsvLayout): MenuCsvRow {
@@ -229,12 +268,7 @@ function readRow(cells: readonly string[], idx: number, layout: CsvLayout): Menu
   const category = cell(cells, layout.at.category) || DEFAULT_CSV_CATEGORY;
   const description = cell(cells, layout.at.description);
   const price = parsePrice(priceText);
-  const errors = [
-    nameError(name),
-    priceError(priceText, price),
-    tooLong(category, 50, 'Category'),
-    tooLong(description, 500, 'Description'),
-  ].filter((e): e is string => e !== null);
+  const errors = rowErrors({ name, priceText, price, category, description });
   const translations = readTranslations(cells, layout, errors);
   return {
     line: idx + 1,
