@@ -28505,6 +28505,8 @@ export interface components {
             quantity: number;
             /** @description Tax rate applied to the line, percent. */
             taxRate: number;
+            /** @description CQ-6A: the rate rule that set `taxRate` (e.g. the apparel slab's `in-apparel-62-gt`); absent = the item's own rate. */
+            taxRule?: string;
             /** @description (basePrice + modifierUnitPrice) × quantity. */
             totalPrice: number;
         };
@@ -28622,6 +28624,8 @@ export interface components {
             specialInstructions?: string;
             /** @description QA-F1 (RCP-1): the GST rate charged on the line (percent), on a tax invoice. */
             taxRate?: number;
+            /** @description CQ-6A: the rate rule that set `taxRate` (the apparel slab), on a tax invoice; absent = the item's own rate. */
+            taxRule?: string;
             totalPrice: number;
             /** @description i18n PR 4: the menu's Hindi / Marathi name (the bill's local line). */
             translations?: components["schemas"]["OrderLineTranslationsDto"];

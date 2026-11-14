@@ -73,6 +73,12 @@ export interface OrderReceiptLine {
   hsn?: string;
   /** QA-F1 (RCP-1): the GST rate charged on the line (percent), on a tax invoice. */
   taxRate?: number;
+  /**
+   * CQ-6A: the rate rule that set `taxRate` (`in-apparel-62-gt`), on a tax
+   * invoice, so the line can say why (`taxRuleInvoiceNote`). Absent = the
+   * item's own rate.
+   */
+  taxRule?: string;
 }
 
 /** QA-F1 (RCP-1): one GST rate on a tax invoice (CGST Rule 46). */
@@ -517,6 +523,7 @@ export function buildOrderReceipt(
             return {
               ...(hsn && { hsn }),
               ...(t && { taxRate: Number(t.taxRate) || 0 }),
+              ...(t?.taxRule && { taxRule: t.taxRule }),
             };
           })()),
       };

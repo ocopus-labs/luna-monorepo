@@ -262,6 +262,11 @@ describe('TAX-1: the apparel slab on a till order', () => {
       items: [line('m-jacket', 1), line('m-tee', 1)],
     } as never);
     expect(quote.lines.map((l) => l.taxRate)).toEqual([18, 5]);
+    // CQ-6A: the rule that set the rate, so the till can say why.
+    expect(quote.lines.map((l) => l.taxRule)).toEqual([
+      'in-apparel-62-gt',
+      'in-apparel-61-lte',
+    ]);
     expect(quote.pricing.taxAmount).toBe(625.96); // 576 + 2 × 24.98 (CGST/SGST rounded per head)
     expect(quote.pricing.taxContext?.taxRules).toMatchObject({ set: 'in-gst' });
   });

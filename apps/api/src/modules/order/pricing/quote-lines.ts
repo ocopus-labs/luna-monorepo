@@ -179,11 +179,14 @@ export function annotateQuoteLines(
   pricing: OrderPricing,
   lines: QuotePricingLine[],
 ): void {
-  const chargedRate = new Map(
-    (pricing.taxBreakdown?.items ?? []).map((i) => [i.itemId, i.taxRate]),
+  const charged = new Map(
+    (pricing.taxBreakdown?.items ?? []).map((i) => [i.itemId, i]),
   );
   for (const q of quoteLines) {
-    q.taxRate = chargedRate.get(`line-${q.lineIndex}`) ?? q.taxRate;
+    const tax = charged.get(`line-${q.lineIndex}`);
+    q.taxRate = tax?.taxRate ?? q.taxRate;
+    // CQ-6A: which rule set it, so the till can explain the slab.
+    if (tax?.taxRule) q.taxRule = tax.taxRule;
     stampLinePromotion(q, pricing, lines);
   }
 }

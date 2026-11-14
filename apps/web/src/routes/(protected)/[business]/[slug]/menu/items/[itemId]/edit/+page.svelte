@@ -180,6 +180,8 @@
             categories={categories.data}
             modifierGroups={catalog.access.linkModifierGroups ? (groups.data ?? []) : null}
             defaultTaxRate={tax.data?.enabled ? tax.data.defaultTaxRate : null}
+            taxRegime={tax.data?.enabled ? tax.data.regime : null}
+            pricesIncludeTax={tax.data?.pricesIncludeTax === true}
             knownItemIds={known.data ? new Set(known.data.items.map((i) => i.id)) : null}
             {dropped}
             {recipeUnsaved}

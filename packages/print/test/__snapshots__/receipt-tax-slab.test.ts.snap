@@ -1,0 +1,22 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`CQ-6A: the slab reason on the invoice line > snapshot of the item block at 80 mm and 58 mm 1`] = `
+{
+  "mm58": [
+    "1x Anarkali Kurta=2799.00",
+    "   HSN 620442 | GST 18%",
+    "   (price above Rs.2,500)",
+    "1x Cotton Tee=799.00",
+    "   HSN 6109 | GST 5%",
+    "────────────────────────────────",
+  ],
+  "mm80": [
+    "1x Anarkali Kurta=2799.00",
+    "   HSN 620442 | GST 18%",
+    "   (price above Rs.2,500)",
+    "1x Cotton Tee=799.00",
+    "   HSN 6109 | GST 5%",
+    "──────────────────────────────────────────",
+  ],
+}
+`;

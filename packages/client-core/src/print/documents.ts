@@ -1,5 +1,9 @@
 import type { LunaLocale } from '@ocopus/i18n';
-import { isOnAccountMethod, printedPaymentMethod } from '@ocopus/domain/browser';
+import {
+  isOnAccountMethod,
+  printedPaymentMethod,
+  taxRuleInvoiceNote,
+} from '@ocopus/domain/browser';
 import {
   receiptDocumentTitle,
   receiptDueDate,
@@ -12,6 +16,20 @@ import type { PosKot, PosReceipt } from '../pos/documents';
 import { callNumber } from '../pos/till';
 import { localThanks, printedOrderType, translatedName, withoutLabel } from './labels';
 import type { KotLine } from './routing';
+
+/**
+ * QA-F1 (RCP-1): a tax invoice line's HSN and rate; CQ-6A: and why a
+ * slab-rated line has its rate ("price above ₹2,500"), beside the rate.
+ */
+function invoiceLineTax(l: { hsn?: string; taxRate?: number; taxRule?: string }) {
+  if (l.taxRate === undefined) return l.hsn ? { hsn: l.hsn } : {};
+  const note = taxRuleInvoiceNote(l.taxRule);
+  return {
+    ...(l.hsn && { hsn: l.hsn }),
+    taxRate: l.taxRate,
+    ...(note && { taxRateNote: note }),
+  };
+}
 
 /**
  * The server's documents as `@ocopus/print` input. Every figure is the
@@ -187,8 +205,7 @@ export function receiptDataFromPosReceipt(
           l.promotionMinor > 0n && {
             promotion: { name: l.promotionName ?? '', amount: m(l.promotionMinor) },
           }),
-        ...(taxInvoice && l.hsn && { hsn: l.hsn }),
-        ...(taxInvoice && l.taxRate !== undefined && { taxRate: l.taxRate }),
+        ...(taxInvoice && invoiceLineTax(l)),
       };
     }),
     subtotal: m(r.subtotalMinor),

@@ -31,6 +31,8 @@ export interface QuoteLine {
   readonly unitMinor: bigint;
   readonly totalMinor: bigint;
   readonly taxRate: number;
+  /** CQ-6A: the rate rule that set `taxRate` (the apparel slab), or null (the item's own rate). */
+  readonly taxRule: string | null;
   /** RX-20: what the line's own discount takes off `totalMinor` (`0n` = none). */
   readonly lineDiscountMinor: bigint;
   /** RX-21: the scheme on the line (the one that took the most off), or null. */
@@ -109,6 +111,7 @@ export function parseQuote(raw: Schema<'OrderQuoteResponseDto'>): PosQuote {
       unitMinor: m(l.basePrice) + m(l.modifierUnitPrice),
       totalMinor: m(l.totalPrice),
       taxRate: l.taxRate,
+      taxRule: l.taxRule ?? null,
       lineDiscountMinor: m(l.lineDiscountAmount),
       promotion: l.promotionId ? { id: l.promotionId, name: l.promotionName ?? '' } : null,
       promotionMinor: m(l.promotionAmount),
@@ -135,6 +138,8 @@ export interface ReceiptLine {
   readonly hsn?: string;
   /** QA-F1 (RCP-1): the GST rate charged on the line (percent), on a tax invoice. */
   readonly taxRate?: number;
+  /** CQ-6A: the rate rule that set `taxRate` (the apparel slab), on a tax invoice. */
+  readonly taxRule?: string;
 }
 
 /** QA-F1 (RCP-1, CGST Rule 46): the taxable value and each head at one GST rate. */
@@ -317,6 +322,19 @@ function receiptLoyaltyOf(
   return { pointsEarned: raw.pointsEarned, pointsBalance: raw.pointsBalance };
 }
 
+/** QA-F1 (RCP-1) HSN and rate on a tax invoice; CQ-6A the rule that set the rate. */
+function receiptLineTax(l: {
+  hsn?: string | null;
+  taxRate?: number | null;
+  taxRule?: string | null;
+}): Pick<ReceiptLine, 'hsn' | 'taxRate' | 'taxRule'> {
+  return {
+    ...(l.hsn ? { hsn: l.hsn } : {}),
+    ...(l.taxRate !== undefined && l.taxRate !== null ? { taxRate: Number(l.taxRate) } : {}),
+    ...(l.taxRule ? { taxRule: l.taxRule } : {}),
+  };
+}
+
 export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt {
   const r = raw.receipt;
   const currency = r.order.currency || 'INR';
@@ -369,8 +387,7 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
       ...(l.promotionAmount
         ? { promotionName: l.promotionName ?? '', promotionMinor: m(l.promotionAmount) }
         : {}),
-      ...(l.hsn ? { hsn: l.hsn } : {}),
-      ...(l.taxRate !== undefined && l.taxRate !== null ? { taxRate: Number(l.taxRate) } : {}),
+      ...receiptLineTax(l),
       ...(() => {
         const translations = (l as { translations?: unknown }).translations;
         return translations !== undefined && translations !== null ? { translations } : {};

@@ -843,7 +843,10 @@
       // RX-21: offline the estimate's lines (cart order) carry the schemes.
       const est = offlineEstimate?.order;
       if (!est || est.items.length !== register.cart.lines.length) return null;
-      return est.items.map((i) => ({
+      // CQ-6A: the breakdown keeps the lines' order (a taxed fee comes last).
+      const breakdown = est.pricing.taxBreakdown?.items;
+      return est.items.map((i, idx) => ({
+        taxRule: breakdown?.[idx]?.taxRule ?? null,
         totalMinor: minorFromApi(i.totalPrice, currency),
         unitMinor: minorFromApi(i.quantity > 0 ? i.totalPrice / i.quantity : 0, currency),
         lineDiscountMinor: minorFromApi(i.lineDiscount?.amount ?? 0, currency),

@@ -10180,6 +10180,7 @@ export const zOrderQuoteLineDto = z.object({
     promotionName: z.string().optional(),
     quantity: z.number(),
     taxRate: z.number(),
+    taxRule: z.string().optional(),
     totalPrice: z.number()
 });
 
@@ -10248,6 +10249,7 @@ export const zOrderReceiptLineDto = z.object({
     removals: z.array(z.string()),
     specialInstructions: z.string().optional(),
     taxRate: z.number().optional(),
+    taxRule: z.string().optional(),
     totalPrice: z.number(),
     translations: zOrderLineTranslationsDto.optional(),
     unitPrice: z.number()

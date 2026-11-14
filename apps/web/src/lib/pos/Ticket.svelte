@@ -40,7 +40,11 @@
   import ReadyToServeMark from '$lib/orders/ReadyToServeMark.svelte';
   import { cloudImage } from '$lib/media/image';
   import type { Snippet } from 'svelte';
-  import { AGGREGATOR_CHANNEL_INFO } from '@ocopus/domain/browser';
+  import {
+    AGGREGATOR_CHANNEL_INFO,
+    explainTaxRule,
+    formatSlabAmount,
+  } from '@ocopus/domain/browser';
   import AppOrderChip from '$lib/orders/AppOrderChip.svelte';
   import { m } from '@ocopus/i18n/messages';
   import { orderTypeLabel } from '$lib/i18n/labels';
@@ -73,6 +77,8 @@
           /** RX-21: the scheme on the line and what schemes take off it. */
           promotion?: { readonly id: string; readonly name: string } | null;
           promotionMinor?: bigint;
+          /** CQ-6A: the rate rule that set the line's GST (the apparel slab), or null. */
+          taxRule?: string | null;
         }[]
       | null;
     /** RX-22: "add 1 more to get 1 free" nudges, already in words (first two shown). */
@@ -807,6 +813,27 @@
                       })}</span
                     >
                   </span>
+                {/if}
+                {#if serverLine?.taxRule}
+                  {@const slab = explainTaxRule(serverLine.taxRule)}
+                  {#if slab?.side === 'gt'}
+                    <!-- CQ-6A: the price slab picked the higher GST rate; say why. -->
+                    <span
+                      class="flex min-w-0 items-center gap-1 text-[0.8125rem] leading-[1.125rem] text-muted-foreground tabular-nums"
+                      data-line-gst-slab
+                    >
+                      <Icon name="info" size={16} class="shrink-0" />
+                      <span class="min-w-0 truncate"
+                        >{m.pos_line_gst_slab({
+                          rate: slab.rate,
+                          threshold: formatSlabAmount(
+                            slab.slab.threshold,
+                            slab.slab.currencySymbol,
+                          ),
+                        })}</span
+                      >
+                    </span>
+                  {/if}
                 {/if}
                 {#if line.discount}
                   <!-- RX-20: the line's own discount; the amount is the quote's. -->

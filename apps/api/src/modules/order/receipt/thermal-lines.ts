@@ -1,7 +1,7 @@
 // CH-10: the item lines of the thermal receipt (OrderService.
 // getThermalReceiptData): each live line with its HSN and rate, line
 // discount, scheme and options, in the summary's line order.
-import { linePromotionAmount } from '@ocopus/domain';
+import { linePromotionAmount, taxRuleInvoiceNote } from '@ocopus/domain';
 import type { ReceiptData } from 'src/lib/common';
 import { roundMoney } from 'src/lib/payments';
 import type { OrderItem } from '../interfaces';
@@ -11,12 +11,16 @@ type ThermalLine = ReceiptData['items'][number];
 
 /**
  * QA-F1 (RCP-1): HSN/SAC and rate (tax invoices only; the summary's lines
- * are these lines, in this order).
+ * are these lines, in this order). CQ-6A: and why, when a price slab set
+ * the rate ("price above ₹2,500").
  */
 function lineTaxFields(line: OrderReceiptLine | undefined) {
+  const note =
+    line?.taxRate !== undefined ? taxRuleInvoiceNote(line.taxRule) : null;
   return {
     ...(line?.hsn && { hsn: line.hsn }),
     ...(line?.taxRate !== undefined && { taxRate: line.taxRate }),
+    ...(note && { taxRateNote: note }),
   };
 }
 
