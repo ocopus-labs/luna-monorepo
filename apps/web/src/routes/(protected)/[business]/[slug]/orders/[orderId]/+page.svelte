@@ -123,6 +123,8 @@
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ordersKeys.order(o.businessId, orderId) });
     void queryClient.invalidateQueries({ queryKey: ordersKeys.payments(o.businessId, orderId) });
+    // CQ-16 (R-6): a payment, refund or invoice changes the bill Print sends.
+    void queryClient.invalidateQueries({ queryKey: ordersKeys.receipt(o.businessId, orderId) });
     void queryClient.invalidateQueries({ queryKey: ['biz', o.businessId, 'orders', 'refunds'] });
     void queryClient.invalidateQueries({ queryKey: ordersKeys.active(o.businessId) });
     void queryClient.invalidateQueries({ queryKey: gatewayAttemptKey(o.businessId, orderId) });

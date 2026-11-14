@@ -9,7 +9,16 @@ import {
 import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma';
-import { salespeopleOf, staffReturnLimitOf } from '@ocopus/domain';
+import {
+  defaultHsnFor,
+  salespeopleOf,
+  staffReturnLimitOf,
+} from '@ocopus/domain';
+import {
+  lineHsnCodes,
+  receiptCustomerOf,
+  type OrderReceiptCustomer,
+} from 'src/lib/orders/receipt-customer';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { commissionReversals } from 'src/lib/commission';
 // From their files, not the 'src/lib/common' barrel (specs stub it).
@@ -116,6 +125,8 @@ interface OrderForReturn {
   items: unknown;
   pricing: unknown;
   salesStaffId?: string | null;
+  customerInfo?: unknown;
+  business?: { type: string | null } | null;
 }
 
 const ORDER_FOR_RETURN_SELECT = {
@@ -135,6 +146,9 @@ const ORDER_FOR_RETURN_SELECT = {
   salesStaffId: true,
   // RX-48: a return to the store credit wallet needs the bill's customer.
   customerId: true,
+  // CQ-16: the credit note prints the bill's customer and line HSNs.
+  customerInfo: true,
+  business: { select: { type: true } },
 } as const;
 
 const money = (v: unknown) => Number(v ?? 0).toFixed(2);
@@ -521,7 +535,7 @@ export class ReturnsService {
     const reason = dto.reason?.trim()
       ? scrubContactDetails(dto.reason.trim(), 500)
       : undefined;
-    let outcome: { row: PresentableReturn; refunds: ReturnRefundOutcome };
+    let outcome: CreatedReturn;
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
         // The order lock serialises every return, refund and payment on the
@@ -677,7 +691,11 @@ export class ReturnsService {
             userAgent: context?.userAgent,
           },
         });
-        return { row, refunds };
+        return {
+          row,
+          refunds,
+          doc: ReturnsService.documentOf(order),
+        };
       });
     } catch (error) {
       // A concurrent send of the same key committed first; everything this
@@ -694,8 +712,19 @@ export class ReturnsService {
       outcome.row.orderId,
       outcome.refunds,
     );
+    return ReturnsService.createdAnswer(outcome, drawerWarning);
+  }
+
+  /** The answer to a new return: the credit note (CQ-16 with its document fields) and warnings. */
+  private static createdAnswer(
+    outcome: CreatedReturn,
+    drawerWarning: Awaited<ReturnType<ReturnRefunds['afterReturn']>>,
+  ): CreateReturnResponseDto {
     return {
-      salesReturn: ReturnsService.present(outcome.row, outcome.refunds.refunds),
+      salesReturn: ReturnsService.withDocument(
+        ReturnsService.present(outcome.row, outcome.refunds.refunds),
+        outcome.doc,
+      ),
       orderPaymentStatus: outcome.refunds.orderPaymentStatus,
       ...(outcome.refunds.drawerRecorded !== undefined && {
         drawerRecorded: outcome.refunds.drawerRecorded,
@@ -870,19 +899,21 @@ export class ReturnsService {
         businessId,
         rows.flatMap((r) => r.refundIds),
       ),
-      this.orderNumbers(
+      this.orderDocuments(
         businessId,
         rows.map((r) => r.orderId),
       ),
     ]);
     return {
-      returns: rows.map((r) => ({
-        ...ReturnsService.present(
-          r,
-          r.refundIds.map((id) => refunds.get(id)).filter((x) => !!x),
+      returns: rows.map((r) =>
+        ReturnsService.withDocument(
+          ReturnsService.present(
+            r,
+            r.refundIds.map((id) => refunds.get(id)).filter((x) => !!x),
+          ),
+          orders.get(r.orderId),
         ),
-        ...ReturnsService.numbersOf(orders.get(r.orderId)),
-      })),
+      ),
     };
   }
 
@@ -894,43 +925,60 @@ export class ReturnsService {
     if (!row) throw new NotFoundException('Return not found');
     const [refunds, orders] = await Promise.all([
       this.refundRecords(businessId, row.refundIds),
-      this.orderNumbers(businessId, [row.orderId]),
+      this.orderDocuments(businessId, [row.orderId]),
     ]);
-    return {
-      ...ReturnsService.present(
+    return ReturnsService.withDocument(
+      ReturnsService.present(
         row,
         row.refundIds.map((rid) => refunds.get(rid)).filter((x) => !!x),
       ),
-      ...ReturnsService.numbersOf(orders.get(row.orderId)),
-    };
-  }
-
-  /** The bills' order and invoice numbers, this business only. */
-  private async orderNumbers(businessId: string, ids: readonly string[]) {
-    const unique = [...new Set(ids)];
-    if (!unique.length)
-      return new Map<
-        string,
-        { orderNumber: string; invoiceNumber: string | null }
-      >();
-    const rows = await this.prisma.order.findMany({
-      where: { businessId, id: { in: unique } },
-      select: { id: true, orderNumber: true, invoiceNumber: true },
-    });
-    return new Map(
-      rows.map((o) => [
-        o.id,
-        { orderNumber: o.orderNumber, invoiceNumber: o.invoiceNumber },
-      ]),
+      orders.get(row.orderId),
     );
   }
 
-  private static numbersOf(
-    o: { orderNumber: string; invoiceNumber: string | null } | undefined,
-  ): { orderNumber: string | null; invoiceNumber: string | null } {
+  /**
+   * The bills' order and invoice numbers, and (CQ-16) what the credit note
+   * prints from them: the customer (name, last four phone digits) and each
+   * line's HSN/SAC. This business only.
+   */
+  private async orderDocuments(businessId: string, ids: readonly string[]) {
+    const unique = [...new Set(ids)];
+    if (!unique.length) return new Map<string, ReturnOrderDocument>();
+    const rows = await this.prisma.order.findMany({
+      where: { businessId, id: { in: unique } },
+      select: {
+        id: true,
+        orderNumber: true,
+        invoiceNumber: true,
+        customerInfo: true,
+        pricing: true,
+        business: { select: { type: true } },
+      },
+    });
+    return new Map(
+      rows.map((o) => [o.id, returnOrderDocument(o, o.business?.type)]),
+    );
+  }
+
+  /** CQ-16: the credit note's document fields from the locked bill. */
+  private static documentOf(order: OrderForReturn): ReturnOrderDocument {
+    return returnOrderDocument(order, order.business?.type);
+  }
+
+  /** CQ-16: the return with its bill's numbers, customer and line HSNs. */
+  private static withDocument(
+    dto: SalesReturnDto,
+    doc: ReturnOrderDocument | undefined,
+  ): SalesReturnDto {
     return {
-      orderNumber: o?.orderNumber ?? null,
-      invoiceNumber: o?.invoiceNumber ?? null,
+      ...dto,
+      orderNumber: doc?.orderNumber ?? null,
+      invoiceNumber: doc?.invoiceNumber ?? null,
+      ...(doc?.customer && { customer: doc.customer }),
+      lines: dto.lines.map((l) => {
+        const hsn = doc?.hsnByLine.get(l.orderLineId);
+        return hsn ? { ...l, hsn } : l;
+      }),
     };
   }
 
@@ -951,13 +999,25 @@ export class ReturnsService {
       this.refundRecords(businessId, prior.refundIds),
       this.prisma.order.findFirst({
         where: { id: prior.orderId, businessId },
-        select: { paymentStatus: true },
+        select: {
+          paymentStatus: true,
+          orderNumber: true,
+          invoiceNumber: true,
+          customerInfo: true,
+          pricing: true,
+          business: { select: { type: true } },
+        },
       }),
     ]);
     return {
-      salesReturn: ReturnsService.present(
-        prior,
-        prior.refundIds.map((id) => refunds.get(id)).filter((x) => !!x),
+      salesReturn: ReturnsService.withDocument(
+        ReturnsService.present(
+          prior,
+          prior.refundIds.map((id) => refunds.get(id)).filter((x) => !!x),
+        ),
+        order?.orderNumber
+          ? returnOrderDocument(order, order.business?.type)
+          : undefined,
       ),
       orderPaymentStatus: order?.paymentStatus ?? 'partially_refunded',
       idempotentReplay: true,
@@ -1044,4 +1104,37 @@ interface RefundRecordView {
   method: string;
   creditNoteNumber: string | null;
   creditNoteFinancialYear: string | null;
+}
+
+/** A return just written, its refunds and (CQ-16) its bill's document fields. */
+interface CreatedReturn {
+  row: PresentableReturn;
+  refunds: ReturnRefundOutcome;
+  doc: ReturnOrderDocument;
+}
+
+/** CQ-16: what a credit note prints from its bill. */
+interface ReturnOrderDocument {
+  orderNumber: string;
+  invoiceNumber: string | null;
+  customer: OrderReceiptCustomer | null;
+  /** Order line id → HSN/SAC (the line's own code, else the type's default). */
+  hsnByLine: Map<string, string>;
+}
+
+function returnOrderDocument(
+  o: {
+    orderNumber: string;
+    invoiceNumber: string | null;
+    customerInfo?: unknown;
+    pricing: unknown;
+  },
+  businessType: string | null | undefined,
+): ReturnOrderDocument {
+  return {
+    orderNumber: o.orderNumber,
+    invoiceNumber: o.invoiceNumber,
+    customer: receiptCustomerOf(o.customerInfo),
+    hsnByLine: lineHsnCodes(o.pricing, defaultHsnFor(businessType)),
+  };
 }

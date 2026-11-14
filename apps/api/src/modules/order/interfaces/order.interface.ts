@@ -64,6 +64,12 @@ export interface OrderItem {
    * setting. Absent = the order's `taxContext.pricesIncludeTax`.
    */
   taxInclusive?: boolean;
+  /**
+   * CQ-16: the per-unit MRP when the line was sold (the variant's, else the
+   * item's), so the bill prints "MRP" and "You saved" as at the sale.
+   * Display only, never priced. Absent = no MRP (or an older line).
+   */
+  mrp?: number;
   categoryId?: string;
   status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled';
   /**

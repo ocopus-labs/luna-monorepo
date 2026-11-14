@@ -140,6 +140,8 @@ export interface ReceiptLine {
   readonly taxRate?: number;
   /** CQ-6A: the rate rule that set `taxRate` (the apparel slab), on a tax invoice. */
   readonly taxRule?: string;
+  /** CQ-16: the per-unit MRP kept at the sale, when above the price charged. */
+  readonly mrpMinor?: bigint;
 }
 
 /** QA-F1 (RCP-1, CGST Rule 46): the taxable value and each head at one GST rate. */
@@ -221,7 +223,11 @@ export interface PosReceipt {
     readonly address: string | null;
     readonly phone: string | null;
     readonly gstin: string | null;
+    /** CQ-16: a food business's 14-digit FSSAI number; null otherwise. */
+    readonly fssai?: string | null;
   };
+  /** CQ-16: the customer on the bill (name, last four phone digits); null when none. */
+  readonly customer?: { readonly name: string; readonly phoneLast4?: string } | null;
   readonly orderId: string;
   readonly orderNumber: string;
   readonly dailyNumber: number | null;
@@ -277,6 +283,8 @@ export interface PosReceipt {
   /** AG-03: "Swiggy #4521" for an app order; null otherwise. */
   readonly appOrder: string | null;
   readonly totalMinor: bigint;
+  /** CQ-16 (retail): what the bill saved against the MRPs (`0n` = nothing). */
+  readonly youSavedMinor?: bigint;
   readonly payments: readonly ReceiptPayment[];
   readonly paidMinor: bigint;
   readonly balanceDueMinor: bigint;
@@ -335,6 +343,34 @@ function receiptLineTax(l: {
   };
 }
 
+type WireReceipt = Schema<'OrderReceiptResponseDto'>['receipt'];
+
+/** The seller block; CQ-16 adds a food business's FSSAI number. */
+function receiptBusinessOf(b: WireReceipt['business']): PosReceipt['business'] {
+  return {
+    name: b.name,
+    logo: b.logo || null,
+    address: b.address || null,
+    phone: b.phone || null,
+    gstin: b.gstin || null,
+    fssai: b.fssai || null,
+  };
+}
+
+/** CQ-16: the bill's customer (name, last four phone digits), or null. */
+function receiptCustomerOf(c: WireReceipt['order']['customer']): PosReceipt['customer'] {
+  if (!c?.name) return null;
+  return { name: c.name, ...(c.phoneLast4 && { phoneLast4: c.phoneLast4 }) };
+}
+
+/** CQ-16: the line's MRP kept at the sale, when the server sends one. */
+function receiptLineMrp(
+  mrp: number | undefined,
+  m: (v: unknown) => bigint,
+): Pick<ReceiptLine, 'mrpMinor'> {
+  return mrp ? { mrpMinor: m(mrp) } : {};
+}
+
 export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt {
   const r = raw.receipt;
   const currency = r.order.currency || 'INR';
@@ -344,13 +380,8 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
   const taxLines = r.pricing.taxLines.map((t) => ({ label: t.name, amountMinor: m(t.amount) }));
   return {
     currency,
-    business: {
-      name: r.business.name,
-      logo: r.business.logo || null,
-      address: r.business.address || null,
-      phone: r.business.phone || null,
-      gstin: r.business.gstin || null,
-    },
+    business: receiptBusinessOf(r.business),
+    customer: receiptCustomerOf(r.order.customer),
     orderId: r.order.id,
     orderNumber: r.order.orderNumber,
     dailyNumber: dailyOf(r.order.dailyNumber),
@@ -388,6 +419,7 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
         ? { promotionName: l.promotionName ?? '', promotionMinor: m(l.promotionAmount) }
         : {}),
       ...receiptLineTax(l),
+      ...receiptLineMrp(l.mrp, m),
       ...(() => {
         const translations = (l as { translations?: unknown }).translations;
         return translations !== undefined && translations !== null ? { translations } : {};
@@ -419,6 +451,7 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
       ? aggregatorOrderLabel(r.order.channel, r.order.externalOrderId)
       : null,
     totalMinor: m(r.pricing.total),
+    youSavedMinor: m(r.pricing.youSaved),
     payments: r.payments.map((p) => ({
       id: p.id,
       method: p.method,
@@ -709,6 +742,8 @@ export function receiptForSplit(receipt: PosReceipt, paymentId: string): PosRece
     pointsRedeemed: 0,
     // CQ-26: a share's receipt doesn't repeat the bill's points line.
     loyalty: null,
+    // CQ-16: nor the bill's MRP saving (its lines are the share's).
+    youSavedMinor: 0n,
     serviceChargeMinor: split.serviceChargeMinor,
     deliveryFeeMinor: split.deliveryFeeMinor,
     taxMinor: split.taxMinor,

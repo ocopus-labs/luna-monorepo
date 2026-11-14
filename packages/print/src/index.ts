@@ -37,7 +37,10 @@ export {
   receiptDueDate,
   receiptDocument,
   receiptInvoiceDates,
+  receiptCustomerLine,
+  receiptFssaiLine,
   type LayoutOptions,
+  type ReceiptCustomer,
   type ReceiptData,
 } from './receipt';
 export {

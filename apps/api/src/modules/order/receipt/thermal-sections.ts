@@ -46,6 +46,8 @@ export function headerSection(order: ThermalOrder, summary: OrderReceipt) {
     businessAddress: addressLine(order.business.address as Address | null),
     businessPhone: contact?.phone,
     gstin: summary.business.gstin,
+    // CQ-16: a food business's FSSAI number (FSSAI order of 8 June 2021).
+    ...(summary.business.fssai && { fssai: summary.business.fssai }),
     ...(documentTitle && { documentTitle }),
   };
 }
@@ -131,6 +133,8 @@ export function identitySection(
   return {
     ...billIdentity(order, summary),
     ...servedBy(order, salespeople),
+    // CQ-16: the customer's name and the last four phone digits.
+    ...(summary.order.customer && { customer: summary.order.customer }),
   };
 }
 
@@ -183,6 +187,8 @@ export function totalsSection(pricing: OrderPricing, summary: OrderReceipt) {
     ...taxInclusiveOf(pricing),
     total: pricing.total,
     ...paidSection(pricing, summary),
+    // CQ-16 (retail): what the bill saved against the MRPs.
+    ...(summary.pricing.youSaved && { youSaved: summary.pricing.youSaved }),
   };
 }
 

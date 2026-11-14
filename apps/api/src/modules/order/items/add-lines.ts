@@ -4,6 +4,7 @@
 // command was captured offline).
 import {
   assertLineWithinMrp,
+  lineMrpSnapshot,
   linePriceInclusion,
   pricedLineMrp,
 } from '@ocopus/domain';
@@ -181,6 +182,11 @@ export async function rateRoundLines(
     round.atCapture,
   );
   for (const item of newItems) rateLine(item, pricing, tax);
+  // CQ-16: the MRP as sold, for the bill's MRP and "You saved" lines.
+  newItems.forEach((item, i) => {
+    const mrp = lineMrpSnapshot(pricedLineMrp(round.priced[i]));
+    if (mrp !== undefined) item.mrp = mrp;
+  });
   // CH-6b: a command captured online is checked too (only a lenient one isn't).
   if (!round.lenient) assertWithinMrp(r, newItems, pricing);
 }

@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { SettingsSection } from '@ocopus/domain';
+import { normalizeFssaiNumber, type SettingsSection } from '@ocopus/domain';
 import {
   assertSettingsVersion,
   bumpSettingsVersions,
@@ -34,6 +34,7 @@ export function validateUpdate(
   prepareSections: (settings: Record<string, unknown>) => SettingsSection[],
 ): SettingsSection[] {
   assertExpectedVersionScope(dto, touchesIdentity);
+  fssaiUpdateOf(dto.fssaiNumber);
   if (dto.address) assertIndianPincode(dto.address);
   // A nested `settings` write gets the same checks and version bumps as
   // `PATCH …/settings` (BE-SET-06), without a version check of its own.
@@ -90,9 +91,49 @@ export async function prepareLogo(
  * nested settings write from older callers isn't identity.
  */
 export function isIdentityChange(dto: UpdateBusinessDto): boolean {
-  return [dto.name, dto.description, dto.address, dto.contact].some(
-    (field) => field !== undefined,
-  );
+  return [
+    dto.name,
+    dto.description,
+    dto.address,
+    dto.contact,
+    dto.fssaiNumber,
+  ].some((field) => field !== undefined);
+}
+
+/**
+ * CQ-16: the FSSAI number an update stores (`businessInfo.fssaiNumber`):
+ * 14 digits once spaces and dashes are removed, or null to clear it
+ * (`null`/`''`); undefined when the update doesn't touch it. The DTO checks
+ * the same for HTTP; this covers every other caller.
+ */
+export function fssaiUpdateOf(
+  value: string | null | undefined,
+): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value.trim() === '') return null;
+  const number = normalizeFssaiNumber(value);
+  if (!number) {
+    throw new BadRequestException(
+      'Enter the 14-digit FSSAI licence or registration number.',
+    );
+  }
+  return number;
+}
+
+/** CQ-16: `businessInfo` with the FSSAI number set or cleared, other keys kept. */
+export function withFssaiNumber(
+  businessInfo: unknown,
+  fssai: string | null,
+): Prisma.InputJsonValue {
+  const info =
+    businessInfo &&
+    typeof businessInfo === 'object' &&
+    !Array.isArray(businessInfo)
+      ? { ...(businessInfo as Record<string, unknown>) }
+      : {};
+  if (fssai) info.fssaiNumber = fssai;
+  else delete info.fssaiNumber;
+  return info as Prisma.InputJsonValue;
 }
 
 export function assertExpectedVersionScope(
@@ -101,7 +142,7 @@ export function assertExpectedVersionScope(
 ): void {
   if (dto.expectedVersion !== undefined && !touchesIdentity) {
     throw new BadRequestException(
-      'expectedVersion applies to identity fields (name, description, address, contact).',
+      'expectedVersion applies to identity fields (name, description, address, contact, fssaiNumber).',
     );
   }
 }

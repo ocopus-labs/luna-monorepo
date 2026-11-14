@@ -77,6 +77,8 @@ function thermalLine(
     ...lineTaxFields(line),
     ...lineDiscountFields(item),
     ...linePromotionFields(item),
+    // CQ-16: the MRP kept at the sale (the summary sends it only when above the price).
+    mrp: line?.mrp,
     modifiers: modifiersText(item),
   };
 }

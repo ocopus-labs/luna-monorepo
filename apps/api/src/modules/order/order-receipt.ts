@@ -19,6 +19,12 @@ import {
   type PaymentLike,
 } from 'src/lib/payments';
 import {
+  receiptCustomerOf,
+  type OrderReceiptCustomer,
+} from 'src/lib/orders/receipt-customer';
+import { mrpField, mrpOf } from 'src/lib/orders/receipt-mrp';
+import {
+  billFssaiNumber,
   defaultHsnFor,
   isAggregatorChannel,
   isOnAccountMethod,
@@ -35,9 +41,13 @@ import type { OrderDiscount, OrderItem, OrderPricing } from './interfaces';
  * Built only from stored server figures: the order's `pricing` and lines and
  * the payment rows. Nothing is recomputed from rates.
  *
- * No customer data is included (no name, phone, email or address), so the
- * same payload is safe to show a cashier and to print (PRD 03 POS-FR-74).
+ * CQ-16: the customer attached to the bill appears as their name and the
+ * last four digits of their phone only (what staff screens already show), so
+ * the same payload is still safe to show a cashier and to print (PRD 03
+ * POS-FR-74): never a whole phone, an email or an address.
  */
+
+export { receiptCustomerOf, type OrderReceiptCustomer };
 
 export interface OrderReceiptTaxLine {
   /** Tax component as the engine named it: CGST, SGST, IGST, VAT, … */
@@ -79,6 +89,11 @@ export interface OrderReceiptLine {
    * item's own rate.
    */
   taxRule?: string;
+  /**
+   * CQ-16: the per-unit MRP kept at the sale, when it is above what the line
+   * charged per unit (a tax-inclusive line). Absent otherwise.
+   */
+  mrp?: number;
 }
 
 /** QA-F1 (RCP-1): one GST rate on a tax invoice (CGST Rule 46). */
@@ -124,6 +139,11 @@ export interface OrderReceipt {
     address?: string;
     phone?: string;
     gstin?: string;
+    /**
+     * CQ-16: a food business's 14-digit FSSAI licence or registration
+     * number (FSSAI order of 8 June 2021). Absent for other businesses.
+     */
+    fssai?: string;
   };
   order: {
     id: string;
@@ -161,6 +181,8 @@ export interface OrderReceipt {
      * each line's own), as the caller looked them up; absent when none.
      */
     salespeople?: string[];
+    /** CQ-16: the customer attached to the bill; absent when none. */
+    customer?: OrderReceiptCustomer;
     currency: string;
     createdAt: Date | string;
     /** AG-03: the app and its order id (bill header); null on other orders. */
@@ -212,6 +234,12 @@ export interface OrderReceipt {
      * Empty otherwise.
      */
     gstSummary: OrderReceiptGstRate[];
+    /**
+     * CQ-16 (retail): what the bill saved against the MRPs kept at the sale
+     * (MRP × quantity − the line's charge, tax-inclusive lines only).
+     * Absent when nothing was saved.
+     */
+    youSaved?: number;
     total: number;
   };
   payments: OrderReceiptPayment[];
@@ -245,6 +273,8 @@ interface ReceiptOrderRow {
   taxRegime?: string | null;
   /** RX-31: the on-account due date (`@db.Date`). */
   dueDate?: Date | string | null;
+  /** CQ-16: the guest contact copy (sealed at rest; only name + last 4 read). */
+  customerInfo?: unknown;
   items: unknown;
   pricing: unknown;
   discountsApplied?: unknown;
@@ -371,6 +401,8 @@ export function buildOrderReceipt(
   /** RX-20: the salespeople's first names (`salespeopleOf` → users). */
   salespeople?: readonly string[],
 ): OrderReceipt {
+  const customer = receiptCustomerOf(order.customerInfo);
+  const fssai = billFssaiNumber(business);
   const pricing = (order.pricing ?? {}) as OrderPricing;
   const items = ((order.items ?? []) as OrderItem[]).filter(
     (i) => i.status !== 'cancelled',
@@ -411,6 +443,11 @@ export function buildOrderReceipt(
     (pricing.taxBreakdown?.items ?? []).map((t) => [t.itemId, t]),
   );
   const fallbackHsn = defaultHsnFor(business.type);
+  const pricesIncludeTax = pricing.taxContext?.pricesIncludeTax === true;
+  const mrps = new Map(items.map((i) => [i.id, mrpOf(i, pricesIncludeTax)]));
+  const youSaved = roundMoney(
+    [...mrps.values()].reduce((s, x) => s + x.saved, 0),
+  );
 
   const receiptPayments: OrderReceiptPayment[] = live.map((p) => {
     const r = (p.receipt ?? {}) as Record<string, unknown>;
@@ -455,6 +492,7 @@ export function buildOrderReceipt(
       }),
       ...(contact?.phone && { phone: contact.phone }),
       ...(registration.gstin && { gstin: registration.gstin }),
+      ...(fssai && { fssai }),
     },
     order: {
       id: order.id,
@@ -482,6 +520,7 @@ export function buildOrderReceipt(
         null,
       staffName: order.staffName ?? order.staff?.name ?? null,
       ...(salespeople?.length && { salespeople: [...salespeople] }),
+      ...(customer && { customer }),
       currency: order.currency,
       createdAt: order.createdAt,
       channel,
@@ -516,6 +555,7 @@ export function buildOrderReceipt(
             i.promotions[0].name,
           promotionAmount: linePromotionAmount(i),
         }),
+        ...mrpField(mrps.get(i.id)),
         ...(taxInvoice &&
           (() => {
             const t = lineTax.get(i.id);
@@ -559,6 +599,7 @@ export function buildOrderReceipt(
       taxNote: taxRegime === 'ecom_9_5' ? section95BillLine(channel) : null,
       taxInclusive: inclusiveTaxSummary(pricing),
       gstSummary: taxInvoice ? gstRateSummary(pricing) : [],
+      ...(youSaved > 0 && { youSaved }),
       total: roundMoney(Number(pricing.total) || 0),
     },
     payments: receiptPayments,

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { formatDateTime, type SalesReturn } from '@ocopus/client-core';
   import { QrCode } from '@ocopus/ui';
-  import { apiMoney } from './format';
+  import { apiMoney, shortCreditId } from './format';
+  import { creditNoteSettlement } from './slip';
 
   /**
    * The 80 mm return slip (ORD-4/5): the bill it came from, its GST credit
@@ -35,7 +36,13 @@
             : code === 'other'
               ? 'Other'
               : code;
-  const notes = $derived(r.refunds.map((x) => x.creditNoteNumber).filter((n): n is string => !!n));
+  // One credit note for the whole return, whatever the refund rows (one per tender).
+  const notes = $derived([
+    ...new Set(r.refunds.map((x) => x.creditNoteNumber).filter((n): n is string => !!n)),
+  ]);
+  // CQ-16 (V-18): an exchange credit is one "Return credit" line, not one per
+  // original tender; money back keeps a line per method.
+  const settlement = $derived(creditNoteSettlement(r.refunds, cur));
 </script>
 
 <!-- i18n-ignore-start -->
@@ -57,12 +64,28 @@
     <p class="text-xs text-muted-foreground">
       {formatDateTime(r.createdAt, { timeZone: timezone })}
     </p>
+    {#if r.customer}
+      <!-- CQ-16: the bill's customer, the last four phone digits only. -->
+      <p class="text-xs text-muted-foreground" data-slip-customer>
+        Customer: {r.customer.name}{r.customer.phoneLast4
+          ? `, Ph ******${r.customer.phoneLast4}`
+          : ''}
+      </p>
+    {/if}
   </header>
   <ul class="flex flex-col gap-1 border-y border-dashed py-2">
     {#each r.lines as l (l.id)}
-      <li class="flex justify-between gap-3">
-        <span>{l.quantity} × {l.name}</span>
-        <span class="tabular-nums">{apiMoney(l.totalValue, cur)}</span>
+      <li class="flex flex-col">
+        <div class="flex justify-between gap-3">
+          <span>{l.quantity} × {l.name}</span>
+          <span class="tabular-nums">{apiMoney(l.totalValue, cur)}</span>
+        </div>
+        {#if l.hsn}
+          <!-- CQ-16: the HSN/SAC as invoiced (CGST Rule 53: the credit note's goods). -->
+          <span class="text-xs text-muted-foreground tabular-nums" data-slip-hsn
+            >HSN {l.hsn} · GST {Number(l.taxRate)}%</span
+          >
+        {/if}
       </li>
     {/each}
   </ul>
@@ -78,12 +101,10 @@
     </p>
   </div>
   <ul class="flex flex-col gap-0.5 border-t border-dashed pt-2">
-    {#each r.refunds as x (x.refundId)}
-      <li class="flex justify-between gap-3">
+    {#each settlement as x (x.method)}
+      <li class="flex justify-between gap-3" data-slip-settlement>
         <span
-          >{x.method === 'exchange_credit'
-            ? 'As return credit'
-            : `Back by ${method(x.method)}`}</span
+          >{x.method === 'exchange_credit' ? 'Return credit' : `Back by ${method(x.method)}`}</span
         >
         <span class="tabular-nums">{apiMoney(x.amount, cur)}</span>
       </li>
@@ -93,7 +114,10 @@
     <div class="flex flex-col items-center gap-1 border-t border-dashed pt-3 text-center">
       <p class="font-semibold text-foreground">Return credit {apiMoney(r.creditBalance, cur)}</p>
       <QrCode value={r.id} label="Return credit" size={128} />
-      <p class="font-mono text-[0.6875rem] break-all text-foreground">{r.id}</p>
+      <!-- CQ-16 (V-18): the short credit number the sheet shows; the QR holds the full id. -->
+      <p class="font-mono text-xs text-foreground" data-slip-credit-no>
+        Credit no. {shortCreditId(r.id)}
+      </p>
       <p class="text-xs text-muted-foreground">
         Show this at the counter to pay for your exchange. Not exchangeable for cash.
       </p>

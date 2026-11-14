@@ -128,6 +128,36 @@ export function pricedLineMrp(line: {
 }
 
 /**
+ * CQ-16: the per-unit MRP a sold line keeps (`OrderItem.mrp`), so the bill
+ * can print "MRP" and "You saved" as at the sale, whatever the catalogue says
+ * later. Undefined when the line has no (or a non-positive) MRP.
+ */
+export function lineMrpSnapshot(
+  mrp: number | string | null | undefined,
+): number | undefined {
+  const n = Number(mrp ?? NaN);
+  if (mrp === "" || !(n > 0)) return undefined;
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : undefined;
+}
+
+/**
+ * CQ-16 (retail "You saved"): what a line saved against its MRP, per the
+ * bill: `mrp × quantity − the line's charged total` when the MRP is higher,
+ * else 0. Only a tax-inclusive line compares (the MRP includes tax; a
+ * tax-exclusive price doesn't), and only with an MRP kept at the sale.
+ */
+export function lineMrpSaving(line: {
+  mrp?: number | null;
+  quantity: number;
+  totalPrice: number;
+  taxInclusive: boolean;
+}): number {
+  if (!line.taxInclusive) return 0;
+  const saved = (line.mrp ?? 0) * line.quantity - line.totalPrice;
+  return saved > 0.004 ? Math.round(saved * 100) / 100 : 0;
+}
+
+/**
  * TAX-2: whether a per-unit selling price breaks the item's MRP. The MRP is
  * a ceiling ("no retail dealer … shall make any sale … at a price exceeding
  * the retail sale price", r.18(2)), so equal is fine and a paisa over is

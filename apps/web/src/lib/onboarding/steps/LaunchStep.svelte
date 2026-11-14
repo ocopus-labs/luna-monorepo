@@ -16,7 +16,7 @@
   import { billingDate } from '$lib/billing/copy';
   import { Alert, Badge, Button, Skeleton } from '@ocopus/ui';
   import { tenantBase } from '$lib/tenant/paths';
-  import { verticalOf } from '@ocopus/domain/browser';
+  import { printsFssai, verticalOf } from '@ocopus/domain/browser';
   import { browserStaffClient } from '$lib/session/staff';
   import HoursSheet from '../HoursSheet.svelte';
   import PalettePicker from '../PalettePicker.svelte';
@@ -160,6 +160,9 @@
     'col-span-2 -my-1 inline-flex min-h-11 items-center gap-1 justify-self-start text-sm font-medium text-primary underline-offset-4 hover:underline sm:col-span-1 sm:justify-self-end';
   // A link with no state until the API returns `serviceCharge` (BE-05).
   const serviceCharge = $derived(serviceChargeReadiness(business.serviceCharge));
+  // CQ-16: FSSAI order of 8 June 2021, on every food bill. A reminder, never a block.
+  const fssaiNeeded = $derived(printsFssai(business.type));
+  const fssaiSaved = $derived(business.fssaiNumber !== '');
 
   const optional = $derived(
     (['catalog', 'tables', 'payment'] as const)
@@ -345,6 +348,25 @@
           <Icon name="arrow-up-right" class="size-4" />
         </a>
       </li>
+      {#if fssaiNeeded}
+        <li class={rowClass} data-testid="launch-fssai">
+          <div class="flex min-w-0 flex-col">
+            <span class="text-sm font-medium text-foreground">{m.onboarding_fssai_title()}</span>
+            <span class="text-sm text-muted-foreground">
+              {fssaiSaved ? m.onboarding_fssai_saved() : m.onboarding_fssai_missing()}
+            </span>
+          </div>
+          <div class="justify-self-end">
+            <Badge tone={fssaiSaved ? 'success' : 'warning'}>
+              {fssaiSaved ? m.onboarding_ready() : m.onboarding_needs_attention()}
+            </Badge>
+          </div>
+          <a href="{base}/settings#identity" class={actionClass}>
+            {m.onboarding_fssai_action()}
+            <Icon name="arrow-up-right" class="size-4" />
+          </a>
+        </li>
+      {/if}
     </ul>
   </section>
 

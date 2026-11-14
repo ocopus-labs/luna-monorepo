@@ -49,7 +49,7 @@ const biz = (businessId: string) => ({ params: { path: { businessId } } });
 
 export type IdentityInput = Pick<
   Schema<'UpdateBusinessDto'>,
-  'name' | 'description' | 'address' | 'contact' | 'expectedVersion'
+  'name' | 'description' | 'address' | 'contact' | 'expectedVersion' | 'fssaiNumber'
 >;
 export type BusinessSettingsPatch = Schema<'UpdateBusinessSettingsDto'>;
 export type TaxSettingsPatch = Schema<'UpdateTaxSettingsDto'>;

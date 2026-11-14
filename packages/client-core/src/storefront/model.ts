@@ -1026,6 +1026,8 @@ export interface TrackedReceipt {
     readonly logo: string | null;
     readonly legalName: string | null;
     readonly gstin: string | null;
+    /** CQ-16: a food business's FSSAI number (on every food bill); null otherwise. */
+    readonly fssai: string | null;
     readonly address: string | null;
     readonly phone: string | null;
     readonly palette: string;
@@ -1079,6 +1081,22 @@ export interface TrackedReceipt {
   readonly storefront: Pick<PublicStorefront, 'theme' | 'languages'>;
 }
 
+/** The seller block of a tracked receipt (CQ-16: with the FSSAI number). */
+function trackedBusinessOf(b: Record<string, unknown>): TrackedReceipt['business'] {
+  return {
+    name: str(b.name),
+    slug: str(b.slug),
+    logo: strOrNull(b.logo),
+    legalName: strOrNull(b.legalName),
+    gstin: strOrNull(b.gstin),
+    fssai: strOrNull(b.fssai),
+    address: strOrNull(b.address),
+    phone: strOrNull(b.phone),
+    palette: str(b.palette, DEFAULT_BUSINESS_PALETTE),
+    timezone: str(b.timezone) || 'Asia/Kolkata',
+  };
+}
+
 export function parseTrackedReceipt(raw: unknown): TrackedReceipt {
   const r = obj(raw);
   const b = obj(r.business);
@@ -1087,19 +1105,10 @@ export function parseTrackedReceipt(raw: unknown): TrackedReceipt {
   const t = obj(r.totals);
   const inv = o.invoice ? obj(o.invoice) : null;
   const strings = (v: unknown) => arr(v).filter((x): x is string => typeof x === 'string' && !!x);
-  const palette = str(b.palette, DEFAULT_BUSINESS_PALETTE);
+  const business = trackedBusinessOf(b);
+  const palette = business.palette;
   return {
-    business: {
-      name: str(b.name),
-      slug: str(b.slug),
-      logo: strOrNull(b.logo),
-      legalName: strOrNull(b.legalName),
-      gstin: strOrNull(b.gstin),
-      address: strOrNull(b.address),
-      phone: strOrNull(b.phone),
-      palette,
-      timezone: str(b.timezone) || 'Asia/Kolkata',
-    },
+    business,
     order: {
       orderNumber: str(o.orderNumber),
       callNumber: str(o.callNumber) || str(o.orderNumber).slice(-4),

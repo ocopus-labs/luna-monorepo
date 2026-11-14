@@ -157,7 +157,7 @@ function followingFinancialYear(label: string): string {
 
 // ── Launch essentials ───────────────────────────────────────────────────
 
-export type EssentialId = 'gateway' | 'tax' | 'hours' | 'serviceCharge' | 'onlineStore';
+export type EssentialId = 'gateway' | 'tax' | 'hours' | 'serviceCharge' | 'onlineStore' | 'fssai';
 
 export interface Essential {
   readonly id: EssentialId;
@@ -177,6 +177,11 @@ export interface EssentialsInput {
   readonly serviceCharge?: number | null;
   /** `undefined` = the store feature is off or the caller can't see it. */
   readonly onlineStoreEnabled?: boolean;
+  /**
+   * CQ-16: the FSSAI number saved ('' = none). `undefined` = not a food
+   * business (or the caller can't see it): the essential is left out.
+   */
+  readonly fssaiNumber?: string;
 }
 
 /**
@@ -184,6 +189,23 @@ export interface EssentialsInput {
  * never stored. An essential the caller can't see (input `undefined`) is left
  * out of M.
  */
+/**
+ * CQ-16: FSSAI order of 8 June 2021, the number on every food bill. A
+ * reminder, never a block on selling.
+ */
+function fssaiEssential(fssaiNumber: string | undefined): Essential[] {
+  if (fssaiNumber === undefined) return [];
+  const saved = fssaiNumber !== '';
+  return [
+    {
+      id: 'fssai',
+      label: 'FSSAI licence',
+      ready: saved,
+      detail: saved ? `Printed on bills (${fssaiNumber})` : 'Not on your bills yet',
+    },
+  ];
+}
+
 export function launchEssentials(input: EssentialsInput): Essential[] {
   const out: Essential[] = [];
   if (input.readiness !== undefined && input.readiness !== null) {
@@ -234,6 +256,7 @@ export function launchEssentials(input: EssentialsInput): Essential[] {
             : `${formatRate(input.serviceCharge)} on dine-in bills`,
     });
   }
+  out.push(...fssaiEssential(input.fssaiNumber));
   if (input.onlineStoreEnabled !== undefined) {
     out.push({
       id: 'onlineStore',

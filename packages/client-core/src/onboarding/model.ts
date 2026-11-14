@@ -8,6 +8,7 @@
 
 import type { Schema } from '@ocopus/contract';
 import {
+  fssaiNumberOf,
   FEATURE_TIERS,
   resolveBusinessPalette,
   type BusinessPalette,
@@ -55,6 +56,8 @@ export interface BusinessRecord {
   /** RX-08: `store` or `warehouse`; an older payload without it is a store. */
   readonly businessKind: BusinessKind;
   readonly subType: string | null;
+  /** CQ-16: the 14-digit FSSAI number (`businessInfo.fssaiNumber`); '' when none. */
+  readonly fssaiNumber: string;
   readonly status: string;
   readonly logo: string | null;
   readonly description: string | null;
@@ -228,6 +231,7 @@ export function parseBusinessRecord(raw: unknown): BusinessRecord {
     type: str(b.type, 'restaurant'),
     businessKind: businessKindOf(b.businessKind),
     subType: strOrNull(info.subType),
+    fssaiNumber: fssaiNumberOf(info) ?? '',
     status: str(b.status, 'active'),
     logo: strOrNull(b.logo),
     description: strOrNull(b.description),

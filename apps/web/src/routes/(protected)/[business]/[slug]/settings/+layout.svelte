@@ -1,5 +1,6 @@
 <script lang="ts">
   import { launchEssentials, type Essential } from '@ocopus/client-core';
+  import { printsFssai } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
   import { Button, Icon, PageEmpty, PageHeader, Sheet } from '@ocopus/ui';
   import { goto, pushState } from '$app/navigation';
@@ -66,6 +67,8 @@
       onlineStoreEnabled: access.sections['online-ordering'].read
         ? store?.data?.enabled
         : undefined,
+      // CQ-16: food businesses print their FSSAI number on every bill.
+      fssaiNumber: printsFssai(business.data.type) ? business.data.fssaiNumber : undefined,
     });
   });
   const ESSENTIAL_SECTION: Record<Essential['id'], SettingsSectionId> = {
@@ -74,6 +77,7 @@
     hours: 'hours',
     serviceCharge: 'tax',
     onlineStore: 'online-ordering',
+    fssai: 'general',
   };
   const marks = $derived.by(() => {
     const out: Partial<Record<SettingsSectionId, 'ready' | 'attention'>> = {};

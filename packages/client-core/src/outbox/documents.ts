@@ -118,6 +118,8 @@ export function localKot(order: LocalOrder, opts: LocalKotOptions): PosKot | nul
 
 export interface ProvisionalBillOptions {
   readonly businessName: string;
+  /** CQ-16: a food business's FSSAI number (on every bill, provisional too). */
+  readonly fssai?: string | null;
   readonly staffName?: string | null;
   /** ISO time printed on the bill. */
   readonly printedAt: string;
@@ -158,6 +160,11 @@ export function provisionalBillNote(trackingUrl?: string | null): string {
     : 'Not a tax invoice. Your tax invoice will be available at the counter.';
 }
 
+/** CQ-16: a food business's FSSAI number, on the provisional bill too. */
+function fssaiOf(opts: ProvisionalBillOptions): { fssai?: string } {
+  return opts.fssai ? { fssai: opts.fssai } : {};
+}
+
 export function provisionalBillData(order: LocalOrder, opts: ProvisionalBillOptions): ReceiptData {
   const p = order.pricing;
   const items = order.items.filter(active);
@@ -183,6 +190,7 @@ export function provisionalBillData(order: LocalOrder, opts: ProvisionalBillOpti
   const reference = order.localRef ?? order.orderNumber ?? order.id.slice(0, 8);
   return {
     businessName: opts.businessName,
+    ...fssaiOf(opts),
     receiptNumber: reference,
     ...(order.tableNumber && { tableName: order.tableNumber }),
     ...(opts.staffName && { captainName: opts.staffName }),

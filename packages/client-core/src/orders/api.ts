@@ -82,6 +82,13 @@ export const ordersKeys = {
   counts: (businessId: string) => ['biz', businessId, 'orders', 'counts'] as const,
   order: (businessId: string, orderId: string) =>
     ['biz', businessId, 'orders', 'one', orderId] as const,
+  /**
+   * CQ-16 (R-6): the order's receipt (`GET …/orders/:id/receipt`). Refreshed
+   * with the order: a receipt read after the first share of a split bill
+   * must not be what Print sends once the bill is fully paid.
+   */
+  receipt: (businessId: string, orderId: string) =>
+    ['biz', businessId, 'orders', 'receipt', orderId] as const,
   payments: (businessId: string, orderId: string) =>
     ['biz', businessId, 'orders', 'payments', orderId] as const,
   refunds: (businessId: string, paymentId: string) =>
