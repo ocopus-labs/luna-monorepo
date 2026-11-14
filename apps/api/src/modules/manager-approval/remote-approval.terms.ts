@@ -26,30 +26,36 @@ export interface RequestColumns {
   maxAmount: number | null;
 }
 
+type AuditedRequest = Pick<
+  RequestRow,
+  'action' | 'discountType' | 'discountValue' | 'orderId'
+> & {
+  itemId?: string | null;
+  approvedQuantity?: number | null;
+};
+
+/** A discount's audit terms: its type and value. */
+const discountAuditTerms = (row: AuditedRequest) => ({
+  discountType: row.discountType,
+  discountValue: Number(row.discountValue),
+});
+
+/** An order action's audit terms: its line and units, when it names them. */
+const actionAuditTerms = (row: AuditedRequest) => ({
+  ...(row.itemId && { itemId: row.itemId }),
+  ...(row.approvedQuantity && { quantity: row.approvedQuantity }),
+});
+
 /**
  * The audit details of a request (ids, enums and the discount; never a
  * name): a discount names its type and value, an order action (CQ-11) its
  * action, line and units.
  */
 export function requestAuditDetails(
-  row: Pick<
-    RequestRow,
-    'action' | 'discountType' | 'discountValue' | 'orderId'
-  > & {
-    itemId?: string | null;
-    approvedQuantity?: number | null;
-  },
+  row: AuditedRequest,
 ): Record<string, unknown> {
   const terms =
-    row.action === 'discount'
-      ? {
-          discountType: row.discountType,
-          discountValue: Number(row.discountValue),
-        }
-      : {
-          ...(row.itemId && { itemId: row.itemId }),
-          ...(row.approvedQuantity && { quantity: row.approvedQuantity }),
-        };
+    row.action === 'discount' ? discountAuditTerms(row) : actionAuditTerms(row);
   return {
     action: row.action,
     ...terms,
