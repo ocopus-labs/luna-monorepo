@@ -133,25 +133,25 @@ function wholeBillExtras(r: PosReceipt): Pick<ReceiptData, 'einvoice' | 'ewayBil
 }
 
 /**
- * CQ-16: a food business's FSSAI number (on every bill, a share too) and
- * the customer's name with the last four phone digits.
+ * CQ-16: a food business's FSSAI number (on every bill, a share too), the
+ * customer's name with the last four phone digits, and (retail) what the
+ * MRPs saved.
  */
-function billParties(r: PosReceipt): Pick<ReceiptData, 'fssai' | 'customer'> {
+function billExtras(
+  r: PosReceipt,
+  m: (v: bigint) => number,
+): Pick<ReceiptData, 'fssai' | 'customer' | 'youSaved'> {
   const c = r.customer;
   return {
     ...(r.business.fssai && { fssai: r.business.fssai }),
     ...(c && { customer: { name: c.name, ...(c.phoneLast4 && { phoneLast4: c.phoneLast4 }) } }),
+    ...(r.youSavedMinor && { youSaved: m(r.youSavedMinor) }),
   };
 }
 
 /** CQ-16: the line's MRP kept at the sale. */
 function lineMrp(l: PosReceipt['lines'][number], m: (v: bigint) => number): { mrp?: number } {
   return l.mrpMinor ? { mrp: m(l.mrpMinor) } : {};
-}
-
-/** CQ-16 (retail): what the MRPs saved. */
-function savedOf(r: PosReceipt, m: (v: bigint) => number): { youSaved?: number } {
-  return r.youSavedMinor ? { youSaved: m(r.youSavedMinor) } : {};
 }
 
 export function receiptDataFromPosReceipt(
@@ -183,7 +183,7 @@ export function receiptDataFromPosReceipt(
     ...(r.business.address && { businessAddress: r.business.address }),
     ...(r.business.phone && { businessPhone: r.business.phone }),
     ...(r.business.gstin && { gstin: r.business.gstin }),
-    ...billParties(r),
+    ...billExtras(r, m),
     ...(documentTitle && { documentTitle }),
     ...(taxInvoice &&
       r.gstSummary?.length && {
@@ -262,7 +262,6 @@ export function receiptDataFromPosReceipt(
     ...(r.dueDate && !r.splitOf && { dueDate: receiptDueDate(r.dueDate) }),
     ...(change > 0n && { change: m(change) }),
     ...(r.tipsMinor > 0n && { tips: m(r.tipsMinor) }),
-    ...savedOf(r, m),
     ...(r.balanceDueMinor > 0n && { balanceDue: m(r.balanceDueMinor) }),
     // RX-24: the IRP's IRN and signed QR, on the whole bill only (a split
     // share's receipt is not the tax invoice).

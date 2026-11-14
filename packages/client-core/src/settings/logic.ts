@@ -193,14 +193,17 @@ export interface EssentialsInput {
  * CQ-16: FSSAI order of 8 June 2021, the number on every food bill. A
  * reminder, never a block on selling.
  */
-function fssaiEssential(fssaiNumber: string): Essential {
+function fssaiEssential(fssaiNumber: string | undefined): Essential[] {
+  if (fssaiNumber === undefined) return [];
   const saved = fssaiNumber !== '';
-  return {
-    id: 'fssai',
-    label: 'FSSAI licence',
-    ready: saved,
-    detail: saved ? `Printed on bills (${fssaiNumber})` : 'Not on your bills yet',
-  };
+  return [
+    {
+      id: 'fssai',
+      label: 'FSSAI licence',
+      ready: saved,
+      detail: saved ? `Printed on bills (${fssaiNumber})` : 'Not on your bills yet',
+    },
+  ];
 }
 
 export function launchEssentials(input: EssentialsInput): Essential[] {
@@ -253,7 +256,7 @@ export function launchEssentials(input: EssentialsInput): Essential[] {
             : `${formatRate(input.serviceCharge)} on dine-in bills`,
     });
   }
-  if (input.fssaiNumber !== undefined) out.push(fssaiEssential(input.fssaiNumber));
+  out.push(...fssaiEssential(input.fssaiNumber));
   if (input.onlineStoreEnabled !== undefined) {
     out.push({
       id: 'onlineStore',

@@ -535,11 +535,7 @@ export class ReturnsService {
     const reason = dto.reason?.trim()
       ? scrubContactDetails(dto.reason.trim(), 500)
       : undefined;
-    let outcome: {
-      row: PresentableReturn;
-      refunds: ReturnRefundOutcome;
-      doc: ReturnOrderDocument;
-    };
+    let outcome: CreatedReturn;
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
         // The order lock serialises every return, refund and payment on the
@@ -716,6 +712,14 @@ export class ReturnsService {
       outcome.row.orderId,
       outcome.refunds,
     );
+    return ReturnsService.createdAnswer(outcome, drawerWarning);
+  }
+
+  /** The answer to a new return: the credit note (CQ-16 with its document fields) and warnings. */
+  private static createdAnswer(
+    outcome: CreatedReturn,
+    drawerWarning: Awaited<ReturnType<ReturnRefunds['afterReturn']>>,
+  ): CreateReturnResponseDto {
     return {
       salesReturn: ReturnsService.withDocument(
         ReturnsService.present(outcome.row, outcome.refunds.refunds),
@@ -1100,6 +1104,13 @@ interface RefundRecordView {
   method: string;
   creditNoteNumber: string | null;
   creditNoteFinancialYear: string | null;
+}
+
+/** A return just written, its refunds and (CQ-16) its bill's document fields. */
+interface CreatedReturn {
+  row: PresentableReturn;
+  refunds: ReturnRefundOutcome;
+  doc: ReturnOrderDocument;
 }
 
 /** CQ-16: what a credit note prints from its bill. */
