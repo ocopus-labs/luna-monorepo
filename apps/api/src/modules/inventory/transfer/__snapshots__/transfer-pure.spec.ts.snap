@@ -404,6 +404,12 @@ exports[`transfer documents (RX-09) CQ-24: totals the pieces per unit and leaves
                   "text": "2400.00",
                 },
               ],
+              "margin": [
+                0,
+                0,
+                0,
+                4,
+              ],
             },
           ],
           "width": 260,

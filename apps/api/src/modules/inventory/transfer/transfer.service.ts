@@ -35,12 +35,7 @@ import { readPricingMenu } from 'src/modules/catalog';
 import { issueGstNoteNumberInTx } from 'src/modules/tax';
 import { TenantContext } from 'src/lib/tenant';
 import { enqueueAccounting } from 'src/lib/accounting';
-import {
-  businessFeatureGranted,
-  franchiseCoverageRefusal,
-  loadGuestFeatureState,
-  outletCoverage,
-} from 'src/lib/billing';
+import { franchiseCoverageRefusal, outletCoverage } from 'src/lib/billing';
 import { dec, roundQty, ZERO, type Decimal } from 'src/lib/inventory';
 import { emitCatalogStockState } from 'src/lib/events/inventory.events';
 import {
@@ -366,7 +361,6 @@ export class TransferService {
     actingId: string,
     outlets: ReadonlyMap<string, Outlet>,
     canSeeCost: boolean,
-    onHand?: ReadonlyMap<string, Prisma.Decimal>,
   ): StockTransferDto {
     const side: StockTransferSide =
       row.businessId === actingId ? 'source' : 'destination';
@@ -387,7 +381,7 @@ export class TransferService {
       variantId: l.variantId,
       fromItemId: side === 'source' ? l.fromItemId : null,
       toItemId: side === 'destination' ? l.toItemId : null,
-      onHand: fixed3(onHand?.get(l.fromItemId) ?? null),
+      onHand: null,
       qtyRequested: l.qtyRequestedBase.toFixed(3),
       qtySent: fixed3(l.qtySentBase),
       qtyReceived: l.qtyReceivedBase.toFixed(3),
@@ -528,13 +522,20 @@ export class TransferService {
       row.businessId,
       row.toBusinessId,
     ]);
-    return TransferService.view(
+    const dto = TransferService.view(
       row,
       businessId,
       outlets,
       canSeeStockCost(role),
-      await this.sourceOnHand(businessId, row),
     );
+    const onHand = await this.sourceOnHand(businessId, row);
+    if (onHand) {
+      const itemOf = new Map(row.lines.map((l) => [l.id, l.fromItemId]));
+      for (const l of dto.lines) {
+        l.onHand = fixed3(onHand.get(itemOf.get(l.id) ?? '') ?? null);
+      }
+    }
+    return dto;
   }
 
   /**
@@ -621,29 +622,18 @@ export class TransferService {
     );
     if (!acting) throw new NotFoundException('Business not found');
     const siblings = await this.siblings(acting, { includeInactive: true });
-    const partners: Outlet[] = [];
-    const blocked: TransferPartnersResponseDto['blocked'] = [];
-    const block = (o: Outlet, reason: TransferPartnerBlock) =>
-      blocked.push({
-        id: o.id,
-        name: o.name,
-        kind: o.kind,
-        reason,
-        fixHere: reason === 'needs_gstin' ? !acting.gstin : false,
-      });
-    for (const o of siblings) {
-      const refusal = transferPartnerRefusal(acting, o);
-      if (!refusal) partners.push(o);
-      else if (refusal === 'needs_gstin' || refusal === 'inactive') {
-        block(o, refusal);
-      } else if (refusal === 'needs_sale' && o.ownerId === acting.ownerId) {
-        block(o, 'needs_sale');
-      }
-    }
+    const partners = siblings.filter((o) => !transferPartnerRefusal(acting, o));
     const usable = await this.partnerUsability(partners);
+    const blockedRow = (o: Outlet, reason: TransferPartnerBlock) => ({
+      id: o.id,
+      name: o.name,
+      kind: o.kind,
+      reason,
+      fixHere: reason === 'needs_gstin' && !acting.gstin,
+    });
     return {
       partners: partners
-        .filter((o) => !usable.get(o.id))
+        .filter((o) => !usable.has(o.id))
         .map((o) => ({
           id: o.id,
           name: o.name,
@@ -651,12 +641,13 @@ export class TransferService {
           document: transferDocumentKind(acting, o),
         })),
       blocked: [
-        ...blocked,
+        ...siblings.flatMap((o) => {
+          const reason = listedRefusal(acting, o);
+          return reason ? [blockedRow(o, reason)] : [];
+        }),
         ...partners.flatMap((o) => {
           const reason = usable.get(o.id);
-          return reason
-            ? [{ id: o.id, name: o.name, kind: o.kind, reason, fixHere: false }]
-            : [];
+          return reason ? [blockedRow(o, reason)] : [];
         }),
       ],
     };
@@ -665,7 +656,7 @@ export class TransferService {
   /**
    * Why each partner can't move stock yet beyond the partner rule: not on
    * Enterprise franchise coverage (`assertCovered` refuses it), or the
-   * `stock-transfers` feature off there (it couldn't open the transfer to
+   * `stock-transfers` toggle off there (it couldn't open the transfer to
    * receive it). Cross-tenant reads of plan state only.
    */
   private async partnerUsability(
@@ -683,14 +674,18 @@ export class TransferService {
         if (!ok) out.set(o.id, 'uncovered');
         return ok;
       });
-      const states = await Promise.all(
-        covered.map((o) => loadGuestFeatureState(null, this.prisma, o.id)),
-      );
-      covered.forEach((o, i) => {
-        if (!businessFeatureGranted(states[i], 'stock-transfers')) {
-          out.set(o.id, 'feature_off');
+      // The plan side is the coverage above (RX-36); here only the toggle.
+      const toggles = covered.length
+        ? await this.prisma.business.findMany({
+            where: { id: { in: covered.map((o) => o.id) } },
+            select: { id: true, enabledFeatures: true },
+          })
+        : [];
+      for (const t of toggles) {
+        if (!(t.enabledFeatures ?? []).includes('stock-transfers')) {
+          out.set(t.id, 'feature_off');
         }
-      });
+      }
     });
     return out;
   }
@@ -978,10 +973,7 @@ export class TransferService {
     // CQ-24: asking for stock names this outlet's own catalog products; the
     // sender may not carry them (a local item), so each is also known here
     // by SKU, read in this outlet's own scope before the sender's read.
-    const asked =
-      sourceId === businessId
-        ? null
-        : await this.askedProducts(businessId, dto);
+    const asked = await this.askedProducts(businessId, sourceId, dto);
     const lines = await this.asSource(businessId, sourceId, () =>
       // RX-39: only the source links its own brand variants (a destination
       // asking never writes rows into the partner outlet).
@@ -1116,9 +1108,11 @@ export class TransferService {
    */
   private async askedProducts(
     businessId: string,
+    sourceId: string,
     dto: CreateTransferDto,
-  ): Promise<Map<number, { name: string; sku: string | null }>> {
-    const out = new Map<number, { name: string; sku: string | null }>();
+  ): Promise<Map<number, AskedProduct> | null> {
+    if (businessId === sourceId) return null;
+    const out = new Map<number, AskedProduct>();
     const refs = dto.lines.flatMap((l, index) =>
       l.catalogItemId
         ? [{ index, itemId: l.catalogItemId, variantId: l.variantId ?? null }]
@@ -1161,17 +1155,12 @@ export class TransferService {
     const skuOf = new Map(stock.map((i) => [i.id, i.sku]));
     for (const r of refs) {
       const cat = items.get(r.itemId);
-      if (!cat) continue;
-      const variant = r.variantId
-        ? (cat.variants ?? []).find((v) => v.id === r.variantId)
-        : undefined;
       const linked = linkOf(r);
-      out.set(r.index, {
-        name: variant
-          ? `${cat.name} · ${variantLabel(cat, variant)}`
-          : cat.name,
-        sku: (linked && skuOf.get(linked)) || variant?.sku || cat.sku || null,
-      });
+      if (cat)
+        out.set(
+          r.index,
+          askedProduct(cat, r.variantId, linked && skuOf.get(linked)),
+        );
     }
     return out;
   }
@@ -1377,14 +1366,7 @@ export class TransferService {
     asked: ReadonlyMap<number, { name: string; sku: string | null }>,
     sourceName: string,
   ): Promise<Map<number, string>> {
-    const skus = [
-      ...new Set(
-        indexes.flatMap((i) => {
-          const sku = asked.get(i)?.sku?.trim();
-          return sku ? [sku] : [];
-        }),
-      ),
-    ];
+    const skus = askedSkus(indexes, asked);
     const items = skus.length
       ? await this.prisma.inventoryItem.findMany({
           where: {
@@ -1398,23 +1380,12 @@ export class TransferService {
           orderBy: { id: 'asc' },
         })
       : [];
-    const bySku = new Map<string, string>();
-    for (const i of items) {
-      const key = i.sku.trim().toLowerCase();
-      if (!bySku.has(key)) bySku.set(key, i.id);
-    }
+    const bySku = firstBySku(items);
     const out = new Map<number, string>();
     for (const index of indexes) {
       const a = asked.get(index);
-      const id = a?.sku ? bySku.get(a.sku.trim().toLowerCase()) : undefined;
-      if (!id) {
-        throw sourceHasNoItem(
-          index,
-          a?.name ?? 'This product',
-          a?.sku ?? null,
-          sourceName,
-        );
-      }
+      const id = bySku.get((a?.sku ?? '').trim().toLowerCase());
+      if (!id) throw sourceHasNoItem(index, a, sourceName);
       out.set(index, id);
     }
     return out;
@@ -1879,9 +1850,7 @@ export class TransferService {
                 }
               : { challanNumber: document.number }),
             toBusinessId: head.toBusinessId,
-            ...(createAtDestination.length && {
-              createAtDestination: createAtDestination.map((l) => l.lineId),
-            }),
+            ...linesAudit('createAtDestination', createAtDestination),
             lines: movements.length,
           },
         );
@@ -1920,7 +1889,7 @@ export class TransferService {
       close: !!dto.close,
       note: dto.note ?? null,
       // CQ-24: only when set, so earlier receipts keep their fingerprint.
-      ...(dto.createMissing && { createMissing: true }),
+      ...flagWhenSet('createMissing', dto.createMissing),
     });
     const prior = await this.prisma.stockTransferReceipt.findFirst({
       where: { businessId, idempotencyKey: dto.idempotencyKey },
@@ -2268,13 +2237,14 @@ export class TransferService {
           fromBusinessId: fresh.businessId,
           receipt: receiptCount,
           closes,
-          ...(create.length && {
-            createdItems: create.map((c) => ({
+          ...linesAudit(
+            'createdItems',
+            create.map((c) => ({
               lineId: c.lineId,
               inventoryItemId: c.id,
               sku: c.sku,
             })),
-          }),
+          ),
           ...(closes && {
             valueShort: totals.short.toFixed(2),
             valueExcess: totals.excess.toFixed(2),
@@ -3179,10 +3149,11 @@ function assertDispatchable(
  */
 function sourceHasNoItem(
   index: number,
-  item: string,
-  sku: string | null,
+  asked: AskedProduct | undefined,
   outlet: string,
 ): UnprocessableEntityException {
+  const item = asked?.name ?? 'This product';
+  const sku = asked?.sku ?? null;
   return new UnprocessableEntityException({
     code: 'TRANSFER_SOURCE_NO_ITEM',
     message: `${outlet} has no stock item for ${item}${sku ? ` (SKU ${sku})` : ''}. Ask them to add it, or ask another outlet.`,
@@ -3210,4 +3181,82 @@ function carriesProduct(
   if (!ref.variantId) return true;
   const variants = (item.variants ?? []) as Array<{ id: string }>;
   return variants.some((v) => v.id === ref.variantId);
+}
+
+/**
+ * CQ-24: the partner-rule refusals `partnersOf` lists (with why), or null:
+ * another GSTIN gap, an inactive outlet, or a sale to the owner's own other
+ * entity. Another owner's outlet (a franchisee) is never named.
+ */
+function listedRefusal(
+  acting: TransferPartyFacts,
+  other: TransferPartyFacts,
+): TransferPartnerBlock | null {
+  const refusal = transferPartnerRefusal(acting, other);
+  if (refusal === 'needs_gstin' || refusal === 'inactive') return refusal;
+  return refusal === 'needs_sale' && other.ownerId === acting.ownerId
+    ? 'needs_sale'
+    : null;
+}
+
+/** CQ-24: an asked product as the asker knows it (name, SKU). */
+interface AskedProduct {
+  name: string;
+  sku: string | null;
+}
+
+/** Its name and SKU: the linked stock item's SKU, else the variant's, else the item's. */
+function askedProduct(
+  cat: TransferCatalogItem & { sku?: string | null },
+  variantId: string | null,
+  stockSku: string | null | undefined,
+): AskedProduct {
+  const variant = variantId
+    ? (cat.variants ?? []).find((v) => v.id === variantId)
+    : undefined;
+  return {
+    name: variant ? `${cat.name} · ${variantLabel(cat, variant)}` : cat.name,
+    sku: stockSku || variant?.sku || cat.sku || null,
+  };
+}
+
+/** The asked lines' SKUs, trimmed and distinct. */
+function askedSkus(
+  indexes: readonly number[],
+  asked: ReadonlyMap<number, AskedProduct>,
+): string[] {
+  const skus = indexes.map((i) => asked.get(i)?.sku?.trim() ?? '');
+  return [...new Set(skus.filter(Boolean))];
+}
+
+/** The first stock item per SKU (case-insensitive); '' never matches. */
+function firstBySku(
+  items: ReadonlyArray<{ id: string; sku: string }>,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const i of items) {
+    const key = i.sku.trim().toLowerCase();
+    if (key && !out.has(key)) out.set(key, i.id);
+  }
+  return out;
+}
+
+/** An audit field for a list, only when it has entries (ids only). */
+function linesAudit<T extends { lineId: string }>(
+  key: string,
+  rows: readonly T[],
+): Record<string, unknown> {
+  if (!rows.length) return {};
+  return {
+    [key]:
+      key === 'createAtDestination' ? rows.map((r) => r.lineId) : [...rows],
+  };
+}
+
+/** `{ [key]: true }` only when set (a fingerprint that predates the flag stays). */
+function flagWhenSet(
+  key: string,
+  on: boolean | undefined,
+): Record<string, true> {
+  return on ? { [key]: true } : {};
 }

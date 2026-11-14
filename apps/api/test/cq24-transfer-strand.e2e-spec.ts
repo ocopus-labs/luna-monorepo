@@ -137,7 +137,10 @@ d('CQ-24: a non-brand kurta to a store that lacks it (pos_test)', () => {
     await prisma.$disconnect();
   });
 
-  it('refuses to strand it, sends on confirmation, and the store creates the item on receipt', async () => {
+  let id = '';
+  let lineId = '';
+
+  it('1. create warns; dispatch refuses naming the line and nothing leaves', async () => {
     const created = await transfers.create(
       wh,
       {
@@ -148,14 +151,19 @@ d('CQ-24: a non-brand kurta to a store that lacks it (pos_test)', () => {
       },
       manager(ownerId),
     );
-    const id = created.transfer.id;
-    const lineId = created.transfer.lines[0].id;
+    id = created.transfer.id;
+    lineId = created.transfer.lines[0].id;
     expect(created.unplaceable).toEqual([
       { lineId, name: 'Cotton kurta · M / White', sku, reason: 'missing' },
     ]);
 
     await expect(
-      transfers.dispatch(wh, id, { idempotencyKey: `d-${run}` }, manager(ownerId)),
+      transfers.dispatch(
+        wh,
+        id,
+        { idempotencyKey: `d-${run}` },
+        manager(ownerId),
+      ),
     ).rejects.toMatchObject({
       response: {
         code: 'TRANSFER_DEST_UNPLACEABLE',
@@ -167,7 +175,9 @@ d('CQ-24: a non-brand kurta to a store that lacks it (pos_test)', () => {
       select: { stockBase: true },
     });
     expect(untouched.stockBase.toFixed(3)).toBe('10.000');
+  });
 
+  it('2. the sender confirms; the receiver is offered to create the item here', async () => {
     const sent = await transfers.dispatch(
       wh,
       id,
@@ -189,7 +199,9 @@ d('CQ-24: a non-brand kurta to a store that lacks it (pos_test)', () => {
         details: { canCreate: true },
       },
     });
+  });
 
+  it('3. receiving with createMissing makes one item at the store; a retry replays', async () => {
     const body = {
       idempotencyKey: `r-${run}`,
       lines: [{ lineId, qtyReceived: 3, qtyDamaged: 1 }],

@@ -285,29 +285,42 @@ export function placeAtDestination(
   items: readonly DestinationStockItem[],
 ): Map<string, string | null> {
   const byId = new Map(items.map((i) => [i.id, i]));
-  const bySku = new Map<string, DestinationStockItem>();
-  for (const i of items) {
-    if (!i.isActive) continue;
-    const key = i.sku.trim().toLowerCase();
-    if (key && !bySku.has(key)) bySku.set(key, i);
-  }
+  const bySku = activeBySku(items);
   const out = new Map<string, string | null>();
   for (const l of lines) {
-    if (l.toItemId) {
-      out.set(l.lineId, l.toItemId);
-      continue;
-    }
-    let id: string | null = null;
-    if (l.catalogItemId) {
-      const linked = stockLinkOf(
-        findStockRecipe(recipes, l.catalogItemId, l.variantId),
-      );
-      if (linked && byId.get(linked)?.isActive) id = linked;
-    }
-    if (!id) id = bySku.get(l.sku.trim().toLowerCase())?.id ?? null;
-    out.set(l.lineId, id);
+    out.set(
+      l.lineId,
+      l.toItemId ||
+        linkedActiveItem(l, recipes, byId) ||
+        (bySku.get(skuKey(l.sku))?.id ?? null),
+    );
   }
   return out;
+}
+
+const skuKey = (sku: string) => sku.trim().toLowerCase();
+
+/** The first active stock item per SKU (case-insensitive). */
+function activeBySku(
+  items: readonly DestinationStockItem[],
+): Map<string, DestinationStockItem> {
+  const out = new Map<string, DestinationStockItem>();
+  for (const i of items.filter((x) => x.isActive)) {
+    const key = skuKey(i.sku);
+    if (key && !out.has(key)) out.set(key, i);
+  }
+  return out;
+}
+
+/** The line's own variant link there, when it points at an active item. */
+function linkedActiveItem(
+  l: DestinationLineRef,
+  recipes: readonly StockLinkRecipe[],
+  byId: ReadonlyMap<string, DestinationStockItem>,
+): string | null {
+  if (!l.catalogItemId) return null;
+  const linked = stockLinkOf(findStockRecipe(recipes, l.catalogItemId, l.variantId));
+  return linked && byId.get(linked)?.isActive ? linked : null;
 }
 
 /** One transfer line, as readiness reads it. */
@@ -376,31 +389,39 @@ export function transferReadiness(
     destination.items,
   );
   const byId = new Map(destination.items.map((i) => [i.id, i]));
-  const out: TransferLineReadiness[] = lines.map((l) => {
-    const item = byId.get(placed.get(l.lineId) ?? '');
-    const base = { lineId: l.lineId, name: l.name, sku: l.sku };
-    if (item?.isActive) {
-      if (!item.trackStock) return { ...base, state: 'not_tracked' };
-      if (item.baseUnit !== l.baseUnit)
-        return { ...base, state: 'unit_mismatch' };
-      return { ...base, state: 'placed' };
-    }
-    if (
-      l.catalogItemId &&
-      l.variantId &&
-      destination.autoLinked.has(
-        transferVariantKey(l.catalogItemId, l.variantId),
-      )
-    ) {
-      return { ...base, state: 'auto_link' };
-    }
-    return { ...base, state: 'missing' };
-  });
+  const out: TransferLineReadiness[] = lines.map((l) => ({
+    lineId: l.lineId,
+    name: l.name,
+    sku: l.sku,
+    state: lineState(l, byId.get(placed.get(l.lineId) ?? ''), destination.autoLinked),
+  }));
   const unready = out.filter(
     (l) => l.state !== 'placed' && l.state !== 'auto_link',
   );
   return { ready: unready.length === 0, lines: out, unready };
 }
+
+/** Where one line stands at the destination (`transferReadiness`). */
+function lineState(
+  l: TransferReadinessLine,
+  item: DestinationStockItem | undefined,
+  autoLinked: ReadonlySet<string>,
+): TransferLineReadiness['state'] {
+  if (item?.isActive) return placedState(item, l.baseUnit);
+  return autoLinked.has(variantKeyOf(l)) ? 'auto_link' : 'missing';
+}
+
+function placedState(
+  item: DestinationStockItem,
+  baseUnit: string,
+): TransferLineReadiness['state'] {
+  if (!item.trackStock) return 'not_tracked';
+  return item.baseUnit === baseUnit ? 'placed' : 'unit_mismatch';
+}
+
+/** The RX-39 key of a line's variant ('' when it names none: never auto-linked). */
+const variantKeyOf = (l: TransferReadinessLine) =>
+  l.catalogItemId && l.variantId ? transferVariantKey(l.catalogItemId, l.variantId) : '';
 
 /**
  * CQ-24: why an outlet of the same business is not offered as a transfer
