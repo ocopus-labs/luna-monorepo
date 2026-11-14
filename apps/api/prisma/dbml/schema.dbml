@@ -346,6 +346,9 @@ Table manager_approvals {
   orderId String
   itemId String [note: 'A `void_after_kot` token\'s line (the order item id): it voids that line
 only. Null for a discount or `cancel_order` token.']
+  approvedQuantity Int [note: 'CQ-8: a `void_after_kot` for part of the line: the units it approves
+(the cancel or lower quantity must take off exactly these). Null = the
+whole line, and on every other action. CHECK > 0 in the migration.']
   tokenHash String [unique, not null]
   expiresAt DateTime [not null]
   usedAt DateTime

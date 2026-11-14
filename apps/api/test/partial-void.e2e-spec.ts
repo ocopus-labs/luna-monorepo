@@ -15,6 +15,10 @@ process.env.BLIND_INDEX_KEY ??= randomBytes(32).toString('hex');
 import { priceOrder } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { recordMenuRevision } from 'src/lib/sync/price-book';
+import {
+  hashApprovalToken,
+  voidApprovalColumns,
+} from 'src/modules/manager-approval/manager-approval.tokens';
 import { goldenServices, type GoldenServices } from './helpers/golden-services';
 import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
 import { seedCatalogFromBlob } from './helpers/seed-catalog';
@@ -275,5 +279,53 @@ d('CQ-8 cancel 1 of 4 naan after the KOT on pos_test', () => {
       ['Butter Naan', 1, true],
       ['Dal Makhani', 1, false],
     ]);
+  });
+
+  it('6. a STAFF partial cancel needs a token for that line and that many (approved_quantity)', async () => {
+    const staff = { role: 'staff', name: 'Sam', userId: ownerId };
+    const token = (q: number) => {
+      const raw = `cq8-${run}-${q}-${randomUUID()}`;
+      return prisma.managerApproval
+        .create({
+          data: {
+            businessId,
+            approverMemberId: 'bu-x',
+            approverUserId: ownerId,
+            requestedByUserId: ownerId,
+            action: 'void_after_kot',
+            ...voidApprovalColumns(q),
+            orderId,
+            itemId: naanId,
+            tokenHash: hashApprovalToken(raw),
+            expiresAt: new Date(Date.now() + 120_000),
+          },
+        })
+        .then(() => raw);
+    };
+    const cancel = (managerApprovalToken: string) =>
+      s.orders.cancelItem(
+        businessId,
+        orderId,
+        ownerId,
+        naanId,
+        {
+          reason: 'wrong_item',
+          quantity: 1,
+          cancelledLineId: randomUUID(),
+          managerApprovalToken,
+        },
+        staff,
+      );
+    const wrong = await token(2);
+    await expect(cancel(wrong)).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_EXPIRED' },
+    });
+    const stored = await prisma.managerApproval.findFirstOrThrow({
+      where: { businessId, tokenHash: hashApprovalToken(wrong) },
+      select: { approvedQuantity: true, usedAt: true },
+    });
+    expect(stored).toEqual({ approvedQuantity: 2, usedAt: null });
+    await cancel(await token(1));
+    expect((await lines())[0]).toMatchObject({ id: naanId, quantity: 2 });
   });
 });

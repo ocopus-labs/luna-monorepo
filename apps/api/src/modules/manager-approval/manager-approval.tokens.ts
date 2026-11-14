@@ -202,17 +202,18 @@ export interface OrderActionApprovalRequest {
 export const NO_DISCOUNT = { discountType: 'none', discountValue: 0 } as const;
 
 /**
- * CQ-8: a `void_after_kot` row keeps the units it approves in
- * `discount_value` (NOT NULL and unused by an action token; 0 = the whole
- * line), so binding a void to its quantity needs no migration. A discount
- * token has `discount_type` other than `none` and is never read this way.
+ * CQ-8: a `void_after_kot` row's columns: no discount, and the units it
+ * approves (`approved_quantity`; null = the whole line).
  */
-export const voidApprovalColumns = (quantity?: number) =>
-  ({ discountType: 'none', discountValue: quantity ?? 0 }) as const;
+export const voidApprovalColumns = (quantity?: number) => ({
+  ...NO_DISCOUNT,
+  approvedQuantity: quantity ?? null,
+});
 
-/** The units a `void_after_kot` row approves (0 = the whole line). */
-export const voidQuantityOf = (row: { discountValue: unknown }): number =>
-  Number(row.discountValue) || 0;
+/** The units a `void_after_kot` row approves (null = the whole line). */
+export const voidQuantityOf = (row: {
+  approvedQuantity?: number | null;
+}): number | null => row.approvedQuantity ?? null;
 
 /**
  * Use an order-action approval once, inside the transaction that does the
@@ -239,7 +240,7 @@ export async function consumeOrderActionApproval(
     (req.action === 'void_after_kot'
       ? !req.itemId ||
         row.itemId !== req.itemId ||
-        voidQuantityOf(row) !== (req.quantity ?? 0)
+        voidQuantityOf(row) !== (req.quantity ?? null)
       : row.itemId !== null) ||
     row.usedAt !== null ||
     row.expiresAt <= now

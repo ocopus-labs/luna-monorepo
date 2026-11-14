@@ -534,7 +534,8 @@ describe('ManagerApprovalService.approve — order actions (QA P1-7)', () => {
     } as never);
     expect(approvals[0]).toMatchObject({
       discountType: 'none',
-      discountValue: 1,
+      discountValue: 0,
+      approvedQuantity: 1,
     });
     expect(audit[0].details).toMatchObject({ itemId: 'it-chai', quantity: 1 });
     const base = {
