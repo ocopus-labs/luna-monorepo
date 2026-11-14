@@ -3,6 +3,7 @@ import { PrismaModule } from 'src/modules/prisma';
 import { PaymentModule } from 'src/modules/payment';
 import { ReturnsController } from './returns.controller';
 import { ReturnsService } from './returns.service';
+import { ReturnsLookupService } from './returns-lookup.service';
 import { ORDER_INVOICE_LOOKUP } from 'src/lib/orders/returns';
 
 /**
@@ -15,6 +16,7 @@ import { ORDER_INVOICE_LOOKUP } from 'src/lib/orders/returns';
   controllers: [ReturnsController],
   providers: [
     ReturnsService,
+    ReturnsLookupService,
     // The order controller's by-invoice lookup.
     { provide: ORDER_INVOICE_LOOKUP, useExisting: ReturnsService },
   ],

@@ -10493,6 +10493,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/returns/credits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * CQ-14 (V-4): the exchange credits the attached customer holds (returns
+         *     from their bills with a balance left), for the pay screen. STAFF too:
+         *     they take credit as a payment.
+         */
+        get: operations["ReturnsController_customerCredits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/returns/credits/{creditId}": {
         parameters: {
             query?: never;
@@ -10507,6 +10528,29 @@ export interface paths {
         get: operations["ReturnsController_getCredit"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/returns/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * CQ-14 (V-5): find the bill to return by the customer's phone (blind
+         *     index), a customer id or an item's barcode: bills a return can start
+         *     from, newest first, the last 90 days unless `from`/`to` say otherwise.
+         *     A POST so a phone never lands in a URL or access log (D9). STAFF too:
+         *     they make returns up to their limit.
+         */
+        post: operations["ReturnsController_findBills"];
         delete?: never;
         options?: never;
         head?: never;
@@ -21866,6 +21910,24 @@ export interface components {
             customer: components["schemas"]["CustomerRecordDto"];
             message?: string;
         };
+        CustomerReturnCreditDto: {
+            /** Format: date-time */
+            createdAt: string;
+            creditAmount: number;
+            creditBalance: number;
+            creditId: string;
+            currency: string;
+            /** Format: date-time */
+            expiresAt: string | null;
+            invoiceNumber: string | null;
+            /** @description The bill the goods came back from. */
+            orderId: string;
+            orderNumber: string;
+            usable: boolean;
+        };
+        CustomerReturnCreditsResponseDto: {
+            credits: components["schemas"]["CustomerReturnCreditDto"][];
+        };
         CustomerStatementEmailResponseDto: {
             message: string;
             /** @description Masked. */
@@ -23710,6 +23772,28 @@ export interface components {
         FavoritesResponseDto: {
             /** @description Menu item ids, oldest first. */
             favorites: string[];
+        };
+        FindReturnBillsQueryDto: {
+            /** @description A variant's or an item's barcode, as scanned. */
+            barcode?: string;
+            customerId?: string;
+            from?: string;
+            limit?: number;
+            offset?: number;
+            phone?: string;
+            to?: string;
+        };
+        FindReturnBillsResponseDto: {
+            bills: components["schemas"]["ReturnBillDto"][];
+            /**
+             * Format: date-time
+             * @description The window searched.
+             */
+            from?: string;
+            /** @description Another page follows (`offset` + `limit`). */
+            hasMore: boolean;
+            /** Format: date-time */
+            to?: string;
         };
         FloorAreaEnvelopeDto: {
             area: components["schemas"]["FloorAreaResponseDto"];
@@ -32436,6 +32520,22 @@ export interface components {
         };
         RetryDeliveryDto: {
             driverId: string;
+        };
+        ReturnBillDto: {
+            /** Format: date-time */
+            createdAt: string;
+            currency: string;
+            hasCustomer: boolean;
+            invoiceNumber: string | null;
+            /** @description Units sold on the bill. */
+            itemCount: number;
+            /** @description The first few line names, to tell bills apart. */
+            itemNames: string[];
+            orderId: string;
+            orderNumber: string;
+            paymentStatus: string;
+            /** @description The bill's total as charged. */
+            total: number;
         };
         ReturnCreditRedemptionDto: {
             amount: number;
@@ -55584,6 +55684,29 @@ export interface operations {
             };
         };
     };
+    ReturnsController_customerCredits: {
+        parameters: {
+            query: {
+                customerId: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerReturnCreditsResponseDto"];
+                };
+            };
+        };
+    };
     ReturnsController_getCredit: {
         parameters: {
             query?: never;
@@ -55602,6 +55725,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReturnCreditResponseDto"];
+                };
+            };
+        };
+    };
+    ReturnsController_findBills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindReturnBillsQueryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindReturnBillsResponseDto"];
                 };
             };
         };

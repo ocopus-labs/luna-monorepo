@@ -731,6 +731,7 @@
                 dueMinor={balance}
                 offline={offlineState.active}
                 {initialCreditId}
+                customerId={order.customerId ?? null}
                 {busy}
                 onApply={(c) => void payWithCredit(c)}
               />

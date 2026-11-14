@@ -6,7 +6,7 @@ import { ReturnsController } from './returns.controller';
 describe('ReturnsController (RX-19)', () => {
   it("passes the caller's business role to createReturn", async () => {
     const returns = { createReturn: jest.fn().mockResolvedValue({}) };
-    const controller = new ReturnsController(returns as never);
+    const controller = new ReturnsController(returns as never, {} as never);
     await controller.createReturn(
       'b-1',
       { orderId: 'o-1', lines: [], idempotencyKey: 'k-00000001' },
@@ -28,7 +28,7 @@ describe('ReturnsController (RX-19)', () => {
 
   it('a request without a membership passes no role (the service then caps it)', async () => {
     const returns = { createReturn: jest.fn().mockResolvedValue({}) };
-    const controller = new ReturnsController(returns as never);
+    const controller = new ReturnsController(returns as never, {} as never);
     await controller.createReturn(
       'b-1',
       {} as never,

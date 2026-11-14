@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1135,
+  "routeCount": 1137,
   "routes": [
     {
       "method": "GET",
@@ -19852,6 +19852,33 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/returns/credits",
+      "routePath": "/business/:businessId/returns/credits",
+      "controller": "ReturnsController",
+      "handler": "customerCredits",
+      "file": "src/modules/returns/returns.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/returns/credits/:creditId",
       "routePath": "/business/:businessId/returns/credits/:creditId",
       "controller": "ReturnsController",
@@ -19874,6 +19901,38 @@
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/returns/find",
+      "routePath": "/business/:businessId/returns/find",
+      "controller": "ReturnsController",
+      "handler": "findBills",
+      "file": "src/modules/returns/returns.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "medium": {
+          "ttl": 60000,
+          "limit": 60
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },

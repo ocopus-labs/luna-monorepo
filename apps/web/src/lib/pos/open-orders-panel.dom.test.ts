@@ -12,6 +12,8 @@ vi.hoisted(() => {
 
 const h = vi.hoisted(() => ({ vertical: 'restaurant' as Vertical }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+// Today's bills (CQ-14) fetches only when opened; these tests never open it.
+vi.mock('$lib/session/staff', () => ({ browserStaffClient: () => ({}) }));
 vi.mock('$lib/i18n/vertical', () => ({ businessVertical: () => h.vertical }));
 import OpenOrdersPanel from './OpenOrdersPanel.svelte';
 
@@ -63,12 +65,16 @@ function render(vertical: Vertical, orderTypes: OrderType[], orders: PosOpenOrde
       onKot: () => {},
       onRound: () => {},
       onClose: () => {},
+      businessId: 'b1',
+      timezone: 'Asia/Kolkata',
     },
   });
   flushSync();
 }
 
-const tabButtons = () => [...document.querySelectorAll<HTMLButtonElement>('[role="group"] button')];
+const tabButtons = () => [
+  ...document.querySelectorAll<HTMLButtonElement>('[data-type-tabs] button'),
+];
 // A tab reads "Dine-in" then its count ("Dine-in2").
 const tabs = () => tabButtons().map((b) => (b.textContent ?? '').trim().replace(/\d+$/, ''));
 

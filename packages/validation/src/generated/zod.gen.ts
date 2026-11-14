@@ -3831,6 +3831,23 @@ export const zCustomerRecordResponseDto = z.object({
     message: z.string().optional()
 });
 
+export const zCustomerReturnCreditDto = z.object({
+    createdAt: z.iso.datetime(),
+    creditAmount: z.number(),
+    creditBalance: z.number(),
+    creditId: z.string(),
+    currency: z.string(),
+    expiresAt: z.iso.datetime().nullable(),
+    invoiceNumber: z.string().nullable(),
+    orderId: z.string(),
+    orderNumber: z.string(),
+    usable: z.boolean()
+});
+
+export const zCustomerReturnCreditsResponseDto = z.object({
+    credits: z.array(zCustomerReturnCreditDto)
+});
+
 export const zCustomerStatementEmailResponseDto = z.object({
     message: z.string(),
     sentTo: z.string()
@@ -5747,6 +5764,16 @@ export const zFavoriteAddResponseDto = z.object({
 
 export const zFavoritesResponseDto = z.object({
     favorites: z.array(z.string())
+});
+
+export const zFindReturnBillsQueryDto = z.object({
+    barcode: z.string().min(1).max(64).regex(/^[\x21-\x7e]+$/).optional(),
+    customerId: z.string().max(64).optional(),
+    from: z.string().optional(),
+    limit: z.number().gte(1).lte(50).optional(),
+    offset: z.number().gte(0).lte(1000).optional(),
+    phone: z.string().min(6).max(24).optional(),
+    to: z.string().optional()
 });
 
 export const zFloorFixtureResponseDto = z.object({
@@ -14347,6 +14374,26 @@ export const zRetailValuationResponseDto = z.object({
 
 export const zRetryDeliveryDto = z.object({
     driverId: z.string()
+});
+
+export const zReturnBillDto = z.object({
+    createdAt: z.iso.datetime(),
+    currency: z.string(),
+    hasCustomer: z.boolean(),
+    invoiceNumber: z.string().nullable(),
+    itemCount: z.number(),
+    itemNames: z.array(z.string()),
+    orderId: z.string(),
+    orderNumber: z.string(),
+    paymentStatus: z.string(),
+    total: z.number()
+});
+
+export const zFindReturnBillsResponseDto = z.object({
+    bills: z.array(zReturnBillDto),
+    from: z.iso.datetime().optional(),
+    hasMore: z.boolean(),
+    to: z.iso.datetime().optional()
 });
 
 export const zReturnCreditRedemptionDto = z.object({
@@ -26247,12 +26294,30 @@ export const zReturnsControllerCreateReturnPath = z.object({
 
 export const zReturnsControllerCreateReturnResponse = zCreateReturnResponseDto;
 
+export const zReturnsControllerCustomerCreditsPath = z.object({
+    businessId: z.string()
+});
+
+export const zReturnsControllerCustomerCreditsQuery = z.object({
+    customerId: z.string().max(64)
+});
+
+export const zReturnsControllerCustomerCreditsResponse = zCustomerReturnCreditsResponseDto;
+
 export const zReturnsControllerGetCreditPath = z.object({
     businessId: z.string(),
     creditId: z.string()
 });
 
 export const zReturnsControllerGetCreditResponse = zReturnCreditResponseDto;
+
+export const zReturnsControllerFindBillsBody = zFindReturnBillsQueryDto;
+
+export const zReturnsControllerFindBillsPath = z.object({
+    businessId: z.string()
+});
+
+export const zReturnsControllerFindBillsResponse = zFindReturnBillsResponseDto;
 
 export const zReturnsControllerQuoteReturnBody = zQuoteReturnDto;
 

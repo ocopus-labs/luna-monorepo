@@ -2155,6 +2155,18 @@ export const ERROR_CODES = {
     description:
       "ORD-5: a return credit can't pay for the bill it was returned from.",
   },
+  RETURN_FIND_TERM_REQUIRED: {
+    httpStatus: 400,
+    area: "refunds",
+    description:
+      "CQ-14: `POST …/returns/find` needs a `phone`, a `customerId` or a `barcode`.",
+  },
+  RETURN_CREDIT_OTHER_CUSTOMER: {
+    httpStatus: 422,
+    area: "refunds",
+    description:
+      "CQ-14: the credit was returned from another customer's bill than the one attached to this sale (both bills name a customer).",
+  },
   RETURN_CREDIT_ID_REQUIRED: {
     httpStatus: 400,
     area: "payments",

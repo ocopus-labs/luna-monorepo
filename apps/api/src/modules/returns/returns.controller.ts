@@ -17,9 +17,14 @@ import { ApiOkResponse } from '@nestjs/swagger';
 import { BusinessRoles, UserSession } from 'src/lib/common';
 import { USER_ROLES, canSeeRevenue } from 'src/lib/auth/roles.constants';
 import { ReturnsService } from './returns.service';
+import { ReturnsLookupService } from './returns-lookup.service';
 import {
   CreateReturnDto,
   CreateReturnResponseDto,
+  CustomerReturnCreditsQueryDto,
+  CustomerReturnCreditsResponseDto,
+  FindReturnBillsQueryDto,
+  FindReturnBillsResponseDto,
   ListReturnsQueryDto,
   QuoteReturnDto,
   ReturnQuoteResponseDto,
@@ -52,7 +57,10 @@ const STAFF_RETURN_ROLES = [
   USER_ROLES.MANAGER,
 )
 export class ReturnsController {
-  constructor(private readonly returns: ReturnsService) {}
+  constructor(
+    private readonly returns: ReturnsService,
+    private readonly lookup: ReturnsLookupService,
+  ) {}
 
   /**
    * Return lines of a paid order. The value is computed by the server from
@@ -120,6 +128,40 @@ export class ReturnsController {
     @Query() q: ListReturnsQueryDto,
   ) {
     return this.returns.listReturns(businessId, q);
+  }
+
+  /**
+   * CQ-14 (V-5): find the bill to return by the customer's phone (blind
+   * index), a customer id or an item's barcode: bills a return can start
+   * from, newest first, the last 90 days unless `from`/`to` say otherwise.
+   * A POST so a phone never lands in a URL or access log (D9). STAFF too:
+   * they make returns up to their limit.
+   */
+  @Post('find')
+  @BusinessRoles(...STAFF_RETURN_ROLES)
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: FindReturnBillsResponseDto })
+  @Throttle({ medium: { ttl: 60_000, limit: 60 } })
+  findBills(
+    @Param('businessId') businessId: string,
+    @Body() dto: FindReturnBillsQueryDto,
+  ): Promise<FindReturnBillsResponseDto> {
+    return this.lookup.findBills(businessId, dto);
+  }
+
+  /**
+   * CQ-14 (V-4): the exchange credits the attached customer holds (returns
+   * from their bills with a balance left), for the pay screen. STAFF too:
+   * they take credit as a payment.
+   */
+  @Get('credits')
+  @BusinessRoles(...STAFF_RETURN_ROLES)
+  @ApiOkResponse({ type: CustomerReturnCreditsResponseDto })
+  customerCredits(
+    @Param('businessId') businessId: string,
+    @Query() q: CustomerReturnCreditsQueryDto,
+  ): Promise<CustomerReturnCreditsResponseDto> {
+    return this.lookup.customerCredits(businessId, q);
   }
 
   /** The order's lines with what can still come back, valued by the server. */

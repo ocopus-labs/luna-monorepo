@@ -107,6 +107,8 @@
     returnCredit?: boolean;
     /** Opened from an exchange: this credit is looked up straight away. */
     initialCreditId?: string | null;
+    /** CQ-14: the sale's customer (their exchange credits are listed). */
+    customerId?: string | null;
     /**
      * RX-31: offer "On account" (online only, the caller may). `customer` is
      * the bill's customer (null asks for one).
@@ -162,6 +164,7 @@
     onPayLater,
     returnCredit = false,
     initialCreditId = null,
+    customerId = null,
     onAccount = null,
     storedValue = null,
   }: Props = $props();
@@ -602,6 +605,7 @@
             dueMinor={totalMinor}
             offline={mode === 'offline'}
             {initialCreditId}
+            {customerId}
             autoApply
             applied={credit ? { creditId: credit.creditId, amountMinor: creditMinor } : null}
             disabled={locked}

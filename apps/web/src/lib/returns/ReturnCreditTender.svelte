@@ -11,6 +11,7 @@
   import { money } from '$lib/pos/money';
   import { browserStaffClient } from '$lib/session/staff';
   import { shortCreditId } from './format';
+  import CustomerCredits from './CustomerCredits.svelte';
 
   /**
    * "Return credit" in the till's payment panels (ORD-5). The cashier scans
@@ -29,6 +30,8 @@
     offline: boolean;
     /** Opened from an exchange: the credit is looked up straight away. */
     initialCreditId?: string | null;
+    /** CQ-14: the bill's customer; their open exchange credits are listed to use. */
+    customerId?: string | null;
     /**
      * QA-F2 (POS-2): with `initialCreditId`, apply the credit as soon as the
      * lookup says it is usable (a counter sale, where applying only adds a
@@ -51,6 +54,7 @@
     dueMinor,
     offline,
     initialCreditId = null,
+    customerId = null,
     autoApply = false,
     applied = null,
     busy = false,
@@ -161,6 +165,17 @@
       </span>
     </div>
   {:else if !expanded}
+    {#if customerId}
+      <CustomerCredits
+        {businessId}
+        {customerId}
+        {currency}
+        {dueMinor}
+        {busy}
+        {disabled}
+        onApply={(c) => onApply(c)}
+      />
+    {/if}
     <Button
       variant="outline"
       size="touch"

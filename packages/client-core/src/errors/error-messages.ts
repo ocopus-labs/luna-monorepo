@@ -421,6 +421,7 @@ export const ERROR_MESSAGES = {
   RETURN_CREDIT_EXPIRED: m.err_return_credit_expired,
   RETURN_CREDIT_CURRENCY_MISMATCH: m.err_return_credit_currency_mismatch,
   RETURN_CREDIT_SAME_ORDER: m.err_return_credit_same_order,
+  RETURN_CREDIT_OTHER_CUSTOMER: m.err_return_credit_other_customer,
   RETURN_CREDIT_ID_REQUIRED: m.err_return_credit_id_required,
   RETURN_CREDIT_TENDER_INVALID: m.err_return_credit_tender_invalid,
   RETURN_CREDIT_REFUND_AS_CREDIT: m.err_return_credit_refund_as_credit,
