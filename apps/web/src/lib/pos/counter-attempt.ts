@@ -1,4 +1,4 @@
-import { ApiError, outcomeUnknown } from '@ocopus/client-core';
+import { ApiError, drawerClosedRefusal, outcomeUnknown } from '@ocopus/client-core';
 
 /**
  * ORD-3b: what a failed instant sale means for its idempotency key. The key
@@ -68,4 +68,28 @@ export function counterRequest<Body>(
 ): PendingCounterSale<Body> {
   if (pending && pending.key === key) return pending;
   return { key, body: build(key) };
+}
+
+/** The cart's attempt: its idempotency key and the cart it was made for. */
+export interface CounterAttempt {
+  readonly key: string;
+  readonly hash: string;
+  readonly unresolved: boolean;
+}
+
+/**
+ * CQ-3 (QA RE-5): the attempt a `refused` sale leaves on the cart. Nothing
+ * is held under the key (the refusal came after the server's replay lookup),
+ * so a refusal normally lets the next try mint a new key. A refusal for a
+ * closed cash drawer keeps it, settled (`unresolved: false`): the cashier
+ * opens the drawer in place and the same sale goes again under the same key
+ * (rebuilt from the same tenders, so the same body). A change to the cart
+ * changes its hash, and the next try then gets a new key anyway.
+ */
+export function attemptAfterRefusal(
+  attempt: CounterAttempt | null | undefined,
+  failure: unknown,
+): CounterAttempt | null {
+  if (!attempt || !drawerClosedRefusal(failure)) return null;
+  return { ...attempt, unresolved: false };
 }

@@ -549,6 +549,7 @@
     "printKot": false,
     "sendReceipt": false,
     "openDrawer": false,
+    "cashDrawer": true,
     "canEnableFeature": false,
     "returns": false,
     "returnLimit": null,

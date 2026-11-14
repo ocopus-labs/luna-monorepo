@@ -4,7 +4,12 @@ vi.hoisted(() => {
   g.ImageData ??= class {};
 });
 import { ApiError } from '@ocopus/client-core';
-import { counterFailureKind, counterRequest, keepsKey } from './counter-attempt';
+import {
+  attemptAfterRefusal,
+  counterFailureKind,
+  counterRequest,
+  keepsKey,
+} from './counter-attempt';
 
 const api = (status: number, code?: string) =>
   new ApiError({ status, code, message: code ?? 'failed' });
@@ -69,5 +74,33 @@ describe('counterRequest', () => {
   it('builds a new body for a new key', () => {
     const first = counterRequest(null, 'k1', (key) => ({ key }));
     expect(counterRequest(first, 'k2', (key) => ({ key })).body).toEqual({ key: 'k2' });
+  });
+});
+
+describe('attemptAfterRefusal (CQ-3: open the drawer, retry the same sale)', () => {
+  const attempt = { key: 'k-1', hash: 'h-1', unresolved: true };
+
+  it('a closed drawer keeps the key, settled, so the retry after opening reuses it', () => {
+    const next = attemptAfterRefusal(
+      attempt,
+      new ApiError({
+        status: 409,
+        code: 'CASH_DRAWER_CLOSED',
+        message: 'closed',
+        details: { canRecordLate: false },
+      }),
+    );
+    expect(next).toEqual({ key: 'k-1', hash: 'h-1', unresolved: false });
+  });
+
+  it('any other refusal releases it (a new try gets a new key)', () => {
+    for (const code of [
+      'INSTANT_SALE_TOTAL_MISMATCH',
+      'ITEM_OUT_OF_STOCK',
+      'LATE_CASH_REQUIRES_MANAGER',
+    ]) {
+      expect(attemptAfterRefusal(attempt, api(409, code))).toBeNull();
+    }
+    expect(attemptAfterRefusal(null, api(409, 'CASH_DRAWER_CLOSED'))).toBeNull();
   });
 });

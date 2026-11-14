@@ -284,6 +284,16 @@ export class UpdateBusinessSettingsDto {
   paymentMethods?: PaymentTender[];
 
   /**
+   * CQ-3 (PD-20): cash taken at the till needs an open cash drawer. Unset =
+   * required (the default); `false` = the owner's opt-out (cash may be taken
+   * with no drawer open and is then in no drawer's count). Owners only (403
+   * ROLE_REQUIRED for a manager). Saved with the `paymentMethods` section.
+   */
+  @IsOptional()
+  @IsBoolean()
+  cashDrawerRequired?: boolean;
+
+  /**
    * Service charge, percent of the discounted subtotal (0–100, two decimals;
    * 0 or null = none). Taxed like the food it is charged on (decision
    * 2026-10-05/06). Applies to staff (POS) orders and quotes; orders already

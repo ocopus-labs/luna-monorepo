@@ -5,6 +5,7 @@
     CARD_APPROVAL_CODE_PATTERN,
     CARD_LAST4_PATTERN,
     UPI_REFERENCE_PATTERN,
+    offlineCashDrawerWarning,
     offlineTenderCapCheck,
     type LocalOrder,
   } from '@ocopus/domain/browser';
@@ -62,6 +63,11 @@
     approved?: boolean;
     /** OFF-07: ask a manager to approve on this device (their device PIN). */
     onRequestApproval?: () => void;
+    /**
+     * CQ-3: the grant's drawer rule and the drawer state the till last read
+     * online (null = unknown); cash taken with none open is warned, never refused.
+     */
+    offlineDrawer?: { required: boolean; open: boolean | null } | null;
   }
   let {
     order,
@@ -76,6 +82,7 @@
     onPayLater,
     onRequestApproval,
     approved = false,
+    offlineDrawer = null,
   }: Props = $props();
 
   const LABEL: Record<OfflineTender, () => string> = {
@@ -133,6 +140,15 @@
       : { overPeriod: false, overUpiTxn: false },
   );
   const overCap = $derived(caps.overPeriod || caps.overUpiTxn);
+  /** CQ-3: cash with no drawer open goes into no drawer's count until a manager reviews it. */
+  const noDrawer = $derived(
+    !!offlineDrawer &&
+      offlineCashDrawerWarning({
+        method,
+        cashDrawerRequired: offlineDrawer.required,
+        drawerOpen: offlineDrawer.open,
+      }) !== null,
+  );
   const blockedByCap = $derived(overCap && !manager && !approved);
 
   const detailsOk = $derived(
@@ -303,6 +319,13 @@
               ? m.offline_pay_manager_upi({ amount: fmt(limits.upiPerTxn) })
               : m.offline_pay_manager_period({ amount: fmt(limits.cashPerPeriod) })}
             {m.offline_pay_manager_can()}
+          </Alert>
+        </div>
+      {/if}
+      {#if noDrawer}
+        <div data-offline-no-drawer>
+          <Alert tone="warning" role="none" title={m.pos_drawer_banner_title()}>
+            {m.offline_pay_no_drawer()}
           </Alert>
         </div>
       {/if}

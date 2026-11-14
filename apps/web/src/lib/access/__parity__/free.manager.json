@@ -320,6 +320,7 @@
     "printKot": true,
     "sendReceipt": true,
     "openDrawer": true,
+    "cashDrawer": true,
     "canEnableFeature": false,
     "returns": false,
     "returnLimit": null,

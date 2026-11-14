@@ -17,8 +17,8 @@ export interface PaymentRequestContext {
    * rider link (no staff user). Like a till's offline cash it is money
    * already taken, so it is never refused for a closed drawer: the open
    * drawer takes it, else it is late cash in the most recent session (the
-   * OFF-06 / QA P0-3 path), else (a business that never used drawers) no
-   * drawer. UPI is recorded `unverified` until a manager checks it.
+   * OFF-06 / QA P0-3 path), else (no session yet, or drawers opted out,
+   * CQ-3) no drawer. UPI is recorded `unverified` until a manager checks it.
    */
   riderCollection?: RiderCollection;
 }
@@ -82,6 +82,7 @@ export type CashDrawerPort = Pick<
   | 'recordOfflineCash'
   | 'recordLateCash'
   | 'usesDrawers'
+  | 'hasDrawerHistory'
   | 'hasOpenSession'
 >;
 

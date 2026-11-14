@@ -364,6 +364,19 @@ export class BusinessController {
         details: { requiredRoles: PALETTE_ROLES },
       });
     }
+    // CQ-3: whether cash needs an open drawer is a cash control over the
+    // whole team (opting out lets cash land in no count), so it is the
+    // owner's to set.
+    if (
+      dto.cashDrawerRequired !== undefined &&
+      !PALETTE_ROLES.includes(membership.role)
+    ) {
+      throw new ForbiddenException({
+        code: 'ROLE_REQUIRED',
+        message: 'Only an owner can change whether cash needs an open drawer.',
+        details: { requiredRoles: PALETTE_ROLES },
+      });
+    }
     // The guest privacy contact is published as the restaurant's (the guest
     // data fiduciary's) contact, so it is the owner's to set (PR-5).
     if (dto.privacy !== undefined && !PALETTE_ROLES.includes(membership.role)) {

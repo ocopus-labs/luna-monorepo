@@ -278,3 +278,61 @@ describe('staff return limit (RX-19)', () => {
     );
   });
 });
+
+describe('cashDrawerRequired setting (CQ-3, PD-20)', () => {
+  const errors = async (v: unknown) =>
+    (
+      await validate(
+        plainToInstance(UpdateBusinessSettingsDto, { cashDrawerRequired: v }),
+      )
+    ).map((e) => e.property);
+  const makeController = (role: string) => {
+    const businessService = { updateSettings: jest.fn().mockResolvedValue({}) };
+    return {
+      controller: new BusinessController(
+        businessService as never,
+        {} as never,
+        {} as never,
+      ),
+      businessService,
+      membership: { role } as never,
+    };
+  };
+  const session = { user: { id: 'u-1' } } as never;
+
+  it('takes a boolean only', async () => {
+    expect(await errors(true)).toEqual([]);
+    expect(await errors(false)).toEqual([]);
+    expect(await errors('false')).toEqual(['cashDrawerRequired']);
+    expect(await errors(0)).toEqual(['cashDrawerRequired']);
+  });
+
+  it('a manager turning it off gets 403 ROLE_REQUIRED and nothing is saved', async () => {
+    const { controller, businessService, membership } =
+      makeController('manager');
+    const err = await controller
+      .updateSettings('b-1', { cashDrawerRequired: false }, session, membership)
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ForbiddenException);
+    expect((err as ForbiddenException).getResponse()).toMatchObject({
+      code: 'ROLE_REQUIRED',
+    });
+    expect(businessService.updateSettings).not.toHaveBeenCalled();
+  });
+
+  it('an owner sets it', async () => {
+    const { controller, businessService, membership } =
+      makeController('restaurant_owner');
+    await controller.updateSettings(
+      'b-1',
+      { cashDrawerRequired: false },
+      session,
+      membership,
+    );
+    expect(businessService.updateSettings).toHaveBeenCalledWith(
+      'b-1',
+      { cashDrawerRequired: false },
+      'u-1',
+    );
+  });
+});

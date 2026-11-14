@@ -22,6 +22,7 @@ import {
   offlineGrantLimitsOf,
   offlineSettingsOf,
   settingsVersionOf,
+  cashDrawerRequired,
   type OfflineGrantClaims,
   type OfflineGrantStaff,
   type OfflineSettings,
@@ -404,7 +405,12 @@ export class OfflineGrantService {
       taxVersion: settingsVersionOf(business.settings, 'tax'),
       staff,
       device: { mode: g.mode },
-      limits: offlineGrantLimitsOf(settings, currency),
+      // CQ-3: the till warns about offline cash taken with no drawer open.
+      limits: offlineGrantLimitsOf(
+        settings,
+        currency,
+        cashDrawerRequired(business.settings),
+      ),
     };
     const grant = signOfflineGrant(claims, signing);
     const issuedAt = new Date(iat * 1000);

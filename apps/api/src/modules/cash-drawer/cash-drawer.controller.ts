@@ -20,6 +20,7 @@ import {
   CurrentDrawerResponseDto,
   DrawerHistoryResponseDto,
   DrawerSessionResponseDto,
+  DrawerStatusDto,
   NoSaleDto,
   NoSaleResponseDto,
 } from './dto';
@@ -85,6 +86,16 @@ export class CashDrawerController {
     return isBlindDrawerViewer(bu?.role)
       ? blindCurrentDrawer(current)
       : current;
+  }
+
+  /**
+   * CQ-3: whether a drawer is open and whether cash needs one, for the till's
+   * "Drawer not open" banner before Charge. Every member (no figures).
+   */
+  @Get('status')
+  @ApiOkResponse({ type: DrawerStatusDto })
+  getStatus(@Param('businessId') businessId: string): Promise<DrawerStatusDto> {
+    return this.cashDrawerService.drawerStatus(businessId);
   }
 
   @Post('close')
