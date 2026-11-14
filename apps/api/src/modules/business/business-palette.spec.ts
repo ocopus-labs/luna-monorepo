@@ -280,59 +280,46 @@ describe('staff return limit (RX-19)', () => {
 });
 
 describe('cashDrawerRequired setting (CQ-3, PD-20)', () => {
-  const errors = async (v: unknown) =>
-    (
-      await validate(
-        plainToInstance(UpdateBusinessSettingsDto, { cashDrawerRequired: v }),
-      )
-    ).map((e) => e.property);
-  const makeController = (role: string) => {
+  const update = async (role: string, body: Record<string, unknown>) => {
     const businessService = { updateSettings: jest.fn().mockResolvedValue({}) };
-    return {
-      controller: new BusinessController(
-        businessService as never,
-        {} as never,
-        {} as never,
-      ),
-      businessService,
-      membership: { role } as never,
-    };
+    const controller = new BusinessController(
+      businessService as never,
+      {} as never,
+      {} as never,
+    );
+    const result = await controller
+      .updateSettings(
+        'b-1',
+        body as never,
+        { user: { id: 'u-1' } } as never,
+        { role } as never,
+      )
+      .catch((e: unknown) => e);
+    return { result, saved: businessService.updateSettings.mock.calls };
   };
-  const session = { user: { id: 'u-1' } } as never;
 
   it('takes a boolean only', async () => {
-    expect(await errors(true)).toEqual([]);
-    expect(await errors(false)).toEqual([]);
-    expect(await errors('false')).toEqual(['cashDrawerRequired']);
-    expect(await errors(0)).toEqual(['cashDrawerRequired']);
+    const invalid = async (v: unknown) =>
+      (
+        await validate(
+          plainToInstance(UpdateBusinessSettingsDto, { cashDrawerRequired: v }),
+        )
+      ).map((e) => e.property);
+    for (const ok of [true, false]) expect(await invalid(ok)).toEqual([]);
+    for (const bad of ['false', 0]) {
+      expect(await invalid(bad)).toEqual(['cashDrawerRequired']);
+    }
   });
 
-  it('a manager turning it off gets 403 ROLE_REQUIRED and nothing is saved', async () => {
-    const { controller, businessService, membership } =
-      makeController('manager');
-    const err = await controller
-      .updateSettings('b-1', { cashDrawerRequired: false }, session, membership)
-      .catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(ForbiddenException);
-    expect((err as ForbiddenException).getResponse()).toMatchObject({
+  it('only an owner may change it: a manager gets 403 ROLE_REQUIRED, nothing saved', async () => {
+    const body = { cashDrawerRequired: false };
+    const manager = await update('manager', body);
+    expect(manager.result).toBeInstanceOf(ForbiddenException);
+    expect((manager.result as ForbiddenException).getResponse()).toMatchObject({
       code: 'ROLE_REQUIRED',
     });
-    expect(businessService.updateSettings).not.toHaveBeenCalled();
-  });
-
-  it('an owner sets it', async () => {
-    const { controller, businessService, membership } =
-      makeController('restaurant_owner');
-    await controller.updateSettings(
-      'b-1',
-      { cashDrawerRequired: false },
-      session,
-      membership,
-    );
-    expect(businessService.updateSettings).toHaveBeenCalledWith(
-      'b-1',
-      { cashDrawerRequired: false },
-      'u-1',
-    );
+    expect(manager.saved).toEqual([]);
+    const owner = await update('restaurant_owner', body);
+    expect(owner.saved).toEqual([['b-1', body, 'u-1']]);
   });
 });

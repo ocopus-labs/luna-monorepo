@@ -385,8 +385,13 @@ function isLimits(v: unknown): v is OfflineGrantLimits {
     isNum(v.approveMaxPct) &&
     isNum(v.approveMaxPerOrder) &&
     isNum(v.approvePerPeriod) &&
-    (v.cashDrawerRequired === undefined || typeof v.cashDrawerRequired === 'boolean')
+    isOptionalBool(v.cashDrawerRequired)
   );
+}
+
+/** CQ-3: absent (a grant from before it) or a boolean. */
+function isOptionalBool(v: unknown): boolean {
+  return v === undefined || typeof v === 'boolean';
 }
 
 function isClaims(v: unknown): v is OfflineGrantClaims {
