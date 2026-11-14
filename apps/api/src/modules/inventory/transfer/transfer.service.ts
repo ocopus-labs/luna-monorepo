@@ -273,17 +273,20 @@ export class TransferService {
           code: 'TRANSFER_NEEDS_SALE',
           message:
             'That outlet is a separate business. Sell the stock to it on a tax invoice instead.',
+          details: { outlet: other.name, reason: 'needs_sale' },
         });
       case 'needs_gstin':
         throw new ConflictException({
           code: 'TRANSFER_NEEDS_GSTIN',
           message:
             'Only one of these outlets has a GSTIN. Add the other one’s GSTIN in Settings › Tax, then the transfer can go on a tax invoice.',
+          details: { outlet: other.name, reason: 'needs_gstin' },
         });
       case 'inactive':
         throw new ConflictException({
           code: 'TRANSFER_PARTNER_INACTIVE',
           message: 'That outlet is closed or closing, so it can’t move stock.',
+          details: { outlet: other.name, reason: 'inactive' },
         });
       default:
         throw new NotFoundException({
@@ -654,6 +657,17 @@ export class TransferService {
   }
 
   /**
+   * CQ-24: refuse a partner `partnersOf` lists as blocked for plan or
+   * toggle reasons (`partnerUsability`, the same rule): an outlet with stock
+   * transfers off can't open the transfer to receive (or send) it, so the
+   * goods would wait in transit. 422 `TRANSFER_PARTNER_BLOCKED`.
+   */
+  private async assertPartnerUsable(other: Outlet): Promise<void> {
+    const reason = (await this.partnerUsability([other])).get(other.id);
+    if (reason) throw partnerBlocked(other.name, reason);
+  }
+
+  /**
    * Why each partner can't move stock yet beyond the partner rule: not on
    * Enterprise franchise coverage (`assertCovered` refuses it), or the
    * `stock-transfers` toggle off there (it couldn't open the transfer to
@@ -970,6 +984,7 @@ export class TransferService {
       otherId,
     );
     await this.assertCovered([acting, other]);
+    await this.assertPartnerUsable(other);
     // CQ-24: asking for stock names this outlet's own catalog products; the
     // sender may not carry them (a local item), so each is also known here
     // by SKU, read in this outlet's own scope before the sender's read.
@@ -1605,6 +1620,7 @@ export class TransferService {
       head.toBusinessId,
     );
     await this.assertCovered([acting, other]);
+    await this.assertPartnerUsable(other);
     const documentKind = transferDocumentKind(acting, other);
 
     const asked = new Map<string, Decimal>();
@@ -3259,4 +3275,19 @@ function flagWhenSet(
   on: boolean | undefined,
 ): Record<string, true> {
   return on ? { [key]: true } : {};
+}
+
+/** CQ-24: 422 `TRANSFER_PARTNER_BLOCKED`, naming the outlet and the reason. */
+function partnerBlocked(
+  outlet: string,
+  reason: TransferPartnerBlock,
+): UnprocessableEntityException {
+  return new UnprocessableEntityException({
+    code: 'TRANSFER_PARTNER_BLOCKED',
+    message:
+      reason === 'feature_off'
+        ? `${outlet} has stock transfers switched off, so it couldn’t open this transfer. Turn them on in its Settings › Features.`
+        : `${outlet} isn’t on Enterprise coverage, so it can’t move stock. Add it to the plan in its Settings › Billing.`,
+    details: { outlet, reason },
+  });
 }

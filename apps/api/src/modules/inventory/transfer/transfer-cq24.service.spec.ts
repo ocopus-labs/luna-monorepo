@@ -3,6 +3,7 @@ import {
   billing,
   catalog,
   settings,
+  G,
   OUTLETS,
   manager,
   setup,
@@ -464,4 +465,113 @@ describe('TransferService (CQ-24) transfers never strand goods', () => {
       }
     });
   });
+});
+
+describe('TransferService (CQ-24) a blocked partner is refused at create and dispatch', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    catalog.readPricingMenu.mockResolvedValue({ items: [] });
+  });
+
+  const st = () => OUTLETS.find((o) => o.id === 'st');
+  const coverStore = (state: string) =>
+    billing.outletCoverage.mockImplementation(
+      async (_p: unknown, ids: string[]) =>
+        new Map(
+          ids.map((i) => [
+            i,
+            {
+              businessId: i,
+              state: i === 'st' ? state : 'covered',
+              via: 'grant',
+              graceUntil: null,
+            },
+          ]),
+        ),
+    );
+  /** Each `partnersOf` reason: how to break the store, how to fix it, the refusal. */
+  const CASES: Array<
+    [string, () => void, () => void, Record<string, unknown>]
+  > = [
+    [
+      'needs_gstin',
+      () => (st().settings = settings(null)),
+      () => (st().settings = settings(G)),
+      { code: 'TRANSFER_NEEDS_GSTIN', details: { reason: 'needs_gstin' } },
+    ],
+    [
+      'needs_sale',
+      () => (st().franchiseRelation = 'franchisee'),
+      () => (st().franchiseRelation = 'company'),
+      { code: 'TRANSFER_NEEDS_SALE', details: { reason: 'needs_sale' } },
+    ],
+    [
+      'inactive',
+      () => (st().status = 'suspended'),
+      () => (st().status = 'active'),
+      { code: 'TRANSFER_PARTNER_INACTIVE', details: { reason: 'inactive' } },
+    ],
+    [
+      'uncovered',
+      () => coverStore('uncovered'),
+      () => coverStore('covered'),
+      { code: 'FEATURE_NOT_IN_PLAN' },
+    ],
+    [
+      'feature_off',
+      () => (st().enabledFeatures = ['inventory']),
+      () => (st().enabledFeatures = ['inventory', 'stock-transfers']),
+      {
+        code: 'TRANSFER_PARTNER_BLOCKED',
+        details: { outlet: 'ST', reason: 'feature_off' },
+      },
+    ],
+  ];
+  const body = (key: string) => ({
+    fromBusinessId: 'wh',
+    toBusinessId: 'st',
+    lines: [{ inventoryItemId: 'w-kurta-m', qty: 2 }],
+    idempotencyKey: key,
+  });
+
+  it.each(CASES)(
+    '%s: partnersOf blocks it, create and dispatch refuse it, both go once fixed',
+    async (reason, breakIt, fixIt, refusal) => {
+      const env = setup();
+      const { transfer } = await env.service.create(
+        'wh',
+        body('k0'),
+        manager(),
+      );
+      breakIt();
+      try {
+        const listed = await env.service.partnersOf('wh');
+        expect(listed.blocked.find((b) => b.id === 'st')?.reason).toBe(reason);
+        await expect(
+          env.service.create('wh', body('k1'), manager()),
+        ).rejects.toMatchObject({ response: refusal });
+        await expect(
+          env.service.dispatch(
+            'wh',
+            transfer.id,
+            { idempotencyKey: 'd', createAtDestination: true },
+            manager(),
+          ),
+        ).rejects.toMatchObject({ response: refusal });
+        expect(
+          (await env.ledger()).filter((r: any) => r.kind === 'transfer_out'),
+        ).toHaveLength(0);
+      } finally {
+        fixIt();
+      }
+      await env.service.create('wh', body('k2'), manager());
+      const sent = await env.service.dispatch(
+        'wh',
+        transfer.id,
+        { idempotencyKey: 'd2', createAtDestination: true },
+        manager(),
+      );
+      expect(sent.transfer.status).toBe('in_transit');
+    },
+  );
 });

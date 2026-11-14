@@ -6823,6 +6823,7 @@
   "err_transfer_needs_gstin": "Only one of these outlets has a GSTIN. Add the other one’s GSTIN in Settings › Tax, then the transfer can go on a tax invoice.",
   "err_transfer_needs_sale": "That outlet is a separate business. Sell the stock to it on a tax invoice instead.",
   "err_transfer_not_found": "This transfer wasn't found.",
+  "err_transfer_partner_blocked": "The other outlet can’t take part in transfers yet: stock transfers are off there, or it isn’t on the Enterprise plan. Fix it in that outlet’s settings, then try again.",
   "err_transfer_partner_inactive": "That outlet is closed or closing, so it can't move stock.",
   "err_transfer_partner_not_found": "That outlet wasn't found.",
   "err_transfer_same_outlet": "Pick a different outlet to move stock to.",

@@ -367,6 +367,7 @@ export const ERROR_MESSAGES = {
   TRANSFER_UNIT_MISMATCH: m.err_transfer_unit_mismatch,
   TRANSFER_DEST_UNPLACEABLE: m.err_transfer_dest_unplaceable,
   TRANSFER_SOURCE_NO_ITEM: m.err_transfer_source_no_item,
+  TRANSFER_PARTNER_BLOCKED: m.err_transfer_partner_blocked,
   STOCK_AUDIT_CODE_NOT_FOUND: m.err_stock_audit_code_not_found,
   STOCK_AUDIT_NO_STOCK_LINK: m.err_stock_audit_no_stock_link,
   STOCK_AUDIT_NOT_ON_COUNT: m.err_stock_audit_not_on_count,

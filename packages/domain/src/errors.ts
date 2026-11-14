@@ -3745,6 +3745,12 @@ export const ERROR_CODES = {
     description:
       "CQ-24: a dispatch would strand goods in transit: lines the destination has no usable stock item for (no link, no SKU match; or another unit / untracked). Send with `createAtDestination` (the receiver creates the item on receipt; `missing` lines only) or fix it there. `details` = {outlet, lines: [{lineId, name, sku, reason}], canCreate}.",
   },
+  TRANSFER_PARTNER_BLOCKED: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "CQ-24: create/dispatch refused: the other outlet is listed as blocked by `GET …/transfers/partners` for a plan or toggle reason (`feature_off`: stock transfers switched off there, so it couldn't receive; `uncovered`). `details` = {outlet, reason}.",
+  },
   TRANSFER_SOURCE_NO_ITEM: {
     httpStatus: 422,
     area: "inventory",
