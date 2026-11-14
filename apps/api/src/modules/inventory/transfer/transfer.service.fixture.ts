@@ -377,7 +377,7 @@ function fakeTransferTable(
   shape: (t: any, include?: any) => any,
   apply: (row: any, data: any) => void,
 ) {
-  const { transfers, lines, id } = state;
+  const { transfers } = state;
   client.business.findMany = jest.fn(async ({ where }: any) =>
     OUTLETS.filter((o) => matches(o, where)).map((o) => ({ ...o })),
   );
@@ -397,34 +397,7 @@ function fakeTransferTable(
       async ({ where }: any) =>
         transfers.filter((r) => matches(r, where)).length,
     ),
-    create: jest.fn(async ({ data }: any) => {
-      const { lines: nested, ...rest } = data;
-      if (
-        transfers.some(
-          (t) =>
-            t.createdInBusinessId === rest.createdInBusinessId &&
-            t.createKey === rest.createKey,
-        )
-      ) {
-        throw uniqueViolation();
-      }
-      const t = {
-        id: id('tr'),
-        ...TRANSFER_DEFAULTS,
-        createdAt: new Date(),
-        ...rest,
-      };
-      transfers.push(t);
-      for (const l of nested?.create ?? []) {
-        lines.push({
-          id: id('ln'),
-          transferId: t.id,
-          ...LINE_DEFAULTS,
-          ...l,
-        });
-      }
-      return { id: t.id };
-    }),
+    create: jest.fn(async ({ data }: any) => createTransferRow(state, data)),
     updateMany: jest.fn(async ({ where, data }: any) => {
       const hit = transfers.filter((r) => matches(r, where));
       for (const r of hit) apply(r, data);
@@ -438,7 +411,7 @@ function fakeReceivingTables(
   state: FakeState,
   apply: (row: any, data: any) => void,
 ) {
-  const { lines, receipts, outbox, audits, id } = state;
+  const { lines, audits } = state;
   client.stockTransferLine = {
     updateMany: jest.fn(async ({ where, data }: any) => {
       const hit = lines.filter((r) => matches(r, where));
@@ -446,46 +419,72 @@ function fakeReceivingTables(
       return { count: hit.length };
     }),
   };
-  client.stockTransferReceipt = {
+  client.stockTransferReceipt = fakeReceipts(state);
+  client.accountingOutbox = fakeOutbox(state);
+  client.auditLog = {
+    create: jest.fn(async ({ data }: any) => audits.push(data)),
+  };
+}
+
+/** `stockTransfer.create`: the header and its nested lines (unique create key). */
+function createTransferRow(state: FakeState, data: any) {
+  const { transfers, lines, id } = state;
+  const { lines: nested, ...rest } = data;
+  if (transfers.some((t) => sameCreateKey(t, rest))) throw uniqueViolation();
+  const t = {
+    id: id('tr'),
+    ...TRANSFER_DEFAULTS,
+    createdAt: new Date(),
+    ...rest,
+  };
+  transfers.push(t);
+  for (const l of nested?.create ?? []) {
+    lines.push({ id: id('ln'), transferId: t.id, ...LINE_DEFAULTS, ...l });
+  }
+  return { id: t.id };
+}
+
+const sameCreateKey = (a: any, b: any) =>
+  a.createdInBusinessId === b.createdInBusinessId &&
+  a.createKey === b.createKey;
+
+/** Receipts, unique per (outlet, idempotency key). */
+function fakeReceipts(state: FakeState) {
+  const { receipts, id } = state;
+  return {
     findFirst: jest.fn(
       async ({ where }: any) => receipts.find((r) => matches(r, where)) ?? null,
     ),
     create: jest.fn(async ({ data }: any) => {
-      if (
-        receipts.some(
-          (r) =>
-            r.businessId === data.businessId &&
-            r.idempotencyKey === data.idempotencyKey,
-        )
-      ) {
+      if (receipts.some((r) => sameReceiptKey(r, data)))
         throw uniqueViolation();
-      }
       const r = { id: id('rc'), receivedAt: new Date(), ...data };
       receipts.push(r);
       return r;
     }),
   };
-  client.accountingOutbox = {
+}
+
+const sameReceiptKey = (a: any, b: any) =>
+  a.businessId === b.businessId && a.idempotencyKey === b.idempotencyKey;
+
+/** The accounting outbox: one row per (outlet, doc, version). */
+function fakeOutbox(state: FakeState) {
+  const { outbox } = state;
+  return {
     createMany: jest.fn(async ({ data }: any) => {
       for (const d of data) {
-        if (
-          !outbox.some(
-            (o) =>
-              o.businessId === d.businessId &&
-              o.docId === d.docId &&
-              o.version === d.version,
-          )
-        ) {
-          outbox.push(d);
-        }
+        if (!outbox.some((o) => sameOutboxRow(o, d))) outbox.push(d);
       }
       return { count: data.length };
     }),
   };
-  client.auditLog = {
-    create: jest.fn(async ({ data }: any) => audits.push(data)),
-  };
 }
+
+const sameOutboxRow = (a: any, b: any) =>
+  a.businessId === b.businessId &&
+  a.docId === b.docId &&
+  a.version === b.version;
 
 /** One challan/invoice counter per outlet and series; every outlet covered. */
 function mockNumberingAndCoverage() {
