@@ -18,6 +18,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
+  TRANSFER_PARTNER_BLOCKS,
   STOCK_TRANSFER_MAX_LINES,
   STOCK_TRANSFER_NOTE_MAX,
   STOCK_TRANSFER_STATUSES,
@@ -144,6 +145,15 @@ export class DispatchTransferDto extends TransferActionDto {
   @ValidateNested({ each: true })
   @Type(() => DispatchTransferLineDto)
   lines?: DispatchTransferLineDto[];
+
+  /**
+   * CQ-24: the sender confirms that lines with no stock item at the
+   * destination go anyway (the receiver creates it on receipt). Without it
+   * such a dispatch is refused 422 `TRANSFER_DEST_UNPLACEABLE`.
+   */
+  @IsOptional()
+  @IsBoolean()
+  createAtDestination?: boolean;
 }
 
 export class ReceiveTransferLineDto {
@@ -182,6 +192,15 @@ export class ReceiveTransferDto extends TransferActionDto {
   @IsOptional()
   @IsBoolean()
   close?: boolean;
+
+  /**
+   * CQ-24: a line with no stock item here gets one, made from the line
+   * (name, SKU, base unit; cost from the transfer), at this outlet only.
+   * Without it such a receive is refused 422 `TRANSFER_LINE_NO_STOCK_LINK`.
+   */
+  @IsOptional()
+  @IsBoolean()
+  createMissing?: boolean;
 
   @IsOptional()
   @IsString()
@@ -234,6 +253,11 @@ export class TransferLineDto {
   @ApiProperty({ nullable: true, type: String }) fromItemId: string | null;
   /** The destination's stock item (shown to the destination only). */
   @ApiProperty({ nullable: true, type: String }) toItemId: string | null;
+  /**
+   * CQ-24: the source's on hand of the line's stock item (base units, 3 dp),
+   * to the source while it is requested or approved; null otherwise.
+   */
+  @ApiProperty({ nullable: true, type: String }) onHand: string | null;
   @ApiProperty({ description: 'Base units, 3 dp' }) qtyRequested: string;
   @ApiProperty({ nullable: true, type: String }) qtySent: string | null;
   @ApiProperty() qtyReceived: string;
@@ -349,9 +373,25 @@ export class StockTransferDto {
   @ApiProperty({ type: [TransferReceiptDto] }) receipts: TransferReceiptDto[];
 }
 
+/** CQ-24: a line that wouldn't land at the destination as things stand. */
+export class TransferUnreadyLineDto {
+  @ApiProperty() lineId: string;
+  @ApiProperty() name: string;
+  @ApiProperty() sku: string;
+  /** `missing`: no stock item there; `unit_mismatch`; `not_tracked`. */
+  @ApiProperty({ enum: ['missing', 'unit_mismatch', 'not_tracked'] })
+  reason: string;
+}
+
 export class StockTransferResponseDto {
   @ApiProperty({ type: StockTransferDto }) transfer: StockTransferDto;
   @ApiPropertyOptional() idempotentReplay?: boolean;
+  /**
+   * CQ-24, create only: lines the destination has no stock item for yet.
+   * Dispatch refuses them unless the sender confirms `createAtDestination`.
+   */
+  @ApiPropertyOptional({ type: [TransferUnreadyLineDto] })
+  unplaceable?: TransferUnreadyLineDto[];
 }
 
 export class StockTransferListResponseDto {
@@ -367,8 +407,20 @@ export class TransferPartnerDto {
   @ApiProperty({ enum: ['challan', 'invoice'] }) document: string;
 }
 
+/** CQ-24: an outlet of the business that can't move stock with this one yet. */
+export class TransferBlockedPartnerDto {
+  @ApiProperty() id: string;
+  @ApiProperty() name: string;
+  @ApiProperty({ enum: ['store', 'warehouse'] }) kind: string;
+  @ApiProperty({ enum: TRANSFER_PARTNER_BLOCKS }) reason: string;
+  /** The fix is at this outlet (its GSTIN); else at the other one. */
+  @ApiProperty() fixHere: boolean;
+}
+
 export class TransferPartnersResponseDto {
   @ApiProperty({ type: [TransferPartnerDto] }) partners: TransferPartnerDto[];
+  @ApiProperty({ type: [TransferBlockedPartnerDto] })
+  blocked: TransferBlockedPartnerDto[];
 }
 
 // ── Stock elsewhere (RX-10) ───────────────────────────────────────────

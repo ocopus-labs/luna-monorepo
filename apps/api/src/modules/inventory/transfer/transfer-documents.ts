@@ -90,6 +90,28 @@ export function stateLine(code: string | null | undefined): string | null {
 const UNIT_LABEL: Record<string, string> = { pc: 'pcs', g: 'g', ml: 'ml' };
 const trimQty = (q: string) => q.replace(/\.?0+$/, '') || '0';
 
+/**
+ * CQ-24: the pieces on the van, per unit, for the challan's total line:
+ * `12 pcs · 1500 g`, in the order units first appear. Sums thousandths
+ * exactly (quantities are 3 dp strings).
+ */
+export function challanQuantityTotal(
+  lines: ReadonlyArray<{ qtySent: string; baseUnit: string }>,
+): string {
+  const milli = new Map<string, bigint>();
+  for (const l of lines) {
+    const [whole = '0', frac = ''] = l.qtySent.split('.');
+    const m = BigInt(whole) * 1000n + BigInt((frac + '000').slice(0, 3));
+    milli.set(l.baseUnit, (milli.get(l.baseUnit) ?? 0n) + m);
+  }
+  return [...milli]
+    .map(([unit, m]) => {
+      const frac = (m % 1000n).toString().padStart(3, '0');
+      return `${trimQty(`${m / 1000n}.${frac}`)} ${UNIT_LABEL[unit] ?? unit}`;
+    })
+    .join(' · ');
+}
+
 /** The business's postal parts from its `address` JSON. */
 export function addressPartsOf(address: unknown): {
   lines: string[];
@@ -127,6 +149,67 @@ function party(label: string, p: TransferDocParty) {
       { text: p.name, bold: true, color: INK900, margin: [0, 4, 0, 2] },
       ...extra.map((text) => ({ text, fontSize: 9, color: INK500 })),
     ],
+  };
+}
+
+/** CQ-24: the pieces on the van (per unit) above the value of goods. */
+function totalsBlock(input: TransferDocInput) {
+  const row = (label: string, value: string) => ({
+    columns: [
+      { text: label, color: INK500 },
+      { text: value, alignment: 'right', color: INK900, bold: true },
+    ],
+    margin: [0, 0, 0, 4],
+  });
+  return {
+    margin: [0, 12, 0, 0],
+    columns: [
+      { width: '*', text: '' },
+      {
+        width: 260,
+        stack: [
+          row('Total quantity', challanQuantityTotal(input.lines)),
+          row(`Value of goods (${input.currency})`, input.value),
+        ],
+      },
+    ],
+  };
+}
+
+/** CQ-24: the receiver's block (name, signature, date, count) beside the consigner's. */
+function signatureBlock(input: TransferDocInput) {
+  const small = { fontSize: 8, color: INK500 };
+  return {
+    columns: [
+      {
+        stack: [
+          {
+            ...small,
+            text: `RECEIVED BY ${input.consignee.name.toUpperCase()}`,
+            characterSpacing: 0.6,
+            margin: [0, 0, 0, 10],
+          },
+          ...['Name', 'Signature', 'Date'].map((k) => ({
+            ...small,
+            text: `${k}  ______________________________`,
+            margin: [0, 0, 0, 12],
+          })),
+          {
+            ...small,
+            text: 'Pieces received ________  Damaged ________  Short ________',
+          },
+        ],
+      },
+      {
+        ...small,
+        text: `For ${input.consigner.name}
+
+
+Authorised signatory`,
+        alignment: 'right',
+      },
+    ],
+    margin: [0, 36, 0, 0],
   };
 }
 
@@ -259,24 +342,7 @@ export function transferChallanPdfDoc(input: TransferDocInput) {
           paddingBottom: () => 5,
         },
       },
-      {
-        margin: [0, 12, 0, 0],
-        columns: [
-          { width: '*', text: '' },
-          {
-            width: 220,
-            columns: [
-              { text: `Value of goods (${currency})`, color: INK500 },
-              {
-                text: input.value,
-                alignment: 'right',
-                color: INK900,
-                bold: true,
-              },
-            ],
-          },
-        ],
-      },
+      totalsBlock(input),
       ...(input.note
         ? [
             {
@@ -296,18 +362,7 @@ export function transferChallanPdfDoc(input: TransferDocInput) {
         color: INK500,
         margin: [0, 18, 0, 0],
       },
-      {
-        columns: [
-          { text: 'Received in good condition', fontSize: 8, color: INK500 },
-          {
-            text: `For ${input.consigner.name}\n\n\nAuthorised signatory`,
-            fontSize: 8,
-            color: INK500,
-            alignment: 'right',
-          },
-        ],
-        margin: [0, 36, 0, 0],
-      },
+      signatureBlock(input),
     ],
   };
 }

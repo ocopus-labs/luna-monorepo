@@ -119,7 +119,7 @@ export class TransferController {
   async partners(
     @Param('businessId') businessId: string,
   ): Promise<TransferPartnersResponseDto> {
-    return { partners: await this.transfers.partnersOf(businessId) };
+    return this.transfers.partnersOf(businessId);
   }
 
   /**

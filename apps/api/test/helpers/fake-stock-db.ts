@@ -449,6 +449,22 @@ export function createFakeStockDb(seed: {
           .map((i) => itemRow(i.id))
           .filter((r) => matches(r, where)),
       ),
+      // CQ-24: a transfer receive creating the receiver's stock item.
+      createMany: jest.fn(async ({ data }: any) => {
+        for (const d of data) {
+          if (items.has(d.id)) throw new Error('duplicate id');
+          items.set(d.id, {
+            yieldPct: '100',
+            lastCostBase: null,
+            tolerancePct: null,
+            toleranceAbsBase: null,
+            lastCountedAt: null,
+            units: [],
+            ...d,
+          });
+        }
+        return { count: data.length };
+      }),
       updateMany: jest.fn(async ({ where, data }: any) => {
         const hit = [...items.values()].filter((i) =>
           matches(itemRow(i.id), where),

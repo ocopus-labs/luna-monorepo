@@ -382,9 +382,10 @@ function transferServiceFake({
 }: TransferFakeDeps) {
   let seq = 0;
   return {
-    partnersOf: jest.fn<Promise<typeof PARTNERS>, [string]>(
-      async () => opts.partners ?? PARTNERS,
-    ),
+    partnersOf: jest.fn<
+      Promise<{ partners: typeof PARTNERS; blocked: unknown[] }>,
+      [string]
+    >(async () => ({ partners: opts.partners ?? PARTNERS, blocked: [] })),
     cancel: jest.fn(async (_b: string, id: string) => {
       const t = state.transfers.find((x) => x.id === id);
       t.status = 'cancelled';

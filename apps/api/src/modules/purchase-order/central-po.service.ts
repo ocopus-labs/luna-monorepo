@@ -283,7 +283,7 @@ export class CentralPoService {
         transfers: [],
       };
     }
-    const partners = await this.transfers.partnersOf(businessId);
+    const { partners } = await this.transfers.partnersOf(businessId);
     const transfers = await this.transfersOf(
       this.prisma,
       { businessId, id },
@@ -338,7 +338,7 @@ export class CentralPoService {
     const po = await this.load(this.prisma, { businessId, id });
     if (po.status === 'cancelled') throw allocationClosed(po, 'edit');
     if (leaseHeld(po, new Date())) throw busy();
-    const partners = await this.transfers.partnersOf(businessId);
+    const { partners } = await this.transfers.partnersOf(businessId);
     const items = new Map(po.items.map((i) => [i.id, i]));
     // Validate the request on its own.
     const req = readAllocationRequest(
@@ -489,7 +489,7 @@ export class CentralPoService {
   ): Promise<PoAllocationRunResultDto[]> {
     const { businessId, id } = scope;
     const po = await this.load(this.prisma, { businessId, id });
-    const partners = await this.transfers.partnersOf(businessId);
+    const { partners } = await this.transfers.partnersOf(businessId);
     const names = new Map(partners.map((p) => [p.id, p.name]));
     const { core } = await this.transfersOf(
       this.prisma,

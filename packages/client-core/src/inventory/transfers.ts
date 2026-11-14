@@ -17,6 +17,11 @@ export type StockTransferReceipt = Schema<'TransferReceiptDto'>;
 export type StockTransferList = Schema<'StockTransferListResponseDto'>;
 export type StockTransferResult = Schema<'StockTransferResponseDto'>;
 export type TransferPartner = Schema<'TransferPartnerDto'>;
+/** CQ-24: an outlet of the business that can't move stock with this one yet, and why. */
+export type TransferBlockedPartner = Schema<'TransferBlockedPartnerDto'>;
+export type TransferPartners = Schema<'TransferPartnersResponseDto'>;
+/** CQ-24: a line the destination has no usable stock item for. */
+export type TransferUnreadyLine = Schema<'TransferUnreadyLineDto'>;
 export type CreateTransferInput = Schema<'CreateTransferDto'>;
 export type CreateTransferLineInput = Schema<'CreateTransferLineDto'>;
 export type DispatchTransferInput = Schema<'DispatchTransferDto'>;
@@ -101,13 +106,12 @@ export async function fetchTransfer(
 export async function fetchTransferPartners(
   client: PolicyClient,
   businessId: string,
-): Promise<TransferPartner[]> {
-  const r = await unwrap(
+): Promise<TransferPartners> {
+  return unwrap(
     client.api.GET('/api/v1/business/{businessId}/inventory/transfers/partners', {
       params: { path: biz(businessId) },
     }),
   );
-  return r.partners;
 }
 
 export async function createTransfer(

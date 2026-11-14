@@ -452,6 +452,22 @@ export async function ensureBrandVariantStockInTx(
   });
 }
 
+/**
+ * CQ-24: the `(item, variant)` refs RX-39 would link at `businessId` on its
+ * first stock touch (`ensureBrandVariantStockInTx` links exactly these).
+ * Read only; a transfer's source calls it, under `runCrossTenant`, for the
+ * destination, to know a brand variant will land there.
+ */
+export async function linkableBrandVariants(
+  db: Prisma.TransactionClient,
+  businessId: string,
+  refs: readonly VariantRef[],
+): Promise<VariantRef[]> {
+  if (!refs.length) return [];
+  const rows = await unlinkedBrandVariants(db, businessId, refs);
+  return rows.map((r) => ({ itemId: r.itemId, variantId: r.variantId }));
+}
+
 /** A client that can open a transaction (the service's), or a transaction. */
 type StockLinkDb =
   | Prisma.TransactionClient

@@ -18,6 +18,7 @@
     transferKeys,
     type DispatchTransferInput,
     type StockTransfer,
+    type TransferUnreadyLine,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import {
@@ -45,6 +46,7 @@
   import {
     counterparty,
     discrepancyLabel,
+    dispatchPrefill,
     lineDiscrepancies,
     outletKindLabel,
     qtyWithUnit,
@@ -53,6 +55,8 @@
     transferStatusLabel,
     transferStatusTone,
     transferTimeline,
+    unplaceableLinesOf,
+    unplaceableText,
   } from '$lib/inventory/transfers';
   import {
     attemptScope,
@@ -99,6 +103,9 @@
   let cancelReason = $state('');
   let dispatchOpen = $state(false);
   let dispatchQty = $state<Record<string, string>>({});
+  // CQ-24: lines the destination can't place (a refused dispatch), and whether "send anyway" may go.
+  let unplaceable = $state<TransferUnreadyLine[]>([]);
+  let unplaceableCanCreate = $state(false);
   // RX-11: an HSN code typed for a line whose product has none (invoice transfers).
   let dispatchHsn = $state<Record<string, string>>({});
   const HSN = /^(\d{4}|\d{6}|\d{8})$/;
@@ -122,6 +129,8 @@
     build: (key: string) => B,
     send: (body: B) => Promise<{ transfer: StockTransfer; idempotentReplay?: boolean }>,
     done: string,
+    /** Shows a refusal itself (true) instead of the error line. */
+    onRefused?: (error: unknown) => boolean,
   ): Promise<boolean> {
     if (!p || !t || busy) return false;
     busy = action;
@@ -139,6 +148,7 @@
       toast.success(m.inv_tr_toast_went_through());
       return true;
     }
+    if (outcome.kind !== 'unknown' && onRefused?.(outcome.error)) return false;
     actionError =
       outcome.kind === 'unknown' ? m.inv_tr_err_unknown() : toPresentedError(outcome.error).message;
     return false;
@@ -170,7 +180,10 @@
   function openDispatch() {
     if (!t) return;
     actionError = null;
-    dispatchQty = Object.fromEntries(t.lines.map((l) => [l.id, String(Number(l.qtyRequested))]));
+    // CQ-24: never start above what the source holds.
+    dispatchQty = Object.fromEntries(t.lines.map((l) => [l.id, dispatchPrefill(l)]));
+    unplaceable = [];
+    unplaceableCanCreate = false;
     dispatchOpen = true;
   }
   const dispatchProblem = (lineId: string, max: string): string | null => {
@@ -190,7 +203,7 @@
         t.lines.every((l) => Number(dispatchQty[l.id] ?? 0) === 0)),
   );
 
-  async function dispatch() {
+  async function dispatch(createAtDestination = false) {
     if (!t || dispatchInvalid) return;
     const changed =
       t.lines.some((l) => Number(dispatchQty[l.id]) !== Number(l.qtyRequested)) ||
@@ -199,6 +212,7 @@
       'dispatch',
       (key): DispatchTransferInput => ({
         idempotencyKey: key,
+        ...(createAtDestination ? { createAtDestination: true } : {}),
         ...(changed
           ? {
               lines: t!.lines.map((l) => ({
@@ -213,6 +227,14 @@
       }),
       (body) => dispatchTransfer(client, p!.businessId, t!.id, body),
       m.inv_tr_toast_dispatched(),
+      (e) => {
+        const presented = toPresentedError(e);
+        if (presented.code !== 'TRANSFER_DEST_UNPLACEABLE') return false;
+        unplaceable = unplaceableLinesOf(presented.details);
+        unplaceableCanCreate = !!(presented.details as { canCreate?: unknown } | undefined)
+          ?.canCreate;
+        return true;
+      },
     );
     if (ok) dispatchOpen = false;
   }
@@ -567,6 +589,11 @@
                             ? ` · ${m.inv_tr_line_hsn({ hsn: l.hsnCode })}`
                             : ''}</span
                         >
+                        {#if l.onHand !== null}
+                          <span class="text-xs text-muted-foreground tabular-nums" data-line-on-hand
+                            >{m.inv_tr_on_hand({ qty: qtyWithUnit(l.onHand, l.baseUnit) })}</span
+                          >
+                        {/if}
                       </span>
                     </Table.Cell>
                     <Table.Cell numeric>{qtyWithUnit(l.qtyRequested, l.baseUnit)}</Table.Cell>
@@ -602,6 +629,11 @@
               {#each tr.lines as l (l.id)}
                 <li class="flex flex-col gap-1 py-3">
                   <span class="font-medium text-foreground">{l.name}</span>
+                  {#if l.onHand !== null}
+                    <span class="text-xs text-muted-foreground tabular-nums"
+                      >{m.inv_tr_on_hand({ qty: qtyWithUnit(l.onHand, l.baseUnit) })}</span
+                    >
+                  {/if}
                   <span class="text-xs text-muted-foreground tabular-nums">
                     {m.inv_tr_line_summary({
                       asked: qtyWithUnit(l.qtyRequested, l.baseUnit),
@@ -697,7 +729,9 @@
                   <Field.Description
                     >{m.inv_tr_asked_qty({
                       qty: qtyWithUnit(l.qtyRequested, l.baseUnit),
-                    })}</Field.Description
+                    })}{l.onHand !== null
+                      ? ` · ${m.inv_tr_on_hand({ qty: qtyWithUnit(l.onHand, l.baseUnit) })}`
+                      : ''}</Field.Description
                   >
                   <Field.Error message={problem ?? undefined} />
                 </div>
@@ -730,11 +764,36 @@
             </li>
           {/each}
         </ul>
+        {#if unplaceable.length}
+          <Alert tone="warning">
+            <div class="flex flex-col gap-2" data-transfer-unplaceable>
+              <p class="font-medium">{m.inv_tr_unplaceable_title({ outlet: t.to.name })}</p>
+              <ul class="flex flex-col gap-1">
+                {#each unplaceable as u (u.lineId)}
+                  <li>
+                    <span class="font-medium">{u.name}</span>
+                    <span class="font-mono text-xs"> {u.sku}</span>
+                    <span class="block text-sm">{unplaceableText(u.reason)}</span>
+                  </li>
+                {/each}
+              </ul>
+            </div>
+          </Alert>
+        {/if}
         {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
         <Dialog.Footer>
           <Button variant="outline" onclick={() => (dispatchOpen = false)}
             >{m.common_cancel()}</Button
           >
+          {#if unplaceable.length && unplaceableCanCreate}
+            <Button
+              variant="secondary"
+              loading={busy === 'dispatch'}
+              disabled={dispatchInvalid}
+              onclick={() => void dispatch(true)}
+              data-transfer-send-anyway>{m.inv_tr_send_anyway()}</Button
+            >
+          {/if}
           <Button
             loading={busy === 'dispatch'}
             disabled={dispatchInvalid}

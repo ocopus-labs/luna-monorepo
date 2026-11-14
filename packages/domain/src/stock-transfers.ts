@@ -209,3 +209,242 @@ export function transferSupplyType(
 ): 'intra' | 'inter' {
   return sourceGstin.slice(0, 2) === destinationGstin.slice(0, 2) ? 'intra' : 'inter';
 }
+
+// ── Placement at the destination (RX-09) and readiness (CQ-24) ────────
+
+/**
+ * A catalog item's stock link (CAT-9): `Recipe{ ownerType: 'catalog_option',
+ * menuItemId, optionId: variant }`, or the item's base recipe
+ * (`catalog_item`, no option) when it has no variants.
+ */
+export interface StockLinkRecipe {
+  ownerType: string;
+  menuItemId: string | null;
+  optionId: string | null;
+  lines: Array<{ inventoryItemId: string }>;
+}
+
+/** The single stock item a recipe links to, or null when it isn't exactly one. */
+export function stockLinkOf(
+  recipe: StockLinkRecipe | undefined,
+): string | null {
+  if (!recipe) return null;
+  const ids = [...new Set(recipe.lines.map((l) => l.inventoryItemId))];
+  const [only] = ids;
+  return ids.length === 1 && only ? only : null;
+}
+
+/** The recipe that links (item, variant) to stock, if any. */
+export function findStockRecipe(
+  recipes: readonly StockLinkRecipe[],
+  itemId: string,
+  variantId: string | null,
+): StockLinkRecipe | undefined {
+  return variantId
+    ? recipes.find(
+        (r) =>
+          r.ownerType === 'catalog_option' &&
+          r.menuItemId === itemId &&
+          r.optionId === variantId,
+      )
+    : recipes.find(
+        (r) =>
+          r.ownerType === 'catalog_item' &&
+          r.menuItemId === itemId &&
+          r.optionId === null,
+      );
+}
+
+/** What the destination knows, to place one line. */
+export interface DestinationLineRef {
+  lineId: string;
+  sku: string;
+  name: string;
+  catalogItemId: string | null;
+  variantId: string | null;
+  /** Set by an earlier receive: kept, never re-resolved. */
+  toItemId: string | null;
+}
+
+export interface DestinationStockItem {
+  id: string;
+  sku: string;
+  baseUnit: string;
+  isActive: boolean;
+  trackStock: boolean;
+}
+
+/**
+ * The destination's stock item for each line: an earlier receive's choice;
+ * else the variant's stock link there; else the active stock item with the
+ * same SKU (case-insensitive). Null when none.
+ */
+export function placeAtDestination(
+  lines: readonly DestinationLineRef[],
+  recipes: readonly StockLinkRecipe[],
+  items: readonly DestinationStockItem[],
+): Map<string, string | null> {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const bySku = activeBySku(items);
+  const out = new Map<string, string | null>();
+  for (const l of lines) {
+    out.set(
+      l.lineId,
+      l.toItemId ||
+        linkedActiveItem(l, recipes, byId) ||
+        (bySku.get(skuKey(l.sku))?.id ?? null),
+    );
+  }
+  return out;
+}
+
+const skuKey = (sku: string) => sku.trim().toLowerCase();
+
+/** The first active stock item per SKU (case-insensitive). */
+function activeBySku(
+  items: readonly DestinationStockItem[],
+): Map<string, DestinationStockItem> {
+  const out = new Map<string, DestinationStockItem>();
+  for (const i of items.filter((x) => x.isActive)) {
+    const key = skuKey(i.sku);
+    if (key && !out.has(key)) out.set(key, i);
+  }
+  return out;
+}
+
+/** The line's own variant link there, when it points at an active item. */
+function linkedActiveItem(
+  l: DestinationLineRef,
+  recipes: readonly StockLinkRecipe[],
+  byId: ReadonlyMap<string, DestinationStockItem>,
+): string | null {
+  if (!l.catalogItemId) return null;
+  const linked = stockLinkOf(findStockRecipe(recipes, l.catalogItemId, l.variantId));
+  return linked && byId.get(linked)?.isActive ? linked : null;
+}
+
+/** One transfer line, as readiness reads it. */
+export interface TransferReadinessLine extends DestinationLineRef {
+  baseUnit: string;
+}
+
+/** The destination's side of readiness (its own rows, read by the caller). */
+export interface TransferDestinationFacts {
+  recipes: readonly StockLinkRecipe[];
+  items: readonly DestinationStockItem[];
+  /**
+   * RX-39: `(catalogItemId, variantId)` pairs the destination links on its
+   * first stock touch (a brand variant at a retail outlet), keyed
+   * `transferVariantKey`.
+   */
+  autoLinked: ReadonlySet<string>;
+}
+
+export const transferVariantKey = (
+  catalogItemId: string,
+  variantId: string,
+): string => `${catalogItemId}\u0000${variantId}`;
+
+/**
+ * Why a line can't land at the destination as things stand:
+ * - `missing`: no stock item there (no link, no SKU match): the receiver
+ *   would be refused, so the goods would wait in transit;
+ * - `unit_mismatch`: the item there is counted in another base unit;
+ * - `not_tracked`: the item there doesn't track stock.
+ */
+export type TransferLineUnreadyReason =
+  'missing' | 'unit_mismatch' | 'not_tracked';
+
+export interface TransferLineReadiness {
+  lineId: string;
+  name: string;
+  sku: string;
+  /** `placed`: an item is there; `auto_link`: a brand variant linked on receive. */
+  state: 'placed' | 'auto_link' | TransferLineUnreadyReason;
+}
+
+export interface TransferReadiness {
+  /** Every line lands somewhere at the destination. */
+  ready: boolean;
+  lines: TransferLineReadiness[];
+  /** The lines that don't (what the API reports and refuses). */
+  unready: TransferLineReadiness[];
+}
+
+/**
+ * CQ-24: whether each line of a transfer can be received at its
+ * destination, decided the way a receive places it (`placeAtDestination`:
+ * an earlier receive's item, the variant's own link there, else the same
+ * SKU), before anything moves. A brand variant without a link there is
+ * ready too: RX-39 gives it a stock item on receive. Pure; the API reads
+ * the destination's rows.
+ */
+export function transferReadiness(
+  lines: readonly TransferReadinessLine[],
+  destination: TransferDestinationFacts,
+): TransferReadiness {
+  const placed = placeAtDestination(
+    lines,
+    destination.recipes,
+    destination.items,
+  );
+  const byId = new Map(destination.items.map((i) => [i.id, i]));
+  const out: TransferLineReadiness[] = lines.map((l) => ({
+    lineId: l.lineId,
+    name: l.name,
+    sku: l.sku,
+    state: lineState(l, byId.get(placed.get(l.lineId) ?? ''), destination.autoLinked),
+  }));
+  const unready = unreadyOf(out);
+  return { ready: unready.length === 0, lines: out, unready };
+}
+
+/** The lines that would be refused on receive as things stand. */
+function unreadyOf(lines: readonly TransferLineReadiness[]): TransferLineReadiness[] {
+  return lines.filter((l) => !landsThere(l.state));
+}
+
+/** The line has somewhere to land: an item there, or one RX-39 makes on receive. */
+function landsThere(state: TransferLineReadiness['state']): boolean {
+  return state === 'placed' || state === 'auto_link';
+}
+
+/** Where one line stands at the destination (`transferReadiness`). */
+function lineState(
+  l: TransferReadinessLine,
+  item: DestinationStockItem | undefined,
+  autoLinked: ReadonlySet<string>,
+): TransferLineReadiness['state'] {
+  if (item?.isActive) return placedState(item, l.baseUnit);
+  return autoLinked.has(variantKeyOf(l)) ? 'auto_link' : 'missing';
+}
+
+function placedState(
+  item: DestinationStockItem,
+  baseUnit: string,
+): TransferLineReadiness['state'] {
+  if (!item.trackStock) return 'not_tracked';
+  return item.baseUnit === baseUnit ? 'placed' : 'unit_mismatch';
+}
+
+/** The RX-39 key of a line's variant ('' when it names none: never auto-linked). */
+const variantKeyOf = (l: TransferReadinessLine) =>
+  l.catalogItemId && l.variantId ? transferVariantKey(l.catalogItemId, l.variantId) : '';
+
+/**
+ * CQ-24: why an outlet of the same business is not offered as a transfer
+ * partner (`GET …/transfers/partners` `blocked`), each with its fix:
+ * - `needs_gstin`: only one of the two has a GSTIN (Settings › Tax);
+ * - `needs_sale`: another legal entity of the owner (sell on an invoice);
+ * - `inactive`: closed, closing or suspended;
+ * - `uncovered`: not on Enterprise franchise coverage (Billing);
+ * - `feature_off`: Stock transfers is switched off there (Settings › Features).
+ */
+export const TRANSFER_PARTNER_BLOCKS = [
+  'needs_gstin',
+  'needs_sale',
+  'inactive',
+  'uncovered',
+  'feature_off',
+] as const;
+export type TransferPartnerBlock = (typeof TRANSFER_PARTNER_BLOCKS)[number];

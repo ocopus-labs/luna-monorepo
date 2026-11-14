@@ -22282,6 +22282,12 @@ export interface components {
             likedPercent: number | null;
         };
         DispatchTransferDto: {
+            /**
+             * @description CQ-24: the sender confirms that lines with no stock item at the
+             *     destination go anyway (the receiver creates it on receipt). Without it
+             *     such a dispatch is refused 422 `TRANSFER_DEST_UNPLACEABLE`.
+             */
+            createAtDestination?: boolean;
             idempotencyKey: string;
             lines?: components["schemas"]["DispatchTransferLineDto"][];
         };
@@ -31271,6 +31277,12 @@ export interface components {
              *     line is accounted for.
              */
             close?: boolean;
+            /**
+             * @description CQ-24: a line with no stock item here gets one, made from the line
+             *     (name, SKU, base unit; cost from the transfer), at this outlet only.
+             *     Without it such a receive is refused 422 `TRANSFER_LINE_NO_STOCK_LINK`.
+             */
+            createMissing?: boolean;
             idempotencyKey: string;
             lines: components["schemas"]["ReceiveTransferLineDto"][];
             note?: string;
@@ -33934,6 +33946,11 @@ export interface components {
         StockTransferResponseDto: {
             idempotentReplay?: boolean;
             transfer: components["schemas"]["StockTransferDto"];
+            /**
+             * @description CQ-24, create only: lines the destination has no stock item for yet.
+             *     Dispatch refuses them unless the sender confirms `createAtDestination`.
+             */
+            unplaceable?: components["schemas"]["TransferUnreadyLineDto"][];
         };
         StopImpersonationResponseDto: {
             /** @description False when the admin's own session couldn't be restored: sign in again. */
@@ -35131,6 +35148,16 @@ export interface components {
         TransferActionDto: {
             idempotencyKey: string;
         };
+        TransferBlockedPartnerDto: {
+            /** @description The fix is at this outlet (its GSTIN); else at the other one. */
+            fixHere: boolean;
+            id: string;
+            /** @enum {string} */
+            kind: "store" | "warehouse";
+            name: string;
+            /** @enum {string} */
+            reason: "needs_gstin" | "needs_sale" | "inactive" | "uncovered" | "feature_off";
+        };
         TransferBusinessDto: {
             name: string;
             type: string;
@@ -35226,6 +35253,11 @@ export interface components {
             igst: string | null;
             lineNo: number;
             name: string;
+            /**
+             * @description CQ-24: the source's on hand of the line's stock item (base units, 3 dp),
+             *     to the source while it is requested or approved; null otherwise.
+             */
+            onHand: string | null;
             qtyDamaged: string;
             qtyExcess: string;
             qtyReceived: string;
@@ -35277,6 +35309,7 @@ export interface components {
             name: string;
         };
         TransferPartnersResponseDto: {
+            blocked: components["schemas"]["TransferBlockedPartnerDto"][];
             partners: components["schemas"]["TransferPartnerDto"][];
         };
         TransferPreviewDto: {
@@ -35299,6 +35332,16 @@ export interface components {
         };
         TransferStartedResponseDto: {
             transfer: components["schemas"]["TransferStartedDto"];
+        };
+        TransferUnreadyLineDto: {
+            lineId: string;
+            name: string;
+            /**
+             * @description `missing`: no stock item there; `unit_mismatch`; `not_tracked`.
+             * @enum {string}
+             */
+            reason: "missing" | "unit_mismatch" | "not_tracked";
+            sku: string;
         };
         TrendPointDto: {
             bills: number;

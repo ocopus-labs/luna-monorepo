@@ -218,7 +218,7 @@ export class ReplenishmentService {
   /** The warehouses this outlet takes stock from by challan (server-picked). */
   async warehousesOf(businessId: string): Promise<ReplenishmentPartyDto[]> {
     if (!(await this.transfersEnabled(businessId))) return [];
-    const partners = await this.transfers.partnersOf(businessId);
+    const { partners } = await this.transfers.partnersOf(businessId);
     return partners
       .filter((p) => p.kind === 'warehouse')
       .map((p) => ({ id: p.id, name: p.name }));

@@ -35,7 +35,7 @@
   import { inventoryPage } from '$lib/inventory/access';
   import ReceiptScanField from '$lib/inventory/ReceiptScanField.svelte';
   import TransferGridDialog, { type GridLine } from '$lib/inventory/TransferGridDialog.svelte';
-  import { outletKindLabel, trimQty } from '$lib/inventory/transfers';
+  import { blockedPartnerText, outletKindLabel, trimQty } from '$lib/inventory/transfers';
   import {
     attemptScope,
     clearAttempt,
@@ -91,10 +91,12 @@
     enabled: !!p && !!access?.manageTransfers,
   }));
   const partnerByInvoice = $derived(
-    (partners.data ?? []).some((o) => o.id === partnerId && o.document === 'invoice'),
+    (partners.data?.partners ?? []).some((o) => o.id === partnerId && o.document === 'invoice'),
   );
+  // CQ-24: outlets of the business that can't take part yet, with why.
+  const blocked = $derived(partners.data?.blocked ?? []);
   const partnerOptions = $derived(
-    (partners.data ?? []).map((o) => ({
+    (partners.data?.partners ?? []).map((o) => ({
       value: o.id,
       label: o.kind === 'warehouse' ? `${o.name} · ${outletKindLabel(o.kind)}` : o.name,
     })),
@@ -231,6 +233,16 @@
       toast.success(
         outcome.result.idempotentReplay ? m.inv_tr_toast_replay() : m.inv_tr_toast_created(),
       );
+      // CQ-24: lines with nowhere to land yet; dispatch asks to confirm them.
+      const unplaceable = outcome.result.unplaceable ?? [];
+      if (unplaceable.length) {
+        toast.warning(
+          m.inv_tr_unplaceable_toast({
+            outlet: outcome.result.transfer.to.name,
+            items: unplaceable.map((l) => l.name).join(', '),
+          }),
+        );
+      }
       await goto(`${p.tenant}/inventory/transfers/${outcome.result.transfer.id}`);
       return;
     }
@@ -240,8 +252,21 @@
       await goto(`${p.tenant}/inventory/transfers`);
       return;
     }
-    error =
-      outcome.kind === 'unknown' ? m.inv_tr_err_unknown() : toPresentedError(outcome.error).message;
+    error = outcome.kind === 'unknown' ? m.inv_tr_err_unknown() : createError(outcome.error);
+  }
+
+  /** CQ-24: name the product and the outlet when the sender doesn't carry it. */
+  function createError(e: unknown): string {
+    const presented = toPresentedError(e);
+    const d = presented.details as { item?: unknown; outlet?: unknown } | undefined;
+    if (
+      presented.code === 'TRANSFER_SOURCE_NO_ITEM' &&
+      typeof d?.item === 'string' &&
+      typeof d.outlet === 'string'
+    ) {
+      return m.inv_tr_err_source_no_item({ item: d.item, outlet: d.outlet });
+    }
+    return presented.message;
   }
 
   async function submit(event: SubmitEvent) {
@@ -344,7 +369,7 @@
             </div>
           </Alert>
         {:else if partnerOptions.length === 0}
-          <p class="text-sm text-muted-foreground" data-no-partners>{m.inv_tr_no_partners()}</p>
+          <p class="text-sm text-muted-foreground" data-no-partners>{m.inv_tr_no_partners_any()}</p>
         {:else}
           <Select
             bind:value={partnerId}
@@ -353,12 +378,36 @@
           />
           {#if partnerByInvoice}
             <!-- RX-11: another GSTIN of the entity: a tax invoice, not a challan. -->
-            <Field.Description>{m.inv_tr_new_invoice_note()}</Field.Description
-            >
+            <Field.Description>{m.inv_tr_new_invoice_note()}</Field.Description>
           {/if}
         {/if}
         <Field.Error message={touched && !partnerId ? m.inv_tr_err_partner() : undefined} />
       </Field.Root>
+      {#if blocked.length}
+        <div class="flex flex-col gap-2" data-blocked-partners>
+          <h3 class="text-sm font-medium text-foreground">{m.inv_tr_blocked_title()}</h3>
+          <ul class="flex flex-col divide-y border-y">
+            {#each blocked as b (b.id)}
+              <li class="flex flex-col gap-1 py-2.5 text-sm" data-blocked-reason={b.reason}>
+                <span class="font-medium text-foreground"
+                  >{b.kind === 'warehouse'
+                    ? `${b.name} · ${outletKindLabel(b.kind)}`
+                    : b.name}</span
+                >
+                <span class="text-muted-foreground">{blockedPartnerText(b)}</span>
+                {#if b.reason === 'needs_gstin' && b.fixHere}
+                  <Button
+                    variant="link"
+                    size="sm"
+                    href={`${p.tenant}/settings/tax`}
+                    class="self-start px-0">{m.inv_tr_fix_tax()}</Button
+                  >
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
     </section>
 
     <section class="flex flex-col gap-4" aria-labelledby="tr-items">

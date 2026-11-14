@@ -7,6 +7,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
@@ -18,9 +19,13 @@ import {
   inventorySettingsOf,
   transferDocumentKind,
   transferPartnerRefusal,
+  transferReadiness,
   transferSupplyType,
+  transferVariantKey,
   variantLabel,
   type StockTransferSide,
+  type TransferPartnerBlock,
+  type TransferReadiness,
   type StockTransferStatus,
   type TransferInvoiceValuation,
   type TransferPartyFacts,
@@ -47,9 +52,10 @@ import { StockAvailabilityService } from '../stock-availability.service';
 import { loadInventoryFlags } from '../inventory-flags';
 import {
   ensureBrandVariantStock,
+  linkableBrandVariants,
   refsWithoutLink,
 } from '../variant-stock-link';
-import type { InventoryActor } from '../inventory.service';
+import { InventoryService, type InventoryActor } from '../inventory.service';
 import type {
   CancelTransferDto,
   CreateTransferDto,
@@ -61,10 +67,12 @@ import type {
   TransferLineDto,
   TransferInvoiceDto,
   TransferInwardRowDto,
-  TransferPartnerDto,
+  TransferPartnersResponseDto,
+  TransferUnreadyLineDto,
 } from '../dto/transfer.dto';
 import {
   allLinesAccounted,
+  lineDiscrepancy,
   settleLine,
   parseQtyBase,
   sumMoney,
@@ -265,17 +273,20 @@ export class TransferService {
           code: 'TRANSFER_NEEDS_SALE',
           message:
             'That outlet is a separate business. Sell the stock to it on a tax invoice instead.',
+          details: { outlet: other.name, reason: 'needs_sale' },
         });
       case 'needs_gstin':
         throw new ConflictException({
           code: 'TRANSFER_NEEDS_GSTIN',
           message:
             'Only one of these outlets has a GSTIN. Add the other one’s GSTIN in Settings › Tax, then the transfer can go on a tax invoice.',
+          details: { outlet: other.name, reason: 'needs_gstin' },
         });
       case 'inactive':
         throw new ConflictException({
           code: 'TRANSFER_PARTNER_INACTIVE',
           message: 'That outlet is closed or closing, so it can’t move stock.',
+          details: { outlet: other.name, reason: 'inactive' },
         });
       default:
         throw new NotFoundException({
@@ -373,6 +384,7 @@ export class TransferService {
       variantId: l.variantId,
       fromItemId: side === 'source' ? l.fromItemId : null,
       toItemId: side === 'destination' ? l.toItemId : null,
+      onHand: null,
       qtyRequested: l.qtyRequestedBase.toFixed(3),
       qtySent: fixed3(l.qtySentBase),
       qtyReceived: l.qtyReceivedBase.toFixed(3),
@@ -513,12 +525,45 @@ export class TransferService {
       row.businessId,
       row.toBusinessId,
     ]);
-    return TransferService.view(
+    const dto = TransferService.view(
       row,
       businessId,
       outlets,
       canSeeStockCost(role),
     );
+    const onHand = await this.sourceOnHand(businessId, row);
+    if (onHand) {
+      const itemOf = new Map(row.lines.map((l) => [l.id, l.fromItemId]));
+      for (const l of dto.lines) {
+        l.onHand = fixed3(onHand.get(itemOf.get(l.id) ?? '') ?? null);
+      }
+    }
+    return dto;
+  }
+
+  /**
+   * CQ-24: what the source holds of each line while it decides what to
+   * send (requested / approved), so approve and dispatch show it. The
+   * source's own rows only; quantities, no cost. Undefined otherwise.
+   */
+  private async sourceOnHand(
+    businessId: string,
+    row: TransferRow,
+  ): Promise<Map<string, Prisma.Decimal> | undefined> {
+    if (
+      row.businessId !== businessId ||
+      (row.status !== 'requested' && row.status !== 'approved')
+    ) {
+      return undefined;
+    }
+    const items = await this.prisma.inventoryItem.findMany({
+      where: {
+        businessId,
+        id: { in: [...new Set(row.lines.map((l) => l.fromItemId))] },
+      },
+      select: { id: true, stockBase: true },
+    });
+    return new Map(items.map((i) => [i.id, i.stockBase]));
   }
 
   async list(
@@ -563,39 +608,119 @@ export class TransferService {
   }
 
   /**
-   * The outlets this one may move stock with by challan: same brand
-   * (company outlets, warehouses included) or same owner on the same side,
-   * active, on the same GSTIN. Names and kinds only (the "stock elsewhere"
-   * read with quantities is RX-10).
+   * The outlets this one may move stock with (same brand, company outlets
+   * and warehouses, or same owner on the same side): on a delivery challan
+   * (one GSTIN, or both unregistered) or a transfer invoice (two GSTINs of
+   * the entity, RX-11). Names and kinds only (the "stock elsewhere" read
+   * with quantities is RX-10).
+   *
+   * CQ-24: an outlet of the same business that can't take part is listed in
+   * `blocked` with why (`TransferPartnerBlock`) and whether the fix is here,
+   * instead of silently missing. Another owner's franchisee outlet is never
+   * listed (a sale between businesses, and not ours to name).
    */
-  async partnersOf(businessId: string): Promise<TransferPartnerDto[]> {
+  async partnersOf(businessId: string): Promise<TransferPartnersResponseDto> {
     const acting = (await this.outlets(this.prisma, [businessId])).get(
       businessId,
     );
     if (!acting) throw new NotFoundException('Business not found');
-    const siblings = await this.siblings(acting);
-    return siblings
-      .filter((o) => !transferPartnerRefusal(acting, o))
-      .map((o) => ({
-        id: o.id,
-        name: o.name,
-        kind: o.kind,
-        document: transferDocumentKind(acting, o),
-      }));
+    const siblings = await this.siblings(acting, { includeInactive: true });
+    const partners = siblings.filter((o) => !transferPartnerRefusal(acting, o));
+    const usable = await this.partnerUsability(partners);
+    const blockedRow = (o: Outlet, reason: TransferPartnerBlock) => ({
+      id: o.id,
+      name: o.name,
+      kind: o.kind,
+      reason,
+      fixHere: reason === 'needs_gstin' && !acting.gstin,
+    });
+    return {
+      partners: partners
+        .filter((o) => !usable.has(o.id))
+        .map((o) => ({
+          id: o.id,
+          name: o.name,
+          kind: o.kind,
+          document: transferDocumentKind(acting, o),
+        })),
+      blocked: [
+        ...siblings.flatMap((o) => {
+          const reason = listedRefusal(acting, o);
+          return reason ? [blockedRow(o, reason)] : [];
+        }),
+        ...partners.flatMap((o) => {
+          const reason = usable.get(o.id);
+          return reason ? [blockedRow(o, reason)] : [];
+        }),
+      ],
+    };
   }
 
   /**
-   * The acting outlet's active, not-closing siblings: same brand or same
-   * owner (one cross-tenant read, names and facts only). Callers apply the
+   * CQ-24: refuse a partner `partnersOf` lists as blocked for plan or
+   * toggle reasons (`partnerUsability`, the same rule): an outlet with stock
+   * transfers off can't open the transfer to receive (or send) it, so the
+   * goods would wait in transit. 422 `TRANSFER_PARTNER_BLOCKED`.
+   */
+  private async assertPartnerUsable(other: Outlet): Promise<void> {
+    const reason = (await this.partnerUsability([other])).get(other.id);
+    if (reason) throw partnerBlocked(other.name, reason);
+  }
+
+  /**
+   * Why each partner can't move stock yet beyond the partner rule: not on
+   * Enterprise franchise coverage (`assertCovered` refuses it), or the
+   * `stock-transfers` toggle off there (it couldn't open the transfer to
+   * receive it). Cross-tenant reads of plan state only.
+   */
+  private async partnerUsability(
+    outlets: readonly Outlet[],
+  ): Promise<Map<string, TransferPartnerBlock>> {
+    const out = new Map<string, TransferPartnerBlock>();
+    if (!outlets.length) return out;
+    await TenantContext.runCrossTenant(async () => {
+      const coverage = await outletCoverage(
+        this.prisma,
+        outlets.map((o) => o.id),
+      );
+      const covered = outlets.filter((o) => {
+        const ok = coverage.get(o.id)?.state === 'covered';
+        if (!ok) out.set(o.id, 'uncovered');
+        return ok;
+      });
+      // The plan side is the coverage above (RX-36); here only the toggle.
+      const toggles = covered.length
+        ? await this.prisma.business.findMany({
+            where: { id: { in: covered.map((o) => o.id) } },
+            select: { id: true, enabledFeatures: true },
+          })
+        : [];
+      for (const t of toggles) {
+        if (!(t.enabledFeatures ?? []).includes('stock-transfers')) {
+          out.set(t.id, 'feature_off');
+        }
+      }
+    });
+    return out;
+  }
+
+  /**
+   * The acting outlet's active, not-closing siblings (every one with
+   * `includeInactive`): same brand or same owner (one cross-tenant read, names and facts only). Callers apply the
    * partner rule; nothing here is a caller-supplied id.
    */
-  private async siblings(acting: Outlet): Promise<Outlet[]> {
+  private async siblings(
+    acting: Outlet,
+    opts: { includeInactive?: boolean } = {},
+  ): Promise<Outlet[]> {
     const rows = await TenantContext.runCrossTenant(() =>
       this.prisma.business.findMany({
         where: {
           id: { not: acting.id },
-          status: 'active',
-          closingRequestedAt: null,
+          ...(!opts.includeInactive && {
+            status: 'active',
+            closingRequestedAt: null,
+          }),
           OR: [
             ...(acting.franchiseId
               ? [{ franchiseId: acting.franchiseId }]
@@ -831,7 +956,11 @@ export class TransferService {
     dto: CreateTransferDto,
     actor: InventoryActor,
     opts: TransferCreateOptions = {},
-  ): Promise<{ transfer: StockTransferDto; idempotentReplay?: boolean }> {
+  ): Promise<{
+    transfer: StockTransferDto;
+    idempotentReplay?: boolean;
+    unplaceable?: TransferUnreadyLineDto[];
+  }> {
     const sourceId = dto.fromBusinessId;
     const destId = dto.toBusinessId;
     if (sourceId !== businessId && destId !== businessId) {
@@ -855,12 +984,19 @@ export class TransferService {
       otherId,
     );
     await this.assertCovered([acting, other]);
+    await this.assertPartnerUsable(other);
+    // CQ-24: asking for stock names this outlet's own catalog products; the
+    // sender may not carry them (a local item), so each is also known here
+    // by SKU, read in this outlet's own scope before the sender's read.
+    const asked = await this.askedProducts(businessId, sourceId, dto);
     const lines = await this.asSource(businessId, sourceId, () =>
       // RX-39: only the source links its own brand variants (a destination
       // asking never writes rows into the partner outlet).
       this.resolveSourceLines(sourceId, dto, {
         link: sourceId === businessId,
         userId: actor.userId,
+        asked,
+        sourceName: other.name,
       }),
     );
 
@@ -926,7 +1062,15 @@ export class TransferService {
         }
         return created.id;
       });
-      return { transfer: await this.get(businessId, id, actor.role) };
+      const transfer = await this.get(businessId, id, actor.role);
+      return {
+        transfer,
+        unplaceable: await this.unplaceableWarning(
+          businessId,
+          destId,
+          transfer,
+        ),
+      };
     } catch (err) {
       if (isUniqueViolation(err)) {
         const again = await this.prisma.stockTransfer.findFirst({
@@ -940,6 +1084,100 @@ export class TransferService {
       }
       throw err;
     }
+  }
+
+  /**
+   * CQ-24: the new transfer's lines that wouldn't land at the destination
+   * as things stand (a warning at create; dispatch refuses them). Read only,
+   * after the commit; a failed read never fails the create.
+   */
+  private async unplaceableWarning(
+    actingId: string,
+    destId: string,
+    transfer: StockTransferDto,
+  ): Promise<TransferUnreadyLineDto[]> {
+    try {
+      const r = await this.destinationReadiness(
+        actingId,
+        destId,
+        transfer.lines.map((l) => ({ ...l, toItemId: null })),
+      );
+      return r.unready.map((l) => ({
+        lineId: l.lineId,
+        name: l.name,
+        sku: l.sku,
+        reason: l.state,
+      }));
+    } catch (err) {
+      this.logger.warn(
+        `transfer readiness ${transfer.id}: ${(err as Error).message}`,
+      );
+      return [];
+    }
+  }
+
+  /**
+   * CQ-24: the products a destination asks for, as it knows them (its own
+   * catalog, read in its own scope): name and SKU (its variant's stock
+   * item's SKU, else the variant's, else the item's), by line index.
+   */
+  private async askedProducts(
+    businessId: string,
+    sourceId: string,
+    dto: CreateTransferDto,
+  ): Promise<Map<number, AskedProduct> | null> {
+    if (businessId === sourceId) return null;
+    const out = new Map<number, AskedProduct>();
+    const refs = dto.lines.flatMap((l, index) =>
+      l.catalogItemId
+        ? [{ index, itemId: l.catalogItemId, variantId: l.variantId ?? null }]
+        : [],
+    );
+    if (!refs.length) return out;
+    const itemIds = [...new Set(refs.map((r) => r.itemId))];
+    const menu = await readPricingMenu(this.prisma, businessId, itemIds, 0);
+    const items = new Map(
+      menu.items.map((i) => [
+        i.id,
+        i as unknown as TransferCatalogItem & { sku?: string | null },
+      ]),
+    );
+    const recipes = await this.prisma.recipe.findMany({
+      where: {
+        businessId,
+        menuItemId: { in: itemIds },
+        ownerType: { in: ['catalog_option', 'catalog_item'] },
+      },
+      select: {
+        ownerType: true,
+        menuItemId: true,
+        optionId: true,
+        lines: { select: { inventoryItemId: true } },
+      },
+      take: 2000,
+    });
+    const linkOf = (r: (typeof refs)[number]) =>
+      stockLinkOf(findStockRecipe(recipes, r.itemId, r.variantId));
+    const linkedIds = [
+      ...new Set(refs.flatMap((r) => linkOf(r) ?? [])),
+    ] as string[];
+    const stock = linkedIds.length
+      ? await this.prisma.inventoryItem.findMany({
+          where: { businessId, id: { in: linkedIds } },
+          select: { id: true, sku: true },
+        })
+      : [];
+    const skuOf = new Map(stock.map((i) => [i.id, i.sku]));
+    for (const r of refs) {
+      const cat = items.get(r.itemId);
+      const linked = linkOf(r);
+      if (cat)
+        out.set(
+          r.index,
+          askedProduct(cat, r.variantId, linked && skuOf.get(linked)),
+        );
+    }
+    return out;
   }
 
   private async replayCreate(
@@ -959,7 +1197,13 @@ export class TransferService {
   private async resolveSourceLines(
     sourceId: string,
     dto: CreateTransferDto,
-    opts: { link: boolean; userId: string | null },
+    opts: {
+      link: boolean;
+      userId: string | null;
+      /** CQ-24: the asking destination's view of its catalog lines. */
+      asked?: ReadonlyMap<number, { name: string; sku: string | null }> | null;
+      sourceName?: string;
+    },
   ): Promise<
     Array<{
       fromItemId: string;
@@ -986,7 +1230,7 @@ export class TransferService {
       }
       return { index, qtyBase, ...l };
     });
-    const catalogRefs = parsed
+    let catalogRefs = parsed
       .filter((l) => l.catalogItemId)
       .map((l) => ({
         index: l.index,
@@ -994,6 +1238,9 @@ export class TransferService {
         variantId: l.variantId ?? null,
       }));
     let resolved = new Map<number, ResolvedCatalogLine>();
+    // CQ-24: lines the source resolves by SKU (asked-for products it
+    // doesn't carry in its catalog): line index → its stock item.
+    const bySku = new Map<number, string>();
     if (catalogRefs.length) {
       const itemIds = [...new Set(catalogRefs.map((r) => r.catalogItemId))];
       const variantIds = [
@@ -1019,6 +1266,22 @@ export class TransferService {
             lines: { select: { inventoryItemId: true } },
           },
         });
+      if (opts.asked) {
+        const foreign = catalogRefs.filter(
+          (r) => !carriesProduct(menu.items, r),
+        );
+        if (foreign.length) {
+          for (const [index, id] of await this.sourceItemsBySku(
+            sourceId,
+            foreign.map((r) => r.index),
+            opts.asked,
+            opts.sourceName ?? '',
+          )) {
+            bySku.set(index, id);
+          }
+          catalogRefs = catalogRefs.filter((r) => !bySku.has(r.index));
+        }
+      }
       let recipes = await readRecipes();
       // RX-39: a brand variant without a stock link at the source gets one
       // first (this transfer is its first stock touch there), when the
@@ -1043,9 +1306,10 @@ export class TransferService {
       );
     }
     const itemIdOf = (l: (typeof parsed)[number]) =>
-      l.catalogItemId
+      bySku.get(l.index) ??
+      (l.catalogItemId
         ? resolved.get(l.index).inventoryItemId
-        : l.inventoryItemId;
+        : l.inventoryItemId);
     const ids = [...new Set(parsed.map(itemIdOf))];
     const items = await this.prisma.inventoryItem.findMany({
       where: { id: { in: ids }, businessId: sourceId },
@@ -1087,17 +1351,59 @@ export class TransferService {
       }
       seen.add(id);
       const cat = l.catalogItemId ? resolved.get(l.index) : undefined;
+      // A line found by SKU keeps the asker's catalog ids: the receive
+      // places it there through its own link (the sender has none).
+      const askedFor = bySku.has(l.index);
       return {
         fromItemId: id,
-        catalogItemId: cat?.catalogItemId ?? null,
-        variantId: cat?.variantId ?? null,
+        catalogItemId: askedFor
+          ? (l.catalogItemId ?? null)
+          : (cat?.catalogItemId ?? null),
+        variantId: askedFor ? (l.variantId ?? null) : (cat?.variantId ?? null),
         sku: item.sku,
-        name: cat?.description ?? item.name,
+        name: cat?.description ?? opts.asked?.get(l.index)?.name ?? item.name,
         hsnCode: cat?.hsn ?? null,
         baseUnit: item.baseUnit,
         qtyBase: l.qtyBase,
       };
     });
+  }
+
+  /**
+   * CQ-24: the source's active stock item for each asked line it doesn't
+   * carry in its catalog, by the asker's SKU (case-insensitive), or 422
+   * `TRANSFER_SOURCE_NO_ITEM` naming the product and the sender. Runs in
+   * the caller's (source) read scope.
+   */
+  private async sourceItemsBySku(
+    sourceId: string,
+    indexes: readonly number[],
+    asked: ReadonlyMap<number, { name: string; sku: string | null }>,
+    sourceName: string,
+  ): Promise<Map<number, string>> {
+    const skus = askedSkus(indexes, asked);
+    const items = skus.length
+      ? await this.prisma.inventoryItem.findMany({
+          where: {
+            businessId: sourceId,
+            isActive: true,
+            OR: skus.map((sku) => ({
+              sku: { equals: sku, mode: 'insensitive' as const },
+            })),
+          },
+          select: { id: true, sku: true },
+          orderBy: { id: 'asc' },
+        })
+      : [];
+    const bySku = firstBySku(items);
+    const out = new Map<number, string>();
+    for (const index of indexes) {
+      const a = asked.get(index);
+      const id = bySku.get((a?.sku ?? '').trim().toLowerCase());
+      if (!id) throw sourceHasNoItem(index, a, sourceName);
+      out.set(index, id);
+    }
+    return out;
   }
 
   /**
@@ -1314,6 +1620,7 @@ export class TransferService {
       head.toBusinessId,
     );
     await this.assertCovered([acting, other]);
+    await this.assertPartnerUsable(other);
     const documentKind = transferDocumentKind(acting, other);
 
     const asked = new Map<string, Decimal>();
@@ -1355,6 +1662,17 @@ export class TransferService {
         details: { reason: 'nothing_to_send' },
       });
     }
+    // CQ-24: never strand goods in transit: every line sent must land at
+    // the destination, or the sender confirms the receiver creates it.
+    const createAtDestination = assertDispatchable(
+      await this.destinationReadiness(
+        businessId,
+        head.toBusinessId,
+        head.lines.filter((l) => !sendQty.get(l.id).isZero()),
+      ),
+      other.name,
+      !!dto.createAtDestination,
+    );
 
     // RX-11: two GSTINs → a tax invoice. Everything but the ledger's value
     // is read and checked before the transaction (HSN, rates, valuation).
@@ -1548,6 +1866,7 @@ export class TransferService {
                 }
               : { challanNumber: document.number }),
             toBusinessId: head.toBusinessId,
+            ...linesAudit('createAtDestination', createAtDestination),
             lines: movements.length,
           },
         );
@@ -1585,6 +1904,8 @@ export class TransferService {
       lines: dto.lines,
       close: !!dto.close,
       note: dto.note ?? null,
+      // CQ-24: only when set, so earlier receipts keep their fingerprint.
+      ...flagWhenSet('createMissing', dto.createMissing),
     });
     const prior = await this.prisma.stockTransferReceipt.findFirst({
       where: { businessId, idempotencyKey: dto.idempotencyKey },
@@ -1649,7 +1970,12 @@ export class TransferService {
     const needing = head.lines.filter(
       (l) => !(now.get(l.id)?.received ?? ZERO).isZero(),
     );
-    const placed = await this.placeLines(businessId, needing, actor.userId);
+    const { placed, create } = await this.placeLines(
+      businessId,
+      needing,
+      actor.userId,
+      { createMissing: !!dto.createMissing },
+    );
 
     const flags = await loadInventoryFlags(this.prisma, businessId);
     const result = await this.prisma
@@ -1672,6 +1998,8 @@ export class TransferService {
           return { stockStates: [] as never[], replay: true };
         }
         assertStatus(fresh.status, STOCK_TRANSFER_RECEIVABLE);
+        // CQ-24: the receiver's own new stock items, in this transaction.
+        await this.createReceivingItems(tx, businessId, create);
         for (const l of fresh.lines) {
           const q = now.get(l.id);
           // Placed before the lock: refuse if an earlier receive chose
@@ -1747,6 +2075,8 @@ export class TransferService {
             ? ZERO
             : (valueOf.get(toItemId) ?? ZERO);
           receiptValue = receiptValue.plus(value);
+          const damagedBase = dec(l.qtyDamagedBase).plus(q.damaged);
+          const unitCostBase = dec(l.unitCostBase ?? 0);
           if (now.has(l.id)) {
             await tx.stockTransferLine.updateMany({
               where: {
@@ -1758,6 +2088,11 @@ export class TransferService {
                 qtyReceivedBase: { increment: q.received.toFixed(3) },
                 qtyDamagedBase: { increment: q.damaged.toFixed(3) },
                 valueReceived: { increment: value.toFixed(2) },
+                // CQ-24: damage is final per receipt, valued now (close may
+                // still move a rounding paisa into it, `settleLine`).
+                valueDamaged: damagedValue(damagedBase, unitCostBase).toFixed(
+                  2,
+                ),
                 ...(toItemId && !l.toItemId && { toItemId }),
               },
             });
@@ -1772,8 +2107,8 @@ export class TransferService {
             id: l.id,
             sentBase: dec(l.qtySentBase ?? 0),
             receivedBase: dec(l.qtyReceivedBase).plus(q.received),
-            damagedBase: dec(l.qtyDamagedBase).plus(q.damaged),
-            unitCostBase: dec(l.unitCostBase ?? 0),
+            damagedBase,
+            unitCostBase,
             valueReceived: dec(l.valueReceived).plus(value),
             valueSent: dec(l.valueSent),
             taxable: dec(l.taxableValue),
@@ -1889,6 +2224,10 @@ export class TransferService {
             valueReceived: sumMoney(after.map((l) => l.valueReceived)).toFixed(
               2,
             ),
+            // CQ-24: damaged value per receipt; short and excess on close.
+            valueDamaged: sumMoney(
+              after.map((l) => damagedValue(l.damagedBase, l.unitCostBase)),
+            ).toFixed(2),
             ...(closes && {
               closedAt: new Date(),
               closedBy: actor.userId,
@@ -1914,6 +2253,14 @@ export class TransferService {
           fromBusinessId: fresh.businessId,
           receipt: receiptCount,
           closes,
+          ...linesAudit(
+            'createdItems',
+            create.map((c) => ({
+              lineId: c.lineId,
+              inventoryItemId: c.id,
+              sku: c.sku,
+            })),
+          ),
           ...(closes && {
             valueShort: totals.short.toFixed(2),
             valueExcess: totals.excess.toFixed(2),
@@ -1950,75 +2297,51 @@ export class TransferService {
   }
 
   /**
-   * The destination's stock item for each line (its own variant link, else
-   * the same SKU), checked active, tracked and in the same base unit.
+   * The destination's rows a line is placed with: its stock links for the
+   * lines' catalog items and the stock items those links or the lines' SKUs
+   * name (archived ones too, so a SKU one holds is never re-created). Plain
+   * reads of `destId`'s rows: the caller runs them in that tenant, or
+   * cross-tenant after the partner rule.
    */
-  private async placeLines(
-    businessId: string,
-    lines: TransferRow['lines'],
-    userId: string | null,
-  ): Promise<Map<string, string>> {
-    const out = new Map<string, string>();
-    if (!lines.length) return out;
+  private async destinationRows(
+    destId: string,
+    lines: readonly LineFacts[],
+  ): Promise<DestinationRows> {
     const itemIds = [
       ...new Set(
         lines.flatMap((l) => (l.catalogItemId ? [l.catalogItemId] : [])),
       ),
     ];
-    const readRecipes = async () =>
-      itemIds.length
-        ? await this.prisma.recipe.findMany({
-            where: {
-              businessId,
-              menuItemId: { in: itemIds },
-              OR: [
-                {
-                  ownerType: 'catalog_option',
-                  optionId: {
-                    in: lines.flatMap((l) =>
-                      l.variantId ? [l.variantId] : [],
-                    ),
-                  },
+    const recipes = itemIds.length
+      ? await this.prisma.recipe.findMany({
+          where: {
+            businessId: destId,
+            menuItemId: { in: itemIds },
+            OR: [
+              {
+                ownerType: 'catalog_option',
+                optionId: {
+                  in: lines.flatMap((l) => (l.variantId ? [l.variantId] : [])),
                 },
-                { ownerType: 'catalog_item', optionId: null },
-              ],
-            },
-            select: {
-              ownerType: true,
-              menuItemId: true,
-              optionId: true,
-              lines: { select: { inventoryItemId: true } },
-            },
-          })
-        : [];
-    let recipes = await readRecipes();
-    // RX-39: a brand variant without a stock link at the destination gets
-    // its stock item + recipe first (this receive is its first stock touch
-    // here); a line an earlier receive placed is left alone.
-    const unlinked = refsWithoutLink(
-      lines.flatMap((l) =>
-        l.catalogItemId && !l.toItemId
-          ? [{ catalogItemId: l.catalogItemId, variantId: l.variantId }]
-          : [],
-      ),
-      recipes,
-    );
-    if (unlinked.length) {
-      const made = await ensureBrandVariantStock(
-        this.prisma,
-        businessId,
-        unlinked,
-        userId,
-      );
-      if (made.linked) recipes = await readRecipes();
-    }
+              },
+              { ownerType: 'catalog_item', optionId: null },
+            ],
+          },
+          select: {
+            ownerType: true,
+            menuItemId: true,
+            optionId: true,
+            lines: { select: { inventoryItemId: true } },
+          },
+        })
+      : [];
     const linked = recipes.flatMap((r) =>
       r.lines.map((l) => l.inventoryItemId),
     );
     const known = lines.flatMap((l) => (l.toItemId ? [l.toItemId] : []));
     const items = await this.prisma.inventoryItem.findMany({
       where: {
-        businessId,
+        businessId: destId,
         OR: [
           { id: { in: [...new Set([...linked, ...known])] } },
           ...lines.map((l) => ({
@@ -2034,6 +2357,98 @@ export class TransferService {
         trackStock: true,
       },
     });
+    return { recipes, items };
+  }
+
+  /**
+   * CQ-24: whether every line lands at the destination (`transferReadiness`:
+   * the receive's own placement, or a brand variant RX-39 links there). The
+   * destination's rows are read in its tenant: directly when it is the
+   * acting outlet, else cross-tenant, read only, after the caller's partner
+   * rule (ids, SKUs, units and flags; no quantities or cost).
+   */
+  private async destinationReadiness(
+    actingId: string,
+    destId: string,
+    lines: readonly LineFacts[],
+  ): Promise<TransferReadiness> {
+    if (!lines.length) return { ready: true, lines: [], unready: [] };
+    const read = async () => {
+      const rows = await this.destinationRows(destId, lines);
+      const auto = await linkableBrandVariants(
+        this.prisma,
+        destId,
+        lines.flatMap((l) =>
+          l.catalogItemId && l.variantId && !l.toItemId
+            ? [{ itemId: l.catalogItemId, variantId: l.variantId }]
+            : [],
+        ),
+      );
+      return {
+        ...rows,
+        autoLinked: new Set(
+          auto.map((r) => transferVariantKey(r.itemId, r.variantId)),
+        ),
+      };
+    };
+    const facts =
+      actingId === destId
+        ? await read()
+        : await TenantContext.runCrossTenant(read);
+    return transferReadiness(
+      lines.map((l) => ({
+        lineId: l.id,
+        sku: l.sku,
+        name: l.name,
+        catalogItemId: l.catalogItemId,
+        variantId: l.variantId,
+        toItemId: l.toItemId,
+        baseUnit: l.baseUnit,
+      })),
+      facts,
+    );
+  }
+
+  /**
+   * The destination's stock item for each line (its own variant link, else
+   * the same SKU), checked active, tracked and in the same base unit.
+   *
+   * CQ-24 `createMissing`: a line with no stock item here (and no archived
+   * one holding its SKU) gets a new one, made from what the line carries
+   * (name, SKU, base unit; the receive's `transfer_in` brings its cost).
+   * Only its id is decided here; the receive transaction writes it
+   * (`createReceivingItems`), so a refused receive creates nothing.
+   */
+  private async placeLines(
+    businessId: string,
+    lines: TransferRow['lines'],
+    userId: string | null,
+    opts: { createMissing?: boolean } = {},
+  ): Promise<{ placed: Map<string, string>; create: NewReceivingItem[] }> {
+    const out = new Map<string, string>();
+    const create: NewReceivingItem[] = [];
+    if (!lines.length) return { placed: out, create };
+    let rows = await this.destinationRows(businessId, lines);
+    // RX-39: a brand variant without a stock link at the destination gets
+    // its stock item + recipe first (this receive is its first stock touch
+    // here); a line an earlier receive placed is left alone.
+    const unlinked = refsWithoutLink(
+      lines.flatMap((l) =>
+        l.catalogItemId && !l.toItemId
+          ? [{ catalogItemId: l.catalogItemId, variantId: l.variantId }]
+          : [],
+      ),
+      rows.recipes,
+    );
+    if (unlinked.length) {
+      const made = await ensureBrandVariantStock(
+        this.prisma,
+        businessId,
+        unlinked,
+        userId,
+      );
+      if (made.linked) rows = await this.destinationRows(businessId, lines);
+    }
     const placed = placeAtDestination(
       lines.map((l) => ({
         lineId: l.id,
@@ -2043,43 +2458,88 @@ export class TransferService {
         variantId: l.variantId,
         toItemId: l.toItemId,
       })),
-      recipes,
-      items,
+      rows.recipes,
+      rows.items,
     );
-    const byId = new Map(items.map((i) => [i.id, i]));
+    const byId = new Map(rows.items.map((i) => [i.id, i]));
+    const skuHeld = new Set(rows.items.map((i) => i.sku.trim().toLowerCase()));
     const taken = new Set<string>();
     for (const l of lines) {
       const id = placed.get(l.id);
       const item = id ? byId.get(id) : undefined;
       if (!item || !item.isActive || !item.trackStock) {
-        throw new UnprocessableEntityException({
-          code: 'TRANSFER_LINE_NO_STOCK_LINK',
-          message: `${l.name} has no stock item here. Link it, or add a stock item with SKU ${l.sku}, then receive again.`,
-          details: { lineId: l.id, sku: l.sku, item: l.name },
-        });
+        const key = l.sku.trim().toLowerCase();
+        if (opts.createMissing && !item && key && !skuHeld.has(key)) {
+          const made = newReceivingItem(l);
+          create.push(made);
+          skuHeld.add(key);
+          out.set(l.id, made.id);
+          continue;
+        }
+        throw noStockHere(l, !!item || skuHeld.has(key));
       }
-      if (item.baseUnit !== l.baseUnit) {
-        throw new UnprocessableEntityException({
-          code: 'TRANSFER_UNIT_MISMATCH',
-          message: `${l.name} is counted in ${item.baseUnit} here but in ${l.baseUnit} at the sending outlet. Fix one of the stock items first.`,
-          details: {
-            lineId: l.id,
-            sourceUnit: l.baseUnit,
-            destinationUnit: item.baseUnit,
-          },
-        });
-      }
-      if (taken.has(item.id)) {
-        throw new UnprocessableEntityException({
-          code: 'TRANSFER_LINE_INVALID',
-          message: `${l.name} lands on the same stock item here as another line. Receive one of them at a time.`,
-          details: { lineId: l.id, reason: 'same_destination_item' },
-        });
-      }
+      assertPlaceable(l, item, taken);
       taken.add(item.id);
       out.set(l.id, item.id);
     }
-    return out;
+    return { placed: out, create };
+  }
+
+  /**
+   * CQ-24: write the stock items `placeLines` decided to create, in the
+   * receive's transaction, at the receiving outlet only (the acting
+   * tenant). Re-checked inside it: a SKU taken meanwhile is a 409, and the
+   * retry places the line on that item. At 0 on hand and 0 cost: the
+   * receive's `transfer_in` brings the stock and its cost.
+   */
+  private async createReceivingItems(
+    tx: Tx,
+    businessId: string,
+    create: readonly NewReceivingItem[],
+  ): Promise<void> {
+    if (!create.length) return;
+    const held = await tx.inventoryItem.findMany({
+      where: {
+        businessId,
+        OR: create.map((c) => ({
+          sku: { equals: c.sku, mode: 'insensitive' as const },
+        })),
+      },
+      select: { sku: true },
+    });
+    const taken = new Set(held.map((h) => h.sku.trim().toLowerCase()));
+    if (create.some((c) => taken.has(c.sku.toLowerCase()))) {
+      throw statusChanged();
+    }
+    await tx.inventoryItem.createMany({
+      data: create.map((c) => ({
+        id: c.id,
+        businessId,
+        name: c.name,
+        sku: c.sku,
+        category: c.baseUnit === 'pc' ? 'Retail' : 'Transfers',
+        kind: c.baseUnit === 'pc' ? 'retail' : 'raw',
+        baseUnit: c.baseUnit,
+        displayUnit: c.displayUnit,
+        stockBase: '0',
+        parBase: '0',
+        avgCostBase: '0',
+        trackStock: true,
+        gatesAvailability: true,
+        restockOnReturn: true,
+        isActive: true,
+        ...InventoryService.legacyColumns({
+          stockBase: ZERO,
+          parBase: ZERO,
+          avgCostBase: ZERO,
+          displayUnit: c.displayUnit,
+          isActive: true,
+        }),
+        transactions: [],
+        linkedMenuItems: [],
+        alerts: [],
+      })),
+    });
   }
 
   // ── Documents ──────────────────────────────────────────────────────
@@ -2559,5 +3019,275 @@ function keyReused(): ConflictException {
     code: 'IDEMPOTENCY_KEY_REUSED',
     message:
       'This key was already used for a different request. Start again with a new one.',
+  });
+}
+
+/** What placement and readiness read of a transfer line. */
+interface LineFacts {
+  id: string;
+  sku: string;
+  name: string;
+  catalogItemId: string | null;
+  variantId: string | null;
+  toItemId: string | null;
+  baseUnit: string;
+}
+
+interface DestinationRows {
+  recipes: Array<{
+    ownerType: string;
+    menuItemId: string | null;
+    optionId: string | null;
+    lines: Array<{ inventoryItemId: string }>;
+  }>;
+  items: Array<{
+    id: string;
+    sku: string;
+    baseUnit: string;
+    isActive: boolean;
+    trackStock: boolean;
+  }>;
+}
+
+/** CQ-24: a stock item a receive creates at the destination (`createMissing`). */
+interface NewReceivingItem {
+  id: string;
+  lineId: string;
+  name: string;
+  sku: string;
+  baseUnit: string;
+  displayUnit: string;
+}
+
+/** The unit a new item is shown in, from its base unit. */
+const DISPLAY_UNIT_OF: Readonly<Record<string, string>> = {
+  pc: 'piece',
+  g: 'kg',
+  ml: 'l',
+};
+
+function newReceivingItem(l: LineFacts): NewReceivingItem {
+  return {
+    id: randomUUID(),
+    lineId: l.id,
+    name: l.name.slice(0, 200),
+    sku: l.sku.trim(),
+    baseUnit: l.baseUnit,
+    displayUnit: DISPLAY_UNIT_OF[l.baseUnit] ?? l.baseUnit,
+  };
+}
+
+/**
+ * 422 `TRANSFER_LINE_NO_STOCK_LINK`: no usable stock item here. `canCreate`
+ * tells the client a receive with `createMissing` would make one (false when
+ * an archived or untracked item already holds the SKU: restore or fix it).
+ */
+function noStockHere(
+  l: LineFacts,
+  skuHeld: boolean,
+): UnprocessableEntityException {
+  return new UnprocessableEntityException({
+    code: 'TRANSFER_LINE_NO_STOCK_LINK',
+    message: skuHeld
+      ? `${l.name}: the stock item with SKU ${l.sku} here is archived or doesn’t track stock. Restore it in Inventory, then receive again.`
+      : `${l.name} has no stock item here. Create it here, or add a stock item with SKU ${l.sku}, then receive again.`,
+    details: { lineId: l.id, sku: l.sku, item: l.name, canCreate: !skuHeld },
+  });
+}
+
+/** The placed item is in the line's unit and no other line lands on it. */
+function assertPlaceable(
+  l: LineFacts,
+  item: { id: string; baseUnit: string },
+  taken: ReadonlySet<string>,
+): void {
+  if (item.baseUnit !== l.baseUnit) {
+    throw new UnprocessableEntityException({
+      code: 'TRANSFER_UNIT_MISMATCH',
+      message: `${l.name} is counted in ${item.baseUnit} here but in ${l.baseUnit} at the sending outlet. Fix one of the stock items first.`,
+      details: {
+        lineId: l.id,
+        sourceUnit: l.baseUnit,
+        destinationUnit: item.baseUnit,
+      },
+    });
+  }
+  if (taken.has(item.id)) {
+    throw new UnprocessableEntityException({
+      code: 'TRANSFER_LINE_INVALID',
+      message: `${l.name} lands on the same stock item here as another line. Receive one of them at a time.`,
+      details: { lineId: l.id, reason: 'same_destination_item' },
+    });
+  }
+}
+
+/**
+ * CQ-24: refuse a dispatch whose lines can't land at the destination
+ * (`TRANSFER_DEST_UNPLACEABLE`), listing them. A line with no stock item
+ * there passes when the sender confirmed `createAtDestination` (the
+ * receiver creates it on receive); another unit or an untracked item there
+ * must be fixed first.
+ */
+function assertDispatchable(
+  readiness: TransferReadiness,
+  outlet: string,
+  createAtDestination: boolean,
+): TransferUnreadyLineDto[] {
+  const unready = readiness.unready.map((l) => ({
+    lineId: l.lineId,
+    name: l.name,
+    sku: l.sku,
+    reason: l.state,
+  }));
+  const blocking = unready.filter(
+    (l) => !createAtDestination || l.reason !== 'missing',
+  );
+  if (!blocking.length) return unready;
+  const names = blocking
+    .slice(0, 3)
+    .map((l) => l.name)
+    .join(', ');
+  throw new UnprocessableEntityException({
+    code: 'TRANSFER_DEST_UNPLACEABLE',
+    message: `${outlet} has no usable stock item for ${names}${blocking.length > 3 ? ` and ${blocking.length - 3} more` : ''}. Send anyway and let them create it on receipt, or fix it there first.`,
+    details: {
+      outlet,
+      lines: blocking,
+      canCreate: blocking.every((l) => l.reason === 'missing'),
+    },
+  });
+}
+
+/**
+ * CQ-24: 422 `TRANSFER_SOURCE_NO_ITEM` when asking for stock: the sending
+ * outlet has the product neither in its catalog nor as a stock item with
+ * its SKU.
+ */
+function sourceHasNoItem(
+  index: number,
+  asked: AskedProduct | undefined,
+  outlet: string,
+): UnprocessableEntityException {
+  const item = asked?.name ?? 'This product';
+  const sku = asked?.sku ?? null;
+  return new UnprocessableEntityException({
+    code: 'TRANSFER_SOURCE_NO_ITEM',
+    message: `${outlet} has no stock item for ${item}${sku ? ` (SKU ${sku})` : ''}. Ask them to add it, or ask another outlet.`,
+    details: { index, item, sku, outlet },
+  });
+}
+
+/** The value of damaged pieces at the dispatched cost (per row, half-up). */
+function damagedValue(damagedBase: Decimal, unitCostBase: Decimal): Decimal {
+  return lineDiscrepancy({
+    sentBase: damagedBase,
+    receivedBase: ZERO,
+    damagedBase,
+    unitCostBase,
+  }).damagedValue;
+}
+
+/** Whether the source's catalog has the asked item (and variant). */
+function carriesProduct(
+  items: ReadonlyArray<{ id: string; variants?: unknown }>,
+  ref: { catalogItemId: string; variantId: string | null },
+): boolean {
+  const item = items.find((i) => i.id === ref.catalogItemId);
+  if (!item) return false;
+  if (!ref.variantId) return true;
+  const variants = (item.variants ?? []) as Array<{ id: string }>;
+  return variants.some((v) => v.id === ref.variantId);
+}
+
+/**
+ * CQ-24: the partner-rule refusals `partnersOf` lists (with why), or null:
+ * another GSTIN gap, an inactive outlet, or a sale to the owner's own other
+ * entity. Another owner's outlet (a franchisee) is never named.
+ */
+function listedRefusal(
+  acting: TransferPartyFacts,
+  other: TransferPartyFacts,
+): TransferPartnerBlock | null {
+  const refusal = transferPartnerRefusal(acting, other);
+  if (refusal === 'needs_gstin' || refusal === 'inactive') return refusal;
+  return refusal === 'needs_sale' && other.ownerId === acting.ownerId
+    ? 'needs_sale'
+    : null;
+}
+
+/** CQ-24: an asked product as the asker knows it (name, SKU). */
+interface AskedProduct {
+  name: string;
+  sku: string | null;
+}
+
+/** Its name and SKU: the linked stock item's SKU, else the variant's, else the item's. */
+function askedProduct(
+  cat: TransferCatalogItem & { sku?: string | null },
+  variantId: string | null,
+  stockSku: string | null | undefined,
+): AskedProduct {
+  const variant = variantId
+    ? (cat.variants ?? []).find((v) => v.id === variantId)
+    : undefined;
+  return {
+    name: variant ? `${cat.name} · ${variantLabel(cat, variant)}` : cat.name,
+    sku: stockSku || variant?.sku || cat.sku || null,
+  };
+}
+
+/** The asked lines' SKUs, trimmed and distinct. */
+function askedSkus(
+  indexes: readonly number[],
+  asked: ReadonlyMap<number, AskedProduct>,
+): string[] {
+  const skus = indexes.map((i) => asked.get(i)?.sku?.trim() ?? '');
+  return [...new Set(skus.filter(Boolean))];
+}
+
+/** The first stock item per SKU (case-insensitive); '' never matches. */
+function firstBySku(
+  items: ReadonlyArray<{ id: string; sku: string }>,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const i of items) {
+    const key = i.sku.trim().toLowerCase();
+    if (key && !out.has(key)) out.set(key, i.id);
+  }
+  return out;
+}
+
+/** An audit field for a list, only when it has entries (ids only). */
+function linesAudit<T extends { lineId: string }>(
+  key: string,
+  rows: readonly T[],
+): Record<string, unknown> {
+  if (!rows.length) return {};
+  return {
+    [key]:
+      key === 'createAtDestination' ? rows.map((r) => r.lineId) : [...rows],
+  };
+}
+
+/** `{ [key]: true }` only when set (a fingerprint that predates the flag stays). */
+function flagWhenSet(
+  key: string,
+  on: boolean | undefined,
+): Record<string, true> {
+  return on ? { [key]: true } : {};
+}
+
+/** CQ-24: 422 `TRANSFER_PARTNER_BLOCKED`, naming the outlet and the reason. */
+function partnerBlocked(
+  outlet: string,
+  reason: TransferPartnerBlock,
+): UnprocessableEntityException {
+  return new UnprocessableEntityException({
+    code: 'TRANSFER_PARTNER_BLOCKED',
+    message:
+      reason === 'feature_off'
+        ? `${outlet} has stock transfers switched off, so it couldn’t open this transfer. Turn them on in its Settings › Features.`
+        : `${outlet} isn’t on Enterprise coverage, so it can’t move stock. Add it to the plan in its Settings › Billing.`,
+    details: { outlet, reason },
   });
 }

@@ -98,7 +98,8 @@
       lines.push({
         catalogItemId: g.item.id,
         variantId: v.id,
-        name: v.id ? `${g.item.name} · ${v.label}` : g.item.name,
+        // CQ-24: the label already starts with the product name.
+        name: v.label,
         qty: q,
       });
     }
