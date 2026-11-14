@@ -91,11 +91,23 @@ function scopeValues(outlets: readonly HqOutlet[]): Prisma.Sql {
   );
 }
 
+/**
+ * A stock cell's units (CQ-25): the outlet's one base unit and display unit
+ * for the row, or null when its items differ (`hand` aggregates, then the
+ * cell select over `hand h` and `transit tr`).
+ */
+const HAND_UNITS_SQL = Prisma.sql`MIN(i.base_unit) AS base_unit, COUNT(DISTINCT i.base_unit) AS units,
+               MIN(i.display_unit) AS display_unit, COUNT(DISTINCT i.display_unit) AS dunits,`;
+const CELL_UNITS_SQL = Prisma.sql`CASE WHEN h.units > 1 THEN NULL ELSE COALESCE(h.base_unit, tr.base_unit) END AS base_unit,
+             CASE WHEN h.units > 1 OR h.dunits > 1 THEN NULL ELSE h.display_unit END AS display_unit,`;
+
 interface StockCellRow {
   business_id: string;
   key: string;
   variant_id: string | null;
   base_unit: string | null;
+  /** CQ-25: the outlet's display unit for the row, null when its items differ. */
+  display_unit?: string | null;
   on_hand: Prisma.Decimal | string | null;
   value: Prisma.Decimal | string | null;
   in_transit: Prisma.Decimal | string | null;
@@ -700,7 +712,7 @@ export class HqReportingService {
       WITH scope(id, joined_at) AS (VALUES ${scopeValues(outlets)}),
       hand AS (
         SELECT i.business_id, i.sku AS key,
-               MIN(i.base_unit) AS base_unit, COUNT(DISTINCT i.base_unit) AS units,
+               ${HAND_UNITS_SQL}
                SUM(i.stock_base) AS on_hand,
                SUM(round(greatest(i.stock_base, 0) * i.avg_cost_base, 2)) AS value
           FROM inventory_items i
@@ -728,7 +740,7 @@ export class HqReportingService {
       )
       SELECT COALESCE(h.business_id, tr.business_id) AS business_id,
              COALESCE(h.key, tr.key) AS key, NULL::text AS variant_id,
-             CASE WHEN h.units > 1 THEN NULL ELSE COALESCE(h.base_unit, tr.base_unit) END AS base_unit,
+             ${CELL_UNITS_SQL}
              COALESCE(h.on_hand, 0) AS on_hand, COALESCE(h.value, 0) AS value,
              COALESCE(tr.qty, 0) AS in_transit, COALESCE(tr.value, 0) AS in_transit_value
         FROM hand h
@@ -806,7 +818,7 @@ export class HqReportingService {
       ),
       hand AS (
         SELECT k.business_id, k.item_id AS key, k.variant_id,
-               MIN(i.base_unit) AS base_unit, COUNT(DISTINCT i.base_unit) AS units,
+               ${HAND_UNITS_SQL}
                SUM(i.stock_base) AS on_hand,
                SUM(round(greatest(i.stock_base, 0) * i.avg_cost_base, 2)) AS value
           FROM links k
@@ -860,7 +872,7 @@ export class HqReportingService {
       SELECT COALESCE(h.business_id, tr.business_id) AS business_id,
              COALESCE(h.key, tr.key) AS key,
              COALESCE(h.variant_id, tr.variant_id) AS variant_id,
-             CASE WHEN h.units > 1 THEN NULL ELSE COALESCE(h.base_unit, tr.base_unit) END AS base_unit,
+             ${CELL_UNITS_SQL}
              COALESCE(h.on_hand, 0) AS on_hand, COALESCE(h.value, 0) AS value,
              COALESCE(tr.qty, 0) AS in_transit, COALESCE(tr.value, 0) AS in_transit_value
         FROM hand h
@@ -950,6 +962,7 @@ export class HqReportingService {
     const units = new Set<string | null>();
     for (const e of perOutlet.values()) e.units.forEach((u) => units.add(u));
     const unit = units.size === 1 ? [...units][0] : null;
+    const displayUnit = rowDisplayUnit(unit, cells);
 
     const totals = new Map<string, { v: Prisma.Decimal; t: Prisma.Decimal }>();
     let onHand = DEC(0);
@@ -972,6 +985,7 @@ export class HqReportingService {
       sku: r.sku,
       styleCode: r.styleCode,
       baseUnit: unit,
+      displayUnit,
       onHand: unit ? q3(onHand) : null,
       inTransit: unit ? q3(inTransit) : null,
       totals: money
@@ -1028,6 +1042,23 @@ const emptySum = (): CellSum => ({
   value: DEC(0),
   inTransitValue: DEC(0),
 });
+
+/**
+ * CQ-25: the unit a row's quantities are shown in: the outlets' one display
+ * unit for the item (kg for stock kept in g), else null (shown in the base
+ * unit). Only when the base unit agrees: quantities stay base units either
+ * way, the client converts (`formatQuantity`).
+ */
+export function rowDisplayUnit(
+  baseUnit: string | null,
+  cells: ReadonlyArray<Pick<StockCellRow, 'display_unit'>>,
+): string | null {
+  if (!baseUnit) return null;
+  const units = new Set(
+    cells.flatMap((c) => (c.display_unit ? [c.display_unit] : [])),
+  );
+  return units.size === 1 ? [...units][0] : null;
+}
 
 function addSum(s: CellSum, c: StockCellRow): void {
   s.onHand = s.onHand.plus(DEC(c.on_hand));

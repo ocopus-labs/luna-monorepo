@@ -32,7 +32,7 @@
   import { saveFile } from '$lib/files/save';
   import { setQuery } from '$lib/finance/expenses/url';
   import HqBsBlock from '$lib/hq/HqBsBlock.svelte';
-  import { PLANS_HREF, hqMeta, notIncludedText } from '$lib/hq/page';
+  import { PLANS_HREF, countingFromTexts, hqMeta, notIncludedText } from '$lib/hq/page';
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
@@ -100,9 +100,12 @@
 </script>
 
 {#snippet bsNotes(d: HqBalanceSheet)}
-  {#if outletNotes(d).length || d.consoleOnly.length || d.notCovered.length}
+  {#if outletNotes(d).length || d.consoleOnly.length || d.notCovered.length || d.countingFrom.length}
     <div class="flex flex-col gap-1" data-testid="hq-bs-notes">
       {#each outletNotes(d) as x (x.id)}<p>{x.text}</p>{/each}
+      {#each countingFromTexts(d.countingFrom, 'year') as note (note.id)}
+        <p data-testid="hq-counting-from">{note.text}</p>
+      {/each}
       {#if d.consoleOnly.length}
         <p data-testid="hq-console-only">
           {m.hq_pl_console_note({
@@ -115,9 +118,7 @@
         <p data-testid="hq-not-covered">
           {notIncludedText(d.notCovered)}
           {#if owner}
-            <a
-              href={PLANS_HREF}
-              class="font-medium text-primary underline-offset-4 hover:underline"
+            <a href={PLANS_HREF} class="font-medium text-primary underline-offset-4 hover:underline"
               >{m.hq_compare_plans()}</a
             >
           {/if}

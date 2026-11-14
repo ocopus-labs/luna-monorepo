@@ -42,6 +42,7 @@ import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
 import {
   dec,
   roundQty,
+  stockStatusOf,
   unitFactor,
   ZERO,
   type Decimal,
@@ -1553,6 +1554,22 @@ export class ReplenishmentService {
         : [];
     const demandOf = new Map(demand.map((r) => [r.id, dec(r.d)]));
 
+    // CQ-25: items with a par level and no enabled rule. The outlet calls
+    // them low on its own stock list (`stockStatusOf`), so HQ does too.
+    const parItems = await TenantContext.runCrossTenant(() =>
+      this.prisma.inventoryItem.findMany({
+        where: {
+          businessId: { in: ids },
+          isActive: true,
+          trackStock: true,
+          parBase: { gt: 0 },
+          autoReorderRules: { none: { enabled: true } },
+        },
+        select: { businessId: true, ...PAR_ITEM_SELECT },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      }),
+    );
+
     const outlets = covered.map((o) => {
       // The outlet's own read takes at most REPLENISH_RULES_READ_MAX rules
       // (by item name): the same cap here, flagged as truncated.
@@ -1561,9 +1578,11 @@ export class ReplenishmentService {
       const covers = new Map(
         (windows.get(o.businessId) ?? []).map((w) => [w.days, w.covered]),
       );
-      const health = stockHealthOf(
-        mine.map((r) => healthLine(r, demandOf.get(r.id) ?? ZERO, covers)),
-      );
+      const pars = parItems.filter((i) => i.businessId === o.businessId);
+      const health = stockHealthOf([
+        ...mine.map((r) => healthLine(r, demandOf.get(r.id) ?? ZERO, covers)),
+        ...pars.map(parHealthLine),
+      ]);
       const c = byId.get(o.businessId);
       return {
         businessId: o.businessId,
@@ -1573,6 +1592,7 @@ export class ReplenishmentService {
         outOfStock: Number(c?.out ?? 0),
         inboundTransfers: Number(c?.inbound ?? 0),
         rules: all.length,
+        levels: all.length + pars.length,
         low: health.low,
         over: health.over,
         truncated:
@@ -1679,7 +1699,54 @@ type HealthInput = Pick<
   | 'min'
   | 'max'
   | 'problem'
->;
+> & {
+  /** CQ-25 par lines: already decided on base units by `stockStatusOf`. */
+  low?: boolean;
+};
+
+/** What a par-level line reads of its stock item. */
+export const PAR_ITEM_SELECT = {
+  id: true,
+  name: true,
+  sku: true,
+  stockBase: true,
+  parBase: true,
+  displayUnit: true,
+  baseUnit: true,
+  units: { select: { name: true, factorBase: true } },
+} satisfies Prisma.InventoryItemSelect;
+
+/**
+ * CQ-25: an item with a par level and no enabled reorder rule, judged by the
+ * outlet's own rule (`stockStatusOf`: on hand at or below par is low, out of
+ * stock and count needed included). The level is the par, no max. Shown in
+ * the display unit, or the base unit when the display unit is unknown.
+ */
+export function parHealthLine(item: {
+  id: string;
+  name: string;
+  sku: string;
+  stockBase: Prisma.Decimal;
+  parBase: Prisma.Decimal;
+  displayUnit: string;
+  baseUnit: string;
+  units: Array<{ name: string; factorBase: Prisma.Decimal }>;
+}): HealthInput {
+  const factor = factorOf(item);
+  const show = (v: Prisma.Decimal) =>
+    fixed3(factor ? dec(v).div(factor) : dec(v));
+  return {
+    inventoryItemId: item.id,
+    name: item.name,
+    sku: item.sku,
+    displayUnit: factor ? item.displayUnit : item.baseUnit,
+    onHand: show(item.stockBase),
+    min: show(item.parBase),
+    max: null,
+    problem: null,
+    low: stockStatusOf(item.stockBase, item.parBase) !== 'in_stock',
+  };
+}
 
 /**
  * RX-43: low (on hand ≤ min) and over (on hand > max) among an outlet's
@@ -1704,7 +1771,7 @@ export function stockHealthOf(lines: readonly HealthInput[]): {
       min: l.min,
       max: l.max,
     };
-    if (onHand.lte(dec(l.min))) low.push({ ...row, state: 'low' });
+    if (l.low ?? onHand.lte(dec(l.min))) low.push({ ...row, state: 'low' });
     else if (l.max !== null && onHand.gt(dec(l.max))) {
       over.push({ ...row, state: 'over' });
     }

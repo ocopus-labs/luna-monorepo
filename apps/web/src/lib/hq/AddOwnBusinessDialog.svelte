@@ -8,6 +8,7 @@
     type BusinessSummary,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
+  import type { Vertical } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
   import { Alert, Button, Dialog, ListSkeleton, toast } from '@ocopus/ui';
   import SectionView from '$lib/section/SectionView.svelte';
@@ -24,11 +25,13 @@
    */
   interface Props {
     open: boolean;
+    /** CQ-25: the brand's words (menu/guests for food, catalog/customers for retail). */
+    vertical?: Vertical;
     brandId: string;
     userId: string;
     onAdded: () => void | Promise<void>;
   }
-  let { open = $bindable(false), brandId, userId, onAdded }: Props = $props();
+  let { open = $bindable(false), brandId, userId, vertical = 'default', onAdded }: Props = $props();
   const client = browserStaffClient();
 
   const candidates = createQuery(() => ({
@@ -66,7 +69,7 @@
   <Dialog.Content class="max-w-lg">
     <Dialog.Header>
       <Dialog.Title>{m.hq_wizard_add_own_title()}</Dialog.Title>
-      <Dialog.Description>{m.hq_wizard_outlets_lead()}</Dialog.Description>
+      <Dialog.Description>{m.hq_wizard_outlets_lead({ vertical })}</Dialog.Description>
     </Dialog.Header>
 
     {#if failure}

@@ -23850,6 +23850,8 @@ export interface components {
         };
         FranchiseCompareDto: {
             asOf: string;
+            /** @description CQ-25: outlets counted only from their join in this comparison (either side). */
+            countingFrom: components["schemas"]["HqCountingFromDto"][];
             coverage: components["schemas"]["FranchiseCoverageSummaryDto"];
             currencies: components["schemas"]["FranchiseCompareCurrencyDto"][];
             /**
@@ -25195,6 +25197,8 @@ export interface components {
         HqBalanceSheetDto: {
             asOf: string;
             consoleOnly: components["schemas"]["FranchiseUncoveredOutletDto"][];
+            /** @description CQ-25: outlets counted only from their first whole books day in the brand. */
+            countingFrom: components["schemas"]["HqCountingFromDto"][];
             coverage: components["schemas"]["FranchiseCoverageSummaryDto"];
             currencies: components["schemas"]["HqBalanceSheetCurrencyDto"][];
             money: boolean;
@@ -25292,6 +25296,23 @@ export interface components {
         };
         HqCompareResponseDto: {
             comparison: components["schemas"]["FranchiseCompareDto"];
+        };
+        HqCountingFromDto: {
+            businessId: string;
+            /**
+             * @description `instant`: from the join itself (sales); `books`: from the first whole books day.
+             * @enum {string}
+             */
+            clip: "books" | "instant";
+            /** @description The first local day counted (`YYYY-MM-DD`, the outlet's clock). */
+            from: string;
+            /** @description The join instant (ISO). */
+            joinedAt: string;
+            name: string;
+            /** @enum {string} */
+            relation: "franchisee" | "company";
+            /** @description The outlet's clock (IANA). */
+            timeZone: string;
         };
         HqMemberDto: {
             /** @description Owners see every address; anyone else only their own (null). */
@@ -25394,6 +25415,8 @@ export interface components {
              *     their books stay theirs. Named only.
              */
             consoleOnly: components["schemas"]["FranchiseUncoveredOutletDto"][];
+            /** @description CQ-25: outlets counted only from their first whole books day in the brand. */
+            countingFrom: components["schemas"]["HqCountingFromDto"][];
             coverage: components["schemas"]["FranchiseCoverageSummaryDto"];
             /** @description One block per currency; empty without revenue visibility. */
             currencies: components["schemas"]["HqPnlCurrencyDto"][];
@@ -25683,9 +25706,14 @@ export interface components {
             items: number;
             /** @enum {string} */
             kind: "store" | "warehouse";
+            /**
+             * @description CQ-25: items with a reorder level of any kind: an enabled rule, or a
+             *     par level on the item (what the outlet's own stock list judges by).
+             */
+            levels: number;
             /** @description Low items first, then over; at most `REPLENISH_HQ_LINES_MAX`. Quantities only. */
             lines: components["schemas"]["HqStockHealthLineDto"][];
-            /** @description On hand at or below the rule's min (fixed, or from demand). */
+            /** @description On hand at or below the rule's min (fixed, or from demand) or the item's par. */
             low: number;
             name: string;
             /** @description Of those, at or below zero. */
@@ -25730,6 +25758,12 @@ export interface components {
             baseUnit: string | null;
             /** @description Outlets with a stock item or stock on the way; others have none. */
             cells: components["schemas"]["HqStockCellDto"][];
+            /**
+             * @description CQ-25: the unit to show quantities in (the outlets' display unit, e.g.
+             *     kg over g), or null when they differ (show the base unit). Quantities
+             *     stay base units.
+             */
+            displayUnit: string | null;
             inTransit: string | null;
             /** @description The SKU (`by=sku`) or the brand item id (`by=style`): the paging cursor. */
             key: string;

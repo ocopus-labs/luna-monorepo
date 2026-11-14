@@ -169,6 +169,7 @@ const REPORT = {
   consoleOnly: [{ businessId: 'fz', name: 'Pune franchise' }],
   coverage: { covered: 3, grace: 0, uncovered: 1, writable: true },
   notCovered: [{ businessId: 'nc', name: 'Thane' }],
+  countingFrom: [],
 };
 
 const data = {

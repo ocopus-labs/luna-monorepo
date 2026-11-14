@@ -24,6 +24,25 @@ export class FranchiseUncoveredOutletDto {
   name: string;
 }
 
+/**
+ * CQ-25: an outlet the report counts only from when it joined the brand
+ * (HQ never reads an outlet's rows from before its join). A note, never a
+ * change to the figures.
+ */
+export class HqCountingFromDto {
+  businessId: string;
+  name: string;
+  relation: 'company' | 'franchisee';
+  /** The join instant (ISO). */
+  joinedAt: string;
+  /** The outlet's clock (IANA). */
+  timeZone: string;
+  /** The first local day counted (`YYYY-MM-DD`, the outlet's clock). */
+  from: string;
+  /** `instant`: from the join itself (sales); `books`: from the first whole books day. */
+  clip: 'instant' | 'books';
+}
+
 /** Sales on the one definition (`lib/reporting`), rounded to the paisa. */
 export class FranchiseSalesFiguresDto {
   /** Gross − refunds. */
@@ -154,6 +173,8 @@ export class FranchiseCompareDto {
   /** True when any outlet's row is `partial` (open range, or joined inside the comparison window). */
   partial: boolean;
   currencies: FranchiseCompareCurrencyDto[];
+  /** CQ-25: outlets counted only from their join in this comparison (either side). */
+  countingFrom: HqCountingFromDto[];
   coverage: FranchiseCoverageSummaryDto;
   /** Outlets left out because they aren't on Enterprise (no figures). */
   notCovered: FranchiseUncoveredOutletDto[];

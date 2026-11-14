@@ -259,6 +259,12 @@ export class HqStockRowDto {
   styleCode: string | null;
   /** The stock items' base unit, or null when outlets differ. */
   baseUnit: string | null;
+  /**
+   * CQ-25: the unit to show quantities in (the outlets' display unit, e.g.
+   * kg over g), or null when they differ (show the base unit). Quantities
+   * stay base units.
+   */
+  displayUnit: string | null;
   /** Σ over the outlets (null when units differ). */
   onHand: string | null;
   inTransit: string | null;

@@ -28,7 +28,7 @@
     type ColumnDef,
     type RowAction,
   } from '@ocopus/ui';
-  import { invalidate } from '$app/navigation';
+  import { goto, invalidate } from '$app/navigation';
   import { publicEnv } from '$lib/env';
   import AddOwnBusinessDialog from '$lib/hq/AddOwnBusinessDialog.svelte';
   import JoinCodes from '$lib/hq/JoinCodes.svelte';
@@ -40,7 +40,7 @@
     relationLabel,
     type HqWriteFailure,
   } from '$lib/hq/admin';
-  import { hqMeta } from '$lib/hq/page';
+  import { brandVertical, hqMeta, outletOpenable } from '$lib/hq/page';
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { tenantBase } from '$lib/tenant/paths';
@@ -128,8 +128,11 @@
   }
 
   /** HQ opens an outlet's own screens only where it has manager access. */
-  const canOpen = (o: BrandOutlet) =>
-    !!brand && brand.role !== 'viewer' && o.hqAccess === 'manager' && o.status === 'active';
+  const canOpen = (o: BrandOutlet) => !!brand && outletOpenable(brand.role, o);
+  // CQ-25: HQ words follow the outlets' business types (menu vs catalog).
+  const vertical = $derived(brandVertical(list.map((o) => o.type)));
+  // CQ-25: "Create outlet" first says the new outlet has its own plan.
+  let createOpen = $state(false);
 
   /**
    * MAP-3: owners set a company outlet's address and map pin from here (a
@@ -230,8 +233,10 @@
           <Button variant="outline" onclick={() => (addOpen = true)} data-testid="hq-add-own"
             ><Icon name="plus" /> {m.hq_outlets_add_own()}</Button
           >
-          <Button variant="outline" href={createOutletHref(brand.id)}
-            ><Icon name="store" /> {m.hq_outlets_create()}</Button
+          <Button
+            variant="outline"
+            onclick={() => (createOpen = true)}
+            data-testid="hq-create-outlet"><Icon name="store" /> {m.hq_outlets_create()}</Button
           >
         {/if}
       {/snippet}
@@ -267,7 +272,7 @@
         >
           {#snippet actions()}
             {#if owner}
-              <Button href={createOutletHref(brand.id)}
+              <Button onclick={() => (createOpen = true)} data-testid="hq-create-outlet"
                 ><Icon name="store" /> {m.hq_outlets_create()}</Button
               >
               <Button variant="ghost" onclick={() => (addOpen = true)} data-testid="hq-add-own"
@@ -299,7 +304,16 @@
       bind:open={addOpen}
       brandId={brand.id}
       userId={data.user.id}
+      {vertical}
       onAdded={refresh}
+    />
+
+    <ConfirmDialog
+      bind:open={createOpen}
+      title={m.hq_outlets_create_warn_title()}
+      description={m.hq_outlets_create_warn_body()}
+      confirmLabel={m.hq_outlets_create_continue()}
+      onConfirm={() => goto(createOutletHref(brand.id))}
     />
   {/if}
 
@@ -309,7 +323,7 @@
     bind:open={removeOpen}
     tone="destructive"
     title={m.hq_outlets_remove_title({ name: removing?.name ?? '' })}
-    description={m.hq_outlets_remove_body()}
+    description={m.hq_outlets_remove_body({ vertical })}
     confirmLabel={m.hq_outlets_remove()}
     {busy}
     onConfirm={remove}

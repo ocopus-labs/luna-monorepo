@@ -77,7 +77,13 @@
       ?.href ?? null,
   );
   const role = $derived(roleLabel(brand.role));
-  const current = $derived({ id: brand.id, name: brand.name, logo: brand.logo });
+  const current = $derived({
+    id: brand.id,
+    name: brand.name,
+    logo: brand.logo,
+    slug: brand.slug,
+    role: brand.role,
+  });
 
   const moreOpen = $derived(page.state.sheet === 'hq-more');
   let moreButton = $state<HTMLButtonElement | null>(null);

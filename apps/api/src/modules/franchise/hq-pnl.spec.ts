@@ -632,7 +632,12 @@ const OUTLETS = [
 ];
 
 function makeService(
-  opts: { areaOutlets?: string[]; role?: string; joinedAt?: Date } = {},
+  opts: {
+    areaOutlets?: string[];
+    role?: string;
+    joinedAt?: Date;
+    createdAt?: Date;
+  } = {},
 ) {
   const calls: Raw[] = [];
   const businesses = OUTLETS.map((o) => ({
@@ -647,6 +652,7 @@ function makeService(
     franchiseRelation: o.relation,
     hqAccess: o.hqAccess,
     franchiseJoinedAt: opts.joinedAt ?? new Date('2026-01-01T00:00:00Z'),
+    ...(opts.createdAt ? { createdAt: opts.createdAt } : {}),
   }));
   const prisma: any = {
     franchise: { findUnique: jest.fn(async () => ({ status: 'active' })) },
@@ -770,6 +776,39 @@ describe('HqPnlService tenant scope', () => {
     expect(out.outlets.every((o) => o.from === null)).toBe(true);
     const oct = await service.profitAndLoss('f', 'u', {}, NOW);
     expect(oct.outlets.every((o) => o.from === '2026-10-21')).toBe(true);
+  });
+
+  it('CQ-25: names an outlet that sold before it joined, figures unchanged', async () => {
+    const joinedAt = new Date('2026-10-20T06:00:00Z');
+    const plain = makeService({ joinedAt });
+    const older = makeService({
+      joinedAt,
+      createdAt: new Date('2025-04-01T00:00:00Z'),
+    });
+    const a = await plain.service.profitAndLoss('f', 'u', {}, NOW);
+    const b = await older.service.profitAndLoss('f', 'u', {}, NOW);
+    // Same windows, same statements: the note never changes what is counted.
+    expect(older.calls).toEqual(plain.calls);
+    const { countingFrom: noteA, ...restA } = a;
+    const { countingFrom: noteB, ...restB } = b;
+    expect(restB).toEqual(restA);
+    expect(b.outlets.every((o) => o.from === '2026-10-21')).toBe(true);
+    // Created as it joined: nothing to say. Older: named, first whole day.
+    expect(noteA).toEqual([]);
+    expect(noteB.map((n) => [n.businessId, n.from, n.clip])).toEqual([
+      ['b-and', '2026-10-21', 'books'],
+      ['b-wh', '2026-10-21', 'books'],
+    ]);
+    // Console-only franchisees and uncovered outlets get no figures, no note.
+    expect(noteB.map((n) => n.businessId)).not.toContain('b-pune');
+    // A period that ends before the join: not counted at all, no note.
+    const sept = await older.service.profitAndLoss(
+      'f',
+      'u',
+      { from: '2026-09-01', to: '2026-09-30' },
+      NOW,
+    );
+    expect(sept.countingFrom).toEqual([]);
   });
 
   it('refuses a bad range: half given, reversed, over 366 days', async () => {

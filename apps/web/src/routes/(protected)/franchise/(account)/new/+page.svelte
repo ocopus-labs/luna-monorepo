@@ -25,6 +25,7 @@
   import { goto, invalidate } from '$app/navigation';
   import { enterpriseAnchorArgs } from '$lib/billing/copy';
   import { publicEnv } from '$lib/env';
+  import { brandVertical } from '$lib/hq/page';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
@@ -48,6 +49,16 @@
   let nameError = $state<string | null>(null);
   let nameInput = $state<HTMLInputElement | null>(null);
   const uid = $props.id();
+  // CQ-25: the brand's words follow its outlets' types (or the candidates' before any joined).
+  const wizardVertical = $derived(
+    data.step === 'outlets'
+      ? brandVertical(
+          data.outlets.length
+            ? data.outlets.map((o) => o.type)
+            : (data.candidates ?? []).map((c) => c.type),
+        )
+      : 'default',
+  );
   let busy = $state(false);
   let adding = $state<string | null>(null);
   let failure = $state<{ message: string; plan: boolean } | null>(null);
@@ -215,7 +226,9 @@
           <h2 id="{uid}-added" class="text-base font-semibold text-foreground">
             {m.hq_wizard_outlets_title({ brand: data.brand.name })}
           </h2>
-          <p class="text-sm leading-6 text-muted-foreground">{m.hq_wizard_outlets_lead()}</p>
+          <p class="text-sm leading-6 text-muted-foreground">
+            {m.hq_wizard_outlets_lead({ vertical: wizardVertical })}
+          </p>
           {#if data.outlets.length === 0}
             <p class="border-y py-4 text-sm text-muted-foreground">{m.hq_wizard_no_outlets()}</p>
           {:else}

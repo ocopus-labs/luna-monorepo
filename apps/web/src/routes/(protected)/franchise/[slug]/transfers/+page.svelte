@@ -287,7 +287,7 @@
 
 {#snippet routeCell(t: HqTransferRow)}
   <Cell
-    value={m.hq_tr_route({ from: shortName(t.from.name), to: shortName(t.to.name) })}
+    value={m.hq_tr_route({ from: t.from.name, to: t.to.name })}
     sub={formatDate(t.closedAt ?? t.dispatchedAt ?? t.createdAt)}
   />
 {/snippet}

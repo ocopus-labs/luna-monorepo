@@ -360,7 +360,12 @@ export class HqStockHealthOutletDto {
   @ApiProperty() outOfStock: number;
   /** Items with an enabled reorder rule (RX-47). */
   @ApiProperty() rules: number;
-  /** On hand at or below the rule's min (fixed, or from demand). */
+  /**
+   * CQ-25: items with a reorder level of any kind: an enabled rule, or a
+   * par level on the item (what the outlet's own stock list judges by).
+   */
+  @ApiProperty() levels: number;
+  /** On hand at or below the rule's min (fixed, or from demand) or the item's par. */
   @ApiProperty() low: number;
   /** On hand above the rule's max. */
   @ApiProperty() over: number;
