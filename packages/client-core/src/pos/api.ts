@@ -513,6 +513,27 @@ export async function printKot(
 }
 
 /**
+ * CQ-26: put a customer of this business on an unpaid bill (an online order
+ * paid at the till), so it earns points when settled. The same customer
+ * again is a no-op. Online only (the till hides it offline). Errors:
+ * ORDER_CUSTOMER_LOCKED, ORDER_CUSTOMER_ALREADY_SET, CUSTOMER_NOT_FOUND.
+ * The answer carries no payments: refetch with `fetchPosOrder` to pay.
+ */
+export async function attachOrderCustomer(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  customerId: string,
+): Promise<void> {
+  await unwrap(
+    client.api.PUT('/api/v1/business/{businessId}/orders/{orderId}/customer', {
+      params: { path: { businessId, orderId } },
+      body: { customerId },
+    }),
+  );
+}
+
+/**
  * Pay part of an unpaid order with the customer's points, or take them off
  * (`points: 0`) (customers-brief §5.3). The server prices and caps it and
  * spends or gives back the points in the order's transaction. A stale

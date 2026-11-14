@@ -101,6 +101,19 @@ function storedValueTenderLabel(
   return sv.voucherNumber ? `${word} ${sv.voucherNumber}, left ${left}` : `${word}, left ${left}`;
 }
 
+/**
+ * What only the whole bill prints (a split share doesn't): the e-invoice,
+ * the e-way bill and (CQ-26) the points it earned.
+ */
+function wholeBillExtras(r: PosReceipt): Pick<ReceiptData, 'einvoice' | 'ewayBill' | 'loyalty'> {
+  if (r.splitOf) return {};
+  return {
+    ...(r.einvoice && { einvoice: r.einvoice }),
+    ...(r.ewayBill && { ewayBill: r.ewayBill }),
+    ...(r.loyalty && { loyalty: r.loyalty }),
+  };
+}
+
 export function receiptDataFromPosReceipt(
   r: PosReceipt,
   options: ReceiptDocumentOptions = {},
@@ -211,8 +224,7 @@ export function receiptDataFromPosReceipt(
     ...(r.balanceDueMinor > 0n && { balanceDue: m(r.balanceDueMinor) }),
     // RX-24: the IRP's IRN and signed QR, on the whole bill only (a split
     // share's receipt is not the tax invoice).
-    ...(r.einvoice && !r.splitOf && { einvoice: r.einvoice }),
-    ...(r.ewayBill && !r.splitOf && { ewayBill: r.ewayBill }),
+    ...wholeBillExtras(r),
     timestamp: r.createdAt,
     fractionDigits: currencyMinorDigits(c) ?? 2,
     ...(thanks && { localThanks: thanks }),

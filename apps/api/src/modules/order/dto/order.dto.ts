@@ -1049,6 +1049,16 @@ export class SetLoyaltyRedemptionDto {
 }
 
 /**
+ * `PUT …/orders/:orderId/customer` (CQ-26): put a customer of this business
+ * on an unpaid bill (an online order paid at the till), so it earns points
+ * when it is settled. The same customer again is a no-op.
+ */
+export class AttachOrderCustomerDto {
+  @IsUUID()
+  customerId: string;
+}
+
+/**
  * `PATCH …/orders/:orderId/coupon` (BE-CUS-27): apply a coupon to an unpaid
  * order, or `code: null` to remove it (the use is given back).
  */

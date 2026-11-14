@@ -1480,6 +1480,10 @@ export const zAttachItemModifierGroupDto = z.object({
     position: z.number().gte(0).optional()
 });
 
+export const zAttachOrderCustomerDto = z.object({
+    customerId: z.uuid()
+});
+
 export const zAuditChainReportDto = z.object({
     chain: z.string(),
     checked: z.number(),
@@ -10249,6 +10253,11 @@ export const zOrderReceiptLineDto = z.object({
     unitPrice: z.number()
 });
 
+export const zOrderReceiptLoyaltyDto = z.object({
+    pointsBalance: z.number(),
+    pointsEarned: z.number()
+});
+
 export const zOrderReceiptOrderDto = z.object({
     channel: z.enum([
         'swiggy',
@@ -10342,6 +10351,7 @@ export const zOrderReceiptDto = z.object({
     einvoice: zOrderReceiptEinvoiceDto.nullish(),
     ewayBill: zOrderReceiptEwayBillDto.nullish(),
     lines: z.array(zOrderReceiptLineDto),
+    loyalty: zOrderReceiptLoyaltyDto.nullish(),
     order: zOrderReceiptOrderDto,
     payments: z.array(zOrderReceiptPaymentDto),
     pricing: zOrderReceiptPricingDto,
@@ -24787,6 +24797,15 @@ export const zOrderControllerSetOrderCouponPath = z.object({
 });
 
 export const zOrderControllerSetOrderCouponResponse = zOrderPromotionResponseDto;
+
+export const zOrderControllerAttachCustomerBody = zAttachOrderCustomerDto;
+
+export const zOrderControllerAttachCustomerPath = z.object({
+    businessId: z.string(),
+    orderId: z.string()
+});
+
+export const zOrderControllerAttachCustomerResponse = zOrderPromotionResponseDto;
 
 export const zOrderControllerApplyDiscountBody = zApplyDiscountDto;
 

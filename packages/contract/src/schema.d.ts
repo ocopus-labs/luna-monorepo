@@ -8263,6 +8263,29 @@ export interface paths {
         patch: operations["OrderController_setOrderCoupon"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/orders/{orderId}/customer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * CQ-26: put a customer of this business on an unpaid bill (an online
+         *     order paid at the till) so it earns points when settled. Idempotent.
+         *     Errors: CUSTOMER_NOT_FOUND (404, incl. another business's customer),
+         *     ORDER_CUSTOMER_LOCKED (paid, cancelled or refunded),
+         *     ORDER_CUSTOMER_ALREADY_SET, AGGREGATOR_ORDER_LOCKED.
+         */
+        put: operations["OrderController_attachCustomer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/orders/{orderId}/discount": {
         parameters: {
             query?: never;
@@ -18123,6 +18146,10 @@ export interface components {
             modifierGroupId: string;
             /** @description 0-based position; absent or past the end = append. */
             position?: number;
+        };
+        AttachOrderCustomerDto: {
+            /** Format: uuid */
+            customerId: string;
         };
         AuditChainReportDto: {
             /** @description `business:<id>` or `platform`. */
@@ -28542,6 +28569,8 @@ export interface components {
             /** @description RX-25: present once the portal issued this invoice's e-way bill (not cancelled). */
             ewayBill?: components["schemas"]["OrderReceiptEwayBillDto"] | null;
             lines: components["schemas"]["OrderReceiptLineDto"][];
+            /** @description CQ-26: present when the bill earned loyalty points (points only, no customer data). */
+            loyalty?: components["schemas"]["OrderReceiptLoyaltyDto"] | null;
             order: components["schemas"]["OrderReceiptOrderDto"];
             payments: components["schemas"]["OrderReceiptPaymentDto"][];
             pricing: components["schemas"]["OrderReceiptPricingDto"];
@@ -28597,6 +28626,10 @@ export interface components {
             /** @description i18n PR 4: the menu's Hindi / Marathi name (the bill's local line). */
             translations?: components["schemas"]["OrderLineTranslationsDto"];
             unitPrice: number;
+        };
+        OrderReceiptLoyaltyDto: {
+            pointsBalance: number;
+            pointsEarned: number;
         };
         OrderReceiptOrderDto: {
             /**
@@ -51712,6 +51745,32 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SetOrderCouponDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPromotionResponseDto"];
+                };
+            };
+        };
+    };
+    OrderController_attachCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachOrderCustomerDto"];
             };
         };
         responses: {

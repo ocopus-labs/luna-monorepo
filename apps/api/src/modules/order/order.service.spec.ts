@@ -625,6 +625,7 @@ describe('OrderService.getOrderReceipt (BE-POS-07) — tenant scoping', () => {
         }),
       },
       payment: { findMany: jest.fn().mockResolvedValue([]) },
+      loyaltyTransaction: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const service = orderServiceWithPacks(
       prisma as any,

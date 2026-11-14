@@ -290,6 +290,23 @@
       On account, due {receiptDueDate(receipt.dueDate)}
     </p>
   {/if}
+  {#if receipt.loyalty && receipt.loyalty.pointsEarned > 0 && !receipt.splitOf}
+    <!-- CQ-26: what this bill earned and the balance after (bills stay English). -->
+    <dl class="flex flex-col gap-1 border-t border-dashed pt-2" data-receipt-loyalty>
+      <div class="flex justify-between">
+        <dt class="text-muted-foreground">Points earned</dt>
+        <dd class="tabular-nums">
+          {formatPoints(receipt.loyalty.pointsEarned, { locale: 'en-IN' })}
+        </dd>
+      </div>
+      <div class="flex justify-between">
+        <dt class="text-muted-foreground">Points balance</dt>
+        <dd class="tabular-nums">
+          {formatPoints(receipt.loyalty.pointsBalance, { locale: 'en-IN' })}
+        </dd>
+      </div>
+    </dl>
+  {/if}
   <p class="pt-1 text-center text-xs text-muted-foreground">Thank you</p>
   {#if receipt.invoiceBarcode && !receipt.splitOf}
     <!-- RX-19: scanned back at the return sheet. -->

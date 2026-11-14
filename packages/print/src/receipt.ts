@@ -131,6 +131,12 @@ export interface ReceiptData {
   /** i18n PR 3: the thank-you line in the local language, under the English one. */
   localThanks?: string;
   /**
+   * CQ-26: the loyalty points this bill earned and the customer's balance
+   * right after, printed above the thank-you line. Absent when the bill
+   * earned nothing (no customer, the programme off, nothing settled).
+   */
+  loyalty?: { pointsEarned: number; pointsBalance: number };
+  /**
    * RX-24: the e-invoice the IRP registered for this tax invoice (B2B):
    * IRN, acknowledgement and the signed QR, printed under the totals. Only
    * for an IRN that stands (not cancelled); `signedQrCode` null prints the
@@ -192,6 +198,20 @@ export function percent(rate: number): string {
 
 export const defaultTimestamp = (at: Date): string =>
   `${at.toLocaleDateString()} ${at.toLocaleTimeString()}`;
+
+const points = (n: number) => `${n.toLocaleString('en-IN')} pt${n === 1 ? '' : 's'}`;
+
+/**
+ * CQ-26: what the bill earned and the balance after, above the thank-you
+ * line; nothing on a provisional bill or one that earned no points.
+ */
+function loyaltySection(doc: DocumentBuilder, data: ReceiptData): void {
+  const l = data.provisional ? undefined : data.loyalty;
+  if (!l?.pointsEarned || l.pointsEarned < 0) return;
+  doc.rule().align('left');
+  doc.pair('Points earned', points(l.pointsEarned));
+  doc.pair('Points balance', points(l.pointsBalance));
+}
 
 export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}): PrintDocument {
   const cols = columnsFor(options.paperWidth);
@@ -318,6 +338,7 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
     if (data.provisional.revised) doc.bold(true).line('REVISED').bold(false);
     doc.line(data.provisional.note ?? 'Not a tax invoice. Your tax invoice will be available at the counter.');
   }
+  loyaltySection(doc, data);
   doc.rule().align('center').line('Thank you! Visit again.');
   if (data.localThanks) doc.line(data.localThanks);
   if (data.invoiceBarcode && !data.provisional) {

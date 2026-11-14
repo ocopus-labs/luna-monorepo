@@ -313,6 +313,8 @@ describe('order.create (§3.2)', () => {
     ['voucher.issue', 'VOUCHER_OFFLINE_NOT_ALLOWED'],
     // RX-49: alteration tickets are online only too.
     ['alteration.create', 'ALTERATION_OFFLINE_NOT_ALLOWED'],
+    // CQ-26: attaching a customer to an existing bill is online only.
+    ['order.attachCustomer', 'ORDER_CUSTOMER_OFFLINE_NOT_ALLOWED'],
   ])(
     'RX-48/49: refuses a %s command with %s, nothing stored',
     async (kind, code) => {

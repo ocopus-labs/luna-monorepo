@@ -302,6 +302,19 @@ export interface PosReceipt {
     readonly date: string | null;
     readonly validUntil: string | null;
   } | null;
+  /**
+   * CQ-26: the loyalty points this bill earned and the balance right after;
+   * null when it earned nothing (no customer, the programme off).
+   */
+  readonly loyalty?: { readonly pointsEarned: number; readonly pointsBalance: number } | null;
+}
+
+/** CQ-26: the bill's points line, only when it earned some. */
+function receiptLoyaltyOf(
+  raw: { pointsEarned: number; pointsBalance: number } | null | undefined,
+): PosReceipt['loyalty'] {
+  if (!raw || raw.pointsEarned <= 0) return null;
+  return { pointsEarned: raw.pointsEarned, pointsBalance: raw.pointsBalance };
 }
 
 export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt {
@@ -439,6 +452,7 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
           validUntil: r.ewayBill.validUntil ?? null,
         }
       : null,
+    loyalty: receiptLoyaltyOf(r.loyalty),
   };
 }
 
@@ -676,6 +690,8 @@ export function receiptForSplit(receipt: PosReceipt, paymentId: string): PosRece
     couponCode: null,
     pointsDiscountMinor: 0n,
     pointsRedeemed: 0,
+    // CQ-26: a share's receipt doesn't repeat the bill's points line.
+    loyalty: null,
     serviceChargeMinor: split.serviceChargeMinor,
     deliveryFeeMinor: split.deliveryFeeMinor,
     taxMinor: split.taxMinor,

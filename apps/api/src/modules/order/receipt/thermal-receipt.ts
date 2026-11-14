@@ -6,6 +6,7 @@ import type { PrintService, ReceiptData } from 'src/lib/common';
 import { einvoicePrintFor, ewayBillPrintFor } from 'src/lib/einvoice';
 import type { PrismaService } from 'src/modules/prisma';
 import type { OrderItem, OrderPricing } from '../interfaces';
+import { orderLoyaltyLine } from 'src/lib/loyalty';
 import { buildOrderReceipt } from '../order-receipt';
 import { salespeopleNames } from '../queries/salespeople';
 import { thermalLines } from './thermal-lines';
@@ -50,6 +51,8 @@ export async function thermalReceipt(
   const einvoice = await einvoicePrintFor(prisma, businessId, order);
   // RX-25: the e-way bill number, date and validity.
   const ewayBill = await ewayBillPrintFor(prisma, businessId, order);
+  // CQ-26: the points the bill earned and the balance after.
+  const loyalty = await orderLoyaltyLine(prisma, businessId, orderId);
 
   const receiptData: ReceiptData = {
     ...headerSection(order, summary),
@@ -58,6 +61,7 @@ export async function thermalReceipt(
     items: thermalLines(order.items as unknown as OrderItem[], summary.lines),
     ...totalsSection(pricing, summary),
     ...documentsSection(order, summary, { einvoice, ewayBill }),
+    ...(loyalty && { loyalty }),
   };
 
   const encoded = deps.printService.generateReceipt(receiptData);

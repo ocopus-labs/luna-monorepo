@@ -4,6 +4,7 @@
     sendReceipt,
     callNumber,
     formatDate,
+    formatPoints,
     onAccountMinor,
     toPresentedError,
     type PosCustomer,
@@ -185,6 +186,16 @@
           {m.pos_order_short({ number: short })}
         </h2>
         <p class="text-sm text-muted-foreground">{m.pos_success_order_number({ number })}</p>
+        {#if receipt?.loyalty && !receipt.splitOf}
+          <!-- CQ-26: what the customer earned on this bill, and the balance now. -->
+          <p class="flex items-center gap-1.5 text-sm text-foreground" data-success-points>
+            <Icon name="loyalty" size={16} class="shrink-0 text-primary" />
+            {m.pos_success_points({
+              earned: formatPoints(receipt.loyalty.pointsEarned),
+              balance: formatPoints(receipt.loyalty.pointsBalance),
+            })}
+          </p>
+        {/if}
         {#if order.channel}
           <AppOrderChip channel={order.channel} externalOrderId={order.externalOrderId} />
         {/if}

@@ -9,6 +9,7 @@ import {
 } from 'src/lib/menu/menu-name-translations';
 import type { PrismaService } from 'src/modules/prisma';
 import type { OrderItem } from '../interfaces';
+import { orderLoyaltyLine } from 'src/lib/loyalty';
 import { buildOrderReceipt } from '../order-receipt';
 import { salespeopleNames } from '../queries/salespeople';
 
@@ -78,6 +79,8 @@ export async function orderReceiptData(
   // RX-25: the e-way bill number the portal issued (tenant-scoped).
   const ewayBill = await ewayBillPrintFor(prisma, businessId, order);
   const salespeople = await salespeopleNames(prisma, businessId, order);
+  // CQ-26: "Points earned · Balance" when the bill earned points.
+  const loyalty = await orderLoyaltyLine(prisma, businessId, orderId);
   return {
     receipt: {
       ...buildOrderReceipt(
@@ -88,6 +91,7 @@ export async function orderReceiptData(
       ),
       einvoice,
       ewayBill,
+      loyalty,
     },
   };
 }

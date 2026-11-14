@@ -22,6 +22,7 @@ import {
   offlineCommandShapeError,
   isOfflineRefusedCommandKind,
   offlineRefusalCode,
+  type OfflineRefusalCode,
   storedValueOfflineRefusal,
   offlineCommandSigningInput,
   offlineFieldsOf,
@@ -251,6 +252,54 @@ function validationMessage(errors: ValidationError[], prefix = ''): string {
  * once. A rejected or deferred command blocks only its dependants; a server
  * failure is answered `retry` and counted so a poison command shows `stuck`.
  */
+/**
+ * What the sync path answers a command kind that is online only (ORD-4
+ * returns and refunds, RX-31 account receipts, RX-48 stored value, RX-49
+ * alteration tickets, CQ-26 a customer on an existing bill): `rejected`,
+ * with a plain reason.
+ */
+const OFFLINE_REFUSALS: Readonly<
+  Record<OfflineRefusalCode, { code: OfflineRefusalCode; message: string }>
+> = {
+  OFFLINE_RETURN_NOT_ALLOWED: {
+    code: 'OFFLINE_RETURN_NOT_ALLOWED',
+    message:
+      'Returns and refunds need a connection. Make it again once this device is online.',
+  },
+  ON_ACCOUNT_OFFLINE_NOT_ALLOWED: {
+    code: 'ON_ACCOUNT_OFFLINE_NOT_ALLOWED',
+    message:
+      'Payments against a customer’s account need a connection. Record it again once this device is online.',
+  },
+  WALLET_OFFLINE_NOT_ALLOWED: {
+    code: 'WALLET_OFFLINE_NOT_ALLOWED',
+    message:
+      'Store credit top-ups need a connection. Take it again once this device is online.',
+  },
+  VOUCHER_OFFLINE_NOT_ALLOWED: {
+    code: 'VOUCHER_OFFLINE_NOT_ALLOWED',
+    message:
+      'Gift vouchers need a connection. Sell it again once this device is online.',
+  },
+  ALTERATION_OFFLINE_NOT_ALLOWED: {
+    code: 'ALTERATION_OFFLINE_NOT_ALLOWED',
+    message:
+      'Alteration tickets need a connection. Add the ticket again once this device is online.',
+  },
+  ORDER_CUSTOMER_OFFLINE_NOT_ALLOWED: {
+    code: 'ORDER_CUSTOMER_OFFLINE_NOT_ALLOWED',
+    message:
+      'Attaching a customer to a bill needs a connection. Attach them again once this device is online.',
+  },
+};
+
+function offlineRefusalResult(
+  id: string,
+  refusal: OfflineRefusalCode,
+): SyncCommandResultDto {
+  return { id, outcome: 'rejected', ...OFFLINE_REFUSALS[refusal] };
+}
+
 @Injectable()
 export class SyncService {
   private readonly logger = new Logger(SyncService.name);
@@ -556,50 +605,10 @@ export class SyncService {
       typeof raw === 'object' &&
       isOfflineRefusedCommandKind((raw as { kind?: unknown }).kind)
     ) {
-      const refusal = offlineRefusalCode(
-        String((raw as { kind: string }).kind),
-      );
-      // RX-48: top-ups and voucher sales are online only.
-      if (
-        refusal === 'WALLET_OFFLINE_NOT_ALLOWED' ||
-        refusal === 'VOUCHER_OFFLINE_NOT_ALLOWED'
-      ) {
-        return {
-          id,
-          outcome: 'rejected',
-          code: refusal,
-          message:
-            refusal === 'WALLET_OFFLINE_NOT_ALLOWED'
-              ? 'Store credit top-ups need a connection. Take it again once this device is online.'
-              : 'Gift vouchers need a connection. Sell it again once this device is online.',
-        };
-      }
-      // RX-49: alteration tickets are online only.
-      if (refusal === 'ALTERATION_OFFLINE_NOT_ALLOWED') {
-        return {
-          id,
-          outcome: 'rejected',
-          code: 'ALTERATION_OFFLINE_NOT_ALLOWED',
-          message:
-            'Alteration tickets need a connection. Add the ticket again once this device is online.',
-        };
-      }
-      if (refusal === 'ON_ACCOUNT_OFFLINE_NOT_ALLOWED') {
-        return {
-          id,
-          outcome: 'rejected',
-          code: 'ON_ACCOUNT_OFFLINE_NOT_ALLOWED',
-          message:
-            'Payments against a customer’s account need a connection. Record it again once this device is online.',
-        };
-      }
-      return {
+      return offlineRefusalResult(
         id,
-        outcome: 'rejected',
-        code: 'OFFLINE_RETURN_NOT_ALLOWED',
-        message:
-          'Returns and refunds need a connection. Make it again once this device is online.',
-      };
+        offlineRefusalCode(String((raw as { kind: string }).kind)),
+      );
     }
     // 1. Envelope and signature. Nothing unsigned is stored.
     const shape = offlineCommandShapeError(raw);

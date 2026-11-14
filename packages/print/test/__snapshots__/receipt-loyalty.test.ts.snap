@@ -1,0 +1,23 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`points on the receipt (CQ-26) > prints what the bill earned and the balance, above the thank-you line 1`] = `
+[
+  "Brew & Bite",
+  "══════════════════════════════════════════",
+  "Bill #: INV2627/000042",
+  "Date: x",
+  "──────────────────────────────────────────",
+  "2x Espresso=240.00",
+  "──────────────────────────────────────────",
+  "Subtotal=240.00",
+  "──────────────────────────────────────────",
+  "TOTAL=240.00",
+  "Paid (cash)=240.00",
+  "──────────────────────────────────────────",
+  "Points earned=24 pts",
+  "Points balance=1,037 pts",
+  "──────────────────────────────────────────",
+  "Thank you! Visit again.",
+  "══════════════════════════════════════════",
+]
+`;

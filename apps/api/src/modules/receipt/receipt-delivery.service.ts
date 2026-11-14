@@ -20,6 +20,7 @@ import {
 import { maskEmail, maskPhone } from 'src/lib/common/utils/pii-mask';
 import { Prisma } from '@prisma/client';
 import { openContact, openText, sealText } from 'src/lib/crypto';
+import { loyaltyEmailLine, orderLoyaltyLine } from 'src/lib/loyalty';
 
 /**
  * A receipt delivery as staff see it: the recipient masked (it is sealed at
@@ -95,19 +96,7 @@ export class ReceiptDeliveryService {
       throw new NotFoundException('Order not found');
     }
 
-    const invoiceData = buildInvoicePdfData(order);
-    // RX-24: a B2B invoice with an IRN carries the IRP's signed QR.
-    invoiceData.einvoice = await einvoicePrintFor(
-      this.prisma,
-      businessId,
-      order,
-    );
-    // RX-25: and its e-way bill number.
-    invoiceData.ewayBill = await ewayBillPrintFor(
-      this.prisma,
-      businessId,
-      order,
-    );
+    const invoiceData = await this.invoiceDataFor(order);
     const latestPayment = order.payments[0] || null;
 
     // Generate PDF
@@ -195,6 +184,20 @@ export class ReceiptDeliveryService {
   }
 
   /**
+   * The invoice data with what is looked up beside the order: RX-24 the
+   * IRP's signed QR, RX-25 the e-way bill, CQ-26 the points the bill earned.
+   */
+  private async invoiceDataFor(order: InvoiceOrder): Promise<InvoicePdfData> {
+    // The order was read inside its business; its own id scopes the rest.
+    const businessId = order.businessId;
+    const data = buildInvoicePdfData(order);
+    data.einvoice = await einvoicePrintFor(this.prisma, businessId, order);
+    data.ewayBill = await ewayBillPrintFor(this.prisma, businessId, order);
+    data.loyalty = await orderLoyaltyLine(this.prisma, businessId, order.id);
+    return data;
+  }
+
+  /**
    * Send receipt via email using MailService.
    */
   private async sendViaEmail(
@@ -275,6 +278,7 @@ export class ReceiptDeliveryService {
           </tfoot>
         </table>
         <p>Paid via <strong>${data.paymentMethod}</strong>: ${data.amountPaid.toFixed(2)}</p>
+        ${loyaltyEmailLine(data.loyalty)}
         <hr/>
         <p style="text-align:center;color:#999;font-size:12px;">Thank you for your purchase!</p>
       </div>

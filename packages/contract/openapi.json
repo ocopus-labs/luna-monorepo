@@ -6727,6 +6727,18 @@
         ],
         "type": "object"
       },
+      "AttachOrderCustomerDto": {
+        "properties": {
+          "customerId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customerId"
+        ],
+        "type": "object"
+      },
       "AuditChainReportDto": {
         "properties": {
           "chain": {
@@ -41399,6 +41411,16 @@
             },
             "type": "array"
           },
+          "loyalty": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderReceiptLoyaltyDto"
+              }
+            ],
+            "description": "CQ-26: present when the bill earned loyalty points (points only, no customer data).",
+            "nullable": true,
+            "type": "object"
+          },
           "order": {
             "$ref": "#/components/schemas/OrderReceiptOrderDto"
           },
@@ -41591,6 +41613,21 @@
           "totalPrice",
           "modifiers",
           "removals"
+        ],
+        "type": "object"
+      },
+      "OrderReceiptLoyaltyDto": {
+        "properties": {
+          "pointsBalance": {
+            "type": "number"
+          },
+          "pointsEarned": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pointsEarned",
+          "pointsBalance"
         ],
         "type": "object"
       },
@@ -97406,6 +97443,55 @@
           }
         },
         "summary": "Apply a coupon to an unpaid order, or remove it (`code: null`)\n(BE-CUS-27). Errors: FEATURE_DISABLED, COUPON_* (the specific reason, for\nstaff), COUPON_DISCOUNT_LOCKED, COUPON_NOT_APPLICABLE, ORDER_CHANGED.",
+        "tags": [
+          "Order"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/orders/{orderId}/customer": {
+      "put": {
+        "operationId": "OrderController_attachCustomer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachOrderCustomerDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPromotionResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "CQ-26: put a customer of this business on an unpaid bill (an online\norder paid at the till) so it earns points when settled. Idempotent.\nErrors: CUSTOMER_NOT_FOUND (404, incl. another business's customer),\nORDER_CUSTOMER_LOCKED (paid, cancelled or refunded),\nORDER_CUSTOMER_ALREADY_SET, AGGREGATOR_ORDER_LOCKED.",
         "tags": [
           "Order"
         ]
