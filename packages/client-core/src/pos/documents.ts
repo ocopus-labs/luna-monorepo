@@ -227,7 +227,7 @@ export interface PosReceipt {
     readonly fssai?: string | null;
   };
   /** CQ-16: the customer on the bill (name, last four phone digits); null when none. */
-  readonly customer?: { readonly name: string; readonly phoneLast4: string | null } | null;
+  readonly customer?: { readonly name: string; readonly phoneLast4?: string } | null;
   readonly orderId: string;
   readonly orderNumber: string;
   readonly dailyNumber: number | null;
@@ -360,7 +360,7 @@ function receiptBusinessOf(b: WireReceipt['business']): PosReceipt['business'] {
 /** CQ-16: the bill's customer (name, last four phone digits), or null. */
 function receiptCustomerOf(c: WireReceipt['order']['customer']): PosReceipt['customer'] {
   if (!c?.name) return null;
-  return { name: c.name, phoneLast4: c.phoneLast4 || null };
+  return { name: c.name, ...(c.phoneLast4 && { phoneLast4: c.phoneLast4 }) };
 }
 
 /** CQ-16: the line's MRP kept at the sale, when the server sends one. */

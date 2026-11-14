@@ -129,10 +129,9 @@ function billExtras(
   r: PosReceipt,
   m: (v: bigint) => number,
 ): Pick<ReceiptData, 'einvoice' | 'ewayBill' | 'loyalty' | 'youSaved' | 'fssai' | 'customer'> {
-  const c = r.customer;
   return {
     ...(r.business.fssai && { fssai: r.business.fssai }),
-    ...(c && { customer: { name: c.name, ...(c.phoneLast4 && { phoneLast4: c.phoneLast4 }) } }),
+    ...(r.customer && { customer: r.customer }),
     ...(!r.splitOf && {
       ...(r.einvoice && { einvoice: r.einvoice }),
       ...(r.ewayBill && { ewayBill: r.ewayBill }),

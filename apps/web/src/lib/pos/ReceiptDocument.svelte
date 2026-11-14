@@ -118,10 +118,7 @@
     {#if receipt.customer}
       <!-- CQ-16: the customer's name and the last four phone digits, never the number. -->
       <p class="text-xs text-muted-foreground" data-receipt-customer>
-        {receiptCustomerLine({
-          name: receipt.customer.name,
-          ...(receipt.customer.phoneLast4 ? { phoneLast4: receipt.customer.phoneLast4 } : {}),
-        })}
+        {receiptCustomerLine(receipt.customer)}
       </p>
     {/if}
     {#if receipt.salespeople?.length}
