@@ -24202,5 +24202,19 @@
   "ui_ticket_priority_urgent": "तातडीचे",
   "ui_ticket_round": "फेरी {round}",
   "ui_toast_dismiss": "बंद करा",
-  "ui_toaster_label": "सूचना"
+  "ui_toaster_label": "सूचना",
+  "pos_paying_attach": "ग्राहक जोडा",
+  "pos_paying_attach_offline": "ऑनलाइन झाल्यावर ग्राहक जोडा.",
+  "pos_paying_attached": "{name} या बिलावर जोडले. पेमेंट झाल्यावर पॉइंट जमा होतील.",
+  "pos_paying_attach_failed": "ग्राहक जोडता आला नाही",
+  "pos_paying_no_customer": "या बिलावर ग्राहक नाही",
+  "pos_paying_subtotal": "उप-एकूण",
+  "pos_paying_discount": "सूट",
+  "pos_paying_delivery_fee": "डिलिव्हरी शुल्क",
+  "pos_success_points": "{earned} मिळाले · शिल्लक {balance}",
+  "err_order_customer_offline_not_allowed": "बिलावर ग्राहक जोडण्यासाठी इंटरनेट हवे. ऑनलाइन झाल्यावर जोडा.",
+  "err_order_customer_locked": "हे बिल भरले आहे किंवा बंद आहे, त्यामुळे ग्राहक बदलता येत नाही.",
+  "err_order_customer_already_set": "या बिलावर आधीच ग्राहक आहे.",
+  "loyalty_set_return": "हे ग्राहकांच्या खर्चावर {pct}% परतावा आहे.",
+  "loyalty_set_return_high": "{pct}% परतावा जास्त आहे. बहुतेक कॅफे आणि रेस्टॉरंट {max}% पर्यंत देतात. प्रति ₹1 पॉइंट आणि एका पॉइंटचे मूल्य तपासा."
 }

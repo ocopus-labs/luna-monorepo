@@ -158,7 +158,8 @@ exports[`per-order receipt (CH-10 characterisation) the bill with translations, 
   "ewayBill": {
    "number": "1234",
    "validUntil": "21-10-2026"
-  }
+  },
+  "loyalty": null
  }
 }"
 `;

@@ -32,6 +32,7 @@ jest.mock('src/lib/common', () => ({
 import { PaymentService } from './payment.service';
 import { CashDrawerService } from 'src/modules/cash-drawer/cash-drawer.service';
 import { assignInvoiceNumberInTx } from 'src/modules/tax/utils/invoice-number';
+import { attachOrderCustomer } from 'src/modules/order/customer/attach-customer';
 import {
   createFakeMoneyDb,
   type FakeMoneyDb,
@@ -138,5 +139,47 @@ describe('loyalty earned on settlement (QA P2-8)', () => {
     const { service, loyalty } = setup(order({ customerId: null }));
     await service.createPayment('r-1', 'staff-1', card(100, 'k-3'));
     expect(loyalty.earnOnCompletionTx).not.toHaveBeenCalled();
+  });
+
+  it('CQ-26: a customer attached at the till before paying earns on settlement', async () => {
+    const { db, service, earns } = setup(
+      order({ customerId: null, orderSource: 'online' }),
+    );
+    // The attach, on the same rows, under the lock the payment also takes.
+    await attachOrderCustomer(
+      {
+        actor: { businessId: 'r-1' as never, userId: 'staff-1' as never },
+        orderId: 'o-1' as never,
+        customerId: 'c-9',
+      },
+      {
+        withLockedOrder: ((_b: string, _o: string, fn: Function) =>
+          db.client.$transaction((tx: any) =>
+            tx.order
+              .findFirst({ where: { id: 'o-1', businessId: 'r-1' } })
+              .then((row: unknown) =>
+                fn(
+                  {
+                    ...tx,
+                    customer: {
+                      findFirst: jest.fn().mockResolvedValue({ id: 'c-9' }),
+                    },
+                  },
+                  row,
+                ),
+              ),
+          )) as never,
+        gateway: { emitOrderUpdated: jest.fn() },
+      },
+    );
+    await service.createPayment('r-1', 'staff-1', card(100, 'k-4'));
+    expect(earns).toEqual([
+      expect.objectContaining({
+        id: 'o-1',
+        customerId: 'c-9',
+        paymentStatus: 'paid',
+        inTx: true,
+      }),
+    ]);
   });
 });

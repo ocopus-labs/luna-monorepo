@@ -53,6 +53,7 @@ import {
 } from './dto';
 import type { OrderItem, OrderPricing, OrderTimestamps } from './interfaces';
 import { OrderGateway } from './order.gateway';
+import { attachOrderCustomer } from './customer/attach-customer';
 import { type OrderDeliveryCharge } from 'src/lib/orders/order-lifecycle';
 import { OrderLifecycleHooks } from './order-lifecycle-hooks';
 import {
@@ -1036,6 +1037,25 @@ export class OrderService {
     return pricingOps.setLoyaltyRedemption(
       { actor: { businessId, userId: staffId }, orderId, dto },
       this.pricingDeps(),
+    );
+  }
+
+  /**
+   * CQ-26: put a customer of this business on an unpaid, open bill (see
+   * `customer/attach-customer.ts`), under the order's lock, audited.
+   */
+  async attachCustomer(
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
+    customerId: string,
+  ) {
+    return attachOrderCustomer(
+      { actor: { businessId, userId: staffId }, orderId, customerId },
+      {
+        withLockedOrder: this.withLockedOrder.bind(this),
+        gateway: this.orderGateway,
+      },
     );
   }
 

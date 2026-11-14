@@ -45,9 +45,11 @@
     fetchSalespeople,
     fetchOpenOrdersRaw,
     fetchPosCustomer,
+    type PosCustomer,
     fetchPosMenuRawSince,
     type PosMenuRaw,
     fetchPosOrder,
+    attachOrderCustomer,
     fetchPosTablesRaw,
     openOrdersSelect,
     posMenuSelect,
@@ -190,6 +192,7 @@
   import TablesPanel from './TablesPanel.svelte';
   import { tenderOptions, type TenderChoice } from './tenders';
   import Ticket from './Ticket.svelte';
+  import PayingOrderTicket from './PayingOrderTicket.svelte';
   import TillNavSheet from './TillNavSheet.svelte';
   import CameraScanSheet from '$lib/scan/CameraScanSheet.svelte';
   import {
@@ -546,6 +549,7 @@
   const offlineCaps = $derived(offlineWrite.gate?.ok ? offlineWrite.gate.caps : null);
   /** Read only: a cold offline start, or offline without the right to sell. */
   const readOnly = $derived(readOnlyStart && !sellOffline);
+
   const tillCtx = $derived<TillContext>({
     client,
     businessId,
@@ -1073,6 +1077,54 @@
   );
   /** The order being paid came from the ticket (so success clears the ticket). */
   let payingFromCart = $state(false);
+
+  // ── Paying an existing order (CQ-26): its own customer and points ─────
+  /** The order being paid that isn't this till's cart (online, QR, sent earlier). */
+  const payingOrder = $derived(paying && !payingFromCart ? paying : null);
+  const payingCustomerId = $derived(payingOrder?.customerId ?? null);
+  const payingCustomerQuery = createQuery(() => ({
+    queryKey: posKeys.customer(businessId, payingCustomerId ?? ''),
+    queryFn: () => fetchPosCustomer(client, businessId, payingCustomerId!),
+    enabled: access.customers && !!payingCustomerId,
+  }));
+  const payingCustomer = $derived(payingCustomerId ? (payingCustomerQuery.data ?? null) : null);
+  const payingLoyaltyQuery = createQuery(() => ({
+    queryKey: loyaltyKeys.summary(businessId, payingCustomerId ?? ''),
+    queryFn: () => fetchLoyaltySummary(client, businessId, payingCustomerId!),
+    enabled: access.loyalty && !!payingCustomerId,
+    staleTime: 30_000,
+  }));
+  /** Attach is online only (`order.attachCustomer` is refused offline). */
+  const attachOffline = $derived(netOffline || !online);
+  const canAttachToPaying = $derived(
+    !!payingOrder &&
+      access.customers &&
+      !payingOrder.customerId &&
+      payingOrder.paymentStatus === 'pending' &&
+      !attachOffline &&
+      !readOnly,
+  );
+  /** Whose customer the sheet sets: the cart's, or the order being paid. */
+  let customerFor = $state<'cart' | 'paying'>('cart');
+  let attachingCustomer = $state(false);
+
+  async function attachToPaying(c: PosCustomer | null) {
+    const order = payingOrder;
+    if (!c || !order || attachingCustomer) return;
+    attachingCustomer = true;
+    try {
+      await attachOrderCustomer(client, businessId, order.id, c.id);
+      queryClient.setQueryData(posKeys.customer(businessId, c.id), c);
+      // The bill changed (customer, updatedAt): pay against the fresh copy.
+      const fresh = await fetchPosOrder(client, businessId, order.id);
+      if (paying?.id === order.id) paying = fresh;
+      toast.success(m.pos_paying_attached({ name: shortName(c.name) }));
+    } catch (e) {
+      toast.error(m.pos_paying_attach_failed(), { description: toPresentedError(e).message });
+    } finally {
+      attachingCustomer = false;
+    }
+  }
   let paidChange = $state<bigint | null>(null);
   let quotedForPay = $state<bigint | null>(null);
   let lastUnpaid = $state.raw<PosOrder | null>(null);
@@ -1618,6 +1670,14 @@
   }
 
   function paid(order: PosOrder, change: bigint | null) {
+    // CQ-26 (CE-6): the settling payment earned points (and spent any
+    // redeemed): the balance shown comes from the server again, not from
+    // the last quote's offer.
+    const owner = order.customerId ?? (payingFromCart ? register.cart.customerId : null);
+    if (owner && access.loyalty) {
+      lastOffer = null;
+      void invalidateLoyalty(queryClient, businessId, owner);
+    }
     // The sale is settled: its stored cart goes now, not on New order, so
     // leaving the Paid screen any other way can't bring it back (double sale).
     if (payingFromCart) register.consume();
@@ -3036,7 +3096,30 @@
 {/snippet}
 
 {#snippet ticket(variant: 'panel' | 'sheet')}
-  {#if menu}
+  {#if payingOrder && payingLabel}
+    <!-- CQ-26 (CE-2): an existing order's own bill and customer, read only. -->
+    <PayingOrderTicket
+      order={payingOrder}
+      customer={payingCustomer}
+      customerLoading={payingCustomerQuery.isFetching && !payingCustomer}
+      points={payingCustomer && access.loyalty
+        ? {
+            balance: payingLoyaltyQuery.data?.balance ?? null,
+            tierName: payingLoyaltyQuery.data?.tier?.name ?? null,
+          }
+        : null}
+      showCustomer={access.customers}
+      canAttach={canAttachToPaying}
+      offline={attachOffline}
+      attaching={attachingCustomer}
+      {payingLabel}
+      paid={panel === 'success'}
+      onAttach={() => {
+        customerFor = 'paying';
+        customerOpen = true;
+      }}
+    />
+  {:else if menu}
     <Ticket
       cart={register.cart}
       {menu}
@@ -3082,7 +3165,10 @@
       onOrderType={(t) => register.setOrderType(t)}
       onOnlineApp={offerApps ? () => (appOpen = true) : null}
       onTable={() => openPanel('tables')}
-      onCustomer={() => (customerOpen = true)}
+      onCustomer={() => {
+        customerFor = 'cart';
+        customerOpen = true;
+      }}
       onSelect={(id) => register.select(id)}
       onQuantity={(id, q) => register.setQuantity(id, q)}
       onRemove={remove}
@@ -3231,7 +3317,7 @@
       order={paying}
       {businessId}
       changeMinor={paidChange}
-      customer={payingFromCart ? customer : null}
+      customer={payingFromCart ? customer : payingCustomer}
       timezone={page.timezone}
       canSend={access.sendReceipt}
       canPrintKot={access.printKot &&
@@ -3874,8 +3960,9 @@
   <CustomerSheet
     open={customerOpen}
     {businessId}
-    current={customer}
-    onAttach={(c) => register.setCustomer(c)}
+    current={customerFor === 'paying' ? payingCustomer : customer}
+    onAttach={(c) =>
+      customerFor === 'paying' && payingOrder ? void attachToPaying(c) : register.setCustomer(c)}
     onOpenChange={(o) => (customerOpen = o)}
   />
 {/if}

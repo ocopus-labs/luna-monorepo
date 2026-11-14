@@ -824,6 +824,12 @@ export class OrderReceiptEwayBillDto {
   validUntil: string | null;
 }
 
+/** CQ-26: the points the bill earned and the customer's balance right after. */
+export class OrderReceiptLoyaltyDto {
+  pointsEarned: number;
+  pointsBalance: number;
+}
+
 /**
  * The whole bill and every payment on it (BE-POS-07). No customer contact
  * data; `einvoice.signedQrCode` carries the buyer GSTIN as the IRP signed it
@@ -851,6 +857,13 @@ export class OrderReceiptDto {
     required: false,
   })
   ewayBill?: OrderReceiptEwayBillDto | null;
+  /** CQ-26: present when the bill earned loyalty points (points only, no customer data). */
+  @ApiProperty({
+    type: OrderReceiptLoyaltyDto,
+    nullable: true,
+    required: false,
+  })
+  loyalty?: OrderReceiptLoyaltyDto | null;
 }
 
 export class OrderReceiptResponseDto {

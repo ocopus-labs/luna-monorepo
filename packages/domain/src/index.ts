@@ -54,6 +54,7 @@ export * from './team';
 export * from './finance';
 export * from './inventory';
 export * from './customers';
+export * from './loyalty-rate';
 export * from './campaigns';
 export * from './billing';
 export * from './display';

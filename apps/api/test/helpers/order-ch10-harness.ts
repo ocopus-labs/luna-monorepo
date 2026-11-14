@@ -75,6 +75,8 @@ export function fakePrisma(seed: Row = {}) {
       count: jest.fn(() => Promise.resolve(seed.count ?? orders.length)),
       updateMany: jest.fn(() => Promise.resolve({ count: 1 })),
     },
+    // CQ-26: the receipt's points line (none earned in these bills).
+    loyaltyTransaction: { findMany: jest.fn(() => Promise.resolve([])) },
     payment: {
       findMany: jest.fn(() => Promise.resolve(seed.payments ?? [])),
     },

@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Put,
   Delete,
   Body,
   Param,
@@ -68,6 +69,7 @@ import {
   ApplyDiscountDto,
   SetLoyaltyRedemptionDto,
   SetOrderCouponDto,
+  AttachOrderCustomerDto,
   CancelItemDto,
   TransferOrderDto,
   MergeOrderDto,
@@ -1058,6 +1060,36 @@ export class OrderController {
       orderId,
       session.user.id,
       dto,
+    );
+  }
+
+  /**
+   * CQ-26: put a customer of this business on an unpaid bill (an online
+   * order paid at the till) so it earns points when settled. Idempotent.
+   * Errors: CUSTOMER_NOT_FOUND (404, incl. another business's customer),
+   * ORDER_CUSTOMER_LOCKED (paid, cancelled or refunded),
+   * ORDER_CUSTOMER_ALREADY_SET, AGGREGATOR_ORDER_LOCKED.
+   */
+  @Put(':orderId/customer')
+  @ApiOkResponse({ type: OrderPromotionResponseDto })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
+  )
+  async attachCustomer(
+    @Param('businessId') businessId: string,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() dto: AttachOrderCustomerDto,
+    @Session() session: UserSession,
+  ) {
+    return this.orderService.attachCustomer(
+      businessId,
+      orderId,
+      session.user.id,
+      dto.customerId,
     );
   }
 

@@ -36,6 +36,11 @@
   import { settingsWorkspace } from '$lib/settings/context.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import { m } from '@ocopus/i18n/messages';
+  import {
+    LOYALTY_RETURN_WARN_PCT,
+    loyaltyReturnHigh,
+    loyaltyReturnPct,
+  } from '@ocopus/domain/browser';
 
   /**
    * Settings › Loyalty (PRD 16 §5.12, SET-FR-49..52): the programme rules,
@@ -140,6 +145,14 @@
     }),
   );
   const errors = $derived(form.visibleErrors);
+
+  /** CQ-26 (CE-13): points per unit × the value of a point, in percent. */
+  const returnPct = $derived(
+    form.draft
+      ? loyaltyReturnPct(Number(form.draft.pointsPerUnit), Number(form.draft.redemptionRate))
+      : null,
+  );
+  const formatPct = (pct: number) => pct.toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
   const example = $derived.by(() => {
     const d = form.draft;
@@ -374,6 +387,22 @@
         </SettingRow>
         {#snippet footnote()}
           {#if example && !off}<span data-testid="loyalty-example">{example}</span>{/if}
+          {#if returnPct !== null && !off}
+            <!-- CQ-26 (CE-13): the effective share back, and a warning above 5%. -->
+            <span class="block" data-testid="loyalty-return">
+              {m.loyalty_set_return({ pct: formatPct(returnPct) })}
+            </span>
+            {#if loyaltyReturnHigh(returnPct)}
+              <div class="mt-2" data-testid="loyalty-return-high">
+                <Alert tone="warning">
+                  {m.loyalty_set_return_high({
+                    pct: formatPct(returnPct),
+                    max: LOYALTY_RETURN_WARN_PCT,
+                  })}
+                </Alert>
+              </div>
+            {/if}
+          {/if}
         {/snippet}
       </SettingsGroup>
 

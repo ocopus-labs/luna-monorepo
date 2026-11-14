@@ -38,6 +38,8 @@ export interface InvoicePdfData {
    * operator issues the tax invoice), with this line under the totals.
    */
   taxNote?: string;
+  /** CQ-26: the points the bill earned and the balance after (email receipt). */
+  loyalty?: { pointsEarned: number; pointsBalance: number } | null;
   /**
    * TAX-2: some line prices included their GST. Printed under the totals:
    * the taxable value and the GST inside the prices (CGST Rule 46).

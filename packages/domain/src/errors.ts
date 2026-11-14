@@ -4498,6 +4498,25 @@ export const ERROR_CODES = {
       "RX-49: alteration tickets are online only (a ticket number, a separate bill and a customer notice come from the server). A sync command `alteration.create` is `rejected`; add the ticket once the device is online.",
   },
 
+  ORDER_CUSTOMER_OFFLINE_NOT_ALLOWED: {
+    httpStatus: 422,
+    area: "orders",
+    description:
+      "CQ-26: putting a customer on an existing bill is online only (the customer and the open bill are checked on the server, under the order's lock). A sync command `order.attachCustomer` is `rejected`; attach the customer once the device is online.",
+  },
+  ORDER_CUSTOMER_LOCKED: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "CQ-26: `PUT …/orders/:id/customer` on an order that is paid (in part or in full), cancelled or refunded: its customer can no longer change.",
+  },
+  ORDER_CUSTOMER_ALREADY_SET: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "CQ-26: `PUT …/orders/:id/customer` on an order that already has a different customer. Attaching the same customer again is a no-op.",
+  },
+
   // ── Lane T: estimates / quotations (RX-70) ─────────────────────────
   ESTIMATE_NOT_FOUND: {
     httpStatus: 404,

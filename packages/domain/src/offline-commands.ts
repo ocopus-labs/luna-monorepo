@@ -62,6 +62,10 @@ export const OFFLINE_REFUSED_COMMAND_KINDS = [
   // customer's notice from the server, so it is online only (the till hides
   // "Add alteration" while offline).
   'alteration.create',
+  // CQ-26: putting a customer on an existing unpaid bill checks the customer
+  // belongs to this business and the bill is still open, under the order's
+  // lock, so it is online only (the till hides "Attach customer" offline).
+  'order.attachCustomer',
 ] as const;
 
 export type OfflineRefusalCode =
@@ -69,7 +73,8 @@ export type OfflineRefusalCode =
   | 'ON_ACCOUNT_OFFLINE_NOT_ALLOWED'
   | 'WALLET_OFFLINE_NOT_ALLOWED'
   | 'VOUCHER_OFFLINE_NOT_ALLOWED'
-  | 'ALTERATION_OFFLINE_NOT_ALLOWED';
+  | 'ALTERATION_OFFLINE_NOT_ALLOWED'
+  | 'ORDER_CUSTOMER_OFFLINE_NOT_ALLOWED';
 
 /** RX-31: the answer the sync path gives a refused command of each kind. */
 export function offlineRefusalCode(kind: string): OfflineRefusalCode {
@@ -77,6 +82,7 @@ export function offlineRefusalCode(kind: string): OfflineRefusalCode {
   if (kind === 'wallet.topUp') return 'WALLET_OFFLINE_NOT_ALLOWED';
   if (kind === 'voucher.issue') return 'VOUCHER_OFFLINE_NOT_ALLOWED';
   if (kind === 'alteration.create') return 'ALTERATION_OFFLINE_NOT_ALLOWED';
+  if (kind === 'order.attachCustomer') return 'ORDER_CUSTOMER_OFFLINE_NOT_ALLOWED';
   return 'OFFLINE_RETURN_NOT_ALLOWED';
 }
 

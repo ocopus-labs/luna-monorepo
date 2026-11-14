@@ -24300,5 +24300,19 @@
   "ui_ticket_priority_urgent": "urgent",
   "ui_ticket_round": "Round {round}",
   "ui_toast_dismiss": "Dismiss",
-  "ui_toaster_label": "Notifications"
+  "ui_toaster_label": "Notifications",
+  "pos_paying_attach": "Attach customer",
+  "pos_paying_attach_offline": "Attach a customer once you’re online.",
+  "pos_paying_attached": "{name} is on this bill. Points are added when it’s paid.",
+  "pos_paying_attach_failed": "Couldn’t attach the customer",
+  "pos_paying_no_customer": "No customer on this bill",
+  "pos_paying_subtotal": "Subtotal",
+  "pos_paying_discount": "Discount",
+  "pos_paying_delivery_fee": "Delivery fee",
+  "pos_success_points": "Earned {earned} · Balance {balance}",
+  "err_order_customer_offline_not_allowed": "Attaching a customer to a bill needs a connection. Attach them once you’re online.",
+  "err_order_customer_locked": "This bill is paid or closed, so its customer can’t change.",
+  "err_order_customer_already_set": "This bill already has a customer.",
+  "loyalty_set_return": "That’s {pct}% back on what customers spend.",
+  "loyalty_set_return_high": "{pct}% back is high. Most cafés and restaurants give up to {max}%. Check the points per ₹1 and the value of a point."
 }

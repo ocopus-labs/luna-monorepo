@@ -309,6 +309,13 @@ export const ERROR_HANDLERS = {
     kind: 'inline',
     message: m.err_alteration_offline_not_allowed,
   },
+  // CQ-26: a customer on an existing bill.
+  ORDER_CUSTOMER_OFFLINE_NOT_ALLOWED: {
+    kind: 'inline',
+    message: m.err_order_customer_offline_not_allowed,
+  },
+  ORDER_CUSTOMER_LOCKED: { kind: 'conflict', message: m.err_order_customer_locked },
+  ORDER_CUSTOMER_ALREADY_SET: { kind: 'conflict', message: m.err_order_customer_already_set },
   // RX-70: estimates / quotations.
   ESTIMATE_NOT_FOUND: { kind: 'not-found', message: m.err_estimate_not_found },
   ESTIMATE_INVALID: { kind: 'inline', message: m.err_estimate_invalid },
