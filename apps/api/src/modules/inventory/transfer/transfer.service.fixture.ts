@@ -231,22 +231,113 @@ const SEED_RECIPES = [
   },
 ];
 
-export function setup(
-  seed: { srcStock?: string; destUnit?: string; destRecipe?: boolean } = {},
-) {
-  const fake = createFakeStockDb({
-    items: seedItems(seed),
-    recipes: seed.destRecipe === false ? [] : SEED_RECIPES,
-  });
-  const client = fake.client;
-  const transfers: any[] = [];
-  const lines: any[] = [];
-  const receipts: any[] = [];
-  const outbox: any[] = [];
-  const audits: any[] = [];
-  let n = 0;
-  const id = (p: string) => `${p}-${++n}`;
+/** The fake's transfer rows and its id counter. */
+interface FakeState {
+  transfers: any[];
+  lines: any[];
+  receipts: any[];
+  outbox: any[];
+  audits: any[];
+  id: (prefix: string) => string;
+}
 
+function newFakeState(): FakeState {
+  let n = 0;
+  return {
+    transfers: [],
+    lines: [],
+    receipts: [],
+    outbox: [],
+    audits: [],
+    id: (p: string) => `${p}-${++n}`,
+  };
+}
+
+const TRANSFER_DEFAULTS = {
+  status: 'requested',
+  note: null,
+  approvedBy: null,
+  approvedAt: null,
+  dispatchKey: null,
+  dispatchHash: null,
+  dispatchedBy: null,
+  dispatchedByName: null,
+  dispatchedAt: null,
+  challanNumber: null,
+  challanFinancialYear: null,
+  challanDate: null,
+  gstin: null,
+  valueSent: '0',
+  valueReceived: '0',
+  valueShort: '0',
+  valueExcess: '0',
+  valueDamaged: '0',
+  valueRounding: '0',
+  receiptCount: 0,
+  closedAt: null,
+  closedBy: null,
+  cancelledAt: null,
+  cancelledBy: null,
+  cancelReason: null,
+  documentKind: 'challan',
+  toGstin: null,
+  invoiceNumber: null,
+  invoiceFinancialYear: null,
+  invoiceDate: null,
+  valuation: null,
+  supplyType: null,
+  placeOfSupply: null,
+  taxableValue: '0',
+  cgstAmount: '0',
+  sgstAmount: '0',
+  igstAmount: '0',
+  invoiceTotal: '0',
+  itcCgst: '0',
+  itcSgst: '0',
+  itcIgst: '0',
+  itcBookedAt: null,
+  creditNoteTaxable: '0',
+  creditNoteCgst: '0',
+  creditNoteSgst: '0',
+  creditNoteIgst: '0',
+  creditNoteTotal: '0',
+  creditNoteNumber: null,
+  creditNoteFinancialYear: null,
+  creditNoteDate: null,
+  creditNoteKey: null,
+  creditNoteHash: null,
+  creditNoteIssuedBy: null,
+  creditNoteIssuedAt: null,
+};
+
+const LINE_DEFAULTS = {
+  toItemId: null,
+  qtySentBase: null,
+  unitCostBase: null,
+  valueSent: '0',
+  qtyReceivedBase: '0',
+  qtyDamagedBase: '0',
+  qtyShortBase: '0',
+  qtyExcessBase: '0',
+  valueReceived: '0',
+  valueShort: '0',
+  valueExcess: '0',
+  valueDamaged: '0',
+  valueRounding: '0',
+  gstRate: '0',
+  taxableValue: '0',
+  cgstAmount: '0',
+  sgstAmount: '0',
+  igstAmount: '0',
+  cnTaxable: '0',
+  cnCgst: '0',
+  cnSgst: '0',
+  cnIgst: '0',
+};
+
+/** A row as Prisma returns it (decimals, includes) and an update applier. */
+function rowHelpers(state: FakeState) {
+  const { lines, receipts } = state;
   const shape = (t: any, include?: any) => {
     const head = decs(t, DEC_HEAD);
     if (include?.lines) {
@@ -277,6 +368,16 @@ export function setup(
     }
   };
 
+  return { shape, apply };
+}
+
+function fakeTransferTable(
+  client: any,
+  state: FakeState,
+  shape: (t: any, include?: any) => any,
+  apply: (row: any, data: any) => void,
+) {
+  const { transfers, lines, id } = state;
   client.business.findMany = jest.fn(async ({ where }: any) =>
     OUTLETS.filter((o) => matches(o, where)).map((o) => ({ ...o })),
   );
@@ -309,61 +410,8 @@ export function setup(
       }
       const t = {
         id: id('tr'),
-        status: 'requested',
-        note: null,
-        approvedBy: null,
-        approvedAt: null,
-        dispatchKey: null,
-        dispatchHash: null,
-        dispatchedBy: null,
-        dispatchedByName: null,
-        dispatchedAt: null,
-        challanNumber: null,
-        challanFinancialYear: null,
-        challanDate: null,
-        gstin: null,
-        valueSent: '0',
-        valueReceived: '0',
-        valueShort: '0',
-        valueExcess: '0',
-        valueDamaged: '0',
-        valueRounding: '0',
-        receiptCount: 0,
-        closedAt: null,
-        closedBy: null,
-        cancelledAt: null,
-        cancelledBy: null,
-        cancelReason: null,
+        ...TRANSFER_DEFAULTS,
         createdAt: new Date(),
-        documentKind: 'challan',
-        toGstin: null,
-        invoiceNumber: null,
-        invoiceFinancialYear: null,
-        invoiceDate: null,
-        valuation: null,
-        supplyType: null,
-        placeOfSupply: null,
-        taxableValue: '0',
-        cgstAmount: '0',
-        sgstAmount: '0',
-        igstAmount: '0',
-        invoiceTotal: '0',
-        itcCgst: '0',
-        itcSgst: '0',
-        itcIgst: '0',
-        itcBookedAt: null,
-        creditNoteTaxable: '0',
-        creditNoteCgst: '0',
-        creditNoteSgst: '0',
-        creditNoteIgst: '0',
-        creditNoteTotal: '0',
-        creditNoteNumber: null,
-        creditNoteFinancialYear: null,
-        creditNoteDate: null,
-        creditNoteKey: null,
-        creditNoteHash: null,
-        creditNoteIssuedBy: null,
-        creditNoteIssuedAt: null,
         ...rest,
       };
       transfers.push(t);
@@ -371,28 +419,7 @@ export function setup(
         lines.push({
           id: id('ln'),
           transferId: t.id,
-          toItemId: null,
-          qtySentBase: null,
-          unitCostBase: null,
-          valueSent: '0',
-          qtyReceivedBase: '0',
-          qtyDamagedBase: '0',
-          qtyShortBase: '0',
-          qtyExcessBase: '0',
-          valueReceived: '0',
-          valueShort: '0',
-          valueExcess: '0',
-          valueDamaged: '0',
-          valueRounding: '0',
-          gstRate: '0',
-          taxableValue: '0',
-          cgstAmount: '0',
-          sgstAmount: '0',
-          igstAmount: '0',
-          cnTaxable: '0',
-          cnCgst: '0',
-          cnSgst: '0',
-          cnIgst: '0',
+          ...LINE_DEFAULTS,
           ...l,
         });
       }
@@ -404,6 +431,14 @@ export function setup(
       return { count: hit.length };
     }),
   };
+}
+
+function fakeReceivingTables(
+  client: any,
+  state: FakeState,
+  apply: (row: any, data: any) => void,
+) {
+  const { lines, receipts, outbox, audits, id } = state;
   client.stockTransferLine = {
     updateMany: jest.fn(async ({ where, data }: any) => {
       const hit = lines.filter((r) => matches(r, where));
@@ -450,7 +485,10 @@ export function setup(
   client.auditLog = {
     create: jest.fn(async ({ data }: any) => audits.push(data)),
   };
+}
 
+/** One challan/invoice counter per outlet and series; every outlet covered. */
+function mockNumberingAndCoverage() {
   // One counter per outlet and series (the source's own, as on the GSTIN).
   const counters = new Map<string, number>();
   const MARK: Record<string, string> = {
@@ -478,6 +516,25 @@ export function setup(
         ]),
       ),
   );
+}
+
+export function setup(
+  seed: { srcStock?: string; destUnit?: string; destRecipe?: boolean } = {},
+) {
+  const fake = createFakeStockDb({
+    items: seedItems(seed),
+    recipes: seed.destRecipe === false ? [] : SEED_RECIPES,
+  });
+  const client = fake.client;
+  const state = newFakeState();
+  const { transfers, lines, receipts, outbox, audits } = state;
+
+  const { shape, apply } = rowHelpers(state);
+
+  fakeTransferTable(client, state, shape, apply);
+  fakeReceivingTables(client, state, apply);
+
+  mockNumberingAndCoverage();
   const availability = { recompute: jest.fn(async () => []) };
   const events = { emit: jest.fn() };
   const pdf = { render: jest.fn(async () => Buffer.from('%PDF')) };
