@@ -155,18 +155,31 @@ export function accountGroupLabel(group: {
 }
 
 /**
- * A business role's name (the switcher, the user menu); `english` is the
- * domain's. QA ONB-10: the owner is named by the business's vertical ("Store
- * Owner" in a shop), so pass the business's `vertical` where there is one; a
- * restaurant keeps the domain's "Restaurant Owner".
+ * Roles that own the business on screen. `franchise_owner` is granted at a
+ * business only at the brand's own (company) outlets (`franchiseRoleAtOutlet`:
+ * at a franchisee's outlet HQ is at most a manager), so there it is the
+ * owner of that store, not a franchisee (CQ-17a, VE-8).
+ */
+const BUSINESS_OWNER_ROLES: ReadonlySet<string> = new Set(['restaurant_owner', 'franchise_owner']);
+
+/**
+ * A business role's name (the switcher, the user menu, the till); `english`
+ * is the domain's. The one place a role becomes words (ML-6 extends it).
+ *
+ * Inside a business (pass its `businessType`), the owner is named by what
+ * the business is: "Café Owner", "Store Owner", "Restaurant Owner", plain
+ * "Owner" for a type with no word (QA ONB-10, CQ-17a A-19). The brand owner
+ * at a company outlet is that store's owner too (VE-8), never "Franchise
+ * Owner". Without a business (an invite, a recipient list) the role keeps
+ * its own name.
  */
 export function roleName(
   role: string | null | undefined,
   english: string,
-  vertical?: Vertical,
+  businessType?: string | null,
 ): string {
-  if (role === 'restaurant_owner' && vertical && vertical !== 'restaurant')
-    return m.shell_role_owner_of({ vertical });
+  if (role && businessType && BUSINESS_OWNER_ROLES.has(role))
+    return m.shell_role_owner_by_type({ businessType });
   return pick(english, role ? ROLES[role] : undefined);
 }
 

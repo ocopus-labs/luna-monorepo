@@ -874,7 +874,7 @@
       >
         {#snippet actions()}
           {#if access.newOrder}
-            <Button href="{base}/pos"><Icon name="pos" size={16} /> {m.dash_take_order()}</Button>
+            <Button href="{base}/pos"><Icon name="pos" size={16} /> {m.dash_take_order({ vertical })}</Button>
           {/if}
           {#if access.links.qr}
             <Button variant="outline" href="{base}/tables/qr"

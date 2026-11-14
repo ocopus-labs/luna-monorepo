@@ -22,11 +22,22 @@
     /** Re-quote with these points: `null` when the server took them, else the words for why not. */
     onConfirm: (points: number) => Promise<string | null>;
     onRemove: () => void;
+    /** CQ-17a: the bill carries a service charge, so the note names it (`quoteHasServiceCharge`). */
+    serviceCharge?: boolean;
     onOpenChange: (open: boolean) => void;
   }
 
-  let { open, currency, offer, current, customerName, onConfirm, onRemove, onOpenChange }: Props =
-    $props();
+  let {
+    open,
+    currency,
+    offer,
+    current,
+    customerName,
+    onConfirm,
+    onRemove,
+    serviceCharge = false,
+    onOpenChange,
+  }: Props = $props();
 
   const max = $derived(offer?.maxPoints ?? 0);
   const min = $derived(Math.min(max, Math.max(1, offer?.minimumRedemption ?? 1)));
@@ -88,7 +99,7 @@
             name: customerName,
             points: formatPoints(offer.balance),
           })}{/if}
-        {m.pos_points_before_tax()}
+        {serviceCharge ? m.pos_points_before_tax() : m.pos_points_before_gst()}
       </Sheet.Description>
     </Sheet.Header>
 

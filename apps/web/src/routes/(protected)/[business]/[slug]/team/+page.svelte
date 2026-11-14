@@ -37,7 +37,14 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { teamErrorMessage } from '$lib/team/errors';
-  import { clockTime, displayName, invitedAgo, roleLabel, statusMeta } from '$lib/team/format';
+  import {
+    clockTime,
+    displayName,
+    hasCustomAccess,
+    invitedAgo,
+    roleLabel,
+    statusMeta,
+  } from '$lib/team/format';
   import MemberSheet from '$lib/team/MemberSheet.svelte';
   import { activeOwners, memberActions } from '$lib/team/rules';
   import StatusDialogs, { type PendingAction } from '$lib/team/StatusDialogs.svelte';
@@ -259,7 +266,7 @@
       id: 'role',
       header: m.team_invite_role(),
       value: (mb) => roleLabel(mb.role),
-      sub: (mb) => ((mb.permissions?.length ?? 0) > 0 ? m.team_custom_access() : null),
+      sub: (mb) => (hasCustomAccess(mb) ? m.team_custom_access() : null),
     }),
     // Only when someone is on duty: a column of blanks is a dead column.
     ...(access.onDuty && duty.size > 0
@@ -384,7 +391,7 @@
   <span class="flex min-w-0 flex-col gap-0.5">
     <span class="flex min-w-0 flex-wrap items-center gap-x-2">
       <span class="truncate text-sm font-medium text-foreground" data-private>{inv.email}</span>
-      {#if inv.permissions.length > 0}<Badge tone="neutral" class="h-5 px-2"
+      {#if hasCustomAccess(inv)}<Badge tone="neutral" class="h-5 px-2"
           >{m.team_custom_access()}</Badge
         >{/if}
     </span>
@@ -477,12 +484,7 @@
   {:else if team.isPending}
     <TableSkeleton
       label={m.team_loading()}
-      columns={[
-        { label: m.common_name() },
-        { label: m.team_invite_role() },
-
-        {},
-      ]}
+      columns={[{ label: m.common_name() }, { label: m.team_invite_role() }, {}]}
       rows={8}
     />
   {:else if team.isError && !team.data}

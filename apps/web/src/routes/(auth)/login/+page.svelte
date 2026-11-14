@@ -355,7 +355,7 @@
         inputmode="email"
         autocapitalize="off"
         spellcheck={false}
-        placeholder="you@restaurant.in"
+        placeholder="you@yourbusiness.in"
         bind:value={email.value}
         bind:ref={email.ref}
         onblur={email.blur}

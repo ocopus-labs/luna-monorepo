@@ -3,6 +3,7 @@ import type { PermissionTree, TeamMember } from '@ocopus/client-core';
 import type { TeamAccess } from './access';
 import { permissionGroups, permissionLabeller } from './permissions';
 import { activeOwners, memberActions } from './rules';
+import { hasCustomAccess } from './format';
 
 const access = (role: string, over: Partial<TeamAccess> = {}): TeamAccess => ({
   read: true,
@@ -184,5 +185,18 @@ describe('rota words (team-brief §7, §12)', async () => {
 
   it('upcoming shifts read the widest range the API serves (42 days)', () => {
     expect(upcomingRange('2026-10-08')).toEqual({ startDate: '2026-10-08', endDate: '2026-11-18' });
+  });
+});
+
+describe('custom access (CQ-17a, A-19)', () => {
+  it('is never shown for an owner, whatever the row stores', () => {
+    expect(hasCustomAccess({ role: 'restaurant_owner', permissions: ['orders:read'] })).toBe(false);
+    expect(hasCustomAccess({ role: 'franchise_owner', permissions: ['orders:read'] })).toBe(false);
+  });
+
+  it('is shown for anyone else with a hand-picked list', () => {
+    expect(hasCustomAccess({ role: 'manager', permissions: ['orders:read'] })).toBe(true);
+    expect(hasCustomAccess({ role: 'staff', permissions: [] })).toBe(false);
+    expect(hasCustomAccess({ role: 'staff' })).toBe(false);
   });
 });

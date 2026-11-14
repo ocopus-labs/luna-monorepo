@@ -1,5 +1,6 @@
 <script lang="ts">
   import { callNumber, toPresentedError, type PosOpenOrder } from '@ocopus/client-core';
+  import type { OrderType } from '@ocopus/domain/browser';
   import {
     Badge,
     Button,
@@ -29,6 +30,12 @@
     error: unknown;
     now: number;
     tenant: string;
+    /**
+     * CQ-17a (V-8): the till's order types (`access.orderTypes`). The filter
+     * tabs come from these, not a fixed dine-in / takeaway pair, so a shop's
+     * till never shows restaurant tabs.
+     */
+    orderTypes: readonly OrderType[];
     canAddRound: boolean;
     canPrintKot: boolean;
     /** False while offline read only (READ-08): payments wait for the server. */
@@ -46,6 +53,7 @@
     error,
     now,
     tenant,
+    orderTypes,
     canAddRound,
     canPrintKot,
     canPay = true,
@@ -57,14 +65,24 @@
   }: Props = $props();
   const vertical = $derived(businessVertical());
 
-  type Filter = 'all' | 'dine_in' | 'takeaway';
+  type Filter = 'all' | string;
   let filter = $state<Filter>('all');
-  const list = $derived((orders ?? []).filter((o) => filter === 'all' || o.orderType === filter));
-  const counts = $derived({
-    all: orders?.length ?? 0,
-    dine_in: (orders ?? []).filter((o) => o.orderType === 'dine_in').length,
-    takeaway: (orders ?? []).filter((o) => o.orderType === 'takeaway').length,
+  // One tab per order type on offer, plus any type an open order still
+  // carries (an app order, or a type switched off since), so no order is
+  // unreachable. A single type needs no tabs.
+  const typeTabs = $derived.by(() => {
+    const types = new Set<string>(orderTypes);
+    for (const o of orders ?? []) types.add(o.orderType);
+    return [...types];
   });
+  const tabs = $derived<readonly Filter[]>(typeTabs.length > 1 ? ['all', ...typeTabs] : []);
+  // A tab that went away (its last order paid) falls back to All.
+  const active = $derived<Filter>(tabs.includes(filter) ? filter : 'all');
+  const list = $derived((orders ?? []).filter((o) => active === 'all' || o.orderType === active));
+  const count = (key: Filter) =>
+    key === 'all'
+      ? (orders?.length ?? 0)
+      : (orders ?? []).filter((o) => o.orderType === key).length;
   const STATUS: Record<
     string,
     { label: () => string; tone: 'neutral' | 'info' | 'success' | 'warning' }
@@ -84,9 +102,9 @@
   const filterLabel = (key: Filter) => (key === 'all' ? m.common_all() : orderTypeLabel(key));
 </script>
 
-<div
+<!-- A named section (a region): its header stays a heading row, not a page banner. -->
+<section
   class="flex h-full min-h-0 animate-panel-in flex-col bg-background"
-  role="region"
   aria-label={m.pos_open_title()}
 >
   <header class="flex shrink-0 flex-col gap-3 border-b px-4 py-3 sm:px-6">
@@ -94,23 +112,25 @@
       <h2 class="text-[1.0625rem] leading-6 font-semibold text-foreground">{m.pos_open_title()}</h2>
       <IconButton label={m.pos_back_to_menu({ vertical })} icon="close" onclick={onClose} />
     </div>
-    <div class="flex flex-wrap gap-2" role="group" aria-label={m.pos_open_show()}>
-      {#each ['all', 'dine_in', 'takeaway'] as const as key (key)}
-        <Button
-          variant="outline"
-          class={cn(
-            'h-12 rounded-full px-4 shadow-none',
-            filter === key && 'border-transparent bg-accent text-accent-foreground',
-          )}
-          aria-pressed={filter === key}
-          onclick={() => (filter = key)}
-        >
-          {filterLabel(key)}<span class="text-xs text-muted-foreground tabular-nums"
-            >{counts[key]}</span
+    {#if tabs.length > 0}
+      <div class="flex flex-wrap gap-2" role="group" aria-label={m.pos_open_show()}>
+        {#each tabs as key (key)}
+          <Button
+            variant="outline"
+            class={cn(
+              'h-12 rounded-full px-4 shadow-none',
+              active === key && 'border-transparent bg-accent text-accent-foreground',
+            )}
+            aria-pressed={active === key}
+            onclick={() => (filter = key)}
           >
-        </Button>
-      {/each}
-    </div>
+            {filterLabel(key)}<span class="text-xs text-muted-foreground tabular-nums"
+              >{count(key)}</span
+            >
+          </Button>
+        {/each}
+      </div>
+    {/if}
   </header>
 
   <div class="min-h-0 flex-1 overflow-y-auto">
@@ -143,7 +163,7 @@
           icon="open-orders"
           level={3}
           title={m.pos_open_empty_title()}
-          description={m.pos_open_empty_body()}
+          description={m.pos_open_empty_body({ vertical })}
         />
       </div>
     {:else}
@@ -210,4 +230,4 @@
       </ul>
     {/if}
   </div>
-</div>
+</section>

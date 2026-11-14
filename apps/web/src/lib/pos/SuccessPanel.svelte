@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { businessVertical } from '$lib/i18n/vertical';
   import {
     fetchOrderReceipt,
     sendReceipt,
@@ -298,7 +299,7 @@
         class="h-16 justify-between rounded-2xl px-5 text-lg font-semibold shadow-sm"
         onclick={onNewOrder}
       >
-        {m.pos_new_order()}
+        {m.pos_new_order({ vertical: businessVertical() })}
         {#if showKeys}<Kbd
             class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground"
             >{m.pos_key_enter()}</Kbd

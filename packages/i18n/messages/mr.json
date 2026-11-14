@@ -611,7 +611,7 @@
   "auth_layout_headline": "पहिल्या ऑर्डरपासून रात्रीच्या शेवटच्या बिलापर्यंत.",
   "auth_layout_home": "{app} होम",
   "auth_layout_lead": "काउंटरवर किंवा टेबलवर ऑर्डर घ्या, ती किचनला पाठवा आणि रुपयांत बिल पूर्ण करा, प्रत्येक ओळीवर CGST आणि SGST आपोआप मोजले जातात.",
-  "auth_layout_lead_retail": "काउंटरवर किंवा टेबलवर बिल करा, टॅग स्कॅन करा किंवा ऑर्डर किचनला पाठवा, आणि रुपयांत बिल पूर्ण करा, प्रत्येक ओळीवर CGST आणि SGST आपोआप मोजले जातात.",
+  "auth_layout_lead_retail": "काउंटरवर किंवा टेबलवर बिल करा, बारकोड स्कॅन करा किंवा ऑर्डर किचनला पाठवा, आणि रुपयांत बिल पूर्ण करा, प्रत्येक ओळीवर CGST आणि SGST आपोआप मोजले जातात.",
   "auth_login_lead": "ज्या ईमेलने नोंदणी केली तो वापरा.",
   "auth_login_lead_google": "ज्या ईमेलने नोंदणी केली तो वापरा, किंवा Google ने पुढे जा.",
   "auth_login_lead_shared": "तुमच्या स्वतःच्या अकाउंटने साइन इन करा. हे डिव्हाइस {business} उघडते.",
@@ -5009,7 +5009,7 @@
   "dash_outlets_noun": "तुमची इतर आउटलेट",
   "dash_outlets_sales_hidden": "तुमच्या रोलसाठी विक्री दाखवली जात नाही",
   "dash_outlets_search": "आउटलेट शोधा",
-  "dash_outlets_see_all": "सर्व {count} आउटलेट पहा",
+  "dash_outlets_see_all": "इतर {count} आउटलेट पहा",
   "dash_outlets_title": "आज तुमची इतर आउटलेट",
   "dash_outlets_total": "सर्व आउटलेट, हे धरून: {amount} निव्वळ विक्री",
   "dash_owner_alerts": "अलर्ट",
@@ -5364,7 +5364,22 @@
   "dash_sp_variants_none": "या कालावधीत काहीही विकले गेले नाही.",
   "dash_sp_variants_title": "व्हेरिएंटनुसार",
   "dash_tables_in_use": "वापरात असलेली टेबल",
-  "dash_take_order": "ऑर्डर घ्या",
+  "dash_take_order": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ऑर्डर घ्या",
+        "vertical=services": "विक्री सुरू करा",
+        "vertical=retail": "विक्री सुरू करा",
+        "vertical=*": "ऑर्डर घ्या"
+      }
+    }
+  ],
   "dash_this_period": "हा कालावधी",
   "dash_tile_all_orders": "सर्व {noun}",
   "dash_tile_bills": "बिले",
@@ -16563,7 +16578,21 @@
   "pay_split_items_part": "आयटम",
   "pay_split_left_of": "{quantity} पैकी {left} बाकी · प्रत्येकी {each}",
   "pay_split_line_paid": "भरले",
-  "pay_split_paid_so_far": "आतापर्यंत {count} हिस्से भरले",
+  "pay_split_paid_so_far": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "आतापर्यंत {count} हिस्सा भरला",
+        "countPlural=other": "आतापर्यंत {count} हिस्से भरले"
+      }
+    }
+  ],
   "pay_split_parts": "भाग",
   "pay_split_pick_items": "हा पाहुणा कशाचे पैसे देत आहे ते निवडा.",
   "pay_split_print": "प्रिंट",
@@ -16708,7 +16737,22 @@
       }
     }
   ],
-  "pos_clear_order_title": "हा ऑर्डर साफ करायचा?",
+  "pos_clear_order_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "हा ऑर्डर साफ करायचा?",
+        "vertical=services": "ही विक्री साफ करायची?",
+        "vertical=retail": "ही विक्री साफ करायची?",
+        "vertical=*": "हा ऑर्डर साफ करायचा?"
+      }
+    }
+  ],
   "pos_clear_round_title": "हा राउंड काढायचा?",
   "pos_coupon_accepted_today": "आज काउंटरवर चालणारे",
   "pos_coupon_code": "कूपन कोड",
@@ -16741,6 +16785,7 @@
   "pos_discount_approved": "{name} यांनी सूट मंजूर केली",
   "pos_discount_approved_here": "{name} यांनी या काउंटरवर सूट मंजूर केली",
   "pos_discount_ask_manager": "मॅनेजरला ऑर्डर पेजवरून लावायला सांगा.",
+  "pos_discount_before_gst": "GST च्या आधी वजा होते.",
   "pos_discount_before_tax": "सर्व्हिस चार्ज आणि GST च्या आधी वजा होते.",
   "pos_discount_common": "नेहमीचे टक्के",
   "pos_discount_coupon_locked": "आधी कूपन काढा. बिलावर {code} लागू आहे, आणि कूपनसोबत वेगळी सूट देता येत नाही.",
@@ -17202,7 +17247,22 @@
   "pos_nav_app": "ॲप",
   "pos_nav_leave_till": "काउंटर सोडा",
   "pos_nav_unsent": "हा ऑर्डर अजून पाठवलेला नाही. तो या डिव्हाइसवर ठेवला आहे.",
-  "pos_new_order": "नवीन ऑर्डर",
+  "pos_new_order": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "नवीन ऑर्डर",
+        "vertical=services": "नवीन विक्री",
+        "vertical=retail": "नवीन विक्री",
+        "vertical=*": "नवीन ऑर्डर"
+      }
+    }
+  ],
   "pos_no_barcode": "बारकोड {code} चा कोणताही आयटम नाही",
   "pos_no_items_yet": "अजून एकही आयटम नाही",
   "pos_no_receipt_printer": "या डिव्हाइसवर पावती प्रिंटर नाही",
@@ -17253,7 +17313,22 @@
   "pos_offline_waiting": "ऑफलाइन. पाठवणे आणि पेमेंट इंटरनेट आल्यावर होतील.",
   "pos_on_account_order": "खात्यावर · ऑर्डर {number}",
   "pos_open_drawer": "ड्रॉवर उघडा",
-  "pos_open_empty_body": "किचनला पाठवलेल्या आणि अजून पैसे न भरलेल्या ऑर्डर इथे दिसतात.",
+  "pos_open_empty_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "किचनला पाठवलेल्या आणि अजून पैसे न भरलेल्या ऑर्डर इथे दिसतात.",
+        "vertical=services": "अजून पैसे न भरलेली विक्री इथे दिसते.",
+        "vertical=retail": "अजून पैसे न भरलेली विक्री इथे दिसते.",
+        "vertical=*": "अजून पैसे न भरलेल्या ऑर्डर इथे दिसतात."
+      }
+    }
+  ],
   "pos_open_empty_title": "खुली ऑर्डर नाही",
   "pos_open_load_failed": "खुल्या ऑर्डर लोड झाल्या नाहीत",
   "pos_open_loading": "खुल्या ऑर्डर लोड होत आहेत…",
@@ -17295,6 +17370,7 @@
   "pos_placed_body": "\"पेमेंट घ्या\" दाबल्यावर याचेच पेमेंट घेतले जाईल. टिकट साफ केल्यास तो ऑर्डर यादीत उघडा राहील.",
   "pos_placed_cancelled": "ऑर्डर {number} रद्द झाला होता. हा नवीन ऑर्डर म्हणून करण्यासाठी पुन्हा \"पेमेंट घ्या\" दाबा.",
   "pos_placed_title": "ऑर्डर {number} आधीच झाला आहे",
+  "pos_points_before_gst": "पॉइंट्स GST च्या आधी वजा होतात.",
   "pos_points_before_tax": "पॉइंट्स सर्व्हिस चार्ज आणि GST च्या आधी वजा होतात.",
   "pos_points_cap": "मर्यादा",
   "pos_points_cap_value": "बिलाच्या {percent} %",
@@ -17539,7 +17615,22 @@
   "pos_ticket_choices": "पर्याय",
   "pos_ticket_choose_again": "पुन्हा निवडा",
   "pos_ticket_choose_table": "टेबल निवडा",
-  "pos_ticket_clear_order": "ऑर्डर साफ करा",
+  "pos_ticket_clear_order": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ऑर्डर साफ करा",
+        "vertical=services": "विक्री साफ करा",
+        "vertical=retail": "विक्री साफ करा",
+        "vertical=*": "ऑर्डर साफ करा"
+      }
+    }
+  ],
   "pos_ticket_count_sr": [
     {
       "declarations": [
@@ -20980,19 +21071,25 @@
   "shell_role_accountant": "अकाउंटंट",
   "shell_role_franchise_owner": "फ्रँचायझी मालक",
   "shell_role_manager": "मॅनेजर",
-  "shell_role_owner_of": [
+  "shell_role_owner_by_type": [
     {
       "declarations": [
-        "input vertical"
+        "input businessType"
       ],
       "selectors": [
-        "vertical"
+        "businessType"
       ],
       "match": {
-        "vertical=restaurant": "रेस्टॉरंट मालक",
-        "vertical=services": "व्यवसाय मालक",
-        "vertical=retail": "स्टोअर मालक",
-        "vertical=*": "व्यवसाय मालक"
+        "businessType=restaurant": "रेस्टॉरंट मालक",
+        "businessType=cafe": "कॅफे मालक",
+        "businessType=bar": "बार मालक",
+        "businessType=food_truck": "फूड ट्रक मालक",
+        "businessType=salon": "सलून मालक",
+        "businessType=spa": "स्पा मालक",
+        "businessType=clinic": "क्लिनिक मालक",
+        "businessType=gym": "जिम मालक",
+        "businessType=retail": "स्टोअर मालक",
+        "businessType=*": "मालक"
       }
     }
   ],
