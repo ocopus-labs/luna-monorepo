@@ -560,6 +560,8 @@ d('ORD-2 golden tables and delivery on pos_test', () => {
       'createdAt',
       'printedAt',
       'isReprint',
+      // CQ-2: the ticket's KOT round.
+      'round',
     ]);
   });
 

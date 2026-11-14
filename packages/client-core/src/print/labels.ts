@@ -18,6 +18,7 @@ export function kotLabels(locale: LunaLocale): KotLabels {
   return {
     kot: m.print_kot_title({}, o),
     reprint: m.print_kot_reprint({}, o),
+    round: (round) => m.print_kot_round({ round: String(round) }, o),
     void: m.print_kot_void({}, o),
     voidStop: m.print_kot_void_stop({}, o),
     order: (number) => m.print_kot_order({ number }, o),

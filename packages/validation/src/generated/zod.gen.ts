@@ -10133,6 +10133,7 @@ export const zKotPayloadDto = z.object({
     orderType: z.string(),
     printedAt: z.string(),
     reprintedAt: z.string().optional(),
+    round: z.number(),
     staffName: z.string().nullish(),
     tableNumber: z.string().nullish(),
     tableQrPin: z.string().optional()

@@ -145,6 +145,7 @@
       band="normal"
       source="Swiggy #4521"
       sourceTone={2}
+      round={2}
       items={[]}
       viewOnly
     />

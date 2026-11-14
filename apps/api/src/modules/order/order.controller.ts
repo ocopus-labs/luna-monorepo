@@ -862,8 +862,9 @@ export class OrderController {
   }
 
   /**
-   * First KOT print (BE-POS-04), audited as `order.kot_printed`. Once a KOT
-   * has been printed this answers as a reprint (`isReprint: true`).
+   * KOT print (BE-POS-04): the kitchen lines not printed yet, as the next
+   * round (CQ-2), audited as `order.kot_printed`. With nothing new it
+   * answers as a reprint of every line (`isReprint: true`).
    */
   @Post(':orderId/print-kot')
   @HttpCode(HttpStatus.OK)

@@ -24250,5 +24250,7 @@
   "ui_toaster_label": "Notifications",
   "inv_bill_itc_no_itc_scheme": "this business doesn’t claim input tax (Settings › Tax)",
   "settings_tax_claim_itc": "Claim input tax credit",
-  "settings_tax_claim_itc_hint": "Restaurant service at 5 % comes without input tax credit, so food businesses leave this off. Turn it on only if you charge 18 % with credit (a hotel restaurant in specified premises). Never on the composition scheme."
+  "settings_tax_claim_itc_hint": "Restaurant service at 5 % comes without input tax credit, so food businesses leave this off. Turn it on only if you charge 18 % with credit (a hotel restaurant in specified premises). Never on the composition scheme.",
+  "print_kot_round": "KOT - Round {round}",
+  "ui_ticket_round": "Round {round}"
 }

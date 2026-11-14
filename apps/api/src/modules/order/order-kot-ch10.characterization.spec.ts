@@ -134,7 +134,8 @@ describe('KOT print (CH-10 characterisation)', () => {
           action: 'order.kot_printed',
           performedBy: 'u-1',
           performedAt: '2026-10-20T07:00:00.000Z',
-          details: { lineIds: ['a', 'c'] },
+          // CQ-2: `c` was on an earlier ticket, so this print carries only `a`.
+          details: { lineIds: ['a'] },
         },
       ]),
     );

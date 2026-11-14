@@ -121,6 +121,7 @@ describe('server documents', () => {
         printedAt: 'p',
         reprintedAt: 'r',
         isReprint: true,
+        round: 1,
         items: [
           { id: 'a', menuItemId: 'i', name: 'Dosa', quantity: 2, status: 'pending', modifiers: { size: { name: 'Large' }, specialInstructions: 'crisp' } },
           { id: 'b', menuItemId: 'j', name: 'Chai', quantity: 1, status: 'cancelled' },

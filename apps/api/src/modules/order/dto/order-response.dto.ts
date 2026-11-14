@@ -560,13 +560,22 @@ export class KotPayloadDto {
   @ApiProperty({ enum: AGGREGATOR_CHANNELS, required: false, nullable: true })
   channel?: AggregatorChannel | null;
   externalOrderId?: string | null;
-  /** The kitchen lines: not cancelled and not ready to serve (those skip the kitchen). */
+  /**
+   * The kitchen lines on this ticket (not cancelled, not ready to serve):
+   * a print, only the ones new to the kitchen; a reprint, all of them.
+   */
   items: KotItemDto[];
   createdAt: Date;
   printedAt: string;
   /** Set on a reprint. */
   reprintedAt?: string;
   isReprint: boolean;
+  /**
+   * CQ-2: the order's KOT round this ticket belongs to (1 = the first). A
+   * print carries only the round's new lines; a reprint every line, with
+   * the latest round.
+   */
+  round: number;
 }
 
 export class KotPrintResponseDto {

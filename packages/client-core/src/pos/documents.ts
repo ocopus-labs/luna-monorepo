@@ -482,6 +482,8 @@ export interface PosKot {
   readonly staffName: string | null;
   readonly printedAt: string;
   readonly isReprint: boolean;
+  /** CQ-2: the order's KOT round (1 = the first ticket); a later round prints "KOT - Round 2". */
+  readonly round: number;
   /**
    * OFF-04: an order taken offline is called by its device label (`A12`)
    * until the server numbers it; printed large instead of the call number.
@@ -508,6 +510,11 @@ export interface PosKot {
   }[];
 }
 
+/** CQ-2: the ticket's round; an older server sends none, so the ticket says plain "KOT". */
+function wireRound(round: unknown): number {
+  return typeof round === 'number' && round >= 1 ? round : 1;
+}
+
 export function parseKot(raw: Schema<'KotPrintResponseDto'>): PosKot {
   const k = raw.kot;
   return {
@@ -523,6 +530,7 @@ export function parseKot(raw: Schema<'KotPrintResponseDto'>): PosKot {
     staffName: k.staffName ?? null,
     printedAt: k.reprintedAt || k.printedAt,
     isReprint: k.isReprint,
+    round: wireRound(k.round),
     // The server already leaves cancelled lines out; never print one anyway.
     items: k.items
       .filter((i) => i.status !== 'cancelled')

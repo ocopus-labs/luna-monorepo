@@ -2,6 +2,7 @@ import {
   DEFAULT_BUSINESS_PALETTE,
   isAggregatorChannel,
   isOpenSelfReport,
+  lineKotRound,
   menuNameTranslations,
   orderCallNumber,
   type AggregatorChannel,
@@ -44,6 +45,18 @@ export interface OrderLine {
    * line was added.
    */
   readonly readyToServe: boolean;
+  /** CQ-2: the KOT round the line went to the kitchen in; 0 = on no ticket yet. */
+  readonly kotRound: number;
+}
+
+/**
+ * CQ-2: the latest KOT round among an order's live lines (0 = nothing
+ * printed). The KDS shows "Round 2" on a ticket from it.
+ */
+export function orderKotRound(lines: readonly OrderLine[]): number {
+  let round = 0;
+  for (const l of lines) if (l.status !== 'cancelled') round = Math.max(round, l.kotRound);
+  return round;
 }
 
 export interface OrderAuditEntry {
@@ -146,6 +159,7 @@ function parseLine(li: unknown, index: number, currency: string): OrderLine | nu
     categoryId: sn(li.categoryId),
     cancellationReason: sn(li.cancellationReason),
     readyToServe: li.readyToServe === true,
+    kotRound: lineKotRound(li),
   };
 }
 

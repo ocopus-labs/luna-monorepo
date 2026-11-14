@@ -54,6 +54,8 @@
      */
     sourceTone?: number | null;
     placedAt?: string | null;
+    /** CQ-2: the order's KOT round; 2 and later show a "Round 2" badge. */
+    round?: number | null;
     items: readonly TicketItem[];
     size?: TicketSize;
     viewOnly?: boolean;
@@ -87,6 +89,7 @@
     source = null,
     sourceTone = null,
     placedAt = null,
+    round = null,
     items,
     size = 'm',
     viewOnly = false,
@@ -230,6 +233,12 @@
         <span
           class="inline-flex h-6 items-center rounded-md bg-info-soft px-1.5 text-xs font-semibold text-info-soft-foreground"
           >{source}</span
+        >
+      {/if}
+      {#if round && round > 1}
+        <span
+          class="inline-flex h-6 items-center rounded-md border border-border bg-background px-1.5 text-xs font-semibold text-foreground tabular-nums"
+          data-ticket-round={round}>{m.ui_ticket_round({ round: String(round) })}</span
         >
       {/if}
       {#if priority}

@@ -5,6 +5,7 @@ import {
   type PrintDocument,
   type PrintProfile,
 } from './escpos';
+import { kotTitle } from './kot-title';
 import { defaultTimestamp, type LayoutOptions } from './receipt';
 
 /**
@@ -20,6 +21,11 @@ export interface KotData {
   /** AG-03: "SWIGGY #4521", so the bag matches the rider's phone. */
   header?: string | null;
   isReprint?: boolean;
+  /**
+   * CQ-2: the order's KOT round. Round 2 and later print "KOT - Round 2" so
+   * the kitchen knows the ticket adds to an order it already has.
+   */
+  round?: number;
   /**
    * `void`: a VOID slip for lines cancelled after the kitchen had them
    * (OFF-04, offline-write-brief §4.5). Default: a kitchen order ticket.
@@ -56,6 +62,8 @@ export interface KotData {
 export interface KotLabels {
   readonly kot: string;
   readonly reprint: string;
+  /** CQ-2: a later round's title: `KOT - Round 2`. */
+  readonly round: (round: number) => string;
   readonly void: string;
   readonly voidStop: string;
   /** The big call line: `Order 27`. */
@@ -70,6 +78,7 @@ export interface KotLabels {
 export const KOT_LABELS_EN: KotLabels = {
   kot: 'KOT',
   reprint: 'KOT - REPRINT',
+  round: (n) => `KOT - Round ${n}`,
   void: '*** VOID ***',
   voidStop: 'Stop: do not make',
   order: (n) => `Order ${n}`,
@@ -97,7 +106,7 @@ export function kotDocument(data: KotData, options: KotLayoutOptions = {}): Prin
     // OFF-04 (offline-write-brief §4.5): lines voided after the kitchen got them.
     doc.bold(true).size(2).line(t.void).size(1).line(t.voidStop);
   } else {
-    doc.bold(true).line(data.isReprint ? t.reprint : t.kot);
+    doc.bold(true).line(kotTitle(data, t));
   }
   if (data.stationNames?.length) doc.line(data.stationNames.join(' / ').toUpperCase());
   doc.size(2).line(t.order(data.callNumber)).size(1).bold(false);
@@ -121,6 +130,9 @@ export function kotDocument(data: KotData, options: KotLayoutOptions = {}): Prin
 }
 
 /** ESC/POS bytes for a kitchen ticket. */
-export function encodeKot(data: KotData, options: KotLayoutOptions & PrintProfile = {}): Uint8Array {
+export function encodeKot(
+  data: KotData,
+  options: KotLayoutOptions & PrintProfile = {},
+): Uint8Array {
   return encodeEscPos(kotDocument(data, options), options);
 }
