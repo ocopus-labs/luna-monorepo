@@ -6,6 +6,7 @@ import {
   grantCashDrawerRequired,
   offlineGrantLimitsOf,
   offlineSettingsOf,
+  type OfflineGrantLimits,
 } from '../src/offline-grant';
 import { BUSINESS_SETTINGS_FIELD_SECTIONS, cashDrawerRequired } from '../src/settings';
 
@@ -45,7 +46,8 @@ describe('the offline grant carries the drawer rule (CQ-3)', () => {
 
   it('a grant from before CQ-3 (no flag) reads as required', () => {
     const { cashDrawerRequired: _drop, ...old } = offlineGrantLimitsOf(settings, 'INR');
-    expect(grantCashDrawerRequired(old)).toBe(true);
+    const preCq3: OfflineGrantLimits = old;
+    expect(grantCashDrawerRequired(preCq3)).toBe(true);
     expect(grantCashDrawerRequired(null)).toBe(true);
     expect(grantCashDrawerRequired({ cashDrawerRequired: false })).toBe(false);
   });

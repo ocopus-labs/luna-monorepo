@@ -375,16 +375,21 @@ function isCaps(v: unknown): v is OfflineCaps {
   );
 }
 
+/** The numeric limits a grant must carry. */
+const LIMIT_NUMBERS = [
+  'cashPerPeriod',
+  'upiPerTxn',
+  'discountPctMax',
+  'approveMaxPct',
+  'approveMaxPerOrder',
+  'approvePerPeriod',
+] as const satisfies ReadonlyArray<keyof OfflineGrantLimits>;
+
 function isLimits(v: unknown): v is OfflineGrantLimits {
   return (
     isObj(v) &&
     isStr(v.currency, 8) &&
-    isNum(v.cashPerPeriod) &&
-    isNum(v.upiPerTxn) &&
-    isNum(v.discountPctMax) &&
-    isNum(v.approveMaxPct) &&
-    isNum(v.approveMaxPerOrder) &&
-    isNum(v.approvePerPeriod) &&
+    LIMIT_NUMBERS.every((k) => isNum(v[k])) &&
     isOptionalBool(v.cashDrawerRequired)
   );
 }
