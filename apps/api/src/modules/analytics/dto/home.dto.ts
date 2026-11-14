@@ -291,9 +291,9 @@ export class OverviewMoneyTakenDto {
 }
 
 /**
- * UI-4h: money received by one method against all money received (cash
- * basis, gross like the payments summary's `byMethod.gross`), as whole
- * percent with one decimal. `share` is the range's; `cutShare` and
+ * UI-4h: money kept by one method against all money kept (payments taken in
+ * the window, each net of its money refunds; CQ-5), as whole percent with
+ * one decimal. `share` is the range's; `cutShare` and
  * `previousShare` compare like for like ("by this time last Tue"). Null
  * with no money received (no basis).
  */
@@ -307,7 +307,7 @@ export class OverviewPaidByDto {
   previousShare: number | null;
 }
 
-/** UI-4h: money received in the range per method (gross), largest first, zeros left out. */
+/** UI-4h: money kept in the range per method (payments net of their refunds, CQ-5), largest first, zeros left out. */
 export class OverviewMethodDto {
   method: string;
   amount: number;
@@ -349,7 +349,10 @@ export class OverviewSparkPointDto {
 export class OverviewHourDto {
   hour: number;
   orders: number;
-  /** Gross value of the orders placed in the hour. */
+  /**
+   * CQ-5: net sales in the hour by the headline's rule (invoices at their
+   * tax point less refunds made in the hour); `orders` are orders placed.
+   */
   value: number;
   previousOrders: number;
   previousValue: number;

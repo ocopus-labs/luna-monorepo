@@ -33,6 +33,7 @@
   import { money } from '$lib/pos/money';
   import { tenderLabel } from '$lib/pos/tenders';
   import ReasonField from '../ReasonField.svelte';
+  import { defaultRefundMethod, refundGateway } from './refund-method';
   import { m } from '@ocopus/i18n/messages';
 
   /**
@@ -54,6 +55,11 @@
     client: PolicyClient;
     onDone: () => void;
     /**
+     * The refund went through (not a pending gateway refund, not a failure):
+     * the cancel flow (CQ-5) carries on from here.
+     */
+    onRefunded?: () => void;
+    /**
      * "Return to stock" (inventory-brief §8, BE-INV-19): the order's stock
      * items can go back on the shelf with the refund. Inventory on and
      * MANAGER+ only; ticked by default for retail items.
@@ -74,6 +80,7 @@
     businessId,
     client,
     onDone,
+    onRefunded,
     restockOrderId = null,
     credentialsHref = null,
   }: Props = $props();
@@ -105,9 +112,7 @@
   );
 
   const currency = $derived(payment.currency);
-  const gateway = $derived(
-    payment.gateway === 'razorpay' || payment.gateway === 'stripe' ? payment.gateway : null,
-  );
+  const gateway = $derived(refundGateway(payment));
   const gatewayName = $derived(gateway === 'stripe' ? 'Stripe' : 'Razorpay');
   /** AG-05: money paid to Swiggy/Zomato goes back through the app, never the drawer. */
   const toApp = $derived(payment.method === 'aggregator');
@@ -201,13 +206,8 @@
         ? suggestedMinor
         : remainingMinor;
     amountText = fromMinorUnits(start, currency);
-    method = storedValueOptions
-      ? (storedValueOptions[0]!.value as RefundMethod)
-      : toApp
-        ? 'aggregator'
-        : gateway
-          ? 'original'
-          : 'cash';
+    // CQ-5 (A-6): back the way it came; cash for UPI or card is a choice.
+    method = defaultRefundMethod(payment);
     reason = '';
     step = 'form';
     failure = null;
@@ -282,6 +282,7 @@
       backoff = 1000;
       open = false;
       onDone();
+      onRefunded?.();
       const { toast } = await import('@ocopus/ui');
       toast.success(refundSentence(attempt.amountMinor, true));
     } catch (e) {

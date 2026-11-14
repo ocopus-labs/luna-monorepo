@@ -157,7 +157,7 @@ beforeAll(async () => {
       method text NOT NULL DEFAULT 'cash', status text NOT NULL DEFAULT 'pending', amount numeric(10,2) NOT NULL DEFAULT 0,
       currency text NOT NULL DEFAULT 'INR', verification text, created_at timestamp(3) NOT NULL DEFAULT now());
     CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
-      status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL, credit_note_taxable numeric(10,2), credit_note_tax numeric(10,2));
+      status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL, credit_note_taxable numeric(10,2), credit_note_tax numeric(10,2), method text NOT NULL DEFAULT 'cash');
     CREATE TABLE customers (id text PRIMARY KEY, business_id text NOT NULL, merged_into_id text);
     CREATE TABLE stock_transactions (id text PRIMARY KEY, business_id text NOT NULL, kind text NOT NULL,
       qty_base numeric(14,3) NOT NULL DEFAULT 0, unit_cost_base numeric(14,6),

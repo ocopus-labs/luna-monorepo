@@ -29014,7 +29014,10 @@ export interface components {
             orders: number;
             previousOrders: number;
             previousValue: number;
-            /** @description Gross value of the orders placed in the hour. */
+            /**
+             * @description CQ-5: net sales in the hour by the headline's rule (invoices at their
+             *     tax point less refunds made in the hour); `orders` are orders placed.
+             */
             value: number;
         };
         OverviewItemDto: {
@@ -29103,7 +29106,7 @@ export interface components {
             hour: number;
             /** @description The same hour on the comparison day. */
             previousValue: number;
-            /** @description Gross value of the orders placed in the hour, business currency. */
+            /** @description Net sales in the hour by the headline's rule (CQ-5), business currency. */
             value: number;
         };
         OwnerHomeTablesDto: {

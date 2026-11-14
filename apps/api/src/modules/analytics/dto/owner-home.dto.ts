@@ -10,7 +10,7 @@ import {
 export class OwnerHomeHourDto {
   /** 0–23 on the business clock. */
   hour: number;
-  /** Gross value of the orders placed in the hour, business currency. */
+  /** Net sales in the hour by the headline's rule (CQ-5), business currency. */
   value: number;
   /** The same hour on the comparison day. */
   previousValue: number;

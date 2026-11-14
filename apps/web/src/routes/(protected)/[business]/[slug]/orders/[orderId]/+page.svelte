@@ -29,6 +29,7 @@
     type ManualTender,
     type PaymentView,
     type PosOrder,
+    type OrderPayments,
     type RefundState,
   } from '@ocopus/client-core';
   import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
@@ -69,6 +70,7 @@
   import OrderLines from '$lib/orders/detail/OrderLines.svelte';
   import PaymentRow from '$lib/orders/detail/PaymentRow.svelte';
   import RefundDialog from '$lib/orders/detail/RefundDialog.svelte';
+  import RefundFirstRow from '$lib/orders/detail/RefundFirstRow.svelte';
   import RecordEwayBillDialog from '$lib/finance/gst/RecordEwayBillDialog.svelte';
   import SelfReport from '$lib/orders/detail/SelfReport.svelte';
   import TableMoveSheet from '$lib/orders/detail/TableMoveSheet.svelte';
@@ -321,6 +323,39 @@
   function startRefund(payment: PaymentView, state: RefundState, suggested: bigint | null) {
     refundTarget = { payment, remaining: state.remainingMinor, suggested };
     refundOpen = true;
+    resumeCancel = false;
+  }
+
+  // ── Refund, then cancel (CQ-5, A-6) ─────────────────────────────────
+  /** Payments still holding money: the cancel dialog's "refund first" list. */
+  const heldPayments = $derived(
+    payments.filter((p) => p.status === 'completed' || p.status === 'partially_refunded'),
+  );
+  /** A refund started from the cancel dialog: the cancel carries on after it. */
+  let resumeCancel = $state(false);
+  function refundForCancel(payment: PaymentView, state: RefundState) {
+    cancelOpen = false;
+    startRefund(payment, state, null);
+    resumeCancel = true;
+  }
+  /**
+   * After a refund from the cancel dialog: with money still held, back to
+   * the list; with none, straight to the cancel and its reason (the server
+   * cancels a fully refunded order, `status-cancel.ts`).
+   */
+  async function continueCancel() {
+    if (!resumeCancel || !order) return;
+    resumeCancel = false;
+    const key = ordersKeys.payments(o.businessId, orderId);
+    await queryClient.refetchQueries({ queryKey: key, exact: true });
+    const held = queryClient.getQueryData<OrderPayments>(key)?.totalPaidMinor ?? 0n;
+    if (held > 0n) {
+      refundFirst ??= m.orders_refund_first_title();
+    } else {
+      refundFirst = null;
+      cancelReason = '';
+    }
+    cancelOpen = true;
   }
 
   // ── Void ────────────────────────────────────────────────────────────
@@ -957,7 +992,12 @@
 
         {#if access.estimatesRead}
           <!-- RX-70: the estimate this order was made from, if any. -->
-          <OrderEstimateLink {client} businessId={o.businessId} orderId={order.id} tenant={o.tenant} />
+          <OrderEstimateLink
+            {client}
+            businessId={o.businessId}
+            orderId={order.id}
+            tenant={o.tenant}
+          />
         {/if}
 
         {#if access.alterationsRead}
@@ -1223,22 +1263,26 @@
         ? m.orders_refund_first_body({
             amount: money(paymentsQ.data?.totalPaidMinor ?? 0n, order.currency),
           })
-        : m.orders_cancel_body()}
-      confirmLabel={refundFirst ? m.common_done() : m.orders_cancel_order()}
+        : order.tableId
+          ? m.orders_cancel_body()
+          : m.orders_cancel_body_no_table()}
+      confirmLabel={m.orders_cancel_order()}
       cancelLabel={m.orders_keep_order()}
-      tone={refundFirst ? 'primary' : 'destructive'}
+      tone="destructive"
       busy={cancelBusy}
-      onConfirm={() => (refundFirst ? (cancelOpen = false) : void cancelOrder())}
+      confirmDisabled={!!refundFirst}
+      onConfirm={() => void cancelOrder()}
     >
       {#if refundFirst}
-        <ul class="flex flex-col divide-y text-sm">
-          {#each payments.filter((p) => p.status === 'completed' || p.status === 'partially_refunded') as p (p.id)}
-            <li class="flex items-center justify-between py-2">
-              <span>{p.method.toUpperCase()} · {money(p.amountMinor, p.currency)}</span>
-              {#if access.refund}<span class="text-[0.8125rem] text-muted-foreground"
-                  >{m.orders_refund_from_payments()}</span
-                >{/if}
-            </li>
+        <ul class="flex flex-col divide-y" data-refund-first>
+          {#each heldPayments as p (p.id)}
+            <RefundFirstRow
+              payment={p}
+              businessId={o.businessId}
+              {client}
+              canRefund={access.refund}
+              onRefund={refundForCancel}
+            />
           {/each}
         </ul>
       {:else}
@@ -1295,6 +1339,7 @@
         businessId={o.businessId}
         {client}
         onDone={refresh}
+        onRefunded={continueCancel}
         restockOrderId={access.restock ? (order?.id ?? null) : null}
         credentialsHref={isOwner(access.role) ? `${o.tenant}/settings/payments/credentials` : null}
       />

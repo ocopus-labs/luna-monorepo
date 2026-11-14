@@ -274,6 +274,28 @@ export async function salesFiguresBy(
   );
 }
 
+/**
+ * CQ-5 (RE-8): net sales per business-clock hour, `[0..23]`, by the SAME
+ * rule as the headline net sales (`salesFigures`): invoices at their tax
+ * point less credit notes when refunded, business currency only. An unpaid
+ * or waiting order is in no hour; a refund lowers the hour it was made in
+ * (an hour can be negative, as a day can). The hours add up to the
+ * headline, so the hour chart under "Net sales" never shows more than it.
+ */
+export async function netSalesByHour(
+  prisma: ReportingClient,
+  q: SalesQuery & { timeZone: string },
+): Promise<number[]> {
+  const byHour = await salesFiguresBy(prisma, q, {
+    by: 'hour',
+    timeZone: q.timeZone,
+  });
+  return Array.from(
+    { length: 24 },
+    (_, hour) => byHour.get(String(hour))?.netSales ?? 0,
+  );
+}
+
 /** Every `YYYY-MM-DD` from `from` to `to`, inclusive (calendar arithmetic, no zone). */
 export function dayKeys(from: string, to: string): string[] {
   const out: string[] = [];

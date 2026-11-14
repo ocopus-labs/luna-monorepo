@@ -19,6 +19,7 @@ import { parseFinanceRange } from 'src/lib/common/utils/finance-range.util';
 import {
   categorySales,
   itemSales,
+  netSalesByHour,
   orderCounts,
   placedOrdersByHour,
   salesByDay,
@@ -642,6 +643,38 @@ describe('items, hours and counts', () => {
       window: parseFinanceRange('2026-10-06', '2026-10-06', TZ),
     });
     expect(six[0].orders).toBe(1);
+  });
+
+  it('CQ-5 (RE-8): net sales by hour follow the headline, so the hours add up to it', async () => {
+    const day = (d: string) => parseFinanceRange(d, d, TZ);
+    const q = { scope: R, currency: 'INR', timeZone: TZ };
+    const fourth = await netSalesByHour(client, {
+      ...q,
+      window: day('2026-10-04'),
+    });
+    expect(fourth).toHaveLength(24);
+    expect(fourth[19]).toBe(1000);
+    // The unpaid open order placed at 20:00 is no sale yet; the USD one isn't rupees.
+    expect(fourth[20]).toBe(0);
+    expect(fourth[13]).toBe(0);
+    const head4 = await salesFigures(client, {
+      scope: R,
+      currency: 'INR',
+      window: day('2026-10-04'),
+    });
+    expect(fourth.reduce((a, b) => a + b, 0)).toBe(head4.netSales);
+    // The refund lowers the hour it was made in.
+    const fifth = await netSalesByHour(client, {
+      ...q,
+      window: day('2026-10-05'),
+    });
+    expect(fifth[12]).toBe(-300);
+    const head5 = await salesFigures(client, {
+      scope: R,
+      currency: 'INR',
+      window: day('2026-10-05'),
+    });
+    expect(fifth.reduce((a, b) => a + b, 0)).toBe(head5.netSales);
   });
 
   it('order counts: created in range, not deleted, split by status', async () => {

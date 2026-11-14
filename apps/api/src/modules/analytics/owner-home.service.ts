@@ -13,9 +13,11 @@ import {
 import {
   changeOf,
   compareRange,
+  netSalesByHour,
   orderCounts,
   placedOrdersByHour,
   salesFigures,
+  type InstantWindow,
 } from 'src/lib/reporting';
 import { AnalyticsService, comparisonDto, rangeDto } from './analytics.service';
 import { AnalyticsCacheService } from './analytics-cache.service';
@@ -110,33 +112,45 @@ export class OwnerHomeService {
     // live, pending, both hour series, today's trading hours and the tables
     // are one statement (perf PR 2); the 28 days before today are cached.
     const run = limitConcurrency(dbFanoutLimit());
-    const [current, previous, figures, pastTrading] = await Promise.all([
-      run(() => salesFigures(this.prisma, { ...base, window: cmp.current })),
-      run(() => salesFigures(this.prisma, { ...base, window: cmp.previous })),
+    const net = (window: InstantWindow) =>
       run(() =>
-        this.figures(
-          businessId,
-          ctx,
-          range,
-          cmp.ghost,
-          { start: todayStart, end: tomorrow },
-          hourWindow,
+        netSalesByHour(this.prisma, {
+          ...base,
+          timeZone: ctx.timeZone,
+          window,
+        }),
+      );
+    const [current, previous, figures, pastTrading, netHours, netGhost] =
+      await Promise.all([
+        run(() => salesFigures(this.prisma, { ...base, window: cmp.current })),
+        run(() => salesFigures(this.prisma, { ...base, window: cmp.previous })),
+        run(() =>
+          this.figures(
+            businessId,
+            ctx,
+            range,
+            cmp.ghost,
+            { start: todayStart, end: tomorrow },
+            hourWindow,
+          ),
         ),
-      ),
-      run(() =>
-        this.pastTrading.remember(
-          `${businessId}|${ctx.timeZone}|${todayStart.toISOString()}`,
-          async () => ({
-            span: await tradingHours(this.prisma, businessId, ctx.timeZone, {
-              start: startOfDayOffsetInTz(now, -28, ctx.timeZone),
-              end: todayStart,
+        run(() =>
+          this.pastTrading.remember(
+            `${businessId}|${ctx.timeZone}|${todayStart.toISOString()}`,
+            async () => ({
+              span: await tradingHours(this.prisma, businessId, ctx.timeZone, {
+                start: startOfDayOffsetInTz(now, -28, ctx.timeZone),
+                end: todayStart,
+              }),
             }),
-          }),
-          () => Date.now() + (tomorrow.getTime() - now.getTime()),
+            () => Date.now() + (tomorrow.getTime() - now.getTime()),
+          ),
         ),
-      ),
-    ]);
-    const { counts, live, hours, previousHours: ghost, tables } = figures;
+        // CQ-5 (RE-8): the hour chart under "Net sales" by the headline's rule.
+        net(range),
+        net(cmp.ghost),
+      ]);
+    const { counts, live, hours, tables } = figures;
     const pending = figures.pending ?? 0;
     const trading = mergeTradingHours(pastTrading.span, figures.todayTrading);
 
@@ -168,8 +182,8 @@ export class OwnerHomeService {
         : null,
       hours: hours.map((h, i) => ({
         hour: h.hour,
-        value: h.value,
-        previousValue: ghost[i]?.value ?? 0,
+        value: netHours[i] ?? 0,
+        previousValue: netGhost[i] ?? 0,
       })),
       currentHour: Math.floor(wallClockMinutesOf(now, ctx.timeZone) / 60),
       tradingHours: trading,
