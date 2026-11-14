@@ -1,6 +1,6 @@
 // CH-10: a KOT print or reprint (OrderService.printKot / reprintKot /
-// recordKotPrint, unchanged): the locked stamp and audit, then the server's
-// KOT payload (the order's own kitchen lines, never the client cart).
+// recordKotPrint): the locked stamp and audit, then the server's KOT payload
+// (the order's own kitchen lines on this ticket, never the client cart).
 import type { BusinessId } from '@ocopus/domain';
 import { isKitchenLine } from '@ocopus/domain';
 import {
@@ -21,6 +21,7 @@ import { stampKotPrint } from './kot-stamp';
 interface KotPayloadParts {
   order: LockedOrder;
   isReprint: boolean;
+  round: number;
   now: string;
   extras: OrderKotExtras;
   items: OrderItem[];
@@ -50,14 +51,20 @@ function kotExtras(
   return deps.lifecycle.kotExtras({ businessId: req.businessId, order });
 }
 
-/** Each kitchen line with the menu's Hindi / Marathi name (i18n PR 4). */
+/**
+ * The ticket's kitchen lines (CQ-2: only the ones the stamp put on it, so a
+ * second round prints its own lines), each with the menu's Hindi / Marathi
+ * name (i18n PR 4).
+ */
 async function translatedKitchenLines(
   deps: OrderKotDeps,
   businessId: BusinessId,
   order: LockedOrder,
+  lineIds: readonly string[],
 ): Promise<OrderItem[]> {
+  const onTicket = new Set(lineIds);
   const kitchenLines = (order.items as unknown as OrderItem[]).filter(
-    isKitchenLine,
+    (l) => isKitchenLine(l) && onTicket.has(l.id),
   );
   const kitchenNames = await loadMenuNameTranslations(
     deps.prisma,
@@ -84,6 +91,7 @@ function kotPayload(parts: KotPayloadParts) {
       externalOrderId: order.externalOrderId ?? null,
       // Kitchen lines only: ready-to-serve lines are handed over at the
       // till and never reach the kitchen, on the first print or a reprint.
+      // A print carries the lines new to the kitchen; a reprint all of them.
       // Each carries the menu's Hindi / Marathi name (i18n PR 4) so a
       // printer in that language prints it.
       items: parts.items,
@@ -91,6 +99,8 @@ function kotPayload(parts: KotPayloadParts) {
       printedAt: now,
       ...(isReprint && { reprintedAt: now }),
       isReprint,
+      // CQ-2: "KOT - Round 2" on a later round's ticket.
+      round: parts.round,
     },
   };
 }
@@ -98,14 +108,15 @@ function kotPayload(parts: KotPayloadParts) {
 /**
  * Audit a KOT print under the order row lock (the audit trail is JSON
  * read-modify-write) and return the server's KOT payload: the order's own
- * non-cancelled lines, never the client cart. Offline (a KOT the till
+ * non-cancelled lines on this ticket (CQ-2: a new round's only), never the
+ * client cart. Offline (a KOT the till
  * printed locally, §3.2 `order.kot`): the print time and the lines are the
  * device's, and only those lines are stamped.
  */
 export async function recordKotPrint(req: KotPrintRequest, deps: OrderKotDeps) {
   const { businessId, orderId, staffId, offline } = req;
   const moment = kotMoment(req);
-  const { order, isReprint } = await deps.withLockedOrder(
+  const stamp = await deps.withLockedOrder(
     businessId,
     orderId,
     (tx, existing) =>
@@ -118,7 +129,16 @@ export async function recordKotPrint(req: KotPrintRequest, deps: OrderKotDeps) {
       }),
     offline,
   );
+  const { order, isReprint, round } = stamp;
+  // The new lines carry their round now: the KDS refetches and shows it.
+  if (!isReprint) deps.gateway.emitOrderUpdated(businessId, order);
   const extras = await kotExtras(deps, req, order);
-  const items = await translatedKitchenLines(deps, businessId, order);
-  return kotPayload({ order, isReprint, now: moment.now, extras, items });
+  const items = await translatedKitchenLines(
+    deps,
+    businessId,
+    order,
+    stamp.lineIds,
+  );
+  const now = moment.now;
+  return kotPayload({ order, isReprint, round, now, extras, items });
 }

@@ -8489,8 +8489,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * First KOT print (BE-POS-04), audited as `order.kot_printed`. Once a KOT
-         *     has been printed this answers as a reprint (`isReprint: true`).
+         * KOT print (BE-POS-04): the kitchen lines not printed yet, as the next
+         *     round (CQ-2), audited as `order.kot_printed`. With nothing new it
+         *     answers as a reprint of every line (`isReprint: true`).
          */
         post: operations["OrderController_printKot"];
         delete?: never;
@@ -26649,7 +26650,10 @@ export interface components {
             dailyNumber?: number | null;
             externalOrderId?: string | null;
             isReprint: boolean;
-            /** @description The kitchen lines: not cancelled and not ready to serve (those skip the kitchen). */
+            /**
+             * @description The kitchen lines on this ticket (not cancelled, not ready to serve):
+             *     a print, only the ones new to the kitchen; a reprint, all of them.
+             */
             items: components["schemas"]["KotItemDto"][];
             orderNumber: string;
             /** @description AG-03: `aggregator` puts "SWIGGY #4521" on the ticket header. */
@@ -26658,6 +26662,12 @@ export interface components {
             printedAt: string;
             /** @description Set on a reprint. */
             reprintedAt?: string;
+            /**
+             * @description CQ-2: the order's KOT round this ticket belongs to (1 = the first). A
+             *     print carries only the round's new lines; a reprint every line, with
+             *     the latest round.
+             */
+            round: number;
             staffName?: string | null;
             tableNumber?: string | null;
             /**

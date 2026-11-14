@@ -1,5 +1,11 @@
 import type { ReceiptData } from '@ocopus/print';
-import { inclusiveTaxSummary, tillTrackingToken, type LocalOrder, type LocalOrderItem } from '@ocopus/domain/browser';
+import {
+  inclusiveTaxSummary,
+  latestKotRound,
+  tillTrackingToken,
+  type LocalOrder,
+  type LocalOrderItem,
+} from '@ocopus/domain/browser';
 import { orderOptionNames, orderOptionPicks, orderRemovals } from '../pos/model';
 import type { PosKot } from '../pos/documents';
 
@@ -59,6 +65,14 @@ export interface LocalKotOptions {
   readonly voidReason?: string | null;
 }
 
+/**
+ * CQ-2: new lines are the next round (as the reducer and the server stamp
+ * them); a reprint shows the latest one.
+ */
+function localKotRound(order: LocalOrder, reprint: boolean): number {
+  return Math.max(1, latestKotRound(order.items) + (reprint ? 0 : 1));
+}
+
 /** The KOT (or VOID slip) for an order the device holds; null with nothing to print. */
 export function localKot(order: LocalOrder, opts: LocalKotOptions): PosKot | null {
   const wanted = opts.lineIds ? new Set(opts.lineIds.map((l) => l.toLowerCase())) : null;
@@ -78,6 +92,7 @@ export function localKot(order: LocalOrder, opts: LocalKotOptions): PosKot | nul
     staffName: opts.staffName ?? null,
     printedAt: opts.printedAt,
     isReprint: opts.reprint === true,
+    round: localKotRound(order, opts.reprint === true),
     callLabel: order.callLabel ?? (order.dailyNumber == null ? order.localRef : null) ?? null,
     kind: opts.kind ?? 'kot',
     items: lines.map((i) => {
@@ -196,7 +211,9 @@ export function provisionalBillData(order: LocalOrder, opts: ProvisionalBillOpti
     // TAX-2: GST inside the prices prints under the total.
     ...(() => {
       const incl = inclusiveTaxSummary(p);
-      return incl ? { taxInclusive: { taxableValue: incl.taxableValue, taxAdded: incl.taxAdded } } : {};
+      return incl
+        ? { taxInclusive: { taxableValue: incl.taxableValue, taxAdded: incl.taxAdded } }
+        : {};
     })(),
     discounts,
     total: p.total,

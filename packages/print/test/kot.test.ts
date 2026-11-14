@@ -57,6 +57,21 @@ describe('KOT layout', () => {
     expect(lines).toContain('Table PIN: 4821');
   });
 
+  // CQ-2: a later round's ticket says which round; a reprint stays REPRINT.
+  it('titles a later round "KOT - Round 2", round 1 plain KOT, a reprint REPRINT', () => {
+    const title = (data: KotData) =>
+      kotDocument(data, { formatTimestamp: pinned }).ops.flatMap((o) =>
+        o.op === 'line' ? [o.text] : [],
+      )[0];
+    expect(title({ ...KOT, round: 1 })).toBe('KOT');
+    expect(title({ ...KOT, round: 2 })).toBe('KOT - Round 2');
+    expect(title({ ...KOT, round: 3, isReprint: true })).toBe('KOT - REPRINT');
+  });
+
+  it('encodes a round-2 header to stable ESC/POS bytes', () => {
+    expect(hex(encodeKot({ ...KOT, round: 2 }, { formatTimestamp: pinned }))).toMatchSnapshot();
+  });
+
   it('prints a VOID slip for lines voided after the kitchen had them (OFF-04)', () => {
     const lines = kotDocument(
       {

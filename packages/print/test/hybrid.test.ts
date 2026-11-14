@@ -33,6 +33,7 @@ const golden = JSON.parse(
 const MR: KotLabels = {
   kot: 'KOT',
   reprint: 'KOT - पुन्हा प्रिंट',
+  round: (n: number) => `KOT - फेरी ${n}`,
   void: '*** रद्द ***',
   voidStop: 'थांबा: बनवू नका',
   order: (n) => `ऑर्डर ${n}`,

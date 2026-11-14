@@ -3,6 +3,7 @@
 // Declarations only.
 import type { UserId } from '@ocopus/domain';
 import type { OrderLifecycleHooks } from '../order-lifecycle-hooks';
+import type { OrderGateway } from '../order.gateway';
 import type { PrismaService } from 'src/modules/prisma';
 import type { OfflineContext } from 'src/lib/sync/offline-context';
 import type { OrderAuditEntry, OrderItem } from './order.interface';
@@ -13,6 +14,8 @@ export interface OrderKotDeps {
   prisma: PrismaService;
   lifecycle: Pick<OrderLifecycleHooks, 'kotExtras'>;
   withLockedOrder: OrderStatusDeps['withLockedOrder'];
+  /** CQ-2: `order:updated` after a print stamps lines, so the KDS shows the round. */
+  gateway: Pick<OrderGateway, 'emitOrderUpdated'>;
 }
 
 /** When and how a KOT print is stamped (online now, or the device's time). */

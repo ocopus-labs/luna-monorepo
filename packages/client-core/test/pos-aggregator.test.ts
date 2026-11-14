@@ -174,6 +174,7 @@ describe('reading app orders back', () => {
         createdAt: '2026-10-12T10:00:00Z',
         printedAt: '2026-10-12T10:00:00Z',
         isReprint: false,
+        round: 1,
       },
     });
     expect(kot.appHeader).toBe('SWIGGY #4521');
@@ -186,6 +187,7 @@ describe('reading app orders back', () => {
         createdAt: '2026-10-12T10:00:00Z',
         printedAt: '2026-10-12T10:00:00Z',
         isReprint: false,
+        round: 1,
       },
     });
     expect(till.appHeader).toBeNull();

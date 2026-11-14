@@ -63,6 +63,7 @@ const kot = parseKot({
     createdAt: '',
     printedAt: '2026-10-14T08:30:00.000Z',
     isReprint: false,
+    round: 1,
     items: [
       {
         id: '1',

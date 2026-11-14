@@ -302,6 +302,31 @@ export function isKitchenLine(line: KitchenLine): boolean {
   return line.readyToServe !== true && line.status !== 'cancelled';
 }
 
+/** A line as KOT rounds read it: when it went on a ticket, and in which round. */
+export interface KotRoundLine {
+  readonly kotPrintedAt?: unknown;
+  readonly kotRound?: unknown;
+}
+
+/**
+ * CQ-2: the KOT round a line first went to the kitchen in; 0 = on no ticket
+ * yet. Each first print of new kitchen lines is the next round (a second
+ * round's KOT carries only its own lines). A line printed before rounds were
+ * stamped counts as round 1.
+ */
+export function lineKotRound(line: KotRoundLine): number {
+  if (!line.kotPrintedAt) return 0;
+  const r = line.kotRound;
+  return typeof r === 'number' && Number.isInteger(r) && r >= 1 ? r : 1;
+}
+
+/** CQ-2: the order's latest KOT round (0 = nothing printed yet); the next print of new lines is this + 1. */
+export function latestKotRound(lines: Iterable<KotRoundLine>): number {
+  let round = 0;
+  for (const line of lines) round = Math.max(round, lineKotRound(line));
+  return round;
+}
+
 /**
  * Add-items (a new round) is open on every accepted open order, while the
  * kitchen is still cooking too (QA P1-10): the new lines go to the kitchen

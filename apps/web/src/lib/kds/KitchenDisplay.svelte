@@ -10,6 +10,7 @@
     fetchStationsRaw,
     invalidateLive,
     kdsOrdersSelect,
+    orderKotRound,
     ordersKeys,
     stationsSelect,
     readFlag,
@@ -636,7 +637,12 @@
       };
     if (station && !r.allReady)
       return { label: m.kds_station_ready(), variant: 'outline', run: () => bulk(o, 'ready') };
-    if (!station && r.allReady && access.complete && canMoveOrder(o.status, 'serving', o.orderType)) {
+    if (
+      !station &&
+      r.allReady &&
+      access.complete &&
+      canMoveOrder(o.status, 'serving', o.orderType)
+    ) {
       return { label: m.kds_complete(), variant: 'primary', run: () => complete(o) };
     }
     return null;
@@ -1060,6 +1066,7 @@
                   source={appOrderLabel(o) ?? sourceLabel(o)}
                   sourceTone={appSourceTone(o)}
                   placedAt={timeLabel(o.createdAt, timezone)}
+                  round={orderKotRound(o.lines)}
                   items={block}
                   {size}
                   viewOnly={!access.act}

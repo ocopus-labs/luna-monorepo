@@ -81,6 +81,14 @@ describe('orders and kitchen primitives', () => {
     expect(chip).toHaveAttribute('data-ticket-source-tone', '2');
   });
 
+  it('KitchenTicket: a later KOT round shows a Round badge; round 1 none (CQ-2)', () => {
+    render(OrdersHarness);
+    const later = screen.getByRole('article', { name: /^Order 6E93/ });
+    expect(within(later).getByText('Round 2')).toHaveAttribute('data-ticket-round', '2');
+    const first = screen.getByRole('article', { name: /^Order C2D4/ });
+    expect(first.querySelector('[data-ticket-round]')).toBeNull();
+  });
+
   it('KitchenTicket: view-only has nothing to press', () => {
     render(OrdersHarness, { props: { viewOnly: true } });
     const ticket = screen.getByRole('article', { name: /^Order C2D4/ });

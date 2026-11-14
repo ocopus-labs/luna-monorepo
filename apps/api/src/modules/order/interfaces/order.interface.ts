@@ -94,6 +94,8 @@ export interface OrderItem {
    * printed offline). A void after it needs a manager offline (§4.5).
    */
   kotPrintedAt?: string;
+  /** CQ-2: the KOT round the line first went out in (1 = the first ticket). */
+  kotRound?: number;
   /**
    * OFF-06 (offline-write-brief §4.1 fallback): the unit price (item +
    * options) a device captured offline for a line the server re-priced UP.

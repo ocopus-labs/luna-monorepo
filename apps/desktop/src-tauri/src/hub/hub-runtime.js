@@ -303,6 +303,16 @@
   function isKitchenLine(line) {
     return line.readyToServe !== true && line.status !== "cancelled";
   }
+  function lineKotRound(line) {
+    if (!line.kotPrintedAt) return 0;
+    const r = line.kotRound;
+    return typeof r === "number" && Number.isInteger(r) && r >= 1 ? r : 1;
+  }
+  function latestKotRound(lines) {
+    let round = 0;
+    for (const line of lines) round = Math.max(round, lineKotRound(line));
+    return round;
+  }
 
   // src/pricing-tax-types.ts
   var DEFAULT_TAX_SETTINGS = {
@@ -1683,15 +1693,21 @@
     for (const l of lines) if (l.id) next.lines[l.id] = commandId;
     return next;
   }
+  function kotStampFrom(i) {
+    const kotPrintedAt = str2(i.kotPrintedAt);
+    if (!kotPrintedAt) return {};
+    return typeof i.kotRound === "number" ? { kotPrintedAt, kotRound: i.kotRound } : { kotPrintedAt };
+  }
   function kot(order, cmd) {
     const p = cmd.payload;
     if (p.reprint === true) return order;
     const at = str2(p.printedAt) ?? cmd.capturedAt;
     const only = Array.isArray(p.lineIds) ? new Set(p.lineIds.map((l) => l.toLowerCase())) : null;
+    const kotRound = latestKotRound(order.items) + 1;
     return {
       ...order,
       items: order.items.map(
-        (i) => i.kotPrintedAt || i.status === "cancelled" || i.readyToServe ? i : only && !only.has(i.id) ? i : { ...i, kotPrintedAt: at }
+        (i) => i.kotPrintedAt || i.status === "cancelled" || i.readyToServe ? i : only && !only.has(i.id) ? i : { ...i, kotPrintedAt: at, kotRound }
       )
     };
   }
@@ -2042,7 +2058,7 @@
         ...str2(i.taxCode) && { taxCode: str2(i.taxCode) },
         ...typeof i.taxInclusive === "boolean" && { taxInclusive: i.taxInclusive },
         ...str2(i.categoryId) && { categoryId: str2(i.categoryId) },
-        ...str2(i.kotPrintedAt) && { kotPrintedAt: str2(i.kotPrintedAt) },
+        ...kotStampFrom(i),
         ...str2(i.variantId) && { variantId: str2(i.variantId) },
         ...pickVariant(i.variant) && { variant: pickVariant(i.variant) },
         ...pickLineDiscount(i.lineDiscount) && { lineDiscount: pickLineDiscount(i.lineDiscount) },

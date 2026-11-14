@@ -122,7 +122,7 @@ export function ch10Service(prisma: Row, stubs: Ch10Stubs = {}) {
   };
   const service = new OrderService(
     prisma as never,
-    {} as never,
+    { emitOrderUpdated: jest.fn() } as never,
     {} as never,
     lifecycle as never,
     {} as never,

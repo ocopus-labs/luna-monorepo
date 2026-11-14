@@ -1991,10 +1991,10 @@ export class OrderService {
   }
 
   /**
-   * The first KOT print for an order (BE-POS-04). Audited as
-   * `order.kot_printed`. If a KOT was already printed (another device, a
-   * retry) this is recorded and answered as a reprint, so two tills can't
-   * both claim the first print.
+   * A KOT print (BE-POS-04): the kitchen lines not on a ticket yet, as the
+   * order's next round (CQ-2), audited as `order.kot_printed`. With nothing
+   * new (another device printed them, a retry) it is recorded and answered
+   * as a reprint of every line, so two tills can't both claim one print.
    */
   async printKot(
     businessId: BusinessId,
@@ -2025,6 +2025,7 @@ export class OrderService {
       prisma: this.prisma,
       lifecycle: this.lifecycle,
       withLockedOrder: this.withLockedOrder.bind(this),
+      gateway: this.orderGateway,
     });
   }
 

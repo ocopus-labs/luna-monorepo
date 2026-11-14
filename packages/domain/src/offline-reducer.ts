@@ -25,7 +25,13 @@ import {
   type OfflineCommandKind,
   type OfflineFlag,
 } from './offline-commands';
-import { closeOutcome, closesOnSettle, isKitchenLine, resolveReadyToServe } from './order-flow';
+import {
+  closeOutcome,
+  closesOnSettle,
+  isKitchenLine,
+  latestKotRound,
+  resolveReadyToServe,
+} from './order-flow';
 import { orderFlowOf, orderUsesKitchen, settlesAtCreate } from './orders';
 import {
   carryPriceInclusion,
@@ -92,6 +98,8 @@ export interface LocalOrderItem {
   variant?: PricedVariant;
   /** ISO, stamped by `order.kot` (OFF-03a stamps the same on the server). */
   kotPrintedAt?: string;
+  /** CQ-2: the KOT round the line went out in (stamped with `kotPrintedAt`, as on the server). */
+  kotRound?: number;
   /** RX-20: the line's discount (`totalPrice` stays the gross line). */
   lineDiscount?: AppliedLineDiscount;
   /** RX-20: who sold the line (user id), when not the order's salesperson. */
@@ -554,6 +562,13 @@ export function withLines(
   return next;
 }
 
+/** A server line's KOT stamp (OFF-03a) and its round (CQ-2), when it has them. */
+function kotStampFrom(i: Record<string, unknown>): Pick<LocalOrderItem, 'kotPrintedAt' | 'kotRound'> {
+  const kotPrintedAt = str(i.kotPrintedAt);
+  if (!kotPrintedAt) return {};
+  return typeof i.kotRound === 'number' ? { kotPrintedAt, kotRound: i.kotRound } : { kotPrintedAt };
+}
+
 function kot(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
   const p = cmd.payload as Payload;
   if (p.reprint === true) return order;
@@ -561,6 +576,8 @@ function kot(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
   const only = Array.isArray(p.lineIds)
     ? new Set((p.lineIds as string[]).map((l) => l.toLowerCase()))
     : null;
+  // CQ-2: the lines this print first sends are the next round (server parity).
+  const kotRound = latestKotRound(order.items) + 1;
   return {
     ...order,
     items: order.items.map((i) =>
@@ -568,7 +585,7 @@ function kot(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
         ? i
         : only && !only.has(i.id)
           ? i
-          : { ...i, kotPrintedAt: at },
+          : { ...i, kotPrintedAt: at, kotRound },
     ),
   };
 }
@@ -1037,7 +1054,7 @@ export function localOrderFromServer(raw: unknown): LocalOrder | null {
       ...(str(i.taxCode) && { taxCode: str(i.taxCode) }),
       ...(typeof i.taxInclusive === 'boolean' && { taxInclusive: i.taxInclusive }),
       ...(str(i.categoryId) && { categoryId: str(i.categoryId) }),
-      ...(str(i.kotPrintedAt) && { kotPrintedAt: str(i.kotPrintedAt) }),
+      ...kotStampFrom(i),
       ...(str(i.variantId) && { variantId: str(i.variantId) }),
       ...(pickVariant(i.variant) && { variant: pickVariant(i.variant)! }),
       ...(pickLineDiscount(i.lineDiscount) && { lineDiscount: pickLineDiscount(i.lineDiscount)! }),

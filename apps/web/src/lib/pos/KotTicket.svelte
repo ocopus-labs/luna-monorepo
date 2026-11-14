@@ -40,7 +40,14 @@
           <p class="text-lg font-bold">{m.print_kot_void()}</p>
           <p class="font-bold">{m.print_kot_void_stop()}</p>
         {:else}
-          <p class="font-bold">{kot.isReprint ? m.print_kot_reprint() : m.print_kot_title()}</p>
+          <!-- CQ-2: a later round's ticket says so ("KOT - Round 2"). -->
+          <p class="font-bold">
+            {kot.isReprint
+              ? m.print_kot_reprint()
+              : kot.round > 1
+                ? m.print_kot_round({ round: String(kot.round) })
+                : m.print_kot_title()}
+          </p>
         {/if}
         <!-- OFF-04: offline, the till's call label until the server numbers it. -->
         <p class="text-base font-bold">

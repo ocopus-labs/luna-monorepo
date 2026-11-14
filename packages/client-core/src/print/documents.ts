@@ -43,6 +43,7 @@ export function kotDataFromPosKot(kot: PosKot, options: KotDocumentOptions): Kot
     stationNames: options.stationNames ?? [],
     header: kot.appHeader,
     isReprint: kot.isReprint,
+    round: kot.round,
     ...(kot.kind === 'void' && { kind: 'void' as const }),
     callNumber: kot.callLabel || callNumber(kot),
     orderNumber: kot.orderNumber,

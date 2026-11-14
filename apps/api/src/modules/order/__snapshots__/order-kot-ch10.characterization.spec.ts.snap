@@ -1,6 +1,6 @@
 // Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
-exports[`KOT print (CH-10 characterisation) first print online: stamps kitchen lines, audits, pays the PIN extras 1`] = `"{"message":"KOT print logged","kot":{"orderNumber":"ORD-1","dailyNumber":7,"tableNumber":"T4","tableQrPin":"4821","staffName":"Asha","orderType":"dine_in","orderSource":"pos","channel":null,"externalOrderId":null,"items":[{"id":"a","menuItemId":"m-a","name":"Line a","quantity":1,"basePrice":100,"totalPrice":100,"taxRate":5,"status":"pending","categoryId":"c-hot","kotPrintedAt":"2026-10-20T07:00:00.000Z","translations":{"hi":"चाय"}},{"id":"c","menuItemId":"m-c","name":"Line c","quantity":1,"basePrice":100,"totalPrice":100,"taxRate":5,"status":"pending","categoryId":"c-hot","kotPrintedAt":"2026-10-19T00:00:00.000Z","translations":{"mr":"x"}}],"createdAt":"2026-10-20T06:30:00.000Z","printedAt":"2026-10-20T07:00:00.000Z","isReprint":false}}"`;
+exports[`KOT print (CH-10 characterisation) first print online: stamps kitchen lines, audits, pays the PIN extras 1`] = `"{"message":"KOT print logged","kot":{"orderNumber":"ORD-1","dailyNumber":7,"tableNumber":"T4","tableQrPin":"4821","staffName":"Asha","orderType":"dine_in","orderSource":"pos","channel":null,"externalOrderId":null,"items":[{"id":"a","menuItemId":"m-a","name":"Line a","quantity":1,"basePrice":100,"totalPrice":100,"taxRate":5,"status":"pending","categoryId":"c-hot","kotPrintedAt":"2026-10-20T07:00:00.000Z","kotRound":2,"translations":{"hi":"चाय"}}],"createdAt":"2026-10-20T06:30:00.000Z","printedAt":"2026-10-20T07:00:00.000Z","isReprint":false,"round":2}}"`;
 
 exports[`KOT print (CH-10 characterisation) the payload: app order header fields and null fallbacks 1`] = `
 [
@@ -16,5 +16,6 @@ exports[`KOT print (CH-10 characterisation) the payload: app order header fields
   "createdAt",
   "printedAt",
   "isReprint",
+  "round",
 ]
 `;

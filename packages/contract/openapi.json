@@ -35336,7 +35336,7 @@
             "type": "boolean"
           },
           "items": {
-            "description": "The kitchen lines: not cancelled and not ready to serve (those skip the kitchen).",
+            "description": "The kitchen lines on this ticket (not cancelled, not ready to serve):\na print, only the ones new to the kitchen; a reprint, all of them.",
             "items": {
               "$ref": "#/components/schemas/KotItemDto"
             },
@@ -35359,6 +35359,10 @@
             "description": "Set on a reprint.",
             "type": "string"
           },
+          "round": {
+            "description": "CQ-2: the order's KOT round this ticket belongs to (1 = the first). A\nprint carries only the round's new lines; a reprint every line, with\nthe latest round.",
+            "type": "number"
+          },
           "staffName": {
             "nullable": true,
             "type": "string"
@@ -35378,7 +35382,8 @@
           "items",
           "createdAt",
           "printedAt",
-          "isReprint"
+          "isReprint",
+          "round"
         ],
         "type": "object"
       },
@@ -97892,7 +97897,7 @@
             "description": ""
           }
         },
-        "summary": "First KOT print (BE-POS-04), audited as `order.kot_printed`. Once a KOT\nhas been printed this answers as a reprint (`isReprint: true`).",
+        "summary": "KOT print (BE-POS-04): the kitchen lines not printed yet, as the next\nround (CQ-2), audited as `order.kot_printed`. With nothing new it\nanswers as a reprint of every line (`isReprint: true`).",
         "tags": [
           "Order"
         ]
