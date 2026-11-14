@@ -40016,6 +40016,7 @@
             "items": {
               "enum": [
                 "cash",
+                "upi",
                 "online",
                 "card"
               ],
@@ -40075,6 +40076,7 @@
             "items": {
               "enum": [
                 "cash",
+                "upi",
                 "online",
                 "card"
               ],
@@ -67526,6 +67528,7 @@
             "description": "From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway.",
             "items": {
               "enum": [
+                "upi",
                 "card",
                 "online",
                 "cash"

@@ -9894,6 +9894,7 @@ export const zOnlineOrderCheckoutDto = z.object({
 export const zOnlineOrderingConfigDto = z.object({
     acceptedPaymentMethods: z.array(z.enum([
         'cash',
+        'upi',
         'online',
         'card'
     ])),
@@ -9909,6 +9910,7 @@ export const zOnlineOrderingConfigDto = z.object({
 export const zOnlineOrderingSettingsViewDto = z.object({
     acceptedPaymentMethods: z.array(z.enum([
         'cash',
+        'upi',
         'online',
         'card'
     ])),
@@ -18468,6 +18470,7 @@ export const zUpdateOnlineBookingSettingsDto = z.object({
 
 export const zUpdateOnlineOrderingSettingsDto = z.object({
     acceptedPaymentMethods: z.array(z.enum([
+        'upi',
         'card',
         'online',
         'cash'
