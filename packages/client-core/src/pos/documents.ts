@@ -322,6 +322,19 @@ function receiptLoyaltyOf(
   return { pointsEarned: raw.pointsEarned, pointsBalance: raw.pointsBalance };
 }
 
+/** QA-F1 (RCP-1) HSN and rate on a tax invoice; CQ-6A the rule that set the rate. */
+function receiptLineTax(l: {
+  hsn?: string | null;
+  taxRate?: number | null;
+  taxRule?: string | null;
+}): Pick<ReceiptLine, 'hsn' | 'taxRate' | 'taxRule'> {
+  return {
+    ...(l.hsn ? { hsn: l.hsn } : {}),
+    ...(l.taxRate !== undefined && l.taxRate !== null ? { taxRate: Number(l.taxRate) } : {}),
+    ...(l.taxRule ? { taxRule: l.taxRule } : {}),
+  };
+}
+
 export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt {
   const r = raw.receipt;
   const currency = r.order.currency || 'INR';
@@ -374,9 +387,7 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
       ...(l.promotionAmount
         ? { promotionName: l.promotionName ?? '', promotionMinor: m(l.promotionAmount) }
         : {}),
-      ...(l.hsn ? { hsn: l.hsn } : {}),
-      ...(l.taxRate !== undefined && l.taxRate !== null ? { taxRate: Number(l.taxRate) } : {}),
-      ...(l.taxRule ? { taxRule: l.taxRule } : {}),
+      ...receiptLineTax(l),
       ...(() => {
         const translations = (l as { translations?: unknown }).translations;
         return translations !== undefined && translations !== null ? { translations } : {};

@@ -52,15 +52,63 @@ describe('rate outcomes are unchanged (snapshot of the slab boundary)', () => {
 
 describe('explainTaxRule: the matched rule as a stable id and its threshold', () => {
   it.each([
-    ['exclusive ₹2,500', exclusive(2500), 'lte', 5, 'price up to ₹2,500'],
-    ['exclusive ₹2,625', exclusive(2625), 'gt', 18, 'price above ₹2,500'],
-    ['exclusive ₹2,799', exclusive(2799), 'gt', 18, 'price above ₹2,500'],
-    ['exclusive ₹2,951', exclusive(2951), 'gt', 18, 'price above ₹2,500'],
-    ['inclusive ₹2,500', inclusive(2500), 'lte', 5, 'price up to ₹2,500'],
-    ['inclusive ₹2,625', inclusive(2625), 'lte', 5, 'price up to ₹2,500'],
-    ['inclusive ₹2,799', inclusive(2799), 'gt', 18, 'price above ₹2,500'],
-    ['inclusive ₹2,951', inclusive(2951), 'gt', 18, 'price above ₹2,500'],
-  ] as const)('%s', (_label, outcome, side, rate, note) => {
+    {
+      label: 'exclusive ₹2,500',
+      outcome: exclusive(2500),
+      side: 'lte',
+      rate: 5,
+      note: 'price up to ₹2,500',
+    },
+    {
+      label: 'exclusive ₹2,625',
+      outcome: exclusive(2625),
+      side: 'gt',
+      rate: 18,
+      note: 'price above ₹2,500',
+    },
+    {
+      label: 'exclusive ₹2,799',
+      outcome: exclusive(2799),
+      side: 'gt',
+      rate: 18,
+      note: 'price above ₹2,500',
+    },
+    {
+      label: 'exclusive ₹2,951',
+      outcome: exclusive(2951),
+      side: 'gt',
+      rate: 18,
+      note: 'price above ₹2,500',
+    },
+    {
+      label: 'inclusive ₹2,500',
+      outcome: inclusive(2500),
+      side: 'lte',
+      rate: 5,
+      note: 'price up to ₹2,500',
+    },
+    {
+      label: 'inclusive ₹2,625',
+      outcome: inclusive(2625),
+      side: 'lte',
+      rate: 5,
+      note: 'price up to ₹2,500',
+    },
+    {
+      label: 'inclusive ₹2,799',
+      outcome: inclusive(2799),
+      side: 'gt',
+      rate: 18,
+      note: 'price above ₹2,500',
+    },
+    {
+      label: 'inclusive ₹2,951',
+      outcome: inclusive(2951),
+      side: 'gt',
+      rate: 18,
+      note: 'price above ₹2,500',
+    },
+  ] as const)('$label', ({ outcome, side, rate, note }) => {
     expect(explainTaxRule(outcome.ruleId)).toEqual({
       ruleId: outcome.ruleId,
       side,
