@@ -36,12 +36,23 @@ jest.mock('src/lib/reporting', () => {
       completed: 8,
       cancelled: 1,
     })),
-    placedOrdersByHour: jest.fn(async (_p: unknown, q: any) =>
+    // Placed value (unpaid orders included) must never reach the chart.
+    placedOrdersByHour: jest.fn(async () =>
       Array.from({ length: 24 }, (_, hour) => ({
         hour,
         orders: hour === 13 ? 4 : 0,
-        value: hour === 13 ? (q.window.ghost ? 900 : 1234) : 0,
+        value: hour === 13 ? 99_999 : 0,
       })),
+    ),
+    // CQ-5 (RE-8): the chart's money is net sales by hour (the headline's rule).
+    netSalesByHour: jest.fn(async (_p: unknown, q: any) =>
+      Array.from({ length: 24 }, (_, hour) =>
+        hour === 13
+          ? q.window.start.getTime() < Date.parse('2026-10-10')
+            ? 900
+            : 1234
+          : 0,
+      ),
     ),
   };
 });
@@ -176,7 +187,7 @@ describe('OwnerHomeService.today', () => {
     });
     expect(t.tables).toEqual({ occupied: 4, total: 10 });
     expect(t.hours).toHaveLength(24);
-    expect(t.hours[13]).toMatchObject({ hour: 13, value: 1234 });
+    expect(t.hours[13]).toEqual({ hour: 13, value: 1234, previousValue: 900 });
     expect(t.tradingHours).toEqual({ first: 9, last: 22 });
     // No bills: no average and no average delta.
     expect(t.averageBill).toEqual({ value: null, compare: null });

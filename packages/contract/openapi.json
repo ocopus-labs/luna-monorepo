@@ -42919,7 +42919,7 @@
             "type": "number"
           },
           "value": {
-            "description": "Gross value of the orders placed in the hour.",
+            "description": "CQ-5: net sales in the hour by the headline's rule (invoices at their\ntax point less refunds made in the hour); `orders` are orders placed.",
             "type": "number"
           }
         },
@@ -43217,7 +43217,7 @@
             "type": "number"
           },
           "value": {
-            "description": "Gross value of the orders placed in the hour, business currency.",
+            "description": "Net sales in the hour by the headline's rule (CQ-5), business currency.",
             "type": "number"
           }
         },

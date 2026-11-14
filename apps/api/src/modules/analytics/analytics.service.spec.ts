@@ -76,13 +76,19 @@ describe('AnalyticsService.getOverview comparison windows', () => {
       to: '2026-10-03',
       cutoff: '14:05',
     });
-    const sales = calls.filter((q) => q.text.includes('WITH inv AS'));
-    const hours = calls.filter((q) => q.text.includes('EXTRACT(HOUR'));
+    const isHour = (q: Prisma.Sql) => q.text.includes('EXTRACT(HOUR');
+    const sales = calls.filter(
+      (q) => q.text.includes('WITH inv AS') && !isHour(q),
+    );
+    const hours = calls.filter(isHour);
     // The previous figures end at 14:05 last Saturday, never at its midnight.
     expect(sales.some((q) => hasDate(q, CUT))).toBe(true);
     expect(sales.some((q) => hasDate(q, DAY_END))).toBe(false);
-    // The hour ghost is the whole of last Saturday.
-    expect(hours.some((q) => hasDate(q, DAY_END))).toBe(true);
+    // The hour ghost is the whole of last Saturday: orders placed, and (CQ-5)
+    // net sales by the headline's rule.
+    const ghost = hours.filter((q) => hasDate(q, DAY_END));
+    expect(ghost.some((q) => q.text.includes('WITH inv AS'))).toBe(true);
+    expect(ghost.some((q) => !q.text.includes('WITH inv AS'))).toBe(true);
   });
 
   it('no profit for ACCOUNTANT, and expenses are never read', async () => {
@@ -122,7 +128,7 @@ describe('AnalyticsService.getOverview comparison windows', () => {
 });
 
 describe('AnalyticsService.getOverview tile shapes', () => {
-  it('methods are gross, zeros out, largest first; a spark day averages gross ÷ bills (M9)', async () => {
+  it('methods are net of refunds (CQ-5), zeros out, largest first; a spark day averages gross ÷ bills (M9)', async () => {
     const NOW = new Date('2026-10-10T08:35:00.000Z');
     const prisma = {
       business: {
@@ -138,7 +144,15 @@ describe('AnalyticsService.getOverview tile shapes', () => {
           // The by-day sales statement: one day with 3 bills worth 1000.00.
           q.text.includes('WITH inv AS') && q.text.includes('YYYY-MM-DD')
             ? [{ k: '2026-10-10', bills: 3, gross: '1000.00', notes: 0 }]
-            : [],
+            : // The paid-by statement: what each method still holds.
+              q.text.includes("'m:'")
+              ? [
+                  { k: 'm:upi', m: '500.00', t: '500.00' },
+                  { k: 'm:card', m: '300.00', t: '300.00' },
+                  { k: 'm:cash', m: '300.00', t: '300.00' },
+                  { k: 'm:other', m: '0.00', t: '0.00' },
+                ]
+              : [],
         ),
       ),
     };
@@ -157,7 +171,8 @@ describe('AnalyticsService.getOverview tile shapes', () => {
           pendingSelfReportAmount: 0,
           pendingSelfReportCount: 0,
           pendingRefundAmount: 0,
-          byMethod: { cash: g(300), upi: g(500), card: g(300), other: g(0) },
+          // Gross of the cash-basis summary: never the method list's figure.
+          byMethod: { cash: g(300), upi: g(900), card: g(300), other: g(0) },
         },
       }),
     };

@@ -118,6 +118,8 @@ beforeAll(async () => {
     CREATE TABLE payments (id text PRIMARY KEY, business_id text NOT NULL, order_id text NOT NULL,
       method text NOT NULL, status text NOT NULL, amount numeric(10,2) NOT NULL, currency text NOT NULL,
       verification text, created_at timestamp(3) NOT NULL, deleted_at timestamp(3));
+    CREATE TABLE refunds (id text PRIMARY KEY, payment_id text NOT NULL, business_id text NOT NULL,
+      amount numeric(10,2) NOT NULL, method text NOT NULL, status text NOT NULL);
   `);
   await createCatalogTables(db);
   await seedCatalog(db, R, {
@@ -230,7 +232,7 @@ describe('money-path edges (review)', () => {
     await sale('2026-11-03 18:00', 2, { rid: R3, method: 'card' });
   });
 
-  it('counts refunded and partly refunded payments in gross; leaves stored value out', async () => {
+  it('counts refunded and partly refunded payments with no refund rows in full; leaves stored value out', async () => {
     const s = await paymentShareWindows(client, {
       businessId: R3,
       currency: 'INR',
@@ -291,5 +293,97 @@ describe('money-path edges (review)', () => {
     expect(cmp.current).toEqual({ start: range.start, end: range.end });
     expect(cmp.previous.from).toBe('2026-10-18');
     expect(cmp.previous.to).toBe('2026-10-24');
+  });
+});
+
+describe('CQ-5 (A-16): shares net of refunds', () => {
+  const R5 = 'r-5';
+  beforeAll(async () => {
+    await seedCatalog(db, R5, {
+      categories: [{ id: 'cat-main', name: 'Mains' }],
+      items: [
+        { id: 'mi-Shirt', name: 'Shirt', categoryId: 'cat-main', image: null },
+      ],
+    });
+    // The cafe's day: Order 1 paid ₹380 by UPI and refunded in full, then ₹230 cash.
+    await sale('2026-11-03 09:00', 1, {
+      rid: R5,
+      method: 'upi',
+      amount: 380,
+      status: 'refunded',
+    });
+    await sale('2026-11-03 09:30', 1, { rid: R5, method: 'cash', amount: 230 });
+    // ₹100 card, ₹40 refunded: ₹60 kept.
+    await sale('2026-11-03 09:40', 1, {
+      rid: R5,
+      method: 'card',
+      amount: 100,
+      status: 'partially_refunded',
+    });
+    type RefundRow = {
+      id: string;
+      paymentId: string;
+      amount: number;
+      method: string;
+      status?: string;
+      rid?: string;
+    };
+    const refund = (r: RefundRow) =>
+      db.query(
+        `INSERT INTO refunds (id, payment_id, business_id, amount, method, status) VALUES ($1,$2,$3,$4,$5,$6)`,
+        [
+          r.id,
+          r.paymentId,
+          r.rid ?? R5,
+          r.amount,
+          r.method,
+          r.status ?? 'completed',
+        ],
+      );
+    const upi = `pay-o${n - 2}`;
+    const card = `pay-o${n}`;
+    await refund({ id: 'rf-1', paymentId: upi, amount: 380, method: 'upi' });
+    await refund({ id: 'rf-2', paymentId: card, amount: 40, method: 'cash' });
+    // Not money out: a pending gateway refund, a refund to store credit,
+    // and a row of another tenant naming the same payment.
+    await refund({
+      id: 'rf-3',
+      paymentId: card,
+      amount: 10,
+      method: 'original',
+      status: 'pending',
+    });
+    await refund({
+      id: 'rf-4',
+      paymentId: card,
+      amount: 5,
+      method: 'store_credit',
+    });
+    await refund({
+      id: 'rf-5',
+      paymentId: card,
+      amount: 50,
+      method: 'cash',
+      rid: OTHER,
+    });
+  });
+
+  it('each payment counts net of its money refunds, on the day it was taken', async () => {
+    const s = await paymentShareWindows(client, {
+      businessId: R5,
+      currency: 'INR',
+      timeZone: TZ,
+      method: 'upi',
+      windows: windows(),
+    });
+    expect(s.method.range).toBe(0);
+    expect(s.total.range).toBe(290);
+    expect(s.total.byDay.get('2026-11-03')).toBe(290);
+    expect(sharePct(s.method.range, s.total.range)).toBe(0);
+    expect(Object.fromEntries(s.byMethod)).toEqual({
+      upi: 0,
+      cash: 230,
+      card: 60,
+    });
   });
 });

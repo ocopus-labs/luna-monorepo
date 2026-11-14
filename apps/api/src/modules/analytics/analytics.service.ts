@@ -14,6 +14,7 @@ import {
   compareRange,
   itemSales,
   money,
+  netSalesByHour,
   placedOrdersByHour,
   resolveAnalyticsRange,
   salesByDay,
@@ -21,12 +22,14 @@ import {
   salesFiguresBy,
   type AnalyticsRangeQuery,
   type Comparison,
+  type InstantWindow,
   type SalesFigures,
 } from 'src/lib/reporting';
 import type {
   AnalyticsComparisonDto,
   AnalyticsOverviewResponseDto,
   AnalyticsRangeDto,
+  OverviewHourDto,
   SalesFiguresDto,
   SalesReportResponseDto,
   SalesSummaryResponseDto,
@@ -175,7 +178,6 @@ export class AnalyticsService {
       previous,
       spark,
       hours,
-      previousHours,
       items,
       cats,
       paymentSummary,
@@ -196,22 +198,7 @@ export class AnalyticsService {
           to: sparkRange.to,
         }),
       ),
-      run(() =>
-        placedOrdersByHour(this.prisma, {
-          businessId,
-          currency: ctx.currency,
-          timeZone: ctx.timeZone,
-          window: range,
-        }),
-      ),
-      run(() =>
-        placedOrdersByHour(this.prisma, {
-          businessId,
-          currency: ctx.currency,
-          timeZone: ctx.timeZone,
-          window: cmp.ghost,
-        }),
-      ),
+      this.hourSeries(run, businessId, ctx, range, cmp.ghost),
       run(() =>
         itemSales(this.prisma, {
           businessId,
@@ -328,8 +315,9 @@ export class AnalyticsService {
             paidBy.total.previous,
           ),
         },
-        methods: Object.entries(summary.byMethod ?? {})
-          .map(([method, b]) => ({ method, amount: b.gross }))
+        // CQ-5 (A-16): what each method still holds, net of its refunds.
+        methods: [...paidBy.byMethod]
+          .map(([method, amount]) => ({ method, amount }))
           .filter((x) => x.amount > 0)
           .sort(
             (a, b) => b.amount - a.amount || a.method.localeCompare(b.method),
@@ -350,13 +338,7 @@ export class AnalyticsService {
           paidBy.total.byDay.get(d.date) ?? 0,
         ),
       })),
-      hours: hours.map((h, i) => ({
-        hour: h.hour,
-        orders: h.orders,
-        value: h.value,
-        previousOrders: previousHours[i]?.orders ?? 0,
-        previousValue: previousHours[i]?.value ?? 0,
-      })),
+      hours,
       topItems: {
         items: items.items.map((i) => ({
           key: i.key,
@@ -386,6 +368,53 @@ export class AnalyticsService {
           }
         : null,
     };
+  }
+
+  /**
+   * The overview's hour series. `orders` are orders placed in the hour (M19,
+   * "when are we busy"); `value` is NET SALES in the hour by the headline's
+   * own rule (`netSalesByHour`, CQ-5 / RE-8): the chart sits under "Net
+   * sales", so its hours add up to it and never include an unpaid or
+   * waiting order. Each read goes through the caller's fan-out cap.
+   */
+  private async hourSeries(
+    run: <T>(task: () => Promise<T>) => Promise<T>,
+    businessId: string,
+    ctx: AnalyticsContext,
+    range: InstantWindow,
+    ghost: InstantWindow,
+  ): Promise<OverviewHourDto[]> {
+    const placed = (window: InstantWindow) =>
+      run(() =>
+        placedOrdersByHour(this.prisma, {
+          businessId,
+          currency: ctx.currency,
+          timeZone: ctx.timeZone,
+          window,
+        }),
+      );
+    const net = (window: InstantWindow) =>
+      run(() =>
+        netSalesByHour(this.prisma, {
+          scope: businessId,
+          currency: ctx.currency,
+          timeZone: ctx.timeZone,
+          window,
+        }),
+      );
+    const [orders, previousOrders, value, previousValue] = await Promise.all([
+      placed(range),
+      placed(ghost),
+      net(range),
+      net(ghost),
+    ]);
+    return orders.map((h, i) => ({
+      hour: h.hour,
+      orders: h.orders,
+      value: value[i] ?? 0,
+      previousOrders: previousOrders[i]?.orders ?? 0,
+      previousValue: previousValue[i] ?? 0,
+    }));
   }
 
   /** M21: the expenses summary's approved and paid totals (Finance's figure). */
