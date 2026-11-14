@@ -15296,7 +15296,7 @@
   "orders_age_hours": "{h} ता {min} मि",
   "orders_age_minutes": "{min} मि",
   "orders_age_waiting": "{age} पासून वाट",
-  "orders_alert_body": "QR आणि ऑनलाइन ऑर्डर मॅनेजरने स्वीकारल्यावर किचनला पोहोचतात.",
+  "orders_alert_body": "QR ऑर्डर स्टाफने स्वीकारल्यावर किचनला पोहोचतात. ऑनलाइन ऑर्डरसाठी मॅनेजर लागतो.",
   "orders_alert_new_many": "{count} नव्या ऑर्डर वाट पाहत आहेत",
   "orders_alert_new_one": "नवी ऑर्डर मंजुरीची वाट पाहत आहे",
   "orders_alert_waiting_many": "{count} ऑर्डर मंजुरीची वाट पाहत आहेत",

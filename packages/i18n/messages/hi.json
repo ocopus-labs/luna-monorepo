@@ -15296,7 +15296,7 @@
   "orders_age_hours": "{h} घं {min} मि",
   "orders_age_minutes": "{min} मि",
   "orders_age_waiting": "{age} से इंतज़ार",
-  "orders_alert_body": "QR और ऑनलाइन ऑर्डर मैनेजर के स्वीकार करने के बाद किचन पहुँचते हैं।",
+  "orders_alert_body": "QR ऑर्डर स्टाफ़ के स्वीकार करने पर किचन पहुँचते हैं। ऑनलाइन ऑर्डर के लिए मैनेजर चाहिए।",
   "orders_alert_new_many": "{count} नए ऑर्डर इंतज़ार में",
   "orders_alert_new_one": "नया ऑर्डर मंज़ूरी का इंतज़ार कर रहा है",
   "orders_alert_waiting_many": "{count} ऑर्डर मंज़ूरी का इंतज़ार कर रहे हैं",

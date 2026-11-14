@@ -15296,7 +15296,7 @@
   "orders_age_hours": "{h} h {min} min",
   "orders_age_minutes": "{min} min",
   "orders_age_waiting": "{age} waiting",
-  "orders_alert_body": "QR and online orders reach the kitchen once a manager accepts them.",
+  "orders_alert_body": "QR orders reach the kitchen once staff accept them. Online orders need a manager.",
   "orders_alert_new_many": "{count} new orders waiting",
   "orders_alert_new_one": "New order waiting for approval",
   "orders_alert_waiting_many": "{count} orders waiting for approval",

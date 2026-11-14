@@ -86,6 +86,10 @@ test('a till opened with a QR order waiting says so, and keeps an "N waiting" li
   await expect(toasts(page).filter({ hasText: 'An order is waiting for approval' })).toBeVisible({
     timeout: 20_000,
   });
+  // Who accepts: staff for a table QR order, a manager for an online one.
+  await expect(toasts(page).first()).toContainText(
+    'QR orders reach the kitchen once staff accept them. Online orders need a manager.',
+  );
   await expect(chip(page)).toHaveText(/1 waiting/);
   await expect(chip(page)).toHaveAttribute(
     'href',
