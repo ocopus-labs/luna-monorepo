@@ -611,7 +611,7 @@
   "auth_layout_headline": "From the first order to the last bill of the night.",
   "auth_layout_home": "{app} home",
   "auth_layout_lead": "Take orders at the counter or the table, send them to the kitchen and settle the bill in rupees, with CGST and SGST worked out on every line.",
-  "auth_layout_lead_retail": "Bill at the counter or the table, scan tags or send orders to the kitchen, and settle in rupees, with CGST and SGST worked out on every line.",
+  "auth_layout_lead_retail": "Bill at the counter or the table, scan a barcode or send orders to the kitchen, and settle in rupees, with CGST and SGST worked out on every line.",
   "auth_login_lead": "Use the email you registered with.",
   "auth_login_lead_google": "Use the email you registered with, or continue with Google.",
   "auth_login_lead_shared": "Sign in with your own account. This device opens {business}.",
@@ -5009,7 +5009,7 @@
   "dash_outlets_noun": "your other outlets",
   "dash_outlets_sales_hidden": "sales not shown for your role",
   "dash_outlets_search": "Search outlets",
-  "dash_outlets_see_all": "See all {count} outlets",
+  "dash_outlets_see_all": "See the other {count} outlets",
   "dash_outlets_title": "Your other outlets today",
   "dash_outlets_total": "All outlets, including this one: {amount} net sales",
   "dash_owner_alerts": "Alerts",
@@ -16563,7 +16563,21 @@
   "pay_split_items_part": "Items",
   "pay_split_left_of": "{left} of {quantity} left · {each} each",
   "pay_split_line_paid": "Paid",
-  "pay_split_paid_so_far": "{count} shares paid so far",
+  "pay_split_paid_so_far": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} share paid so far",
+        "countPlural=other": "{count} shares paid so far"
+      }
+    }
+  ],
   "pay_split_parts": "parts",
   "pay_split_pick_items": "Choose what this guest is paying for.",
   "pay_split_print": "Print",
@@ -16741,6 +16755,7 @@
   "pos_discount_approved": "Discount approved by {name}",
   "pos_discount_approved_here": "Discount approved by {name} on this till",
   "pos_discount_ask_manager": "Ask a manager to apply it from the order page.",
+  "pos_discount_before_gst": "Taken off before GST.",
   "pos_discount_before_tax": "Taken off before service charge and GST.",
   "pos_discount_common": "Common percentages",
   "pos_discount_coupon_locked": "Remove the coupon first. {code} is on the bill, and a coupon and a manual discount can't be combined.",
@@ -17253,7 +17268,22 @@
   "pos_offline_waiting": "Offline. Sending and payments wait for the connection.",
   "pos_on_account_order": "On account · order {number}",
   "pos_open_drawer": "Open drawer",
-  "pos_open_empty_body": "Orders sent to the kitchen and not yet paid show here.",
+  "pos_open_empty_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Orders sent to the kitchen and not yet paid show here.",
+        "vertical=services": "Sales not yet paid show here.",
+        "vertical=retail": "Sales not yet paid show here.",
+        "vertical=*": "Orders not yet paid show here."
+      }
+    }
+  ],
   "pos_open_empty_title": "No open orders",
   "pos_open_load_failed": "Couldn't load open orders",
   "pos_open_loading": "Loading open orders…",
@@ -21022,19 +21052,25 @@
   "shell_role_accountant": "Accountant",
   "shell_role_franchise_owner": "Franchise Owner",
   "shell_role_manager": "Manager",
-  "shell_role_owner_of": [
+  "shell_role_owner_by_type": [
     {
       "declarations": [
-        "input vertical"
+        "input businessType"
       ],
       "selectors": [
-        "vertical"
+        "businessType"
       ],
       "match": {
-        "vertical=restaurant": "Restaurant Owner",
-        "vertical=services": "Business Owner",
-        "vertical=retail": "Store Owner",
-        "vertical=*": "Business Owner"
+        "businessType=restaurant": "Restaurant Owner",
+        "businessType=cafe": "Café Owner",
+        "businessType=bar": "Bar Owner",
+        "businessType=food_truck": "Food Truck Owner",
+        "businessType=salon": "Salon Owner",
+        "businessType=spa": "Spa Owner",
+        "businessType=clinic": "Clinic Owner",
+        "businessType=gym": "Gym Owner",
+        "businessType=retail": "Store Owner",
+        "businessType=*": "Owner"
       }
     }
   ],

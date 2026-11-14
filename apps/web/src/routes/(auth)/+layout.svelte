@@ -16,12 +16,14 @@
   // RX-41: the lead names tag scanning while retail is offered (kill switch off hides it).
   const retailOffered = publicEnv().PUBLIC_LAUNCH_RETAIL !== 'off';
 
-  // A real-looking dine-in bill: what the product produces, with GST split
-  // the way an Indian bill shows it. Illustration only (aria-hidden).
+  // A real-looking counter bill: what the product produces, with GST split
+  // the way an Indian bill shows it. Illustration only (aria-hidden). Neutral
+  // on purpose (CQ-17a, V-28): before sign-in the business type is unknown,
+  // so no dishes, tables or guests, nothing a shop or a salon would not print.
   const lines = [
-    { name: 'Masala dosa', qty: 2, amount: 240 },
-    { name: 'Paneer tikka', qty: 1, amount: 280 },
-    { name: 'Filter coffee', qty: 2, amount: 120 },
+    { name: 'Assam tea, 250 g', qty: 2, amount: 240 },
+    { name: 'Wild honey, 500 g', qty: 1, amount: 280 },
+    { name: 'Jute gift bag', qty: 2, amount: 120 },
   ];
   const subtotal = lines.reduce((sum, l) => sum + l.amount, 0);
   const halfGst = subtotal * 0.025;
@@ -86,10 +88,10 @@
       ></div>
       <div class="relative rounded-2xl bg-accent-panel-raised p-6 text-foreground shadow-lg">
         <div class="flex items-baseline justify-between">
-          <p class="text-sm font-semibold text-foreground">Table 7</p>
+          <p class="text-sm font-semibold text-foreground">Counter 1</p>
           <p class="text-xs text-muted-foreground tabular-nums">Bill 0142 · 21:14</p>
         </div>
-        <p class="mt-0.5 text-xs text-muted-foreground">Dine-in · 3 guests</p>
+        <p class="mt-0.5 text-xs text-muted-foreground">Walk-in · 5 items</p>
         <div class="my-4 border-t border-dashed"></div>
         <ul class="flex flex-col gap-2.5 text-sm">
           {#each lines as line (line.name)}

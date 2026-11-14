@@ -29,6 +29,8 @@
      * blazer"): no reason field, and it comes off before the bill's discount.
      */
     lineName?: string | null;
+    /** CQ-17a: the bill carries a service charge, so the note names it (`quoteHasServiceCharge`). */
+    serviceCharge?: boolean;
     onApply: (discount: CartDiscount | null) => void;
     onOpenChange: (open: boolean) => void;
   }
@@ -41,6 +43,7 @@
     canAskManager,
     lockedByCoupon = null,
     lineName = null,
+    serviceCharge = false,
     onApply,
     onOpenChange,
   }: Props = $props();
@@ -89,7 +92,9 @@
       <Dialog.Description
         >{lineName != null
           ? m.pos_line_discount_before_bill()
-          : m.pos_discount_before_tax()}</Dialog.Description
+          : serviceCharge
+            ? m.pos_discount_before_tax()
+            : m.pos_discount_before_gst()}</Dialog.Description
       >
     </Dialog.Header>
     {#if lockedByCoupon}

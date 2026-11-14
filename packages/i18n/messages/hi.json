@@ -611,7 +611,7 @@
   "auth_layout_headline": "पहले ऑर्डर से रात के आख़िरी बिल तक।",
   "auth_layout_home": "{app} होम",
   "auth_layout_lead": "काउंटर या टेबल पर ऑर्डर लें, उन्हें किचन भेजें और रुपयों में बिल चुकाएँ, हर लाइन पर CGST और SGST अपने आप जुड़ता है।",
-  "auth_layout_lead_retail": "काउंटर या टेबल पर बिल बनाएँ, टैग स्कैन करें या ऑर्डर किचन भेजें, और रुपयों में बिल चुकाएँ, हर लाइन पर CGST और SGST अपने आप जुड़ता है।",
+  "auth_layout_lead_retail": "काउंटर या टेबल पर बिल बनाएँ, बारकोड स्कैन करें या ऑर्डर किचन भेजें, और रुपयों में बिल चुकाएँ, हर लाइन पर CGST और SGST अपने आप जुड़ता है।",
   "auth_login_lead": "जिस ईमेल से रजिस्टर किया था वही डालें।",
   "auth_login_lead_google": "जिस ईमेल से रजिस्टर किया था वही डालें, या Google से आगे बढ़ें।",
   "auth_login_lead_shared": "अपने अकाउंट से साइन इन करें। यह डिवाइस {business} खोलता है।",
@@ -5009,7 +5009,7 @@
   "dash_outlets_noun": "आपके दूसरे आउटलेट",
   "dash_outlets_sales_hidden": "आपके रोल के लिए बिक्री नहीं दिखाई जाती",
   "dash_outlets_search": "आउटलेट खोजें",
-  "dash_outlets_see_all": "सभी {count} आउटलेट देखें",
+  "dash_outlets_see_all": "बाकी {count} आउटलेट देखें",
   "dash_outlets_title": "आज आपके दूसरे आउटलेट",
   "dash_outlets_total": "सभी आउटलेट, इसे मिलाकर: {amount} नेट बिक्री",
   "dash_owner_alerts": "अलर्ट",
@@ -16563,7 +16563,21 @@
   "pay_split_items_part": "आइटम",
   "pay_split_left_of": "{quantity} में से {left} बाकी · {each} प्रति",
   "pay_split_line_paid": "भर दिया",
-  "pay_split_paid_so_far": "अब तक {count} हिस्से भरे गए",
+  "pay_split_paid_so_far": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "अब तक {count} हिस्सा भरा गया",
+        "countPlural=other": "अब तक {count} हिस्से भरे गए"
+      }
+    }
+  ],
   "pay_split_parts": "हिस्से",
   "pay_split_pick_items": "यह मेहमान किन चीज़ों का पैसा दे रहा है, चुनें।",
   "pay_split_print": "प्रिंट",
@@ -16741,6 +16755,7 @@
   "pos_discount_approved": "{name} ने डिस्काउंट मंज़ूर किया",
   "pos_discount_approved_here": "{name} ने इस काउंटर पर डिस्काउंट मंज़ूर किया",
   "pos_discount_ask_manager": "मैनेजर से ऑर्डर पेज से लगवाएँ।",
+  "pos_discount_before_gst": "GST से पहले घटता है।",
   "pos_discount_before_tax": "सर्विस चार्ज और GST से पहले घटता है।",
   "pos_discount_common": "आम प्रतिशत",
   "pos_discount_coupon_locked": "पहले कूपन हटाएँ। बिल पर {code} लगा है, और कूपन के साथ अलग डिस्काउंट नहीं लग सकता।",
@@ -17253,7 +17268,22 @@
   "pos_offline_waiting": "ऑफ़लाइन। भेजना और भुगतान इंटरनेट आने पर होंगे।",
   "pos_on_account_order": "खाते में · ऑर्डर {number}",
   "pos_open_drawer": "ड्रॉअर खोलें",
-  "pos_open_empty_body": "किचन भेजे गए और अभी बिना भुगतान वाले ऑर्डर यहाँ दिखते हैं।",
+  "pos_open_empty_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "किचन भेजे गए और अभी बिना भुगतान वाले ऑर्डर यहाँ दिखते हैं।",
+        "vertical=services": "अभी बिना भुगतान वाली बिक्री यहाँ दिखती है।",
+        "vertical=retail": "अभी बिना भुगतान वाली बिक्री यहाँ दिखती है।",
+        "vertical=*": "अभी बिना भुगतान वाले ऑर्डर यहाँ दिखते हैं।"
+      }
+    }
+  ],
   "pos_open_empty_title": "कोई खुला ऑर्डर नहीं",
   "pos_open_load_failed": "खुले ऑर्डर लोड नहीं हो सके",
   "pos_open_loading": "खुले ऑर्डर लोड हो रहे हैं…",
@@ -20980,19 +21010,25 @@
   "shell_role_accountant": "अकाउंटेंट",
   "shell_role_franchise_owner": "फ्रैंचाइज़ी मालिक",
   "shell_role_manager": "मैनेजर",
-  "shell_role_owner_of": [
+  "shell_role_owner_by_type": [
     {
       "declarations": [
-        "input vertical"
+        "input businessType"
       ],
       "selectors": [
-        "vertical"
+        "businessType"
       ],
       "match": {
-        "vertical=restaurant": "रेस्टोरेंट मालिक",
-        "vertical=services": "बिज़नेस मालिक",
-        "vertical=retail": "स्टोर मालिक",
-        "vertical=*": "बिज़नेस मालिक"
+        "businessType=restaurant": "रेस्टोरेंट मालिक",
+        "businessType=cafe": "कैफ़े मालिक",
+        "businessType=bar": "बार मालिक",
+        "businessType=food_truck": "फ़ूड ट्रक मालिक",
+        "businessType=salon": "सैलून मालिक",
+        "businessType=spa": "स्पा मालिक",
+        "businessType=clinic": "क्लिनिक मालिक",
+        "businessType=gym": "जिम मालिक",
+        "businessType=retail": "स्टोर मालिक",
+        "businessType=*": "मालिक"
       }
     }
   ],

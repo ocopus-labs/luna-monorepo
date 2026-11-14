@@ -13,7 +13,7 @@
     <div class="max-w-sm">
       <Field.Root required>
         <Field.Label>Business email</Field.Label>
-        <Input type="email" placeholder="you@restaurant.in" autocomplete="email" />
+        <Input type="email" placeholder="you@yourbusiness.in" autocomplete="email" />
         <Field.Description>Receipts and invoices go here.</Field.Description>
       </Field.Root>
     </div>

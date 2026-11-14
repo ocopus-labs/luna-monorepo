@@ -19,6 +19,8 @@
     coupons: readonly ApplicableCoupon[] | null;
     couponsLoading: boolean;
     couponsFailed: boolean;
+    /** CQ-17a: the bill carries a service charge, so the note names it (`quoteHasServiceCharge`). */
+    serviceCharge?: boolean;
     /** Re-quote with this code: `null` when the server took it, else the words for why not. */
     onApply: (code: string, coupon: ApplicableCoupon | null) => Promise<string | null>;
     onRemove: () => void;
@@ -33,6 +35,7 @@
     coupons,
     couponsLoading,
     couponsFailed,
+    serviceCharge = false,
     onApply,
     onRemove,
     onOpenChange,
@@ -91,7 +94,11 @@
   <Sheet.Content side="right" class="w-[min(26rem,100%-2rem)]">
     <Sheet.Header class="pr-12">
       <Sheet.Title>{m.pos_coupon_title()}</Sheet.Title>
-      <Sheet.Description>{m.pos_discount_before_tax()}</Sheet.Description>
+      <Sheet.Description
+        >{serviceCharge
+          ? m.pos_discount_before_tax()
+          : m.pos_discount_before_gst()}</Sheet.Description
+      >
     </Sheet.Header>
 
     {#if lockedByDiscount}

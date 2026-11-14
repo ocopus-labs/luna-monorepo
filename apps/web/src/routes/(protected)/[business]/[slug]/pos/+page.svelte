@@ -97,7 +97,7 @@
       nav={data.outcome === 'ok' && data.nav ? data.nav : { groups: [], bottom: [] }}
       user={data.user}
       roleLabel={data.outcome === 'ok'
-        ? roleName(data.context?.role, data.roleLabel ?? '', businessVertical())
+        ? roleName(data.context?.role, data.roleLabel ?? '', data.context?.business.type)
         : ''}
       clock={data.outcome === 'ok' ? (data.clock ?? null) : null}
       onSent={sent}

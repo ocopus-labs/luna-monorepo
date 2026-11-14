@@ -150,7 +150,7 @@
   import KotTicket from './KotTicket.svelte';
   import MenuArea, { type MenuLayout } from './MenuArea.svelte';
   import ModifierPanel from './ModifierPanel.svelte';
-  import { money, type QuoteView } from './money';
+  import { money, quoteHasServiceCharge, type QuoteView } from './money';
   import OpenOrdersPanel from './OpenOrdersPanel.svelte';
   import HeldSalesPanel from './HeldSalesPanel.svelte';
   import OnlineAppDialog from './OnlineAppDialog.svelte';
@@ -3417,6 +3417,7 @@
       error={openOrdersQuery.isError ? openOrdersQuery.error : null}
       {now}
       tenant={page.tenant}
+      orderTypes={access.orderTypes}
       canAddRound={access.addRounds && !readOnly}
       canPrintKot={access.printKot && !readOnly}
       canPay={!readOnly}
@@ -3994,6 +3995,7 @@
   staffCap={access.staffDiscountCap}
   canAskManager={access.managerApproval}
   lockedByCoupon={register.cart.couponCode ?? null}
+  serviceCharge={quoteHasServiceCharge(quote)}
   onApply={(d) => register.setDiscount(d)}
   onOpenChange={(o) => (discountOpen = o)}
 />
@@ -4017,6 +4019,7 @@
     coupons={couponsQuery.data ?? null}
     couponsLoading={couponsQuery.isFetching}
     couponsFailed={couponsQuery.isError}
+    serviceCharge={quoteHasServiceCharge(quote)}
     onApply={applyCoupon}
     onRemove={() => register.setCoupon(null)}
     onOpenChange={(o) => (couponOpen = o)}

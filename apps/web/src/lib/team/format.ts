@@ -5,9 +5,21 @@ import {
   formatDateKey,
   formatDuration,
 } from '@ocopus/client-core';
-import { TEAM_STATUS_META, USER_ROLES } from '@ocopus/domain/browser';
+import { TEAM_STATUS_META, USER_ROLES, isOwnerRole } from '@ocopus/domain/browser';
 import type { BadgeTone } from '@ocopus/ui';
 import { m } from '@ocopus/i18n/messages';
+
+/**
+ * "Custom access" beside a member or invite with a hand-picked permission
+ * list. Never for an owner: an owner has every permission whatever the row
+ * stores, and "Custom access" read as "did I lose access?" (CQ-17a, A-19).
+ */
+export function hasCustomAccess(row: {
+  readonly role: string;
+  readonly permissions?: readonly string[] | null;
+}): boolean {
+  return !isOwnerRole(row.role) && (row.permissions?.length ?? 0) > 0;
+}
 
 /** Role display names in the team's words (team-brief §12). Raw keys never show. */
 const ROLE_LABELS: Record<string, () => string> = {
