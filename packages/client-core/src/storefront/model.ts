@@ -497,7 +497,17 @@ export function checkoutPaymentOptions(
   if (config.gateways.dodo.enabled && isCheckoutMethodAccepted(accepted, 'dodo')) {
     opts.push({ value: 'dodo', label: 'Pay with card', description: 'Secure hosted checkout' });
   }
+  opts.push(...inPersonOptions(accepted, isDelivery));
+  return opts;
+}
+
+/**
+ * Cash and (CQ-15) UPI to the business's own QR, paid when the order is
+ * collected or to the rider; staff show the QR for the exact amount.
+ */
+function inPersonOptions(accepted: readonly string[], isDelivery: boolean): CheckoutPaymentOption[] {
   const upi = accepted.includes('upi');
+  const opts: CheckoutPaymentOption[] = [];
   if (accepted.includes('cash')) {
     opts.push({
       value: 'cash',
@@ -505,13 +515,11 @@ export function checkoutPaymentOptions(
       description: upi ? 'Cash to the restaurant' : 'Cash or UPI to the restaurant',
     });
   }
-  // CQ-15: UPI to the business's own QR, paid when the order is collected
-  // (or to the rider); staff show the QR for the exact amount.
   if (upi) {
     opts.push({
       value: 'upi',
       label: isDelivery ? 'UPI on delivery' : 'UPI at pickup',
-      description: "Scan the restaurant’s UPI QR when you pay",
+      description: 'Scan the restaurant’s UPI QR when you pay',
     });
   }
   return opts;
