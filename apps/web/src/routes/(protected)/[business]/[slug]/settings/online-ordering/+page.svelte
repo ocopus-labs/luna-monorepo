@@ -350,7 +350,7 @@
             <SettingRow
               label={onlineMethodLabel(method)}
               description={METHOD_HINT[method]()}
-              disabled={ro || blocked}
+              disabled={ro}
             >
               {#snippet control()}
                 <span class="flex size-10 items-center justify-center">

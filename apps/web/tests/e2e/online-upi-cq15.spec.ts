@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { owner, seedMenu, type Owner } from './catalog-fixtures';
-import { expectNoA11yViolations, passConsent, signIn } from './support';
+import { API_URL, BASE_URL, PASSWORD, expectNoA11yViolations } from './support';
 
 /**
  * CQ-15 (cafe A-5): a store with no payment gateway opens without unticking
@@ -16,6 +16,26 @@ let orderId = '';
 
 const biz = () => `/api/v1/business/${host.business.id}`;
 
+/**
+ * Signed in through the API, the session cookie handed to the browser: the
+ * test is about the pages after sign-in, and a loaded machine can let a
+ * click on the sign-in form land before it hydrates.
+ */
+async function asHost(page: Page): Promise<void> {
+  const res = await fetch(`${API_URL}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: BASE_URL },
+    body: JSON.stringify({ email: host.email, password: PASSWORD }),
+  });
+  expect(res.ok).toBe(true);
+  const cookies = res.headers.getSetCookie().map((c) => {
+    const [pair] = c.split(';');
+    const i = pair!.indexOf('=');
+    return { name: pair!.slice(0, i), value: pair!.slice(i + 1), url: BASE_URL };
+  });
+  await page.context().addCookies(cookies);
+}
+
 test.beforeAll(async () => {
   host = await owner(`cq15-${Date.now()}`, 'Bean There');
   await seedMenu(host);
@@ -29,8 +49,7 @@ test.beforeAll(async () => {
 });
 
 test('settings: no gateway, the store opens with cash and UPI on pickup (axe clean)', async ({ page }) => {
-  await signIn(page, host.email);
-  await passConsent(page);
+  await asHost(page);
   await page.goto(`${host.business.base}/settings/online-ordering`);
   await page.waitForLoadState('networkidle');
 
@@ -87,8 +106,7 @@ test('guest picks UPI at pickup; the till shows UPI expected and settles on the 
 
   await host.call('PATCH', `${biz()}/orders/${orderId}/status`, { status: 'active' });
 
-  await signIn(page, host.email);
-  await passConsent(page);
+  await asHost(page);
   await page.goto(`${host.business.base}/orders/${orderId}`);
   await page.waitForLoadState('networkidle');
   await expect(page.getByText('UPI expected')).toBeVisible();
