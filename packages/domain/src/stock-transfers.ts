@@ -395,8 +395,13 @@ export function transferReadiness(
     sku: l.sku,
     state: lineState(l, byId.get(placed.get(l.lineId) ?? ''), destination.autoLinked),
   }));
-  const unready = out.filter((l) => !landsThere(l.state));
+  const unready = unreadyOf(out);
   return { ready: unready.length === 0, lines: out, unready };
+}
+
+/** The lines that would be refused on receive as things stand. */
+function unreadyOf(lines: readonly TransferLineReadiness[]): TransferLineReadiness[] {
+  return lines.filter((l) => !landsThere(l.state));
 }
 
 /** The line has somewhere to land: an item there, or one RX-39 makes on receive. */
