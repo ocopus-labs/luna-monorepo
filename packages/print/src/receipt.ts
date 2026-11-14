@@ -2,6 +2,7 @@ import {
   DocumentBuilder,
   columnsFor,
   encodeEscPos,
+  printableText,
   type PaperWidth,
   type PrintDocument,
   type PrintProfile,
@@ -76,6 +77,12 @@ export interface ReceiptData {
      */
     hsn?: string;
     taxRate?: number;
+    /**
+     * CQ-6A: why the line has that rate, when a price slab set it
+     * ("price above ₹2,500"; `@ocopus/domain` `taxRuleInvoiceNote`), printed
+     * beside the rate. The rupee prints as `Rs.` on text printers.
+     */
+    taxRateNote?: string;
   }>;
   subtotal: number;
   /** Service charge, delivery fee: after the subtotal, before the tax lines. */
@@ -213,6 +220,25 @@ function loyaltySection(doc: DocumentBuilder, data: ReceiptData): void {
   doc.pair('Points balance', points(l.pointsBalance));
 }
 
+/**
+ * QA-F1 HSN | rate under a line; CQ-6A: with the slab reason after the rate
+ * ("GST 18% (price above Rs.2,500)"), on its own line when both don't fit.
+ */
+function taxRateLines(
+  doc: DocumentBuilder,
+  taxLine: string,
+  note: string | undefined,
+  cols: number,
+): void {
+  if (!note) {
+    doc.line(taxLine);
+    return;
+  }
+  const joined = `${taxLine} (${note})`;
+  if (printableText(joined).length <= cols) doc.line(joined);
+  else doc.line(taxLine).line(`   (${note})`);
+}
+
 export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}): PrintDocument {
   const cols = columnsFor(options.paperWidth);
   const fmt = options.formatTimestamp ?? defaultTimestamp;
@@ -269,7 +295,7 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
       item.hsn ? `HSN ${item.hsn}` : null,
       item.taxRate !== undefined ? `GST ${percent(item.taxRate)}` : null,
     ].filter(Boolean);
-    if (taxLine.length) doc.line(`   ${taxLine.join(' | ')}`);
+    if (taxLine.length) taxRateLines(doc, `   ${taxLine.join(' | ')}`, item.taxRateNote, cols);
   }
   doc.rule();
 

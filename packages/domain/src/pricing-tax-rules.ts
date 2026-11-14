@@ -241,3 +241,150 @@ export function evaluateTaxRules(
   }
   return { rate: line.configuredRate };
 }
+
+/**
+ * CQ-6A: a price slab, as the people who meet it read it ("5% up to ₹2,500
+ * a piece, 18% above"): the pair of rules of one set that share a match and
+ * split it at one per-unit taxable value.
+ */
+export interface TaxPriceSlab {
+  /** The per-unit taxable value the slab turns on (₹2,500). */
+  threshold: number;
+  /** Percent at or below the threshold. */
+  lowRate: number;
+  /** Percent above it. */
+  highRate: number;
+  /** The rule set's currency symbol (`₹`), for the words. */
+  currencySymbol: string;
+}
+
+/** CQ-6A: which side of its slab a recorded rule (`taxBreakdown.items[].taxRule`) charged. */
+export interface TaxRuleExplanation {
+  ruleId: string;
+  /** `lte` = at or below the threshold (the low rate), `gt` = above it. */
+  side: 'lte' | 'gt';
+  /** The rate the rule set. */
+  rate: number;
+  slab: TaxPriceSlab;
+}
+
+const CURRENCY_SYMBOL: Partial<Record<TaxRegime, string>> = { gst_india: '₹' };
+
+const sameMatch = (a: TaxRuleMatch, b: TaxRuleMatch) =>
+  a.hsnPrefix === b.hsnPrefix &&
+  a.taxCategory === b.taxCategory &&
+  (a.excludeHsnPrefixes ?? []).join() === (b.excludeHsnPrefixes ?? []).join();
+
+/** The slab a rule is one side of, or null (a rule with no price condition). */
+function slabOf(set: TaxRuleSet, rule: TaxRule): TaxPriceSlab | null {
+  const cond = rule.perUnitTaxable;
+  const threshold = cond?.lte ?? cond?.gt;
+  if (threshold === undefined) return null;
+  const isLow = cond?.lte !== undefined;
+  const other = set.rules.find(
+    (r) =>
+      r !== rule &&
+      sameMatch(r.match, rule.match) &&
+      r.effectiveFrom === rule.effectiveFrom &&
+      (isLow ? r.perUnitTaxable?.gt : r.perUnitTaxable?.lte) === threshold,
+  );
+  if (!other) return null;
+  const [low, high] = isLow ? [rule, other] : [other, rule];
+  return {
+    threshold,
+    lowRate: low.rate,
+    highRate: high.rate,
+    currencySymbol: CURRENCY_SYMBOL[set.regime] ?? '',
+  };
+}
+
+/**
+ * CQ-6A: what a recorded rule id means, for the product page, the till and
+ * the invoice line. Looks in `set` when given, else in every known version
+ * (newest first): ids are stable across versions. Null for an unknown id or
+ * a rule that isn't one side of a price slab. Never changes a rate.
+ */
+export function explainTaxRule(
+  ruleId: string | null | undefined,
+  set?: TaxRuleSet | null,
+): TaxRuleExplanation | null {
+  if (!ruleId) return null;
+  const sets = set ? [set] : Object.values(TAX_RULE_SETS).flatMap((v) => [...v].reverse());
+  for (const s of sets) {
+    const rule = s.rules.find((r) => r.id === ruleId);
+    if (!rule) continue;
+    const slab = slabOf(s, rule);
+    if (!slab) return null;
+    return {
+      ruleId,
+      side: rule.perUnitTaxable?.lte !== undefined ? 'lte' : 'gt',
+      rate: rule.rate,
+      slab,
+    };
+  }
+  return null;
+}
+
+/**
+ * CQ-6A: the price slab that rates an item with this HSN / tax category on
+ * `supplyDate`, or null (its configured rate applies whatever the price).
+ */
+export function taxPriceSlabFor(
+  set: TaxRuleSet | null | undefined,
+  line: Pick<TaxRuleLine, 'hsn' | 'taxCategory'>,
+  supplyDate: string,
+): TaxPriceSlab | null {
+  if (!set) return null;
+  const rule = set.rules.find(
+    (r) =>
+      supplyDate >= r.effectiveFrom &&
+      !(r.effectiveTo && supplyDate > r.effectiveTo) &&
+      matchesTaxRule(r, line),
+  );
+  return rule ? slabOf(set, rule) : null;
+}
+
+/**
+ * CQ-6A (PD-11): the tax-inclusive prices a piece where neither slab rate is
+ * self-consistent, `(threshold × (1 + low), threshold × (1 + high)]`: ₹2,625
+ * to ₹2,950 for the apparel slab. `evaluateTaxRulesInclusive` charges the
+ * high rate there by design; the product page warns about it.
+ */
+export function inclusiveSlabBand(slab: TaxPriceSlab): { above: number; upTo: number } {
+  return {
+    above: round2((slab.threshold * (100 + slab.lowRate)) / 100),
+    upTo: round2((slab.threshold * (100 + slab.highRate)) / 100),
+  };
+}
+
+/** CQ-6A: whether a tax-inclusive per-piece price falls in that band. */
+export function inInclusiveSlabBand(inclusivePrice: number, slab: TaxPriceSlab): boolean {
+  const p = round2(Number(inclusivePrice) || 0);
+  const band = inclusiveSlabBand(slab);
+  return p > band.above && p <= band.upTo;
+}
+
+/**
+ * An amount for the slab's words, Indian digit grouping (`2,500`,
+ * `1,25,000`), paise only when there are any. No `Intl` (QuickJS).
+ */
+export function formatSlabAmount(amount: number, currencySymbol = ''): string {
+  const n = round2(Math.abs(Number(amount) || 0));
+  const [whole, frac] = n.toFixed(2).split('.') as [string, string];
+  const last3 = whole.slice(-3);
+  const rest = whole.slice(0, -3);
+  const grouped = rest ? `${rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${last3}` : last3;
+  return `${currencySymbol}${grouped}${frac === '00' ? '' : `.${frac}`}`;
+}
+
+/**
+ * CQ-6A: the invoice line's reason for its rate, English (the bill's body is
+ * English, i18n decision D1): `price above ₹2,500` / `price up to ₹2,500`.
+ * Null when the line wasn't rated by a price slab.
+ */
+export function taxRuleInvoiceNote(ruleId: string | null | undefined): string | null {
+  const e = explainTaxRule(ruleId);
+  if (!e) return null;
+  const amount = formatSlabAmount(e.slab.threshold, e.slab.currencySymbol);
+  return e.side === 'gt' ? `price above ${amount}` : `price up to ${amount}`;
+}

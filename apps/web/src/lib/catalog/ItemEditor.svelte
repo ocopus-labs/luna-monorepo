@@ -21,6 +21,7 @@
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import type { MenuItemDraft } from '@ocopus/validation';
+  import TaxSlabHint from './TaxSlabHint.svelte';
   import {
     Alert,
     Badge,
@@ -92,6 +93,10 @@
     modifierGroups: readonly ModifierGroup[] | null;
     /** The business's default GST rate, when known. */
     defaultTaxRate: number | null;
+    /** CQ-6A: the business's tax regime when tax is on (explains a price slab), else null. */
+    taxRegime?: string | null;
+    /** CQ-6A: prices include GST (MRP), for the slab's inclusive-band warning. */
+    pricesIncludeTax?: boolean;
     /** Fields a previous save didn't keep (shown as an error). */
     dropped?: readonly string[];
     /** The item was created but its recipe save failed (kept on screen, not a toast). */
@@ -127,6 +132,8 @@
     categories,
     modifierGroups,
     defaultTaxRate,
+    taxRegime = null,
+    pricesIncludeTax = false,
     dropped = [],
     recipeUnsaved = null,
     variantsUnsaved = null,
@@ -1024,6 +1031,7 @@
         <p class="text-sm text-muted-foreground" aria-live="polite">
           {m.catalog_in_effect()} <span class="font-medium text-foreground">{rateInEffect}</span>
         </p>
+        <TaxSlabHint hsn={d.taxCode ?? ''} regime={taxRegime} price={d.price} {pricesIncludeTax} />
       </div>
     </SettingsGroup>
 

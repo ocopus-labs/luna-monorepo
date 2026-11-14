@@ -1,5 +1,9 @@
 import type { LunaLocale } from '@ocopus/i18n';
-import { isOnAccountMethod, printedPaymentMethod } from '@ocopus/domain/browser';
+import {
+  isOnAccountMethod,
+  printedPaymentMethod,
+  taxRuleInvoiceNote,
+} from '@ocopus/domain/browser';
 import {
   receiptDocumentTitle,
   receiptDueDate,
@@ -12,6 +16,12 @@ import type { PosKot, PosReceipt } from '../pos/documents';
 import { callNumber } from '../pos/till';
 import { localThanks, printedOrderType, translatedName, withoutLabel } from './labels';
 import type { KotLine } from './routing';
+
+/** CQ-6A: why a slab-rated line has its rate ("price above ₹2,500"), beside the rate. */
+const slabNote = (rule: string | undefined) => {
+  const note = taxRuleInvoiceNote(rule);
+  return note ? { taxRateNote: note } : {};
+};
 
 /**
  * The server's documents as `@ocopus/print` input. Every figure is the
@@ -189,6 +199,7 @@ export function receiptDataFromPosReceipt(
           }),
         ...(taxInvoice && l.hsn && { hsn: l.hsn }),
         ...(taxInvoice && l.taxRate !== undefined && { taxRate: l.taxRate }),
+        ...(taxInvoice && l.taxRate !== undefined && slabNote(l.taxRule)),
       };
     }),
     subtotal: m(r.subtotalMinor),

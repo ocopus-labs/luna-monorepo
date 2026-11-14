@@ -143,6 +143,8 @@ export class OrderQuoteLineDto {
   totalPrice: number;
   /** Tax rate applied to the line, percent. */
   taxRate: number;
+  /** CQ-6A: the rate rule that set `taxRate` (e.g. the apparel slab's `in-apparel-62-gt`); absent = the item's own rate. */
+  taxRule?: string;
   /** RX-20: what the line's own discount takes off `totalPrice` (absent = none). */
   lineDiscountAmount?: number;
   /** RX-21: the scheme that took the most off the line (absent = none). */
@@ -673,6 +675,8 @@ export class OrderReceiptLineDto {
   hsn?: string;
   /** QA-F1 (RCP-1): the GST rate charged on the line (percent), on a tax invoice. */
   taxRate?: number;
+  /** CQ-6A: the rate rule that set `taxRate` (the apparel slab), on a tax invoice; absent = the item's own rate. */
+  taxRule?: string;
 }
 
 /** QA-F1 (RCP-1): one head (CGST, SGST, IGST, cess) at one GST rate. */

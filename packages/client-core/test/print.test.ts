@@ -419,6 +419,35 @@ describe('receipt from the server receipt (never recomputed)', () => {
     expect(share.items[0]?.hsn).toBeUndefined();
   });
 
+  it('CQ-6A: a slab-rated line carries why it has its rate; others and split shares do not', () => {
+    const taxInvoice = {
+      ...receipt,
+      documentKind: 'tax_invoice' as const,
+      lines: receipt.lines.map((l, i) =>
+        i === 0
+          ? { ...l, hsn: '620442', taxRate: 18, taxRule: 'in-apparel-62-gt' }
+          : { ...l, hsn: '6109', taxRate: 5 },
+      ),
+    };
+    const d = receiptDataFromPosReceipt(taxInvoice);
+    expect(d.items[0]).toMatchObject({
+      hsn: '620442',
+      taxRate: 18,
+      taxRateNote: 'price above ₹2,500',
+    });
+    expect(d.items.slice(1).every((i) => i.taxRateNote === undefined)).toBe(true);
+    const low = receiptDataFromPosReceipt({
+      ...taxInvoice,
+      lines: [{ ...taxInvoice.lines[0]!, taxRate: 5, taxRule: 'in-apparel-62-lte' }],
+    });
+    expect(low.items[0]?.taxRateNote).toBe('price up to ₹2,500');
+    const share = receiptDataFromPosReceipt({
+      ...taxInvoice,
+      splitOf: { mode: 'equal', part: 1, parts: 2, billTotalMinor: 32290n },
+    });
+    expect(share.items[0]?.taxRateNote).toBeUndefined();
+  });
+
   it('QA-F1 RCP-2/3: an on-account bill prints "On account" and its due date; return credit by its word', () => {
     const onAccount = {
       ...receipt,

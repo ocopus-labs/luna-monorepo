@@ -8,7 +8,11 @@
     receiptInvoiceDates,
     type PosReceipt,
   } from '@ocopus/client-core';
-  import { isOnAccountMethod, printedPaymentMethod } from '@ocopus/domain/browser';
+  import {
+    isOnAccountMethod,
+    printedPaymentMethod,
+    taxRuleInvoiceNote,
+  } from '@ocopus/domain/browser';
   import { Img } from '@ocopus/ui';
   import { cloudImage } from '$lib/media/image';
   import { ORDER_TYPE_LABELS } from './access';
@@ -41,8 +45,13 @@
   );
   const taxInvoice = $derived(!receipt.splitOf && receipt.documentKind === 'tax_invoice');
   const gstSummary = $derived(taxInvoice ? (receipt.gstSummary ?? []) : []);
-  const taxLine = (hsn: string | undefined, rate: number | undefined) =>
-    [hsn ? `HSN ${hsn}` : null, rate !== undefined ? `GST ${percent(rate)}` : null]
+  // CQ-6A: a slab-rated line says why: "GST 18% (price above ₹2,500)".
+  const rateText = (rate: number, rule: string | undefined) => {
+    const note = taxRuleInvoiceNote(rule);
+    return `GST ${percent(rate)}${note ? ` (${note})` : ''}`;
+  };
+  const taxLine = (hsn: string | undefined, rate: number | undefined, rule?: string) =>
+    [hsn ? `HSN ${hsn}` : null, rate !== undefined ? rateText(rate, rule) : null]
       .filter(Boolean)
       .join(' · ');
   const invoiceDates = $derived(receiptInvoiceDates(receipt, timezone));
@@ -151,7 +160,7 @@
         {#if taxInvoice && (line.hsn || line.taxRate !== undefined)}
           <!-- QA-F1 (RCP-1, CGST Rule 46): HSN/SAC and the GST rate charged. -->
           <span class="text-xs text-muted-foreground tabular-nums" data-receipt-hsn
-            >{taxLine(line.hsn, line.taxRate)}</span
+            >{taxLine(line.hsn, line.taxRate, line.taxRule)}</span
           >
         {/if}
       </li>

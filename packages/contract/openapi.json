@@ -41190,6 +41190,10 @@
             "description": "Tax rate applied to the line, percent.",
             "type": "number"
           },
+          "taxRule": {
+            "description": "CQ-6A: the rate rule that set `taxRate` (e.g. the apparel slab's `in-apparel-62-gt`); absent = the item's own rate.",
+            "type": "string"
+          },
           "totalPrice": {
             "description": "(basePrice + modifierUnitPrice) × quantity.",
             "type": "number"
@@ -41590,6 +41594,10 @@
           "taxRate": {
             "description": "QA-F1 (RCP-1): the GST rate charged on the line (percent), on a tax invoice.",
             "type": "number"
+          },
+          "taxRule": {
+            "description": "CQ-6A: the rate rule that set `taxRate` (the apparel slab), on a tax invoice; absent = the item's own rate.",
+            "type": "string"
           },
           "totalPrice": {
             "type": "number"

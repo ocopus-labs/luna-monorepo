@@ -31,6 +31,8 @@ export interface QuoteLine {
   readonly unitMinor: bigint;
   readonly totalMinor: bigint;
   readonly taxRate: number;
+  /** CQ-6A: the rate rule that set `taxRate` (the apparel slab), or null (the item's own rate). */
+  readonly taxRule: string | null;
   /** RX-20: what the line's own discount takes off `totalMinor` (`0n` = none). */
   readonly lineDiscountMinor: bigint;
   /** RX-21: the scheme on the line (the one that took the most off), or null. */
@@ -109,6 +111,7 @@ export function parseQuote(raw: Schema<'OrderQuoteResponseDto'>): PosQuote {
       unitMinor: m(l.basePrice) + m(l.modifierUnitPrice),
       totalMinor: m(l.totalPrice),
       taxRate: l.taxRate,
+      taxRule: l.taxRule ?? null,
       lineDiscountMinor: m(l.lineDiscountAmount),
       promotion: l.promotionId ? { id: l.promotionId, name: l.promotionName ?? '' } : null,
       promotionMinor: m(l.promotionAmount),
@@ -135,6 +138,8 @@ export interface ReceiptLine {
   readonly hsn?: string;
   /** QA-F1 (RCP-1): the GST rate charged on the line (percent), on a tax invoice. */
   readonly taxRate?: number;
+  /** CQ-6A: the rate rule that set `taxRate` (the apparel slab), on a tax invoice. */
+  readonly taxRule?: string;
 }
 
 /** QA-F1 (RCP-1, CGST Rule 46): the taxable value and each head at one GST rate. */
@@ -371,6 +376,7 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
         : {}),
       ...(l.hsn ? { hsn: l.hsn } : {}),
       ...(l.taxRate !== undefined && l.taxRate !== null ? { taxRate: Number(l.taxRate) } : {}),
+      ...(l.taxRule ? { taxRule: l.taxRule } : {}),
       ...(() => {
         const translations = (l as { translations?: unknown }).translations;
         return translations !== undefined && translations !== null ? { translations } : {};

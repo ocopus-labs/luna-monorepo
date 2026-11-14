@@ -117,6 +117,11 @@ export interface QuoteLine {
   modifierUnitPrice: number;
   totalPrice: number;
   taxRate: number;
+  /**
+   * CQ-6A: the rate rule that set `taxRate` (`in-apparel-62-gt`), so the
+   * till can say why (`explainTaxRule`). Absent = the item's own rate.
+   */
+  taxRule?: string;
   /** RX-20: what the line's own discount takes off `totalPrice`. */
   lineDiscountAmount?: number;
   /** RX-21: the scheme that took the most off the line. */

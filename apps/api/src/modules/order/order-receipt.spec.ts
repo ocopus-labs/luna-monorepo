@@ -1,4 +1,5 @@
-import { priceOrder, type TaxContext } from '@ocopus/domain';
+import { priceOrder, withTaxRules, type TaxContext } from '@ocopus/domain';
+import { thermalLines } from './receipt/thermal-lines';
 import {
   buildOrderReceipt,
   gstRateSummary,
@@ -176,6 +177,51 @@ describe('QA-F1 RCP-1: the GST document on the receipt', () => {
     // The rate lines add up to the bill's tax.
     const tax = r.pricing.gstSummary.reduce((s, g) => s + g.tax, 0);
     expect(tax).toBeCloseTo(r.pricing.taxAmount, 2);
+  });
+
+  it('CQ-6A: a slab-rated line names its rule; the thermal line says why', () => {
+    const slabbed = priceOrder({
+      lines: [
+        {
+          id: 'l1',
+          name: 'Linen Kurta',
+          amount: 1499,
+          taxRate: 5,
+          taxCode: '6211',
+        },
+        {
+          id: 'l2',
+          name: 'Blazer',
+          amount: 3000,
+          taxRate: 5,
+          taxCode: '620331',
+        },
+      ],
+      tax: withTaxRules(INTRA, '2026-10-27T05:39:00Z'),
+    });
+    const o = order({ pricing: slabbed });
+    const r = buildOrderReceipt(o, [pay()], registered());
+    expect(r.lines.map((l) => [l.hsn, l.taxRate, l.taxRule])).toEqual([
+      ['6211', 5, 'in-apparel-62-lte'],
+      ['620331', 18, 'in-apparel-62-gt'],
+    ]);
+    const thermal = thermalLines(o.items as never, r.lines);
+    expect(thermal.map((l) => [l.hsn, l.taxRate, l.taxRateNote])).toEqual([
+      ['6211', 5, 'price up to ₹2,500'],
+      ['620331', 18, 'price above ₹2,500'],
+    ]);
+    // Not a tax invoice: no HSN, rate or reason.
+    const plain = buildOrderReceipt(
+      order({ pricing: slabbed, invoiceNumber: null }),
+      [pay()],
+      registered(),
+    );
+    expect(plain.lines.every((l) => l.taxRule === undefined)).toBe(true);
+    expect(
+      thermalLines(o.items as never, plain.lines).every(
+        (l) => l.taxRateNote === undefined,
+      ),
+    ).toBe(true);
   });
 
   it('a food-service line with no HSN of its own prints SAC 996331', () => {
