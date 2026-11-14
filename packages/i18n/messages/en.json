@@ -9673,6 +9673,9 @@
   "hq_compare_lead2": "Each outlet against its own previous period, read on its own clock.",
   "hq_compare_plans": "Compare plans",
   "hq_compare_title": "Compare outlets",
+  "hq_counting_from_first_day": "Counting {outlet} from {date}, its first full day in the brand.",
+  "hq_counting_from_join_time": "Counting from {date}, {time}, when {outlet} joined the brand.",
+  "hq_counting_year_profit": "This year’s profit counts {outlet} from {date}, its first full day in the brand.",
   "hq_coverage_see_plans": "See plans",
   "hq_cpo_at_warehouse": "{count} still at the warehouse",
   "hq_cpo_col_expected": "Expected",
@@ -9797,6 +9800,9 @@
   "hq_outlets_added": "{name} joined the brand",
   "hq_outlets_col_access": "HQ access",
   "hq_outlets_create": "Create outlet",
+  "hq_outlets_create_continue": "Continue to set up",
+  "hq_outlets_create_warn_body": "It starts on the Free plan unless you choose another while setting it up. HQ counts its figures only once the outlet is on Enterprise.",
+  "hq_outlets_create_warn_title": "A new outlet has its own plan",
   "hq_outlets_empty_owner": "Add a business you own, create a new outlet, or invite an outlet's owner with a join code.",
   "hq_outlets_joined": "joined {date}",
   "hq_outlets_lead": "Every outlet HQ can see, how it is linked and what HQ may do there.",
@@ -9804,7 +9810,22 @@
   "hq_outlets_not_included": "Not in HQ figures",
   "hq_outlets_open_outlet": "Open outlet",
   "hq_outlets_remove": "Remove",
-  "hq_outlets_remove_body": "The outlet keeps working on its own. Brand items leave its menu, and HQ stops seeing it at once.",
+  "hq_outlets_remove_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "The outlet keeps working on its own. Brand items leave its menu, and HQ stops seeing it at once.",
+        "vertical=services": "The outlet keeps working on its own. Brand services leave its list, and HQ stops seeing it at once.",
+        "vertical=retail": "The outlet keeps working on its own. Brand products leave its catalog, and HQ stops seeing it at once.",
+        "vertical=*": "The outlet keeps working on its own. Brand items leave its catalog, and HQ stops seeing it at once."
+      }
+    }
+  ],
   "hq_outlets_remove_named": "Remove {name} from the brand",
   "hq_outlets_remove_title": "Remove {name} from the brand?",
   "hq_outlets_removed": "{name} left the brand",
@@ -10473,6 +10494,8 @@
   "hq_sup_unlink_title": "Unlink {name}?",
   "hq_switcher_current": "Current brand",
   "hq_switcher_failed": "Couldn't load your brands",
+  "hq_switcher_outlets": "Outlets",
+  "hq_switcher_outlets_more": "All outlets",
   "hq_team_col_expires": "Expires",
   "hq_team_col_invite": "Invited",
   "hq_team_col_member": "Member",
@@ -10659,7 +10682,22 @@
   "hq_wizard_name_short": "Use at least 2 characters.",
   "hq_wizard_no_candidates": "None of your businesses can join: each is already in a brand, or not live.",
   "hq_wizard_no_outlets": "No outlets yet.",
-  "hq_wizard_outlets_lead": "A business you own joins as a company outlet. HQ sees its sales, menu and stock from today, never its guests.",
+  "hq_wizard_outlets_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "A business you own joins as a company outlet. HQ sees its sales, menu and stock from the moment it joins, never its guests.",
+        "vertical=services": "A business you own joins as a company outlet. HQ sees its sales, services and stock from the moment it joins, never its clients.",
+        "vertical=retail": "A business you own joins as a company outlet. HQ sees its sales, catalog and stock from the moment it joins, never its customers.",
+        "vertical=*": "A business you own joins as a company outlet. HQ sees its sales, items and stock from the moment it joins, never its customers."
+      }
+    }
+  ],
   "hq_wizard_outlets_title": "Outlets of {brand}",
   "hq_wizard_plan_body": "Brand HQ is part of Enterprise: from {monthly} per outlet a month + GST, or {yearly} a year ({months} × monthly). From {count} outlets the price is set with you. Talk to us, or put an outlet on Enterprise in Billing.",
   "hq_wizard_plan_title": "Brand HQ needs Enterprise",

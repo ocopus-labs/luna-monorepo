@@ -10,7 +10,7 @@ vi.hoisted(() => {
 import type { HqComparison, HqPurchasingOutlet, HqStock } from '@ocopus/client-core';
 import HqCompareView from './HqCompareView.svelte';
 import HqStockView from './HqStockView.svelte';
-import { hqMeta, notIncludedText, shortOutletName } from './page';
+import { brandVertical, countingFromTexts, hqMeta, notIncludedText, shortOutletName } from './page';
 import {
   actionHref,
   isQuiet,
@@ -117,6 +117,7 @@ function comparison(money: boolean): HqComparison {
         outlets: [outlet('b3', 'Dubai', 700, money)],
       },
     ],
+    countingFrom: [],
     coverage: { covered: 2, grace: 1, uncovered: 1, writable: true },
     notCovered: [{ businessId: 'b4', name: 'Thane' }],
   };
@@ -172,6 +173,26 @@ describe('HqCompareView', () => {
     expect(folded.textContent).toContain('No sales at 1 outlet: Nagpur.');
     expect(root.querySelectorAll('[data-currency="INR"] tbody tr')).toHaveLength(2);
   });
+
+  it('CQ-25: names an outlet counted only from its join, once, under the last table', async () => {
+    const d = comparison(true);
+    d.countingFrom = [
+      {
+        businessId: 'b2',
+        name: 'Mehta Fashions Nashik',
+        relation: 'company',
+        joinedAt: '2026-10-21T04:30:00.000Z',
+        timeZone: 'Asia/Kolkata',
+        from: '2026-10-21',
+        clip: 'instant',
+      },
+    ];
+    const root = render(HqCompareView, { ...props(true), data: d });
+    const notes = root.querySelectorAll('[data-testid="hq-counting-from"]');
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.textContent).toContain('when Mehta Fashions Nashik joined the brand');
+    await noAxeViolations(root);
+  });
 });
 
 describe('HQ page words (lib/hq/page)', () => {
@@ -191,6 +212,51 @@ describe('HQ page words (lib/hq/page)', () => {
     expect(shortOutletName('Trendz Andheri', 'Trendz Fashion (ui4a)')).toBe('Andheri');
     expect(shortOutletName('Trendz', 'Trendz Fashion')).toBe('Trendz');
     expect(shortOutletName('Andheri Store', 'Trendz Fashion')).toBe('Andheri Store');
+  });
+
+  it('CQ-25: keeps the full name unless a remainder of its own is left', () => {
+    // An outlet named like the brand never loses the brand's first word.
+    expect(shortOutletName('Mehta Fashions', 'Mehta Fashions')).toBe('Mehta Fashions');
+    expect(shortOutletName('Mehta Fashions', 'Mehta Fashions Group')).toBe('Mehta Fashions');
+    expect(shortOutletName('Mehta Fashions Andheri', 'Mehta Fashions')).toBe('Andheri');
+    expect(shortOutletName('Mehta Fashions Andheri', 'Mehta Fashions Group')).toBe('Andheri');
+    expect(shortOutletName('Trendz Andheri', 'Trendz Fashion')).toBe('Andheri');
+    expect(shortOutletName('Tandoor Tales', 'Tandoor Tales')).toBe('Tandoor Tales');
+    expect(shortOutletName('Tandoor Tales Bandra', 'Tandoor Tales')).toBe('Bandra');
+    // A remainder made only of brand words is not its own.
+    expect(shortOutletName('Tandoor Tales Kitchen', 'Tandoor Tales Kitchen Co')).toBe(
+      'Tandoor Tales Kitchen',
+    );
+  });
+
+  it('CQ-25: HQ words by the outlets’ business types', () => {
+    expect(brandVertical(['restaurant', 'cafe'])).toBe('restaurant');
+    expect(brandVertical(['retail', 'retail'])).toBe('retail');
+    expect(brandVertical(['retail', 'restaurant'])).toBe('default');
+    expect(brandVertical([])).toBe('default');
+  });
+
+  it('CQ-25: counting-from notes on the outlet’s clock', () => {
+    const note = {
+      businessId: 'b1',
+      name: 'Mehta Fashions Andheri',
+      joinedAt: '2026-11-10T06:30:00.000Z',
+      timeZone: 'Asia/Kolkata',
+      from: '2026-11-10',
+      clip: 'instant' as const,
+    };
+    const [sales] = countingFromTexts([note]);
+    expect(sales!.text).toMatch(
+      /^Counting from 10 Nov 2026, 12:00(\s?pm)?, when Mehta Fashions Andheri joined the brand\.$/i,
+    );
+    const [books] = countingFromTexts([{ ...note, clip: 'books', from: '2026-11-11' }], 'books');
+    expect(books!.text).toBe(
+      'Counting Mehta Fashions Andheri from 11 Nov 2026, its first full day in the brand.',
+    );
+    const [year] = countingFromTexts([{ ...note, clip: 'books', from: '2026-11-11' }], 'year');
+    expect(year!.text).toContain(
+      'This year’s profit counts Mehta Fashions Andheri from 11 Nov 2026',
+    );
   });
 });
 
@@ -320,12 +386,25 @@ describe('HqStockView', () => {
       sku: null,
       styleCode: 'KRT-01',
       baseUnit: 'pc',
+      displayUnit: 'piece',
       onHand: '9.000',
       inTransit: '3.000',
       totals: [{ currency: 'INR', value: '900.00', inTransitValue: '300.00' }],
       cells: [
-        { businessId: 'w1', onHand: '7.000', inTransit: '0.000', value: '700.00', inTransitValue: '0.00' },
-        { businessId: 's1', onHand: '2.000', inTransit: '3.000', value: '200.00', inTransitValue: '300.00' },
+        {
+          businessId: 'w1',
+          onHand: '7.000',
+          inTransit: '0.000',
+          value: '700.00',
+          inTransitValue: '0.00',
+        },
+        {
+          businessId: 's1',
+          onHand: '2.000',
+          inTransit: '3.000',
+          value: '200.00',
+          inTransitValue: '300.00',
+        },
       ],
       variants: [
         {
@@ -333,7 +412,13 @@ describe('HqStockView', () => {
           label: 'M / Navy',
           sku: 'KRT-01-M',
           cells: [
-            { businessId: 's1', onHand: '2.000', inTransit: '0.000', value: null, inTransitValue: null },
+            {
+              businessId: 's1',
+              onHand: '2.000',
+              inTransit: '0.000',
+              value: null,
+              inTransitValue: null,
+            },
           ],
         },
       ],
@@ -345,10 +430,39 @@ describe('HqStockView', () => {
     const heads = [...root.querySelectorAll('thead th')].map((h) => h.textContent?.trim());
     expect(heads.some((h) => h?.includes('Pune'))).toBe(true);
     expect(root.textContent).toContain('Warehouse');
-    expect(root.textContent).toContain('+3 on the way');
+    expect(root.textContent).toContain('+3 pc on the way');
+    // CQ-25: outlet columns carry the full outlet name.
+    expect(heads.some((h) => h?.includes('Trendz Pune'))).toBe(true);
     expect(root.textContent).toContain('M / Navy');
     // Quantities only: the matrix never shows money.
     expect(root.textContent).not.toContain('₹');
+    await noAxeViolations(root);
+  });
+
+  it('CQ-25: grams show in the display unit, with the unit', async () => {
+    const paneer = {
+      key: 'item-2',
+      name: 'Paneer',
+      sku: 'PAN',
+      styleCode: null,
+      baseUnit: 'g',
+      displayUnit: 'kg',
+      onHand: '4780.000',
+      inTransit: '0.000',
+      totals: [],
+      cells: [
+        {
+          businessId: 's1',
+          onHand: '4780.000',
+          inTransit: '0.000',
+          value: null,
+          inTransitValue: null,
+        },
+      ],
+    };
+    const root = render(HqStockView, { data: { ...stock, by: 'sku' as const }, rows: [paneer] });
+    expect(root.textContent).toContain('4.78 kg');
+    expect(root.textContent).not.toContain('4,780');
     await noAxeViolations(root);
   });
 });

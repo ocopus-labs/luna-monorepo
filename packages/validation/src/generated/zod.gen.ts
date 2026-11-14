@@ -6030,24 +6030,6 @@ export const zFranchiseAnalyticsResponseDto = z.object({
     analytics: zFranchiseAnalyticsDto
 });
 
-export const zFranchiseCompareDto = z.object({
-    asOf: z.string(),
-    coverage: zFranchiseCoverageSummaryDto,
-    currencies: z.array(zFranchiseCompareCurrencyDto),
-    mode: z.enum([
-        'same_weekday',
-        'previous_week',
-        'previous_period'
-    ]),
-    money: z.boolean(),
-    notCovered: z.array(zFranchiseUncoveredOutletDto),
-    partial: z.boolean()
-});
-
-export const zFranchiseCompareResponseDto = z.object({
-    comparison: zFranchiseCompareDto
-});
-
 export const zGatewayAttemptClearResponseDto = z.object({
     cleared: z.boolean(),
     message: z.string()
@@ -7275,6 +7257,35 @@ export const zHqCentralPoBranchDto = z.object({
     short: z.string()
 });
 
+export const zHqCountingFromDto = z.object({
+    businessId: z.string(),
+    clip: z.enum(['books', 'instant']),
+    from: z.string(),
+    joinedAt: z.string(),
+    name: z.string(),
+    relation: z.enum(['franchisee', 'company']),
+    timeZone: z.string()
+});
+
+export const zFranchiseCompareDto = z.object({
+    asOf: z.string(),
+    countingFrom: z.array(zHqCountingFromDto),
+    coverage: zFranchiseCoverageSummaryDto,
+    currencies: z.array(zFranchiseCompareCurrencyDto),
+    mode: z.enum([
+        'same_weekday',
+        'previous_week',
+        'previous_period'
+    ]),
+    money: z.boolean(),
+    notCovered: z.array(zFranchiseUncoveredOutletDto),
+    partial: z.boolean()
+});
+
+export const zFranchiseCompareResponseDto = z.object({
+    comparison: zFranchiseCompareDto
+});
+
 export const zHqCompareResponseDto = z.object({
     comparison: zFranchiseCompareDto
 });
@@ -7363,6 +7374,7 @@ export const zHqBalanceSheetOutletDto = z.object({
 export const zHqBalanceSheetDto = z.object({
     asOf: z.string(),
     consoleOnly: z.array(zFranchiseUncoveredOutletDto),
+    countingFrom: z.array(zHqCountingFromDto),
     coverage: zFranchiseCoverageSummaryDto,
     currencies: z.array(zHqBalanceSheetCurrencyDto),
     money: z.boolean(),
@@ -7471,6 +7483,7 @@ export const zHqPnlDto = z.object({
     comparisonFrom: z.string().nullable(),
     comparisonTo: z.string().nullable(),
     consoleOnly: z.array(zFranchiseUncoveredOutletDto),
+    countingFrom: z.array(zHqCountingFromDto),
     coverage: zFranchiseCoverageSummaryDto,
     currencies: z.array(zHqPnlCurrencyDto),
     from: z.string(),
@@ -7604,6 +7617,7 @@ export const zHqStockHealthOutletDto = z.object({
     inboundTransfers: z.number(),
     items: z.number(),
     kind: z.enum(['store', 'warehouse']),
+    levels: z.number(),
     lines: z.array(zHqStockHealthLineDto),
     low: z.number(),
     name: z.string(),
@@ -7656,6 +7670,7 @@ export const zHqStockVariantDto = z.object({
 export const zHqStockRowDto = z.object({
     baseUnit: z.string().nullable(),
     cells: z.array(zHqStockCellDto),
+    displayUnit: z.string().nullable(),
     inTransit: z.string().nullable(),
     key: z.string(),
     name: z.string(),

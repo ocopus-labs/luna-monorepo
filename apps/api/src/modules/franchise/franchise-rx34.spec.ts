@@ -594,6 +594,71 @@ describe('RX-34 HQ reads go through hqScope', () => {
       expect(c.partial).toBe(true);
     });
 
+    it('CQ-25: a company outlet that sold before it joined is named, its figures unchanged', async () => {
+      const joined = new Date('2026-10-18T04:30:00Z'); // 18 Oct 10:00 IST
+      const q = {
+        from: '2026-10-25',
+        to: '2026-10-25',
+        compare: 'week',
+      } as never;
+      const plain = makeService({ outlets: [outlet(joined)] });
+      const a = await plain.service.getLocationComparison(F, FOUNDER, q, NOW);
+      const callsA = salesCalls().map((c) => [c[1], c[2]]);
+      (rolledSalesFigures as jest.Mock).mockClear();
+      const older = makeService({
+        outlets: [
+          { ...outlet(joined), createdAt: new Date('2025-01-01T00:00:00Z') },
+        ],
+      });
+      const b = await older.service.getLocationComparison(F, FOUNDER, q, NOW);
+      // Same windows read, same figures: the note changes nothing counted.
+      expect(salesCalls().map((c) => [c[1], c[2]])).toEqual(callsA);
+      expect(orderWindows(older.prisma)).toEqual(orderWindows(plain.prisma));
+      const { countingFrom: noteA, ...restA } = a;
+      const { countingFrom: noteB, ...restB } = b;
+      restB.asOf = restA.asOf;
+      expect(restB).toEqual(restA);
+      expect(noteA).toEqual([]);
+      expect(noteB).toEqual([
+        {
+          businessId: 'b-1',
+          name: 'Andheri',
+          relation: 'company',
+          joinedAt: joined.toISOString(),
+          timeZone: TZ,
+          from: '2026-10-18',
+          clip: 'instant',
+        },
+      ]);
+    });
+
+    it('CQ-25: a franchisee keeps the same clip (privacy boundary), now named', async () => {
+      const joined = new Date('2026-10-18T04:30:00Z');
+      const q = {
+        from: '2026-10-25',
+        to: '2026-10-25',
+        compare: 'week',
+      } as never;
+      const { service, prisma } = makeService({
+        outlets: [
+          {
+            ...outlet(joined),
+            franchiseRelation: 'franchisee',
+            createdAt: new Date('2025-01-01T00:00:00Z'),
+          },
+        ],
+      });
+      const c = await service.getLocationComparison(F, FOUNDER, q, NOW);
+      const prev = salesCalls().find((x) => x[1].to === '2026-10-18');
+      // Nothing from before the join is read, on either side.
+      expect(prev[1].from).toBe('2026-10-18');
+      expect(prev[2].live[0].start).toEqual(joined);
+      expect(orderWindows(prisma)[1][1]).toEqual(joined);
+      expect(c.countingFrom).toMatchObject([
+        { businessId: 'b-1', relation: 'franchisee', from: '2026-10-18' },
+      ]);
+    });
+
     it('QA HQ-6: HQ Today still marks an outlet that joined inside last week partial', async () => {
       const joined = new Date('2026-10-18T04:30:00Z'); // 18 Oct 10:00 IST
       const { prisma } = makeService({ outlets: [outlet(joined)] });

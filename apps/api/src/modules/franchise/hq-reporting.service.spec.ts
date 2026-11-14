@@ -11,7 +11,11 @@ jest.mock('src/lib/reporting', () => {
 
 import { outletCoverage } from 'src/lib/billing';
 import { rollupPlan, rolledSalesByDay } from 'src/lib/reporting';
-import { HqReportingService, currencyTotals } from './hq-reporting.service';
+import {
+  HqReportingService,
+  currencyTotals,
+  rowDisplayUnit,
+} from './hq-reporting.service';
 
 /**
  * RX-37 HQ reporting (franchise-plan F5) over a hand-built Prisma: tenant
@@ -776,5 +780,25 @@ describe('RX-22 hq/offers', () => {
     const e = await refusal(service.offers(F, 'u-stranger', {}, NOW));
     expect(e.code).toBe('FRANCHISE_ACCESS_DENIED');
     expect(calls).toEqual([]);
+  });
+});
+
+describe('rowDisplayUnit (CQ-25: the stock matrix shows a display unit)', () => {
+  it('the outlets’ one display unit when the base unit agrees', () => {
+    expect(
+      rowDisplayUnit('g', [{ display_unit: 'kg' }, { display_unit: 'kg' }]),
+    ).toBe('kg');
+  });
+  it('a transit-only cell (no stock item) does not decide it', () => {
+    expect(
+      rowDisplayUnit('g', [{ display_unit: 'kg' }, { display_unit: null }]),
+    ).toBe('kg');
+  });
+  it('null when outlets differ, or base units differ (shown in base units)', () => {
+    expect(
+      rowDisplayUnit('g', [{ display_unit: 'kg' }, { display_unit: 'g' }]),
+    ).toBeNull();
+    expect(rowDisplayUnit(null, [{ display_unit: 'kg' }])).toBeNull();
+    expect(rowDisplayUnit('pc', [])).toBeNull();
   });
 });

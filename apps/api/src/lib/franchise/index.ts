@@ -3,8 +3,9 @@ export {
   readFranchiseRole,
   franchiseRoleSeesMoney,
 } from './franchise-roles';
-export { hqScope } from './hq-scope';
+export { hqScope, countingFromNotes, JOINED_AT_CREATION_MS } from './hq-scope';
 export type {
+  HqCountingFrom,
   HqOutlet,
   HqScope,
   HqScopeOptions,

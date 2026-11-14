@@ -4,8 +4,15 @@ import { featureSwitchedOn } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma';
 import { TenantContext } from 'src/lib/tenant';
 import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
-import { franchiseRoleSeesMoney, hqScope } from 'src/lib/franchise';
-import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
+import {
+  countingFromNotes,
+  franchiseRoleSeesMoney,
+  hqScope,
+} from 'src/lib/franchise';
+import {
+  formatDateOnlyInTz,
+  parseDateOnlyInTz,
+} from 'src/lib/common/utils/date.util';
 import {
   recordExportAudit,
   type FinanceExportAudit,
@@ -86,7 +93,9 @@ export class HqBalanceSheetService {
         name: o.name,
       })),
     };
-    if (!reportable.length) return { ...base, outlets: [], currencies: [] };
+    if (!reportable.length) {
+      return { ...base, countingFrom: [], outlets: [], currencies: [] };
+    }
 
     const ids = reportable.map((o) => o.businessId);
     const [links, locks, rows] = await Promise.all([
@@ -166,7 +175,31 @@ export class HqBalanceSheetService {
         currencyOf,
       );
     }
-    return { ...base, ...aggregateHqBalanceSheet({ outlets, sums, money }) };
+    // CQ-25: positions are as of the date; the year's profit line counts an
+    // outlet only from its first whole books day in the brand (`yearStartOf`
+    // above). Name the outlets where that cuts into the year.
+    const countingFrom = countingFromNotes(
+      reportable.flatMap((o) =>
+        firstBooksDay(o.joinedAt, o.timeZone) <= asOf
+          ? [
+              {
+                outlet: o,
+                readFrom: parseDateOnlyInTz(
+                  financialYearStart(asOf, fyOf.get(o.businessId) ?? 4),
+                  o.timeZone,
+                ),
+                firstDay: firstBooksDay(o.joinedAt, o.timeZone),
+                clip: 'books' as const,
+              },
+            ]
+          : [],
+      ),
+    );
+    return {
+      ...base,
+      countingFrom,
+      ...aggregateHqBalanceSheet({ outlets, sums, money }),
+    };
   }
 
   /**

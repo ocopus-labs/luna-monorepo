@@ -106,7 +106,7 @@
     textColumn<Line>({
       id: 'outlet',
       header: m.hq_col_outlet(),
-      value: (l) => shortName(l.outlet),
+      value: (l) => l.outlet,
     }),
     {
       id: 'from',

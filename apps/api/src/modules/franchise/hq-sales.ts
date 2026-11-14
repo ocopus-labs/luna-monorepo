@@ -23,6 +23,7 @@ import {
 import { parseFinanceRange } from 'src/lib/common/utils/finance-range.util';
 import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
 import {
+  countingFromNotes,
   franchiseRoleSeesMoney,
   hqScope,
   type HqOutlet,
@@ -124,6 +125,9 @@ export interface OutletRange {
   current: InstantWindow;
   /** RX-34: when the outlet joined; nothing before it is read. */
   joinedAt: Date;
+  /** CQ-25: when its business was created (a later join hides history). */
+  createdAt: Date;
+  relation: HqOutlet['relation'];
   /** RX-36: reported outlets are covered or in their read-only grace. */
   coverage: 'covered' | 'grace';
   graceUntil: Date | null;
@@ -402,6 +406,19 @@ export class HqSalesReader {
         isPartial(c.cutoff, outlets[i].joinedAt, c.previous.start),
       ),
       currencies,
+      // CQ-25: each side starts at the earlier of the range and its
+      // comparison window; an outlet that joined after that is named.
+      countingFrom: countingFromNotes(
+        outlets.map((o, i) => ({
+          outlet: { ...o, businessId: o.id },
+          readFrom:
+            ranges[i].start < cmps[i].previous.start
+              ? ranges[i].start
+              : cmps[i].previous.start,
+          firstDay: formatDateOnlyInTz(o.joinedAt, o.timeZone),
+          clip: 'instant' as const,
+        })),
+      ),
       coverage,
       notCovered,
     };
@@ -466,6 +483,8 @@ export class HqSalesReader {
         today: formatDateOnlyInTz(now, timeZone),
         current: { start, end },
         joinedAt: b.joinedAt,
+        createdAt: b.createdAt,
+        relation: b.relation,
         coverage: b.coverage === 'grace' ? 'grace' : 'covered',
         graceUntil: b.graceUntil,
       };

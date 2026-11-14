@@ -3,8 +3,15 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma';
 import { TenantContext } from 'src/lib/tenant';
 import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
-import { franchiseRoleSeesMoney, hqScope } from 'src/lib/franchise';
-import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
+import {
+  countingFromNotes,
+  franchiseRoleSeesMoney,
+  hqScope,
+} from 'src/lib/franchise';
+import {
+  formatDateOnlyInTz,
+  parseDateOnlyInTz,
+} from 'src/lib/common/utils/date.util';
 import {
   recordExportAudit,
   type FinanceExportAudit,
@@ -110,6 +117,25 @@ export class HqPnlService {
         businessId: o.businessId,
         name: o.name,
       })),
+      // CQ-25: outlets this report (or its comparison) counts only from
+      // their first whole books day in the brand. The clip is `clipFrom`
+      // below; this only names it.
+      // An outlet that joined after the period isn't counted at all: no note.
+      countingFrom: countingFromNotes(
+        reportable.flatMap((o) => {
+          const firstDay = firstBooksDay(o.joinedAt, o.timeZone);
+          if (firstDay > to) return [];
+          const start = cmp && cmp.from < from ? cmp.from : from;
+          return [
+            {
+              outlet: o,
+              readFrom: parseDateOnlyInTz(start, o.timeZone),
+              firstDay,
+              clip: 'books' as const,
+            },
+          ];
+        }),
+      ),
       coverage: scope.coverage,
       notCovered: scope.uncovered.map((o) => ({
         businessId: o.businessId,

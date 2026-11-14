@@ -1,5 +1,11 @@
-import { formatTime, type BrandCoverageSummary } from '@ocopus/client-core';
+import {
+  formatDate,
+  formatDateKey,
+  formatTime,
+  type BrandCoverageSummary,
+} from '@ocopus/client-core';
 import { m } from '@ocopus/i18n/messages';
+import { verticalOf, type Vertical } from '@ocopus/domain/browser';
 import { namesText } from '@ocopus/ui';
 
 /**
@@ -47,17 +53,86 @@ export function notIncludedText(outlets: readonly { name: string }[]): string | 
 }
 
 /**
- * The outlet's name without the brand's own first word ("Trendz Andheri" in
- * Trendz Fashion → "Andheri"), for folded-row sentences where the brand is
- * already the page's subject. The full name stays in tables and links.
+ * The outlet's name for folded-row sentences and chart labels, where the
+ * brand is already the page's subject: the words it shares with the start
+ * of the brand's name dropped ("Trendz Andheri" in Trendz Fashion →
+ * "Andheri"), but only when what is left is its own: a remainder made only
+ * of brand words, or nothing, keeps the full name ("Mehta Fashions" in
+ * Mehta Fashions Group stays "Mehta Fashions", never "Fashions"; CQ-25).
+ * Tables and links always show the full name.
  */
 export function shortOutletName(name: string, brandName: string): string {
-  const word = brandName.trim().split(/\s+/)[0];
-  if (!word) return name;
-  const prefix = `${word} `;
-  return name.startsWith(prefix) && name.length > prefix.length
-    ? name.slice(prefix.length)
-    : name;
+  const words = name.trim().split(/\s+/);
+  const brand = brandName.trim().toLocaleLowerCase().split(/\s+/);
+  const sameAt = (i: number) => words[i]?.toLocaleLowerCase() === brand[i];
+  let shared = 0;
+  while (shared < words.length && sameAt(shared)) shared++;
+  const rest = words.slice(shared);
+  const own = rest.some((w) => !brand.includes(w.toLocaleLowerCase()));
+  return shared > 0 && own ? rest.join(' ') : name;
+}
+
+/** CQ-25: a report note naming an outlet counted only from its join. */
+export interface CountingFromNote {
+  readonly businessId: string;
+  readonly name: string;
+  readonly joinedAt: string;
+  readonly timeZone: string;
+  readonly from: string;
+  readonly clip: 'instant' | 'books';
+}
+
+/**
+ * CQ-25: "Counting from {date}, when {outlet} joined", one sentence per
+ * outlet a report counts only from its join (HQ never reads an outlet's
+ * history from before; the figures are already clipped, this says so).
+ * Dates on the outlet's own clock; `year` is the balance sheet's profit
+ * for the year (positions are as of the date).
+ */
+export function countingFromTexts(
+  notes: readonly CountingFromNote[],
+  report: 'sales' | 'books' | 'year' = 'sales',
+): { id: string; text: string }[] {
+  return notes.map((n) => {
+    const opts = { timeZone: n.timeZone };
+    const joinDay = formatDateKey(n.from);
+    const outlet = n.name;
+    let text: string;
+    if (report === 'year') {
+      text = m.hq_counting_year_profit({ outlet, date: joinDay });
+    } else if (n.clip === 'instant') {
+      text = m.hq_counting_from_join_time({
+        outlet,
+        date: formatDate(n.joinedAt, opts),
+        time: formatTime(n.joinedAt, opts),
+      });
+    } else {
+      text = m.hq_counting_from_first_day({ outlet, date: joinDay });
+    }
+    return { id: n.businessId, text };
+  });
+}
+
+/**
+ * CQ-25: whose words Brand HQ uses (menu and guests for food, catalog and
+ * customers for retail): the one vertical every outlet shares, else the
+ * neutral words. Pass the outlets' business types.
+ */
+export function brandVertical(types: readonly (string | null | undefined)[]): Vertical {
+  const verticals = new Set(types.map((t) => verticalOf(t)));
+  const [only] = verticals;
+  return verticals.size === 1 && only ? only : 'default';
+}
+
+/**
+ * Whether the caller can open an outlet's own pages from HQ: HQ manages
+ * it there (`hq_access = manager`), it is live, and the role isn't viewer.
+ */
+export function outletOpenable(
+  role: string,
+  o: { readonly hqAccess: string | null; readonly status: string },
+): boolean {
+  return role !== 'viewer' && o.hqAccess === 'manager' && o.status === 'active';
 }
 
 /** Where an owner compares plans (the account's billing page). */

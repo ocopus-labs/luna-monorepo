@@ -36,7 +36,7 @@
   import { pnlCompareLabel } from '$lib/finance/books/pnl';
   import { setQuery } from '$lib/finance/expenses/url';
   import HqPnlBlock from '$lib/hq/HqPnlBlock.svelte';
-  import { PLANS_HREF, hqMeta, notIncludedText } from '$lib/hq/page';
+  import { PLANS_HREF, countingFromTexts, hqMeta, notIncludedText } from '$lib/hq/page';
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
@@ -120,8 +120,11 @@
 </script>
 
 {#snippet plNotes(d: HqPnl)}
-  {#if noFigures(d).length || d.consoleOnly.length || d.notCovered.length}
+  {#if noFigures(d).length || d.consoleOnly.length || d.notCovered.length || d.countingFrom.length}
     <div class="flex flex-col gap-1" data-testid="hq-pl-notes">
+      {#each countingFromTexts(d.countingFrom, 'books') as note (note.id)}
+        <p data-testid="hq-counting-from">{note.text}</p>
+      {/each}
       {#if noFigures(d).length}
         <p>
           {m.hq_pl_no_figures({

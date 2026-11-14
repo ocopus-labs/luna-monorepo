@@ -3,6 +3,7 @@ import { IsOptional, IsUUID, Matches } from 'class-validator';
 import {
   FranchiseCoverageSummaryDto,
   FranchiseUncoveredOutletDto,
+  HqCountingFromDto,
 } from './franchise-response.dto';
 import { HqOversightOutletDto } from './hq-oversight.dto';
 
@@ -102,6 +103,9 @@ export class HqBalanceSheetDto {
   @ApiProperty({ type: [HqBalanceSheetCurrencyDto] })
   currencies: HqBalanceSheetCurrencyDto[];
   consoleOnly: FranchiseUncoveredOutletDto[];
+  /** CQ-25: outlets counted only from their first whole books day in the brand. */
+  @ApiProperty({ type: [HqCountingFromDto] })
+  countingFrom: HqCountingFromDto[];
   coverage: FranchiseCoverageSummaryDto;
   notCovered: FranchiseUncoveredOutletDto[];
 }

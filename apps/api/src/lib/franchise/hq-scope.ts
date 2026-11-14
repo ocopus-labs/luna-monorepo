@@ -28,6 +28,11 @@ export interface HqOutlet {
    * (franchise-plan §2.1). A missing stamp reads as "now" (fail closed).
    */
   joinedAt: Date;
+  /**
+   * When the outlet's business was created (CQ-25): a join well after it
+   * means the outlet had a life before the brand, which the clip hides.
+   */
+  createdAt: Date;
   /** Whether money fields may be shown for this outlet to this caller. */
   money: boolean;
   /**
@@ -194,6 +199,7 @@ export async function hqScope(
         franchiseRelation: true,
         hqAccess: true,
         franchiseJoinedAt: true,
+        createdAt: true,
       },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
@@ -203,27 +209,51 @@ export async function hqScope(
       businesses.map((b) => b.id),
       now,
     );
-    const outlets = businesses.map((b): HqOutlet => {
-      const relation = asRelation(b.franchiseRelation);
-      const c = coverage.get(b.id);
-      return {
-        businessId: b.id,
-        name: b.name,
-        slug: b.slug,
-        status: b.status,
-        kind: b.businessKind ?? 'store',
-        currency: b.currency,
-        timeZone: isValidTimeZone(b.timezone) ? b.timezone : 'UTC',
-        relation,
-        hqAccess: asHqAccess(relation, b.hqAccess),
-        joinedAt: b.franchiseJoinedAt ?? now,
-        money,
-        coverage: c?.state ?? 'uncovered',
-        graceUntil: c?.graceUntil ?? null,
-      };
-    });
+    const outlets = businesses.map((b) =>
+      toHqOutlet(b, coverage.get(b.id), money, now),
+    );
     return build(franchiseId, userId, member.role, outlets);
   });
+}
+
+/** One business row of the scope read as an `HqOutlet`. */
+function toHqOutlet(
+  b: {
+    id: string;
+    name: string;
+    slug: string;
+    status: string;
+    businessKind: string | null;
+    currency: string;
+    timezone: string;
+    franchiseRelation: string | null;
+    hqAccess: string | null;
+    franchiseJoinedAt: Date | null;
+    createdAt?: Date | null;
+  },
+  c: { state: CoverageState; graceUntil: Date | null } | undefined,
+  money: boolean,
+  now: Date,
+): HqOutlet {
+  const relation = asRelation(b.franchiseRelation);
+  const joinedAt = b.franchiseJoinedAt ?? now;
+  return {
+    businessId: b.id,
+    name: b.name,
+    slug: b.slug,
+    status: b.status,
+    kind: b.businessKind ?? 'store',
+    currency: b.currency,
+    timeZone: isValidTimeZone(b.timezone) ? b.timezone : 'UTC',
+    relation,
+    hqAccess: asHqAccess(relation, b.hqAccess),
+    joinedAt,
+    // A row without the stamp (never in the schema) reads as joined at creation.
+    createdAt: b.createdAt ?? joinedAt,
+    money,
+    coverage: c?.state ?? 'uncovered',
+    graceUntil: c?.graceUntil ?? null,
+  };
 }
 
 function build(
@@ -249,4 +279,69 @@ function build(
       return from < o.joinedAt ? o.joinedAt : from;
     },
   };
+}
+
+/**
+ * A business created this close to its join came into being as the outlet
+ * (create outlet sets both stamps in one write): it has no life before the
+ * brand, so no note is owed.
+ */
+export const JOINED_AT_CREATION_MS = 60_000;
+
+/**
+ * CQ-25: a report note that an outlet is counted only from its join
+ * (franchise-plan §2.1). Says what the clip already does; it never changes
+ * what is counted.
+ */
+export interface HqCountingFrom {
+  businessId: string;
+  name: string;
+  relation: 'company' | 'franchisee';
+  /** The join instant (ISO). */
+  joinedAt: string;
+  /** The outlet's clock (IANA). */
+  timeZone: string;
+  /** The first local day counted (`YYYY-MM-DD`, the outlet's clock). */
+  from: string;
+  /**
+   * `instant`: counted from the join itself (sales); `books`: from the
+   * first whole books day (`firstBooksDay`).
+   */
+  clip: 'instant' | 'books';
+}
+
+/**
+ * The outlets a report would read from before their join, so it counts them
+ * from the join instead (`clip` / `firstBooksDay` already do that). An
+ * outlet created as it joined has nothing before, so it gets no note.
+ * `readFrom` is where the report starts for the outlet; `firstDay` the first
+ * local day the report counts it.
+ */
+export function countingFromNotes(
+  rows: ReadonlyArray<{
+    outlet: Pick<
+      HqOutlet,
+      'businessId' | 'name' | 'relation' | 'joinedAt' | 'createdAt' | 'timeZone'
+    >;
+    readFrom: Date;
+    firstDay: string;
+    clip: HqCountingFrom['clip'];
+  }>,
+): HqCountingFrom[] {
+  return rows.flatMap(({ outlet: o, readFrom, firstDay, clip }) =>
+    o.joinedAt > readFrom &&
+    o.joinedAt.getTime() - o.createdAt.getTime() > JOINED_AT_CREATION_MS
+      ? [
+          {
+            businessId: o.businessId,
+            name: o.name,
+            relation: o.relation,
+            joinedAt: o.joinedAt.toISOString(),
+            timeZone: o.timeZone,
+            from: firstDay,
+            clip,
+          },
+        ]
+      : [],
+  );
 }

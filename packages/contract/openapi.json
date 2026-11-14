@@ -25374,6 +25374,13 @@
           "asOf": {
             "type": "string"
           },
+          "countingFrom": {
+            "description": "CQ-25: outlets counted only from their join in this comparison (either side).",
+            "items": {
+              "$ref": "#/components/schemas/HqCountingFromDto"
+            },
+            "type": "array"
+          },
           "coverage": {
             "$ref": "#/components/schemas/FranchiseCoverageSummaryDto"
           },
@@ -25413,6 +25420,7 @@
           "mode",
           "partial",
           "currencies",
+          "countingFrom",
           "coverage",
           "notCovered"
         ],
@@ -30165,6 +30173,13 @@
             },
             "type": "array"
           },
+          "countingFrom": {
+            "description": "CQ-25: outlets counted only from their first whole books day in the brand.",
+            "items": {
+              "$ref": "#/components/schemas/HqCountingFromDto"
+            },
+            "type": "array"
+          },
           "coverage": {
             "$ref": "#/components/schemas/FranchiseCoverageSummaryDto"
           },
@@ -30196,6 +30211,7 @@
         "required": [
           "outlets",
           "currencies",
+          "countingFrom",
           "asOf",
           "today",
           "money",
@@ -30523,6 +30539,53 @@
         },
         "required": [
           "comparison"
+        ],
+        "type": "object"
+      },
+      "HqCountingFromDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "clip": {
+            "description": "`instant`: from the join itself (sales); `books`: from the first whole books day.",
+            "enum": [
+              "books",
+              "instant"
+            ],
+            "type": "string"
+          },
+          "from": {
+            "description": "The first local day counted (`YYYY-MM-DD`, the outlet's clock).",
+            "type": "string"
+          },
+          "joinedAt": {
+            "description": "The join instant (ISO).",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "relation": {
+            "enum": [
+              "franchisee",
+              "company"
+            ],
+            "type": "string"
+          },
+          "timeZone": {
+            "description": "The outlet's clock (IANA).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "name",
+          "relation",
+          "joinedAt",
+          "timeZone",
+          "from",
+          "clip"
         ],
         "type": "object"
       },
@@ -30899,6 +30962,13 @@
             },
             "type": "array"
           },
+          "countingFrom": {
+            "description": "CQ-25: outlets counted only from their first whole books day in the brand.",
+            "items": {
+              "$ref": "#/components/schemas/HqCountingFromDto"
+            },
+            "type": "array"
+          },
           "coverage": {
             "$ref": "#/components/schemas/FranchiseCoverageSummaryDto"
           },
@@ -30941,6 +31011,7 @@
           "comparisonTo",
           "outlets",
           "currencies",
+          "countingFrom",
           "from",
           "to",
           "today",
@@ -31893,6 +31964,10 @@
             ],
             "type": "string"
           },
+          "levels": {
+            "description": "CQ-25: items with a reorder level of any kind: an enabled rule, or a\npar level on the item (what the outlet's own stock list judges by).",
+            "type": "number"
+          },
           "lines": {
             "description": "Low items first, then over; at most `REPLENISH_HQ_LINES_MAX`. Quantities only.",
             "items": {
@@ -31901,7 +31976,7 @@
             "type": "array"
           },
           "low": {
-            "description": "On hand at or below the rule's min (fixed, or from demand).",
+            "description": "On hand at or below the rule's min (fixed, or from demand) or the item's par.",
             "type": "number"
           },
           "name": {
@@ -31931,6 +32006,7 @@
           "items",
           "outOfStock",
           "rules",
+          "levels",
           "low",
           "over",
           "inboundTransfers",
@@ -32060,6 +32136,11 @@
             },
             "type": "array"
           },
+          "displayUnit": {
+            "description": "CQ-25: the unit to show quantities in (the outlets' display unit, e.g.\nkg over g), or null when they differ (show the base unit). Quantities\nstay base units.",
+            "nullable": true,
+            "type": "string"
+          },
           "inTransit": {
             "nullable": true,
             "type": "string"
@@ -32105,6 +32186,7 @@
           "sku",
           "styleCode",
           "baseUnit",
+          "displayUnit",
           "onHand",
           "inTransit",
           "totals",

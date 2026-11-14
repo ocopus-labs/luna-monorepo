@@ -21,7 +21,7 @@
     type DataTableModel,
     type MiniSegment,
   } from '@ocopus/ui';
-  import { notIncludedText, shortOutletName } from './page';
+  import { countingFromTexts, notIncludedText, shortOutletName } from './page';
 
   /**
    * One HQ comparison (RX-37 `today` and `compare`, UI-4a Overview/Report
@@ -61,9 +61,7 @@
     plansHref = null,
   }: Props = $props();
   const multi = $derived(data.currencies.length > 1);
-  const allPartial = $derived(
-    data.currencies.every((c) => c.outlets.every((o) => o.partial)),
-  );
+  const allPartial = $derived(data.currencies.every((c) => c.outlets.every((o) => o.partial)));
 
   const quiet = (o: Outlet) => o.orders === 0 && Number(o.sales?.netSales ?? 0) === 0;
   const pct = (v: number | null | undefined) =>
@@ -78,7 +76,13 @@
       .sort((a, b) => Number(b.sales?.netSales ?? 0) - Number(a.sales?.netSales ?? 0));
     const top = rows.slice(0, 3);
     const rest = rows.slice(3).reduce((s, o) => s + Number(o.sales?.netSales ?? 0), 0);
-    const seg = (id: string, label: string, v: number, tone: MiniSegment['tone'], hatched = false) => ({
+    const seg = (
+      id: string,
+      label: string,
+      v: number,
+      tone: MiniSegment['tone'],
+      hatched = false,
+    ) => ({
       id,
       label,
       value: v,
@@ -89,7 +93,12 @@
     const tones = [1, 2, 3] as const;
     return [
       ...top.map((o, i) =>
-        seg(o.businessId, shortOutletName(o.name, brandName), Number(o.sales?.netSales ?? 0), tones[i]!),
+        seg(
+          o.businessId,
+          shortOutletName(o.name, brandName),
+          Number(o.sales?.netSales ?? 0),
+          tones[i]!,
+        ),
       ),
       ...(rest > 0 ? [seg('rest', m.hq_cmp_other_outlets(), rest, 'muted', true)] : []),
     ];
@@ -101,7 +110,9 @@
     return { now, previous };
   }
 
-  function changeOf(o: Outlet): { text: string; tone: 'default' | 'success' | 'destructive' } | null {
+  function changeOf(
+    o: Outlet,
+  ): { text: string; tone: 'default' | 'success' | 'destructive' } | null {
     const d = data.money
       ? deltaText(o.sales?.netSales, o.change?.netSales.previous, { vs: '' })
       : deltaText(o.orders, o.ordersChange.previous, { vs: '' });
@@ -167,7 +178,9 @@
         sub: (o) =>
           o.sales?.bills
             ? m.hq_cmp_avg_sub({
-                amount: moneyText(o.sales.averageBill, c.currency, { compactFrom: Infinity })?.short ?? '',
+                amount:
+                  moneyText(o.sales.averageBill, c.currency, { compactFrom: Infinity })?.short ??
+                  '',
               })
             : null,
       }),
@@ -312,6 +325,11 @@
                 ),
               })}
             </p>
+          {/if}
+          {#if ci === data.currencies.length - 1}
+            {#each countingFromTexts(data.countingFrom) as note (note.id)}
+              <p class="mt-1" data-testid="hq-counting-from">{note.text}</p>
+            {/each}
           {/if}
           {#if ci === data.currencies.length - 1 && data.notCovered.length}
             <p class="mt-1" data-testid="hq-not-covered">

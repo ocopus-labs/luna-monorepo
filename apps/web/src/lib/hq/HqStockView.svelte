@@ -1,5 +1,11 @@
 <script lang="ts">
-  import type { HqStock, HqStockCell, HqStockOutlet, HqStockRow } from '@ocopus/client-core';
+  import {
+    formatQuantity,
+    type HqStock,
+    type HqStockCell,
+    type HqStockOutlet,
+    type HqStockRow,
+  } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
   import {
     Cell,
@@ -10,15 +16,17 @@
     type DataTableModel,
   } from '@ocopus/ui';
   import { hasQuantity, quantity } from './format';
-  import { shortOutletName } from './page';
 
   /**
    * HQ stock matrix (RX-37 `hq/stock`; UI-4a): style (or SKU) × outlet, on
    * hand now with what is on its way beside it, warehouses marked. It is the
    * one table that truly overflows (an outlet per column), so only the table
    * scrolls and the item column stays pinned (archetypes §4). Sizes and
-   * colours, when asked for, are the style's sub-rows. Quantities are base
-   * units; the API sums across outlets only when units agree.
+   * colours, when asked for, are the style's sub-rows. Quantities come in
+   * base units (the API sums across outlets only when units agree) and are
+   * shown in the row's display unit with its label (CQ-25: "1.5 kg", not
+   * "1,500"); a row whose outlets differ shows the base unit. Outlet columns
+   * carry the full outlet name (CQ-25).
    */
   interface MatrixRow {
     key: string;
@@ -26,6 +34,9 @@
     code: string | null;
     total: string | null;
     totalInTransit: string | null;
+    /** Null when outlets' units differ: plain numbers. */
+    baseUnit: string | null;
+    displayUnit: string | null;
     cells: readonly HqStockCell[];
     subRows?: MatrixRow[];
   }
@@ -33,10 +44,11 @@
   interface Props {
     data: HqStock;
     rows: readonly HqStockRow[];
-    brandName: string;
+    /** Kept for callers; outlet columns always show the full name. */
+    brandName?: string;
   }
 
-  let { data, rows, brandName }: Props = $props();
+  let { data, rows }: Props = $props();
 
   const matrix = $derived<MatrixRow[]>(
     rows.map((r) => ({
@@ -45,6 +57,8 @@
       code: r.styleCode ?? r.sku ?? null,
       total: r.onHand,
       totalInTransit: r.inTransit,
+      baseUnit: r.baseUnit,
+      displayUnit: r.displayUnit,
       cells: r.cells,
       subRows: r.variants?.length
         ? r.variants.map((v) => ({
@@ -53,11 +67,17 @@
             code: v.sku ?? null,
             total: null,
             totalInTransit: null,
+            baseUnit: r.baseUnit,
+            displayUnit: r.displayUnit,
             cells: v.cells,
           }))
         : undefined,
     })),
   );
+
+  /** A base-unit quantity in the row's display unit, or a plain number. */
+  const qty = (r: MatrixRow, v: string | null | undefined) =>
+    r.baseUnit ? formatQuantity(v, r.baseUnit, r.displayUnit) : quantity(v);
 
   const cellOf = (r: MatrixRow, o: HqStockOutlet) =>
     r.cells.find((c) => c.businessId === o.businessId) ?? null;
@@ -81,16 +101,15 @@
         cell: ({ row }) => renderSnippet(totalCell, row.original),
         aggregatedCell: ({ row }) => renderSnippet(totalCell, row.original),
       },
-      ...outlets.map(
-        (o): ColumnDef<MatrixRow> => ({
-          id: `o:${o.businessId}`,
-          accessorFn: (r) => Number(cellOf(r, o)?.onHand ?? 0),
-          header: () => renderSnippet(outletHead, o),
-          meta: { numeric: true, label: o.name },
-          cell: ({ row }) => renderSnippet(qtyCell, cellOf(row.original, o)),
-          aggregatedCell: ({ row }) => renderSnippet(qtyCell, cellOf(row.original, o)),
-        }),
-      ),
+      ...outlets.map((o): ColumnDef<MatrixRow> => ({
+        id: `o:${o.businessId}`,
+        accessorFn: (r) => Number(cellOf(r, o)?.onHand ?? 0),
+        header: () => renderSnippet(outletHead, o),
+        meta: { numeric: true, label: o.name },
+        cell: ({ row }) => renderSnippet(qtyCell, { r: row.original, c: cellOf(row.original, o) }),
+        aggregatedCell: ({ row }) =>
+          renderSnippet(qtyCell, { r: row.original, c: cellOf(row.original, o) }),
+      })),
     ];
   }
 
@@ -125,23 +144,23 @@
 {#snippet totalCell(r: MatrixRow)}
   <Cell
     numeric
-    value={r.total === null ? '—' : quantity(r.total)}
+    value={r.total === null ? '—' : qty(r, r.total)}
     quiet={r.total === null}
     strong
     sub={hasQuantity(r.totalInTransit)
-      ? m.hq_stock_in_transit_short({ qty: quantity(r.totalInTransit) })
+      ? m.hq_stock_in_transit_short({ qty: qty(r, r.totalInTransit) })
       : null}
   />
 {/snippet}
 
-{#snippet qtyCell(c: HqStockCell | null)}
+{#snippet qtyCell({ r, c }: { r: MatrixRow; c: HqStockCell | null })}
   {#if c && (hasQuantity(c.onHand) || hasQuantity(c.inTransit))}
     <Cell
       numeric
-      value={quantity(c.onHand)}
+      value={qty(r, c.onHand)}
       tone={Number(c.onHand) < 0 ? 'destructive' : 'default'}
       sub={hasQuantity(c.inTransit)
-        ? m.hq_stock_in_transit_short({ qty: quantity(c.inTransit) })
+        ? m.hq_stock_in_transit_short({ qty: qty(r, c.inTransit) })
         : null}
     />
   {:else}
@@ -151,7 +170,7 @@
 
 {#snippet outletHead(o: HqStockOutlet)}
   <span class="inline-flex flex-col items-end leading-4">
-    <span class="whitespace-nowrap">{shortOutletName(o.name, brandName)}</span>
+    <span class="whitespace-nowrap">{o.name}</span>
     {#if o.kind === 'warehouse'}<span class="text-xs font-normal text-muted-foreground"
         >{m.hq_kind_warehouse()}</span
       >{/if}

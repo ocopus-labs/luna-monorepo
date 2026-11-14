@@ -153,7 +153,8 @@
   const n = (v: string | number | null | undefined) => Number(v ?? 0);
   const healthRows = $derived(health.data?.outlets ?? []);
   const healthOf = (id: string) => healthRows.find((h) => h.businessId === id) ?? null;
-  const withRules = $derived(healthRows.filter((h) => h.rules > 0));
+  // CQ-25: a par level on an item is a reorder level too (the outlet's own rule).
+  const withRules = $derived(healthRows.filter((h) => h.levels > 0));
   const outSum = $derived(healthRows.reduce((s, h) => s + h.outOfStock, 0));
   const lowSum = $derived(healthRows.reduce((s, h) => s + h.low, 0));
   const worst = $derived(
@@ -217,7 +218,7 @@
   const healthSub = (o: OutletRow) =>
     o.kind === 'warehouse'
       ? m.hq_kind_warehouse()
-      : o.health && o.health.rules === 0 && withRules.length > 0
+      : o.health && o.health.levels === 0 && withRules.length > 0
         ? m.hq_sh_no_rules()
         : null;
   const outletColumns: ColumnDef<OutletRow>[] = [
@@ -535,7 +536,7 @@
                   onClear={q ? () => onSearch('') : undefined}
                 />
               {:else}
-                <HqStockView data={d} {rows} brandName={brand.name} />
+                <HqStockView data={d} {rows} />
                 <p class="sr-only" role="status">
                   {m.hq_stock_rows_shown({ count: String(rows.length) })}
                 </p>

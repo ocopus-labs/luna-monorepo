@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/require-await, @typescript-eslint/no-unsafe-return -- hand-built Prisma mock */
 import { TenantContext } from 'src/lib/tenant';
-import { hqScope } from './hq-scope';
+import { countingFromNotes, hqScope, type HqOutlet } from './hq-scope';
 import { franchiseAuditDetails } from './franchise-audit';
 
 // RX-36: every outlet is on Enterprise here (coverage has its own specs).
@@ -189,6 +189,24 @@ describe('hqScope (RX-34)', () => {
     expect(s.clip('b-x', early)).toBeNull();
   });
 
+  it('CQ-25: createdAt per outlet; a row without it reads as created at the join', async () => {
+    const created = new Date('2025-06-01T00:00:00Z');
+    const prisma = makePrisma({});
+    const rows = BUSINESSES.map((b) =>
+      b.id === 'b-a' ? { ...b, createdAt: created } : b,
+    );
+    prisma.business.findMany = jest.fn(async (args: any) =>
+      rows.filter((b) => args.where.franchiseId === b.franchiseId),
+    );
+    const s = await hqScope(prisma, F, 'u-1', { now: NOW });
+    expect(s.byId.get('b-a')?.createdAt).toEqual(created);
+    expect(s.byId.get('b-b')?.createdAt).toEqual(JOIN_B);
+    // The clip itself is unchanged (franchisee included).
+    const early = new Date('2026-01-01T00:00:00Z');
+    expect(s.clip('b-a', early)).toEqual(JOIN_A);
+    expect(s.clip('b-b', early)).toEqual(JOIN_B);
+  });
+
   it('normalises relation, HQ access, time zone and money per outlet', async () => {
     const s = await hqScope(makePrisma({}), F, 'u-1', { now: NOW });
     expect(s.byId.get('b-b')).toMatchObject({
@@ -258,5 +276,88 @@ describe('franchiseAuditDetails (RX-34)', () => {
         when: Number.NaN,
       }),
     ).toEqual({});
+  });
+});
+
+describe('countingFromNotes (CQ-25)', () => {
+  const outlet = (o: Partial<HqOutlet>) =>
+    ({
+      businessId: 'b-a',
+      name: 'Mehta Fashions Andheri',
+      relation: 'company',
+      joinedAt: new Date('2026-11-10T06:30:00Z'),
+      createdAt: new Date('2026-05-01T04:00:00Z'),
+      timeZone: 'Asia/Kolkata',
+      ...o,
+    }) as HqOutlet;
+  const at = (iso: string) => new Date(iso);
+
+  it('names a company outlet that sold before it joined, read from before the join', () => {
+    expect(
+      countingFromNotes([
+        {
+          outlet: outlet({}),
+          readFrom: at('2026-11-01T00:00:00Z'),
+          firstDay: '2026-11-10',
+          clip: 'instant',
+        },
+      ]),
+    ).toEqual([
+      {
+        businessId: 'b-a',
+        name: 'Mehta Fashions Andheri',
+        relation: 'company',
+        joinedAt: '2026-11-10T06:30:00.000Z',
+        timeZone: 'Asia/Kolkata',
+        from: '2026-11-10',
+        clip: 'instant',
+      },
+    ]);
+  });
+
+  it('names a franchisee the same way (the clip is the same for both)', () => {
+    const [n] = countingFromNotes([
+      {
+        outlet: outlet({ relation: 'franchisee' }),
+        readFrom: at('2026-11-01T00:00:00Z'),
+        firstDay: '2026-11-11',
+        clip: 'books',
+      },
+    ]);
+    expect(n).toMatchObject({
+      relation: 'franchisee',
+      from: '2026-11-11',
+      clip: 'books',
+    });
+  });
+
+  it('says nothing when the report starts after the join', () => {
+    expect(
+      countingFromNotes([
+        {
+          outlet: outlet({}),
+          readFrom: at('2026-11-12T00:00:00Z'),
+          firstDay: '2026-11-10',
+          clip: 'instant',
+        },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('says nothing for an outlet created as it joined (no life before the brand)', () => {
+    const joinedAt = at('2026-11-10T06:30:00Z');
+    expect(
+      countingFromNotes([
+        {
+          outlet: outlet({
+            joinedAt,
+            createdAt: new Date(joinedAt.getTime() - 5_000),
+          }),
+          readFrom: at('2026-11-01T00:00:00Z'),
+          firstDay: '2026-11-10',
+          clip: 'instant',
+        },
+      ]),
+    ).toEqual([]);
   });
 });
