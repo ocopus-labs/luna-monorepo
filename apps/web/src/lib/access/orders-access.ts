@@ -46,6 +46,8 @@ export function ordersAccess(context: BusinessContext, set: UiCapabilitySet): Or
     discount: allowed('orders.discount'),
     managerApproval:
       POS_API.managerApproval && role === 'staff' && allowed('orders.approvals.request'),
+    // CQ-11: or ask a manager's phone for a void or cancel (BE-NAT-01).
+    remoteApproval: POS_API.managerApproval && role === 'staff' && allowed('pos.approvals.remote'),
     staffDiscountCap: role === 'staff',
     transfer: allowed('orders.transfer'),
     split: allowed('orders.split'),

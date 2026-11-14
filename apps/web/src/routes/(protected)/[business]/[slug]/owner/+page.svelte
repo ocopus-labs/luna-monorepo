@@ -5,7 +5,7 @@
     comparisonLabel,
     dateKey,
     deltaView,
-    discountWords,
+    approvalWords,
     fetchOwnerAlerts,
     fetchOwnerToday,
     fetchPendingApprovals,
@@ -318,12 +318,11 @@
   <span
     class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-warning-soft text-warning-soft-foreground"
   >
-    <Icon name="percent" size={20} variant="duotone" />
+    <Icon name={r.action === 'discount' ? 'percent' : 'x-circle'} size={20} variant="duotone" />
   </span>
   <span class="flex min-w-0 flex-1 flex-col">
     <span class="text-[0.9375rem] font-medium text-foreground tabular-nums">
-      {discountWords(r.discount, money)}{r.discount.type === 'percentage' &&
-      r.discount.amount !== null
+      {approvalWords(r, money)}{r.discount?.type === 'percentage' && r.discount.amount !== null
         ? ` · ${money(r.discount.amount)}`
         : ''}
     </span>
@@ -495,7 +494,6 @@
                     .join(' ')}
                 </p>
               {/if}
-
             {/if}
           </section>
         {/if}

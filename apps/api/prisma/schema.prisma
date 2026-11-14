@@ -451,11 +451,17 @@ model ManagerApprovalRequest {
   id                String    @id @default(uuid())
   businessId        String    @map("business_id")
   requestedByUserId String    @map("requested_by_user_id")
-  /// `discount` (the only action manager approval covers today).
+  /// `discount`, or (CQ-11) an order action: `void_after_kot` | `cancel_order`.
   action            String    @default("discount")
+  /// An order action stores `none` / 0 here (as `manager_approvals` does).
   discountType      String    @map("discount_type")
   discountValue     Decimal   @map("discount_value") @db.Decimal(10, 2)
   orderId           String?   @map("order_id")
+  /// CQ-11: a `void_after_kot` request's line (the order item id).
+  itemId            String?   @map("item_id")
+  /// CQ-11 (CQ-8): the units of that line the void takes off; null = all of
+  /// it, and on every other action. CHECK > 0 in the migration.
+  approvedQuantity  Int?      @map("approved_quantity")
   /// The subtotal the approver is shown: the order's own (server) when bound
   /// to one, else the till's quoted cart subtotal for a new sale.
   subtotal          Decimal?  @db.Decimal(10, 2)

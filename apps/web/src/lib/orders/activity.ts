@@ -156,7 +156,9 @@ export function describeActivity(
           item: item(d.itemId),
           quantity: String(d.newQuantity),
         }),
-        detail: null,
+        // RE-4: lowering a line the kitchen has needs a manager; the server
+        // records who (`approvedBy`), so the history says so.
+        detail: approvedBy(),
         money: false,
       };
     case 'item_removed':
