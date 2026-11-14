@@ -20320,6 +20320,12 @@ export interface components {
             /** @description Repeat this expense: a new pending copy is added on each due date. */
             isRecurring?: boolean;
             notes?: string;
+            /**
+             * @description CQ-30: the money has already gone out (by `paymentMethod`), so save it
+             *     paid. Owners only, as mark-paid; anyone else gets 403
+             *     `EXPENSE_PAID_NOT_ALLOWED`. Absent or false: approved or pending as before.
+             */
+            paid?: boolean;
             /** @enum {string} */
             paymentMethod: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
             receiptNumber?: string;

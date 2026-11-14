@@ -249,9 +249,11 @@ export class ExpenseController {
     );
     return {
       message:
-        expense.status === 'approved'
-          ? 'Expense added and approved'
-          : 'Expense added',
+        expense.status === 'paid'
+          ? 'Expense added and paid'
+          : expense.status === 'approved'
+            ? 'Expense added and approved'
+            : 'Expense added',
       expense,
     };
   }

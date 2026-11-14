@@ -3088,6 +3088,7 @@ export const zCreateExpenseDto = z.object({
     expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     isRecurring: z.boolean().optional(),
     notes: z.string().max(500).optional(),
+    paid: z.boolean().optional(),
     paymentMethod: z.enum([
         'other',
         'upi',

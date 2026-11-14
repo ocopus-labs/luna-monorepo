@@ -13861,6 +13861,10 @@
             "maxLength": 500,
             "type": "string"
           },
+          "paid": {
+            "description": "CQ-30: the money has already gone out (by `paymentMethod`), so save it\npaid. Owners only, as mark-paid; anyone else gets 403\n`EXPENSE_PAID_NOT_ALLOWED`. Absent or false: approved or pending as before.",
+            "type": "boolean"
+          },
           "paymentMethod": {
             "enum": [
               "other",

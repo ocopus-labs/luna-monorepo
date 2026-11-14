@@ -563,6 +563,8 @@ export const ERROR_MESSAGES = {
   EXPENSE_NOT_DELETABLE: m.err_expense_not_deletable,
   EXPENSE_RECURRING_INVALID: m.err_expense_recurring_invalid,
   EXPENSE_CATEGORY_INACTIVE: m.err_expense_category_inactive,
+  EXPENSE_PAID_NOT_ALLOWED: m.err_expense_paid_not_allowed,
+  EXPENSE_PAYMENT_METHOD_REQUIRED: m.err_expense_payment_method_required,
   PHONE_VERIFICATION_REQUIRED: m.err_phone_verification_required,
   AGE_CONFIRMATION_REQUIRED: m.err_age_confirmation_required,
   UNDER_MINIMUM_AGE: m.err_under_minimum_age,

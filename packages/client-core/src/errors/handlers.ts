@@ -364,6 +364,11 @@ export const ERROR_HANDLERS = {
     message: m.err_expense_not_deletable,
   },
   EXPENSE_RECURRING_INVALID: { kind: 'inline' },
+  EXPENSE_PAID_NOT_ALLOWED: { kind: 'inline', message: m.err_expense_paid_not_allowed },
+  EXPENSE_PAYMENT_METHOD_REQUIRED: {
+    kind: 'inline',
+    message: m.err_expense_payment_method_required,
+  },
   EXPENSE_CATEGORY_INACTIVE: {
     kind: 'inline',
     message: m.err_expense_category_inactive,

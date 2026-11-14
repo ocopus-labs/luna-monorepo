@@ -707,4 +707,97 @@ d('ledger (RX-28) on pos_test', () => {
     });
     expect(row.projectedAt).not.toBeNull();
   });
+
+  let paidBody: never;
+  let paidCategoryId = '';
+  it('9. CQ-30: only an owner may add an expense already paid; nothing is written otherwise', async () => {
+    await drain();
+    const category = await prisma.expenseCategory.create({
+      data: { businessId, name: `Dairy ${run}`, color: '#000000' },
+    });
+    const body = {
+      categoryId: category.id,
+      title: 'Milk',
+      amount: 1200,
+      expenseDate: today,
+      paymentMethod: 'cash',
+      paid: true,
+    } as never;
+    // STAFF (and a manager) can't mark paid, so can't add it paid either.
+    for (const role of ['staff', 'manager']) {
+      await expect(
+        expenses.create(businessId, body, ownerId, undefined, role),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'EXPENSE_PAID_NOT_ALLOWED' }),
+      });
+    }
+    expect(
+      await prisma.expense.count({
+        where: { businessId, categoryId: category.id },
+      }),
+    ).toBe(0);
+    paidCategoryId = category.id;
+    paidBody = body;
+  });
+
+  it('10. CQ-30: an owner’s paid expense posts once, straight to cash, with the MARK_PAID audit', async () => {
+    const before = await tb();
+    const exp = await expenses.create(
+      businessId,
+      paidBody,
+      ownerId,
+      undefined,
+      'restaurant_owner',
+    );
+    expect(exp.status).toBe('paid');
+    const row = await prisma.expense.findFirstOrThrow({
+      where: { id: exp.id, businessId },
+    });
+    expect(row.categoryId).toBe(paidCategoryId);
+    expect(row.paidBy).toBe(ownerId);
+    expect(row.approvedBy).toBe(ownerId);
+    expect(row.paidAt).not.toBeNull();
+    const audits = await prisma.auditLog.findMany({
+      where: { businessId, resourceId: exp.id },
+      orderBy: { createdAt: 'asc' },
+      select: { action: true, details: true },
+    });
+    expect(audits.map((a) => a.action).sort()).toEqual(['CREATE', 'MARK_PAID']);
+    expect(audits.find((a) => a.action === 'MARK_PAID')?.details).toEqual({
+      title: 'Milk',
+      amount: '1200.00',
+    });
+
+    // One entry, never through Expenses payable: nothing to reverse.
+    expect(await drain()).toMatchObject({ posted: 1, reversed: 0, failed: 0 });
+    const entries = await prisma.journalEntry.findMany({
+      where: { businessId, unitKey: `expense:${exp.id}` },
+      select: {
+        lines: {
+          select: {
+            debit: true,
+            credit: true,
+            account: { select: { code: true } },
+          },
+        },
+      },
+    });
+    expect(entries).toHaveLength(1);
+    const codes = entries[0].lines.map((l) => l.account.code);
+    expect(codes).not.toContain('expenses_payable');
+    const after = await tb();
+    expect(after.balanced).toBe(true);
+    expect(
+      n2(
+        net(after.rows, (c) => c === 'cash') -
+          net(before.rows, (c) => c === 'cash'),
+      ),
+    ).toBe(-1200);
+    expect(
+      n2(
+        net(after.rows, (c) => c === 'expenses_payable') -
+          net(before.rows, (c) => c === 'expenses_payable'),
+      ),
+    ).toBe(0);
+  });
 });

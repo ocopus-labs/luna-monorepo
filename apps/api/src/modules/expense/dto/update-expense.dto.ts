@@ -8,7 +8,12 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  OmitType,
+  PartialType,
+} from '@nestjs/swagger';
 import { IsDateKey } from 'src/lib/common/decorators/is-date-key.decorator';
 import { EXPENSE_REJECT_REASON_MAX_LENGTH } from '@ocopus/domain';
 import { CreateExpenseDto } from './create-expense.dto';
@@ -18,7 +23,10 @@ import { CreateExpenseDto } from './create-expense.dto';
  * else in the body is ignored (BE-FIN-13). Approved templates change their
  * repeat through `PATCH …/:id/recurring` instead.
  */
-export class UpdateExpenseDto extends PartialType(CreateExpenseDto) {
+export class UpdateExpenseDto extends PartialType(
+  // Paying is its own step (mark-paid); an edit never pays (CQ-30).
+  OmitType(CreateExpenseDto, ['paid'] as const),
+) {
   /**
    * The `updatedAt` the editor read. When sent and the row changed since,
    * the edit is refused with 409 `EXPENSE_STATUS_CHANGED`.
