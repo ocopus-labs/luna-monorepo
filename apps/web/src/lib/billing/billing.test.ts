@@ -12,6 +12,7 @@ import {
 import { accountRowView, trialLine } from './account-rows';
 import { gstSuffix, planPrice, priceView } from './copy';
 import { pickList, planBlurb, tierFeatures } from './plan-features';
+import { planEndChanges } from './plan-end';
 import { planChoice, plansNotice, summaryFacts, summaryPrice } from './summary';
 
 const NOW = new Date('2026-10-20T10:00:00Z');
@@ -822,5 +823,125 @@ describe('Razorpay AutoPay on the billing page (billing-razorpay phase B)', () =
     );
     const lastDay = b({ ...trial, trialEndsAt: new Date(Date.now() + 3_600_000).toISOString() });
     expect(planChoice(lastDay, PRO, PLANS).note).toBe('Billing starts today; the trial ends.');
+  });
+});
+
+describe('CQ-28: the plan and billing page tells the truth', () => {
+  const ENT_CS: Plan = {
+    ...ENT,
+    tier: 'ENTERPRISE',
+    purchasable: false,
+    contactSales: true,
+    priceMonthly: '0.00',
+  };
+  const CS_PLANS = [FREE, PRO, ENT_CS];
+  const comp = b({
+    plan: ref('enterprise'),
+    billedPlan: ref('enterprise'),
+    tier: 'ENTERPRISE',
+    entitled: 'comp',
+    source: 'comp',
+    compUntil: '2027-05-13T00:00:00Z',
+  });
+
+  it('VE-22: a comped contact-sales plan is "Your plan", not "Talk to us"', () => {
+    expect(planChoice(comp, ENT_CS, CS_PLANS)).toMatchObject({
+      action: { kind: 'current' },
+      marked: true,
+      badge: 'Your plan · free until 13 May 2027',
+      note: 'No charge until 13 May 2027. Then this business moves to Free, unless you choose a plan.',
+    });
+    // Free stays where it goes; a comped plan that is on sale still checks out.
+    expect(planChoice(comp, FREE, CS_PLANS)).toMatchObject({
+      action: { kind: 'current' },
+      marked: false,
+      note: 'Where this business goes after 13 May 2027, unless you choose a plan.',
+    });
+    const compPro = b({ ...comp, plan: ref('pro'), billedPlan: ref('pro'), tier: 'PRO' });
+    expect(planChoice(compPro, PRO, CS_PLANS).action.kind).toBe('checkout');
+  });
+
+  it('a granted contact-sales plan is current too; a Free business still sees "Talk to us"', () => {
+    const granted = b({
+      plan: ref('enterprise'),
+      tier: 'ENTERPRISE',
+      grantedTier: 'ENTERPRISE',
+      grants: ['tier:ENTERPRISE'],
+      grantsValidUntil: '2026-12-31T00:00:00Z',
+    });
+    expect(planChoice(granted, ENT_CS, CS_PLANS)).toMatchObject({
+      action: { kind: 'current' },
+      badge: 'Granted, no charge',
+      note: 'No charge until 31 Dec 2026. Then this business moves to Free, unless you choose a plan.',
+    });
+    expect(planChoice(b(), ENT_CS, CS_PLANS).action.kind).toBe('contact');
+    expect(planChoice({ ...comp, canManage: false }, ENT_CS, CS_PLANS).action.kind).toBe('current');
+  });
+
+  it('VE-18: the trial line does not say "ended" while the business holds a comp', () => {
+    const trial = {
+      used: true,
+      businessId: 'b1',
+      businessName: 'Mehta Fashions',
+      endsAt: '2026-11-14T06:00:00Z',
+      ended: true,
+      available: false,
+      reason: null,
+      trialDays: 14,
+      trialPlanName: 'Pro',
+    } as AccountTrial;
+    const row = (entitled: string, compUntil: string | null) =>
+      ({ businessId: 'b1', plan: ref('enterprise'), entitled, compUntil }) as AccountBillingRow;
+    expect(trialLine(trial, [row('comp', '2027-05-13T00:00:00Z')])?.text).toBe(
+      'used on Mehta Fashions. It is now on Enterprise, free until 13 May 2027.',
+    );
+    expect(trialLine(trial, [row('free', null)])?.text).toBe(
+      'used on Mehta Fashions, ended 14 Nov 2026.',
+    );
+    expect(trialLine(trial)?.text).toBe('used on Mehta Fashions, ended 14 Nov 2026.');
+  });
+
+  it('RE-10: "What changes" lists what the comp plan has and Free lacks, per business type', () => {
+    const restaurant = planEndChanges(comp, CS_PLANS, 'restaurant')!;
+    const retail = planEndChanges(comp, CS_PLANS, 'retail')!;
+    expect(restaurant).toMatchObject({ date: '13 May 2027', from: 'Enterprise', to: 'Free' });
+    // Worded for the business type, from the registry.
+    expect(restaurant.lines).toEqual(
+      expect.arrayContaining(['Kitchen display', 'QR ordering at the table', 'Inventory']),
+    );
+    expect(retail.lines).toEqual(expect.arrayContaining(['Stock', 'Stock transfers']));
+    expect(retail.lines).not.toContain('Kitchen display');
+    expect(retail.lines).not.toContain('QR ordering at the table');
+    expect(restaurant.lines).toContain(`Only 2 of: ${pickList('restaurant')}`);
+    expect(retail.lines).toContain(`Only 2 of: ${pickList('retail')}`);
+    const limits = ['Limited to 100 bills a month', 'Limited to 2 team members'];
+    expect(restaurant.lines.slice(-2)).toEqual(limits);
+    expect(retail.lines.slice(-2)).toEqual(limits);
+  });
+
+  it('"What changes" is null when nothing ends, and on a trial follows the trial date', () => {
+    expect(planEndChanges(b(), CS_PLANS, 'cafe')).toBeNull();
+    expect(planEndChanges(paid(), CS_PLANS, 'cafe')).toBeNull();
+    const trial = b({
+      entitled: 'trial',
+      status: 'trialing',
+      source: 'trial',
+      plan: ref('pro'),
+      tier: 'PRO',
+      trialEndsAt: '2026-10-29T10:00:00Z',
+    });
+    expect(planEndChanges(trial, CS_PLANS, 'cafe')).toMatchObject({
+      date: '29 Oct 2026',
+      from: 'Pro',
+      to: 'Free',
+    });
+    const approved = {
+      ...trial,
+      razorpay: { checkout: { state: 'authorized', planSlug: 'pro' } },
+    } as unknown as BusinessBilling;
+    expect(planEndChanges(approved, CS_PLANS, 'cafe')).toBeNull();
+    // A grant with no end date never ends here.
+    const forever = b({ plan: ref('enterprise'), grantedTier: 'ENTERPRISE' });
+    expect(planEndChanges(forever, CS_PLANS, 'cafe')).toBeNull();
   });
 });

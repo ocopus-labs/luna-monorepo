@@ -395,6 +395,21 @@ describe('billing details (GSTIN)', () => {
     });
   });
 
+  it('prefills the legal name from tax settings, not the trade name (CQ-28)', async () => {
+    const t = setup();
+    t.db.tables.business[0].settings = {
+      tax: { legalName: '  Tandoor Tales Hospitality LLP ' },
+    };
+    await expect(t.service.getBillingDetails('biz-1')).resolves.toMatchObject({
+      legalName: 'Tandoor Tales Hospitality LLP',
+      prefilled: true,
+    });
+    t.db.tables.business[0].settings = { tax: { legalName: '   ' } };
+    await expect(t.service.getBillingDetails('biz-1')).resolves.toMatchObject({
+      legalName: 'Biz biz-1',
+    });
+  });
+
   it('a paying business PATCHes Dodo before saving', async () => {
     const t = setup(paidRow());
     await t.service.updateBillingDetails('biz-1', OWNER, {

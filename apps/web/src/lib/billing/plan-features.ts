@@ -33,7 +33,7 @@ export const PICK_SLUGS: readonly string[] = [
 ];
 
 /** A plan card line for a registry feature: plain words, sentence case. */
-function featureLine(slug: string, type: string): string {
+export function featureLine(slug: string, type: string): string {
   const label = getFeatureLabel(slug, type);
   switch (slug) {
     case 'qr-ordering':

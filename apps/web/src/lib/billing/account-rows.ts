@@ -55,27 +55,50 @@ export function accountRowView(row: AccountBillingRow, now: Date = new Date()): 
   };
 }
 
+type TrialLine = { text: string; available: boolean };
+
 /**
  * The trial line above the rows: "used on Bandra, ended 3 Oct 2026", "on
  * Bandra, ends …", or "available: your next business starts with 14 days of
  * Pro". Null when there is nothing true to say.
  */
-export function trialLine(trial: AccountTrial): { text: string; available: boolean } | null {
-  if (trial.used && trial.businessName && trial.endsAt) {
+export function trialLine(
+  trial: AccountTrial,
+  rows: readonly AccountBillingRow[] = [],
+): TrialLine | null {
+  return trial.used ? usedTrialLine(trial, rows) : openTrialLine(trial);
+}
+
+/** The comp the trial's business holds now, if any. */
+function compAfterTrial(trial: AccountTrial, rows: readonly AccountBillingRow[]) {
+  const row = rows.find((r) => r.businessId === trial.businessId && r.entitled === 'comp');
+  return row?.compUntil ? { plan: row.plan.displayName, until: row.compUntil } : null;
+}
+
+function usedTrialLine(trial: AccountTrial, rows: readonly AccountBillingRow[]): TrialLine {
+  const business = trial.businessName;
+  if (!business) return { text: m.billing_trial_already_used(), available: false };
+  // CQ-28 (VE-18): the trial's business now holds a comp, so "ended" would
+  // read as lost access. Say what it is on instead.
+  const comp = compAfterTrial(trial, rows);
+  if (comp) {
+    const date = billingDate(comp.until);
     return {
-      text: trial.ended
-        ? m.billing_trial_used_ended({
-            business: trial.businessName,
-            date: billingDate(trial.endsAt),
-          })
-        : m.billing_trial_on_ends({
-            business: trial.businessName,
-            date: billingDate(trial.endsAt),
-          }),
+      text: m.billing_trial_used_now_free({ business, plan: comp.plan, date }),
       available: false,
     };
   }
-  if (trial.used) return { text: m.billing_trial_already_used(), available: false };
+  if (!trial.endsAt) return { text: m.billing_trial_already_used(), available: false };
+  const date = billingDate(trial.endsAt);
+  return {
+    text: trial.ended
+      ? m.billing_trial_used_ended({ business, date })
+      : m.billing_trial_on_ends({ business, date }),
+    available: false,
+  };
+}
+
+function openTrialLine(trial: AccountTrial): TrialLine | null {
   if (trial.available) {
     return {
       text: m.billing_trial_available({ days: trial.trialDays, plan: trial.trialPlanName ?? '' }),
