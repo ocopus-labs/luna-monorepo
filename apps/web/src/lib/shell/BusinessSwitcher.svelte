@@ -90,6 +90,10 @@
           <DropdownMenu.Item onSelect={() => open(business)}>
             <BusinessMark name={business.name} logo={business.logo} size="sm" />
             <span class="min-w-0 flex-1 truncate">{business.name}</span>
+            <!-- ML-3: a warehouse is marked, so nobody opens it expecting a till. -->
+            {#if business.businessKind === 'warehouse'}<span class="text-xs text-muted-foreground"
+                >{m.hq_kind_warehouse()}</span
+              >{/if}
             {#if business.id === current.id}<Icon
                 name="check"
                 label={m.shell_switcher_current_business()}

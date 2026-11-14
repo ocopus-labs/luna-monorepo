@@ -1,4 +1,4 @@
-import type { OnboardingStepId } from '@ocopus/domain/browser';
+import { isWarehouse, type BusinessKind, type OnboardingStepId } from '@ocopus/domain/browser';
 import {
   deriveSteps,
   fetchOnboarding,
@@ -38,6 +38,14 @@ export class Wizard {
   /** Before the business exists: the type being chosen, for a preview of the steps. */
   draftType = $state('');
   /**
+   * ML-3: the kind being created (`warehouse` from HQ › Outlets) before the
+   * business exists; afterwards the business's own kind decides.
+   */
+  draftKind = $state<BusinessKind>('store');
+  /** A warehouse: tax-only payment step, no catalog or tables, nothing about selling. */
+  readonly warehouse = $derived(isWarehouse(this.business?.businessKind ?? this.draftKind));
+  readonly kind = $derived(this.warehouse ? 'warehouse' : 'store');
+  /**
    * CQ-13: the server's count of what the business sells. The catalog step's
    * "done" and summary come from it, so a resumed wizard knows about items
    * from an earlier visit. Null before the business exists.
@@ -48,10 +56,17 @@ export class Wizard {
   /** Whether the step list is real: false only before a type is chosen (CQ-13, A-22). */
   readonly stepsKnown = $derived(!!this.business || !!this.draftType);
   readonly visible = $derived(
-    this.business ? visibleSteps(this.features) : previewSteps(this.draftType),
+    this.business
+      ? visibleSteps(this.features, this.kind)
+      : previewSteps(this.draftType, this.kind),
   );
   readonly steps = $derived(
-    deriveSteps({ ...this.server, currentStepId: this.current }, this.visible, this.catalog),
+    deriveSteps(
+      { ...this.server, currentStepId: this.current },
+      this.visible,
+      this.catalog,
+      this.kind,
+    ),
   );
   readonly progress = $derived(stepProgress(this.steps));
   readonly next = $derived(nextStep(this.current, this.visible));
@@ -61,8 +76,10 @@ export class Wizard {
     business: BusinessRecord | null;
     state: OnboardingState;
     catalog?: CatalogCount | null;
+    kind?: BusinessKind;
   }) {
     this.business = init.business;
+    this.draftKind = init.kind ?? 'store';
     this.server = init.state;
     this.catalog = init.catalog ?? null;
     this.features = [...(init.state.selectedFeatures ?? init.business?.enabledFeatures ?? [])];

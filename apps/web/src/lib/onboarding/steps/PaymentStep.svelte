@@ -57,6 +57,10 @@
   // svelte-ignore state_referenced_locally
   const business = wizard.business!;
   const client = browserStaffClient();
+  // ML-3: a warehouse takes no payments (its payment routes are refused), so
+  // this step is its GST registration only. Read once, like `business`.
+  // svelte-ignore state_referenced_locally
+  const takesPayments = !wizard.warehouse;
   const isInr = business.currency === 'INR';
 
   type SectionStatus = 'idle' | 'saved' | 'error';
@@ -145,7 +149,7 @@
       const [r, tax, upi] = await Promise.all([
         fetchTaxRegimes(client, business.id),
         fetchTaxSettings(client, business.id),
-        isInr ? fetchUpiSettings(client, business.id) : Promise.resolve(null),
+        isInr && takesPayments ? fetchUpiSettings(client, business.id) : Promise.resolve(null),
       ]);
       regimes = r;
       pricesIncludeTax = tax.pricesIncludeTax ?? false;
@@ -203,7 +207,7 @@
 
   export async function submit(): Promise<void> {
     errors = {};
-    if (methods.length === 0) {
+    if (takesPayments && methods.length === 0) {
       errors.methods = m.onboarding_pay_need_method();
       return;
     }
@@ -223,7 +227,7 @@
     const finalMethods = upiEnabled ? [...new Set([...methods, 'upi'])] : methods;
     // One at a time, so each section reports its own result in order.
     const saves: (() => Promise<void>)[] = [];
-    if (can.savePaymentMethods) {
+    if (takesPayments && can.savePaymentMethods) {
       saves.push(() =>
         updateBusinessSettings(client, business.id, {
           paymentMethods: finalMethods as PaymentTender[],
@@ -238,7 +242,7 @@
           }),
       );
     }
-    if (isInr && can.saveUpi) {
+    if (takesPayments && isInr && can.saveUpi) {
       saves.push(() =>
         saveUpiSettings(client, business.id, {
           enabled: upiEnabled,
@@ -292,7 +296,7 @@
       )
       .join(', ');
     const tax = collectTax ? m.onboarding_pay_gst_rate({ rate }) : m.onboarding_pay_no_gst();
-    await wizard.complete(`${tender} · ${tax}`);
+    await wizard.complete(takesPayments ? `${tender} · ${tax}` : tax);
   }
 </script>
 
@@ -314,66 +318,68 @@
       >{/if}
   {/snippet}
   <div class="flex flex-col">
-    <FormSection
-      id="pay-methods"
-      title={m.onboarding_pay_methods()}
-      description={m.onboarding_pay_methods_desc()}
-    >
-      {#snippet aside()}{@render saved(status.methods)}{/snippet}
-      {#if errors.methods}<Alert tone="destructive">{errors.methods}</Alert>{/if}
-      <div class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
-        {#each PAYMENT_TENDERS as method (method)}
-          <Field.Root orientation="horizontal" disabled={!can.savePaymentMethods || busy}>
-            <Checkbox
-              checked={methods.includes(method) || (method === 'upi' && upiEnabled)}
-              onCheckedChange={(v) => toggleMethod(method, v === true)}
-            />
-            <Field.Label class="font-normal">{tenderLabel(method)}</Field.Label>
-          </Field.Root>
-        {/each}
-      </div>
-      <p class="text-sm text-muted-foreground">
-        {m.onboarding_pay_card_later()}
-      </p>
-    </FormSection>
-
-    {#if isInr}
+    {#if takesPayments}
       <FormSection
-        id="pay-upi"
-        title={m.onboarding_pay_upi()}
-        description={m.onboarding_pay_upi_desc()}
+        id="pay-methods"
+        title={m.onboarding_pay_methods()}
+        description={m.onboarding_pay_methods_desc()}
       >
-        {#snippet aside()}{@render saved(status.upi)}{/snippet}
-        {#if errors.upi}<Alert tone="destructive">{errors.upi}</Alert>{/if}
-        <Field.Root orientation="horizontal" disabled={!can.saveUpi || busy}>
-          <Switch
-            bind:checked={upiEnabled}
-            onCheckedChange={(v) => v && toggleMethod('upi', true)}
-          />
-          <Field.Label class="font-normal">{m.onboarding_pay_upi_toggle()}</Field.Label>
-        </Field.Root>
-        {#if upiEnabled}
-          <div class="grid gap-4 sm:grid-cols-2">
-            <Field.Root required disabled={!can.saveUpi || busy}>
-              <Field.Label>{m.onboarding_pay_upi_id()}</Field.Label>
-              <Input
-                autocapitalize="off"
-                spellcheck={false}
-                placeholder="yourshop@okhdfcbank"
-                bind:value={vpa.value}
-                bind:ref={vpa.ref}
-                onblur={vpa.blur}
+        {#snippet aside()}{@render saved(status.methods)}{/snippet}
+        {#if errors.methods}<Alert tone="destructive">{errors.methods}</Alert>{/if}
+        <div class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+          {#each PAYMENT_TENDERS as method (method)}
+            <Field.Root orientation="horizontal" disabled={!can.savePaymentMethods || busy}>
+              <Checkbox
+                checked={methods.includes(method) || (method === 'upi' && upiEnabled)}
+                onCheckedChange={(v) => toggleMethod(method, v === true)}
               />
-              <Field.Error message={vpa.error} />
+              <Field.Label class="font-normal">{tenderLabel(method)}</Field.Label>
             </Field.Root>
-            <Field.Root disabled={!can.saveUpi || busy}>
-              <Field.Label>{m.onboarding_pay_upi_name()}</Field.Label>
-              <Input maxlength={50} bind:value={merchant.value} onblur={merchant.blur} />
-              <Field.Error message={merchant.error} />
-            </Field.Root>
-          </div>
-        {/if}
+          {/each}
+        </div>
+        <p class="text-sm text-muted-foreground">
+          {m.onboarding_pay_card_later()}
+        </p>
       </FormSection>
+
+      {#if isInr}
+        <FormSection
+          id="pay-upi"
+          title={m.onboarding_pay_upi()}
+          description={m.onboarding_pay_upi_desc()}
+        >
+          {#snippet aside()}{@render saved(status.upi)}{/snippet}
+          {#if errors.upi}<Alert tone="destructive">{errors.upi}</Alert>{/if}
+          <Field.Root orientation="horizontal" disabled={!can.saveUpi || busy}>
+            <Switch
+              bind:checked={upiEnabled}
+              onCheckedChange={(v) => v && toggleMethod('upi', true)}
+            />
+            <Field.Label class="font-normal">{m.onboarding_pay_upi_toggle()}</Field.Label>
+          </Field.Root>
+          {#if upiEnabled}
+            <div class="grid gap-4 sm:grid-cols-2">
+              <Field.Root required disabled={!can.saveUpi || busy}>
+                <Field.Label>{m.onboarding_pay_upi_id()}</Field.Label>
+                <Input
+                  autocapitalize="off"
+                  spellcheck={false}
+                  placeholder="yourshop@okhdfcbank"
+                  bind:value={vpa.value}
+                  bind:ref={vpa.ref}
+                  onblur={vpa.blur}
+                />
+                <Field.Error message={vpa.error} />
+              </Field.Root>
+              <Field.Root disabled={!can.saveUpi || busy}>
+                <Field.Label>{m.onboarding_pay_upi_name()}</Field.Label>
+                <Input maxlength={50} bind:value={merchant.value} onblur={merchant.blur} />
+                <Field.Error message={merchant.error} />
+              </Field.Root>
+            </div>
+          {/if}
+        </FormSection>
+      {/if}
     {/if}
 
     <FormSection

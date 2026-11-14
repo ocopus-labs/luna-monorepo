@@ -50,6 +50,7 @@
     business,
     state: onboarding?.state ?? {},
     catalog: onboarding?.catalog ?? null,
+    kind: mode.kind === 'franchise' ? mode.businessKind : undefined,
   });
 
   // The plan picked on pricing (AUTH-FR-10, MKT-BE-1): shown on the launch
@@ -80,20 +81,31 @@
   // QA ONB-2: the catalog step and its copy are named by the business's vertical.
   // CQ-13 (V-28): before the business exists, the type being chosen names it.
   const vertical = $derived(verticalOf(wizard.business?.type ?? wizard.draftType));
-  const steps = $derived(wizard.steps.map((s) => ({ ...s, label: stepLabel(s.id, vertical) })));
+  const steps = $derived(
+    wizard.steps.map((s) => ({ ...s, label: stepLabel(s.id, vertical, wizard.warehouse) })),
+  );
   const progressLabel = $derived(stepProgressLabel(wizard.progress));
   const currentLabel = $derived(steps.find((s) => s.id === wizard.current)?.label ?? '');
   const canSkip = $derived(wizard.current === 'catalog' || wizard.current === 'tables');
 
+  // ML-3: a warehouse's essentials and tax step say what it is and why GST matters there.
+  const warehouseCopy = (store: () => string, warehouse: () => string) => () =>
+    wizard.warehouse ? warehouse() : store();
   const COPY: Record<OnboardingStepId, { title: () => string; lead: () => string }> = {
-    essentials: { title: m.onboarding_essentials_title, lead: m.onboarding_essentials_lead },
+    essentials: {
+      title: m.onboarding_essentials_title,
+      lead: warehouseCopy(m.onboarding_essentials_lead, m.onboarding_wh_essentials_lead),
+    },
     features: { title: m.onboarding_features_title, lead: m.onboarding_features_lead },
     catalog: {
       title: () => m.onboarding_catalog_title({ vertical }),
       lead: () => m.onboarding_catalog_lead({ vertical }),
     },
     tables: { title: m.onboarding_tables_title, lead: m.onboarding_tables_lead },
-    payment: { title: m.onboarding_payment_title, lead: m.onboarding_payment_lead },
+    payment: {
+      title: warehouseCopy(m.onboarding_payment_title, m.onboarding_wh_tax_title),
+      lead: warehouseCopy(m.onboarding_payment_lead, m.onboarding_wh_tax_lead),
+    },
     launch: { title: m.onboarding_launch_title, lead: m.onboarding_launch_lead },
   };
 
@@ -182,9 +194,9 @@
     </a>
     <div class="flex flex-col gap-3 rounded-2xl bg-accent-panel p-4 text-accent-panel-foreground">
       <p class="text-xs font-medium text-accent-panel-foreground/75">
-        {franchise
-          ? m.onboarding_new_location({ name: franchise.name })
-          : m.onboarding_business_setup()}
+        {#if !franchise}{m.onboarding_business_setup()}{:else if wizard.warehouse}{m.onboarding_new_warehouse(
+            { name: franchise.name },
+          )}{:else}{m.onboarding_new_location({ name: franchise.name })}{/if}
       </p>
       <!-- CQ-13 (A-22): no step total until the type decides the steps. -->
       {#if wizard.stepsKnown}

@@ -1,0 +1,180 @@
+import { test } from '@playwright/test';
+import pg from 'pg';
+import { expectNoA11yViolations, grantFeatures } from '../e2e/support';
+import { expect, goldenOwner, signInAs, watchConsole } from './golden-fixtures';
+import type { Owner } from '../e2e/catalog-fixtures';
+
+// ML-3 golden (web): the brand owner adds a warehouse from HQ › Outlets.
+// The wizard runs the warehouse step set (essentials, features, tax,
+// launch: no menu or tables step, no payment methods) and creates it through
+// the franchise path. It is then marked in Outlets, listed in HQ Stock and
+// offered as a transfer partner to the store; its POS and guest pages are
+// refused.
+//
+// The new warehouse starts on the owner's trial or Free like any new outlet
+// (its own plan, VE-5 / ML-4). The test puts it on Enterprise by grant, the
+// way the owner would pick a plan, before the stock checks.
+
+test.describe.configure({ mode: 'serial' });
+
+let host: Owner;
+
+async function db<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
+  const url = process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL ?? '';
+  if (!/\/pos_test(\?|$)/.test(url)) throw new Error('golden-ml3 writes only to pos_test');
+  const c = new pg.Client({ connectionString: url });
+  await c.connect();
+  try {
+    return await fn(c);
+  } finally {
+    await c.end();
+  }
+}
+
+/** Test-only: Enterprise for the business (founding a brand and HQ coverage). */
+async function onEnterprise(businessId: string): Promise<void> {
+  await db((c) =>
+    c.query(
+      `insert into business_feature_grants (id, business_id, slug, source, expires_at, created_by, updated_at)
+       values (gen_random_uuid(), $1, 'tier:ENTERPRISE', 'comp', now() + interval '30 days', 'test:golden-ml3', now())
+       on conflict do nothing`,
+      [businessId],
+    ),
+  );
+}
+
+test.beforeAll(async () => {
+  test.setTimeout(180_000);
+  host = await goldenOwner('golden-ml3', 'retail', 'QA Golden ML3 Andheri');
+  await grantFeatures(host.business.id, ['menu', 'pos', 'orders', 'inventory', 'stock-transfers']);
+  await onEnterprise(host.business.id);
+});
+
+test('ml-3: HQ adds a warehouse; it holds stock, takes transfers and never sells', async ({
+  page,
+}) => {
+  // A cold dev server compiles every route on first visit.
+  test.setTimeout(420_000);
+  const problems = watchConsole(page);
+  const brandName = `QA ML3 Brand ${Date.now().toString(36)}`;
+  const whName = `QA ML3 DC ${Date.now().toString(36)}`;
+  const slow = { timeout: 60_000 };
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signInAs(page, host.email);
+
+  // 1. A brand with the owner's store as its outlet.
+  await page.goto('/franchise/new');
+  await page.getByLabel('Brand name').fill(brandName);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page).toHaveURL(/\/franchise\/new\?brand=/, slow);
+  await page.getByRole('button', { name: `Add ${host.business.name}` }).click();
+  await expect(page.getByTestId('wizard-outlets')).toContainText(host.business.name, slow);
+  await page.getByRole('button', { name: 'Finish and open HQ' }).click();
+  await expect(page).toHaveURL(/\/franchise\/[^/?]+$/, slow);
+  const hqBase = new URL(page.url()).pathname;
+
+  // 2. HQ › Outlets: "Add a warehouse" says what it is and that it has its own plan.
+  await page.goto(`${hqBase}/outlets`);
+  await expect(page.getByTestId('hq-outlets')).toContainText(host.business.name, slow);
+  await page.waitForLoadState('networkidle');
+  await page.getByTestId('hq-add-warehouse').click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('A warehouse has its own plan');
+  await expect(dialog).toContainText('no POS, menu, tables or guest pages');
+  await expectNoA11yViolations(page);
+  await dialog.getByRole('button', { name: 'Continue to set up' }).click();
+  await expect(page).toHaveURL(/\/business\/setup\?franchise=[^&]+&kind=warehouse$/, slow);
+  const brandId = new URL(page.url()).searchParams.get('franchise')!;
+
+  // 3. Essentials: the warehouse step set, no menu or tables step.
+  await expect(page.getByText(`New warehouse · ${brandName}`).first()).toBeVisible(slow);
+  await page.waitForLoadState('networkidle');
+  await page.getByLabel(/^Business name/).fill(whName);
+  await page.getByRole('radio', { name: /Retail/ }).click();
+  const nav = page.getByRole('navigation', { name: 'Setup steps' }).first();
+  await expect(nav).toContainText('Tax');
+  await expect(nav).not.toContainText('Products');
+  await expect(nav).not.toContainText('Tables');
+  await page.getByLabel(/^City/).fill('Bhiwandi');
+  await page.getByLabel(/^State or union territory/).click();
+  await page.getByLabel(/^State or union territory/).pressSequentially('Mahar');
+  await page.getByRole('option', { name: 'Maharashtra' }).click();
+  await page.getByLabel(/^Pincode/).fill('421302');
+  await page.getByRole('button', { name: /Create business/ }).click();
+  await page.waitForURL('**/business/setup?resume=*', slow);
+  const whId = new URL(page.url()).searchParams.get('resume')!;
+
+  // 4. Features, then tax only (GST registration, no payment methods or UPI).
+  await expect(page.locator('#step-title')).toHaveText('Choose what you’ll use', slow);
+  await page.getByRole('button', { name: /Save and continue/ }).click();
+  await expect(page.locator('#step-title')).toHaveText('GST registration', slow);
+  await expect(page.getByRole('checkbox', { name: 'Cash' })).toHaveCount(0);
+  await expect(page.getByRole('switch', { name: /UPI QR/ })).toHaveCount(0);
+  await page.getByLabel(/^Place of supply/).click();
+  await page.getByRole('option', { name: /Maharashtra/ }).click();
+  await expectNoA11yViolations(page);
+  await page.getByRole('button', { name: /Save and continue/ }).click();
+
+  // 5. Review: no selling checklist; launch goes back to HQ.
+  await expect(page.locator('#step-title')).toHaveText('Review and launch', slow);
+  await expect(page.getByText('No opening hours yet')).toHaveCount(0);
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: 'Launch business' }).click();
+  await expect(page).toHaveURL(new RegExp(`${hqBase}$`), slow);
+
+  // The API made a warehouse in the brand (franchise create path).
+  const outlets = await host.call<{
+    businesses: { id: string; slug: string; businessKind: string }[];
+  }>('GET', `/api/v1/franchise/${brandId}/businesses`);
+  const wh = outlets.businesses.find((b) => b.id === whId)!;
+  expect(wh.businessKind).toBe('warehouse');
+
+  // 6. Its own plan (ML-4 will cover it automatically); stock and transfers on.
+  await onEnterprise(whId);
+  await grantFeatures(whId, ['inventory', 'stock-transfers']);
+  await host.call('POST', `/api/v1/business/${whId}/inventory`, {
+    name: 'Cotton bale',
+    sku: `BALE-${Date.now().toString(36)}`,
+    category: 'raw_materials',
+    displayUnit: 'piece',
+    unitCost: 900,
+    parLevel: 1,
+    openingStock: { qty: 40, unit: 'piece' },
+  });
+
+  // Outlets marks it.
+  await page.goto(`${hqBase}/outlets`);
+  const row = page.getByTestId('hq-outlets').locator('tr', { hasText: whName });
+  await expect(row).toContainText('Warehouse', slow);
+
+  // HQ Stock lists it, marked, with its stock.
+  await page.goto(`${hqBase}/stock?by=sku`);
+  const stock = page.getByTestId('hq-stock');
+  await expect(stock).toBeVisible(slow);
+  await expect(stock).toContainText(whName);
+  await expect(stock).toContainText('Cotton bale');
+  await expect(page.getByText('What every outlet and warehouse holds now')).toBeVisible();
+
+  // The store can move stock with it.
+  const partners = await host.call<{ partners: { id: string; kind: string }[] }>(
+    'GET',
+    `/api/v1/business/${host.business.id}/inventory/transfers/partners`,
+  );
+  expect(partners.partners).toContainEqual(
+    expect.objectContaining({ id: whId, kind: 'warehouse' }),
+  );
+
+  // 7. It never sells: the POS write and its guest pages are refused.
+  await expect(
+    host.call('POST', `/api/v1/business/${whId}/orders`, {
+      orderType: 'takeaway',
+      items: [],
+      idempotencyKey: `ml3-${Date.now()}`,
+    }),
+  ).rejects.toThrow(/409 .*WAREHOUSE_NO_SALES/);
+  const guest = await page.request.get(`/api/v1/order-online/${wh.slug}/menu`);
+  expect(guest.status()).toBe(404);
+
+  expect(problems).toEqual([]);
+});

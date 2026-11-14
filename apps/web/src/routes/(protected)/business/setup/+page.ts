@@ -106,7 +106,13 @@ export const load: PageLoad = async (event) => {
         mode,
       };
     }
-    mode = { kind: 'franchise', franchise };
+    // ML-3: a warehouse is only ever made from the brand (the API refuses it
+    // anywhere else), so the kind is read in franchise mode only.
+    mode = {
+      kind: 'franchise',
+      franchise,
+      ...(params.get('kind') === 'warehouse' && { businessKind: 'warehouse' as const }),
+    };
   }
 
   return { gate: null, mode, business: null };

@@ -1,7 +1,15 @@
+import type { BusinessKind } from '@ocopus/domain/browser';
+
 export type { SetupCapabilities } from '@ocopus/domain/browser';
 
 export type SetupMode =
-  { kind: 'new' } | { kind: 'franchise'; franchise: { id: string; name: string; slug: string } };
+  | { kind: 'new' }
+  | {
+      kind: 'franchise';
+      franchise: { id: string; name: string; slug: string };
+      /** ML-3: creating the brand's warehouse (`?kind=warehouse`); absent = a store. */
+      businessKind?: BusinessKind;
+    };
 
 export type SetupGate =
   /** Franchise mode, caller isn't its owner (ONB-FR-01). */
