@@ -249,3 +249,83 @@ describe('planReconcile with refund restocks (BE-INV-19)', () => {
     expect(kinds(rows)).toEqual([['sale_reversal', '2.000', null]]);
   });
 });
+
+describe('CQ-8: a partial void (1 of 4 cancelled after the KOT)', () => {
+  const four = lineOf({ quantity: 4 });
+  const sold = post(planReconcile([four], [], on));
+  const kitchen = (part: Partial<ReconcileLine>) => [
+    lineOf({ quantity: 3 }),
+    lineOf({
+      id: 'L1-part',
+      quantity: 1,
+      consumes: false,
+      splitFrom: 'L1',
+      ...part,
+    }),
+  ];
+
+  it('started by the kitchen: the line gives 1 back and the part books 1 as waste (net stock still 4 used)', () => {
+    const rows = planReconcile(kitchen({ wastedAfterPrep: true }), sold, on);
+    expect(
+      rows.map((r) => [
+        r.orderLineId,
+        r.inventoryItemId,
+        r.kind,
+        r.qtyBase.toFixed(3),
+      ]),
+    ).toEqual([
+      ['L1', 'paneer', 'sale_reversal', '120.000'],
+      ['L1', 'onion', 'sale_reversal', '111.111'],
+      ['L1-part', 'paneer', 'waste', '-120.000'],
+      ['L1-part', 'onion', 'waste', '-111.111'],
+    ]);
+    expect(rows.find((r) => r.kind === 'waste')?.reasonCode).toBe(
+      VOID_AFTER_PREP,
+    );
+    const all = [...sold, ...post(rows)];
+    expect(net(all, 'paneer')).toBe('-480.000');
+    // Reconciling again changes nothing.
+    expect(planReconcile(kitchen({ wastedAfterPrep: true }), all, on)).toEqual(
+      [],
+    );
+  });
+
+  it('not started: the unit goes back on the shelf, no waste', () => {
+    const rows = planReconcile(kitchen({ wastedAfterPrep: false }), sold, on);
+    expect(
+      rows.every((r) => r.orderLineId === 'L1' && r.kind === 'sale_reversal'),
+    ).toBe(true);
+    expect(net([...sold, ...post(rows)], 'paneer')).toBe('-360.000');
+  });
+
+  it('a line that never posted a sale: the part books no waste either', () => {
+    expect(
+      planReconcile(kitchen({ wastedAfterPrep: true }), [], {
+        allowNewConsumption: false,
+      }),
+    ).toEqual([]);
+  });
+
+  it('the rest cancelled after prep too: everything the line used is waste, once', () => {
+    const first = [
+      ...sold,
+      ...post(planReconcile(kitchen({ wastedAfterPrep: true }), sold, on)),
+    ];
+    const later = [
+      lineOf({ quantity: 3, consumes: false, wastedAfterPrep: true }),
+      lineOf({
+        id: 'L1-part',
+        quantity: 1,
+        consumes: false,
+        wastedAfterPrep: true,
+        splitFrom: 'L1',
+      }),
+    ];
+    const all = [...first, ...post(planReconcile(later, first, on))];
+    const waste = all
+      .filter((r) => r.inventoryItemId === 'paneer' && r.kind === 'waste')
+      .reduce((s, r) => s.add(dec(r.qtyBase)), dec(0));
+    expect(waste.toFixed(3)).toBe('-480.000');
+    expect(net(all, 'paneer')).toBe('-480.000');
+  });
+});

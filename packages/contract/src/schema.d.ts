@@ -19322,6 +19322,14 @@ export interface components {
         };
         CancelItemDto: {
             /**
+             * Format: uuid
+             * @description CQ-8: the id the cancelled part takes (a UUID the client mints once per
+             *     cancel). Sent again, the cancel is answered with the order as it is and
+             *     nothing more is cancelled. Required on a partial void synced from a
+             *     device; optional online (the server mints one).
+             */
+            cancelledLineId?: string;
+            /**
              * @description QA P1-7: below MANAGER, a manager's approval for this action on this
              *     order (`POST /business/:businessId/manager-approvals` with
              *     `action: 'void_after_kot'` and the `orderId`). Single use, two minutes. Without it
@@ -19329,6 +19337,13 @@ export interface components {
              */
             managerApprovalToken?: string;
             note?: string;
+            /**
+             * @description CQ-8: cancel only this many of the line (1 to its quantity − 1; the
+             *     whole quantity is the same as leaving it out). The line keeps its id at
+             *     the rest and a new cancelled line (`splitFrom` = this line) carries
+             *     these units. A manager's approval must name the same quantity.
+             */
+            quantity?: number;
             /** @enum {string} */
             reason: "other" | "out_of_stock" | "customer_changed_mind" | "wrong_item" | "kitchen_error";
         };
@@ -31978,6 +31993,12 @@ export interface components {
             /** @description Bind the approval to an existing order (apply-discount); omit for a new order. Required for an order action. */
             orderId?: string;
             pin: string;
+            /**
+             * @description CQ-8: a `void_after_kot` for part of the line: this many units (the
+             *     cancel or the lower quantity must take off exactly this many). Omit for
+             *     the whole line.
+             */
+            quantity?: number;
         };
         RescheduleAppointmentDto: {
             date: string;

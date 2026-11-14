@@ -86,6 +86,23 @@
   let cancelReason = $state<OrderItemCancelReason>('customer_changed_mind');
   let cancelOpen = $state(false);
   let cancelBusy = $state(false);
+  /** CQ-8: how many of the line to cancel (all of it unless lowered). */
+  let cancelCount = $state(1);
+  /** CQ-8: the cancelled part's id, minted once per cancel so a retry cancels once. */
+  let cancelPartId = $state('');
+
+  /** The kitchen has the line (on a KOT, or started): fewer of it is a void. */
+  const sent = (line: OrderLine) => line.kotRound > 0 || line.status !== 'pending';
+  /** CQ-8: a line the kitchen has, of more than one, can be cancelled in part. */
+  const partly = (line: OrderLine | null) => !!line && sent(line) && line.quantity > 1;
+
+  function openCancel(line: OrderLine) {
+    cancelling = line;
+    cancelReason = 'customer_changed_mind';
+    cancelCount = line.quantity;
+    cancelPartId = crypto.randomUUID();
+    cancelOpen = true;
+  }
 
   /**
    * QA P1-7: the server refused with `MANAGER_APPROVAL_REQUIRED` (STAFF
@@ -98,6 +115,8 @@
     lineName: string;
     /** The line the approval is for: a void token is bound to it. */
     lineId: string;
+    /** CQ-8: the units the void takes off (a token is bound to them); absent = the line. */
+    quantity?: number;
     retry: (token: string) => Promise<unknown>;
     done: () => void;
   } | null>(null);
@@ -152,6 +171,7 @@
           summary: m.pos_approval_for_reduce({ item: line.name, count: q }),
           lineName: line.name,
           lineId: line.id,
+          quantity: line.quantity - q,
           retry: (token) => setItemQuantity(client, businessId, order.id, line.id, q, token),
           done: () => undefined,
         };
@@ -173,36 +193,59 @@
     return line.status === 'pending' ? 'draft' : 'sent';
   }
 
+  /** CQ-8: fewer than the whole line: cancel that part (its id minted once). */
+  const partOf = (line: OrderLine, count: number) =>
+    count < line.quantity ? { quantity: count, cancelledLineId: cancelPartId } : undefined;
+
+  const cancelledToast = (line: OrderLine, count: number) =>
+    count < line.quantity
+      ? m.orders_line_part_cancelled_toast({ count, name: line.name })
+      : m.orders_line_cancelled_toast({ name: line.name });
+
   async function confirmCancel() {
     if (!cancelling) return;
+    const line = cancelling;
+    const count = partly(line) ? cancelCount : line.quantity;
+    const part = partOf(line, count);
     cancelBusy = true;
     try {
-      await cancelItem(client, businessId, order.id, cancelling.id, cancelReason);
-      track('pos_order_voided', { stage: voidStage(cancelling) });
-      toast.success(m.orders_line_cancelled_toast({ name: cancelling.name }));
+      await cancelItem(
+        client,
+        businessId,
+        order.id,
+        line.id,
+        cancelReason,
+        undefined,
+        undefined,
+        part,
+      );
+      track('pos_order_voided', { stage: voidStage(line) });
+      toast.success(cancelledToast(line, count));
       cancelOpen = false;
       selected = null;
     } catch (e) {
       cancelOpen = false;
       if (needsManager(e)) {
-        const line = cancelling;
         const reason = cancelReason;
         approval = {
-          summary: m.pos_approval_for_void({ item: line.name }),
+          summary: part
+            ? m.pos_approval_for_void_part({ item: line.name, count })
+            : m.pos_approval_for_void({ item: line.name }),
           lineName: line.name,
           lineId: line.id,
+          ...(part && { quantity: part.quantity }),
           retry: (token) =>
-            cancelItem(client, businessId, order.id, line.id, reason, undefined, token),
+            cancelItem(client, businessId, order.id, line.id, reason, undefined, token, part),
           done: () => {
             track('pos_order_voided', { stage: voidStage(line) });
-            toast.success(m.orders_line_cancelled_toast({ name: line.name }));
+            toast.success(cancelledToast(line, count));
             selected = null;
           },
         };
         approvalOpen = true;
         return;
       }
-      toast.error(m.orders_line_couldnt_cancel({ name: cancelling.name }), {
+      toast.error(m.orders_line_couldnt_cancel({ name: line.name }), {
         description: classifyWrite(e).message,
       });
     } finally {
@@ -298,7 +341,7 @@
       </div>
       {#if isSel && !cancelled}
         <div class="flex flex-wrap items-center gap-2 pb-3 pl-12">
-          {#if editable && line.status === 'pending'}
+          {#if editable && !sent(line)}
             <QuantityStepper
               value={line.quantity}
               min={1}
@@ -335,11 +378,7 @@
               variant="ghost"
               size="md"
               class="text-destructive hover:bg-destructive-soft"
-              onclick={() => {
-                cancelling = line;
-                cancelReason = 'customer_changed_mind';
-                cancelOpen = true;
-              }}>{m.orders_line_cancel_item()}</Button
+              onclick={() => openCancel(line)}>{m.orders_line_cancel_item()}</Button
             >
           {/if}
           {#if lockedForStaff}
@@ -355,7 +394,7 @@
 <ConfirmDialog
   bind:open={cancelOpen}
   title={m.orders_line_cancel_title({
-    quantity: cancelling?.quantity ?? '',
+    quantity: (partly(cancelling) ? cancelCount : cancelling?.quantity) ?? '',
     name: cancelling?.name ?? m.orders_refund_item_fallback(),
   })}
   description={m.orders_line_cancel_body()}
@@ -365,6 +404,29 @@
   busy={cancelBusy}
   onConfirm={confirmCancel}
 >
+  {#if cancelling && partly(cancelling)}
+    <div class="flex items-center justify-between gap-4 border-b pb-4">
+      <span class="flex flex-col">
+        <span class="text-[0.9375rem] font-medium text-foreground"
+          >{m.orders_line_cancel_how_many()}</span
+        >
+        <span class="text-[0.8125rem] text-muted-foreground"
+          >{m.orders_line_cancel_how_many_hint({
+            kept: cancelling.quantity - cancelCount,
+            total: cancelling.quantity,
+          })}</span
+        >
+      </span>
+      <QuantityStepper
+        value={cancelCount}
+        min={1}
+        max={cancelling.quantity}
+        size="touch"
+        label={cancelling.name}
+        onValueChange={(q: number) => (cancelCount = q)}
+      />
+    </div>
+  {/if}
   <OptionGroup
     mode="single"
     aria-label={m.common_reason()}
@@ -387,6 +449,7 @@
         kind: 'void_after_kot',
         orderId: order.id,
         itemId: approval.lineId,
+        ...(approval.quantity ? { quantity: approval.quantity } : {}),
         summary: approval.summary,
       }
     : null}

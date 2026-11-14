@@ -4,6 +4,7 @@ import {
   IsNumber,
   IsArray,
   IsInt,
+  IsUUID,
   ValidateNested,
   Min,
   Max,
@@ -805,6 +806,28 @@ export class CancelItemDto {
   @IsString()
   @MaxLength(200)
   note?: string;
+
+  /**
+   * CQ-8: cancel only this many of the line (1 to its quantity − 1; the
+   * whole quantity is the same as leaving it out). The line keeps its id at
+   * the rest and a new cancelled line (`splitFrom` = this line) carries
+   * these units. A manager's approval must name the same quantity.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(999)
+  quantity?: number;
+
+  /**
+   * CQ-8: the id the cancelled part takes (a UUID the client mints once per
+   * cancel). Sent again, the cancel is answered with the order as it is and
+   * nothing more is cancelled. Required on a partial void synced from a
+   * device; optional online (the server mints one).
+   */
+  @IsOptional()
+  @IsUUID()
+  cancelledLineId?: string;
 
   /**
    * QA P1-7: below MANAGER, a manager's approval for this action on this

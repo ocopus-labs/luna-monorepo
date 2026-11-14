@@ -2361,8 +2361,10 @@ export const zCancelAlterationDto = z.object({
 });
 
 export const zCancelItemDto = z.object({
+    cancelledLineId: z.uuid().optional(),
     managerApprovalToken: z.string().max(200).optional(),
     note: z.string().max(200).optional(),
+    quantity: z.number().gte(1).lte(999).optional(),
     reason: z.enum([
         'other',
         'out_of_stock',
@@ -13938,7 +13940,8 @@ export const zRequestManagerApprovalDto = z.object({
     discount: zManagerApprovalDiscountDto.optional(),
     itemId: z.string().max(64).optional(),
     orderId: z.string().optional(),
-    pin: z.string().regex(/^\d{4,8}$/)
+    pin: z.string().regex(/^\d{4,8}$/),
+    quantity: z.number().gte(1).lte(999).optional()
 });
 
 export const zRescheduleAppointmentDto = z.object({

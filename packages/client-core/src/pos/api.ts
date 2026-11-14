@@ -1049,6 +1049,8 @@ export async function requestApproval(
     orderId?: string;
     /** Required for `void_after_kot`: the token voids that line only. */
     itemId?: string;
+    /** CQ-8: a `void_after_kot` of this many units of the line (omit for all of it). */
+    quantity?: number;
   },
 ): Promise<Approval> {
   const raw = await unwrap(

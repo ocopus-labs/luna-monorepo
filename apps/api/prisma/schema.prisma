@@ -421,6 +421,10 @@ model ManagerApproval {
   /// A `void_after_kot` token's line (the order item id): it voids that line
   /// only. Null for a discount or `cancel_order` token.
   itemId            String?   @map("item_id")
+  /// CQ-8: a `void_after_kot` for part of the line: the units it approves
+  /// (the cancel or lower quantity must take off exactly these). Null = the
+  /// whole line, and on every other action. CHECK > 0 in the migration.
+  approvedQuantity  Int?      @map("approved_quantity")
   tokenHash         String    @unique @map("token_hash")
   expiresAt         DateTime  @map("expires_at")
   usedAt            DateTime? @map("used_at")

@@ -491,6 +491,11 @@ export async function cancelItem(
   note?: string,
   /** QA P1-7: a manager's approval to void a line the kitchen has. */
   managerApprovalToken?: string,
+  /**
+   * CQ-8: cancel only `quantity` of the line. `cancelledLineId` is minted
+   * once per cancel (a retry sends the same, so it cancels once).
+   */
+  part?: { quantity: number; cancelledLineId: string },
 ): Promise<OrderView> {
   return parseOrder(
     await unwrap(
@@ -500,6 +505,7 @@ export async function cancelItem(
           reason,
           ...(note ? { note } : {}),
           ...(managerApprovalToken ? { managerApprovalToken } : {}),
+          ...(part ? { quantity: part.quantity, cancelledLineId: part.cancelledLineId } : {}),
         },
       }),
     ),

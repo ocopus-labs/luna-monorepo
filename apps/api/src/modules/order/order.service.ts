@@ -788,6 +788,7 @@ export class OrderService {
       action: needed,
       orderId: p.orderId,
       ...(p.itemId !== undefined && { itemId: p.itemId }),
+      ...(p.quantity !== undefined && { quantity: p.quantity }),
     });
     return grant.approverUserId;
   }

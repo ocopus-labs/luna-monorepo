@@ -114,6 +114,8 @@ export interface CancelItemInput extends ItemRef {
 /** QA P1-7: a void's approval request (bound to the line it acts on). */
 export interface ItemVoidApproval extends OrderActionApprovalRequest {
   itemId?: string;
+  /** CQ-8: the units voided (a partial cancel or a lower quantity); absent = the whole line. */
+  quantity?: number;
 }
 
 /** A status the order moves to (lines joined it, or the kitchen moved one). */
@@ -169,6 +171,10 @@ export interface LineMoves {
 
 /** A void's transaction result (the order cancelled with its last line). */
 export interface CancelTxResult extends StockedWrite {
+  /** CQ-8: the same cancel sent again (its cancelled part exists): nothing changed. */
+  replayed?: boolean;
+  /** The line now cancelled (the new part of a partial void, else the line). */
+  cancelledItemId?: string;
   orderCancelled: boolean;
   derived: DerivedOrderStatus | null;
   previousStatus: string;
@@ -189,6 +195,8 @@ export interface CancelStep {
   /** The order's lines still live after the void. */
   activeItems: OrderItem[];
   pricing: OrderPricing;
+  /** CQ-8: a partial void: the units cancelled and the line kept at the rest. */
+  partial?: { quantity: number; keptItemId: string; keptQuantity: number };
 }
 
 /** A round as priced before the order's lock is taken. */

@@ -49,6 +49,7 @@ import {
 } from 'src/lib/events/usage.events';
 import { roundMoney } from 'src/lib/payments/order-payment.util';
 import { OrderService } from 'src/modules/order';
+import type { CancelItemDto } from 'src/modules/order/dto';
 import { PaymentService } from 'src/modules/payment';
 import type { UserSession } from 'src/lib/common';
 // From its file, not the barrel: specs stub 'src/lib/common'.
@@ -1565,7 +1566,7 @@ export class SyncService {
           orderId ?? dto.orderId,
           staffId,
           dto.itemId,
-          { reason: dto.reason, ...(dto.note && { note: dto.note }) },
+          voidItemFields(dto),
           actor,
           ctx,
         );
@@ -2051,4 +2052,19 @@ export class SyncService {
       await ctx.commit(tx, { orderId });
     });
   }
+}
+
+/**
+ * A synced void's own fields (no approval token: sync carries none), with
+ * CQ-8's part of the line as the device split it.
+ */
+function voidItemFields(dto: SyncVoidItemPayloadDto): CancelItemDto {
+  return {
+    reason: dto.reason,
+    ...(dto.note && { note: dto.note }),
+    ...(dto.quantity !== undefined && { quantity: dto.quantity }),
+    ...(dto.cancelledLineId && {
+      cancelledLineId: dto.cancelledLineId.toLowerCase(),
+    }),
+  };
 }

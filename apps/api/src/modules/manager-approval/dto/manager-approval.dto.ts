@@ -1,5 +1,6 @@
 import {
   IsIn,
+  IsInt,
   ValidateIf,
   IsNumber,
   IsOptional,
@@ -84,6 +85,17 @@ export class RequestManagerApprovalDto {
   @IsString()
   @MaxLength(64)
   itemId?: string;
+
+  /**
+   * CQ-8: a `void_after_kot` for part of the line: this many units (the
+   * cancel or the lower quantity must take off exactly this many). Omit for
+   * the whole line.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(999)
+  quantity?: number;
 }
 
 export class ManagerApprovalResponseApproverDto {

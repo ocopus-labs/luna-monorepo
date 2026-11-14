@@ -97,6 +97,12 @@ export interface OrderItem {
   /** CQ-2: the KOT round the line first went out in (1 = the first ticket). */
   kotRound?: number;
   /**
+   * CQ-8: on the cancelled part of a partial void, the line it was split off
+   * (which kept its id at the rest). Its stock is that line's (waste after
+   * prep is booked from what the line had posted).
+   */
+  splitFrom?: string;
+  /**
    * OFF-06 (offline-write-brief §4.1 fallback): the unit price (item +
    * options) a device captured offline for a line the server re-priced UP.
    * Bounds the `offline_price_adjustment` write-off of a bill the guest paid

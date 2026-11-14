@@ -52,6 +52,8 @@
       orderId: string;
       /** The line a void acts on (required for `void_after_kot`). */
       itemId?: string;
+      /** CQ-8: the units of that line the void takes off (omit for all of it). */
+      quantity?: number;
       /** What is being approved, in words (shown under the title). */
       summary: string;
     } | null;
@@ -128,6 +130,7 @@
               action: action.kind,
               orderId: action.orderId,
               ...(action.itemId ? { itemId: action.itemId } : {}),
+              ...(action.quantity ? { quantity: action.quantity } : {}),
             }
           : {
               approverMemberId: approverId,

@@ -10690,6 +10690,11 @@
       },
       "CancelItemDto": {
         "properties": {
+          "cancelledLineId": {
+            "description": "CQ-8: the id the cancelled part takes (a UUID the client mints once per\ncancel). Sent again, the cancel is answered with the order as it is and\nnothing more is cancelled. Required on a partial void synced from a\ndevice; optional online (the server mints one).",
+            "format": "uuid",
+            "type": "string"
+          },
           "managerApprovalToken": {
             "description": "QA P1-7: below MANAGER, a manager's approval for this action on this\norder (`POST /business/:businessId/manager-approvals` with\n`action: 'void_after_kot'` and the `orderId`). Single use, two minutes. Without it\nthe request is refused with 403 `MANAGER_APPROVAL_REQUIRED`.",
             "maxLength": 200,
@@ -10698,6 +10703,12 @@
           "note": {
             "maxLength": 200,
             "type": "string"
+          },
+          "quantity": {
+            "description": "CQ-8: cancel only this many of the line (1 to its quantity − 1; the\nwhole quantity is the same as leaving it out). The line keeps its id at\nthe rest and a new cancelled line (`splitFrom` = this line) carries\nthese units. A manager's approval must name the same quantity.",
+            "maximum": 999,
+            "minimum": 1,
+            "type": "number"
           },
           "reason": {
             "enum": [
@@ -53147,6 +53158,12 @@
           "pin": {
             "pattern": "^\\d{4,8}$",
             "type": "string"
+          },
+          "quantity": {
+            "description": "CQ-8: a `void_after_kot` for part of the line: this many units (the\ncancel or the lower quantity must take off exactly this many). Omit for\nthe whole line.",
+            "maximum": 999,
+            "minimum": 1,
+            "type": "number"
           }
         },
         "required": [

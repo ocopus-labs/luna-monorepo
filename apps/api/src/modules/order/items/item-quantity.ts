@@ -47,6 +47,8 @@ function approveFewer(
     sentToKitchen: deps.lineSentToKitchen(existing, item),
     token: dto.managerApprovalToken,
     itemId: item.id,
+    // CQ-8: the token names the units taken off (4 → 3 is a void of 1).
+    quantity: item.quantity - dto.quantity,
   });
 }
 

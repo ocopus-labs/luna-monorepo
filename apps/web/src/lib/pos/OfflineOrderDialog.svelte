@@ -25,6 +25,7 @@
     Input,
     MoneyInput,
     OptionGroup,
+    QuantityStepper,
     SegmentedControl,
     toast,
   } from '@ocopus/ui';
@@ -156,6 +157,15 @@
   let voiding = $state<LocalOrderItem | null>(null);
   let voidReason = $state<OrderItemCancelReason>('customer_changed_mind');
   let voidNote = $state('');
+  /** CQ-8: how many of a line the kitchen has to void (all unless lowered). */
+  let voidCount = $state(1);
+  const voidsPart = $derived(!!voiding && kitchenKnows(voiding) && voiding.quantity > 1);
+  function startVoid(line: LocalOrderItem) {
+    voiding = line;
+    voidReason = 'customer_changed_mind';
+    voidNote = '';
+    voidCount = line.quantity;
+  }
   // Printed on the VOID slip, so it stays English (decision D1; printing is PR 3).
   const voidLabel = $derived(
     `${ORDER_ITEM_CANCEL_REASON_LABELS[voidReason] ?? voidReason}${voidNote.trim() ? `: ${voidNote.trim()}` : ''}`,
@@ -173,6 +183,9 @@
       if (!current || !line) return;
       // A VOID slip only for a line the kitchen makes and already had (§4.5).
       const knew = kitchenKnows(line) && line.readyToServe !== true;
+      // CQ-8: part of the line: the cancelled part's id is minted here, so
+      // the server makes the same line when the command syncs.
+      const partId = voidsPart && voidCount < line.quantity ? crypto.randomUUID() : null;
       await offlineOutbox.capture(
         {
           kind: 'order.voidItem',
@@ -181,6 +194,7 @@
             itemId: line.id,
             reason: voidReason,
             ...(voidNote.trim() ? { note: voidNote.trim() } : {}),
+            ...(partId ? { quantity: voidCount, cancelledLineId: partId } : {}),
           },
           ...(approval ? { approval } : {}),
         },
@@ -188,14 +202,17 @@
       );
       const after = (await offlineOutbox.order(current.id))?.order ?? current;
       if (knew) {
-        const slip = await printVoidSlip(after, line.id, voidLabel, ctx);
+        const slip = await printVoidSlip(after, partId ?? line.id, voidLabel, ctx);
         if (slip.fallback) onFallback(slip.fallback);
         if (slip.problem) toast.error(slip.problem);
       }
       if (billPrinted) await printProvisionalBill(after, ctx, true).catch(() => false);
-      toast.success(m.offline_voided({ name: line.name }), {
-        description: knew ? m.offline_void_slip_sent() : undefined,
-      });
+      toast.success(
+        m.offline_voided({ name: partId ? `${voidCount} × ${line.name}` : line.name }),
+        {
+          description: knew ? m.offline_void_slip_sent() : undefined,
+        },
+      );
       voiding = null;
       voidNote = '';
     });
@@ -450,11 +467,7 @@
                 size="touch"
                 aria-label={m.offline_void_name({ name: line.name })}
                 disabled={!canSell || !!busy}
-                onclick={() => {
-                  voiding = line;
-                  voidReason = 'customer_changed_mind';
-                  voidNote = '';
-                }}>{m.offline_kind_void()}</Button
+                onclick={() => startVoid(line)}>{m.offline_kind_void()}</Button
               >
             {/if}
           </li>
@@ -504,6 +517,29 @@
             void doVoid();
           }}
         >
+          {#if voidsPart}
+            <div class="flex items-center justify-between gap-4">
+              <span class="flex flex-col">
+                <span class="text-[0.9375rem] font-medium text-foreground"
+                  >{m.orders_line_cancel_how_many()}</span
+                >
+                <span class="text-[0.8125rem] text-muted-foreground"
+                  >{m.orders_line_cancel_how_many_hint({
+                    kept: voiding.quantity - voidCount,
+                    total: voiding.quantity,
+                  })}</span
+                >
+              </span>
+              <QuantityStepper
+                value={voidCount}
+                min={1}
+                max={voiding.quantity}
+                size="touch"
+                label={voiding.name}
+                onValueChange={(q: number) => (voidCount = q)}
+              />
+            </div>
+          {/if}
           <OptionGroup
             mode="single"
             aria-label={m.offline_void_why({ name: voiding.name })}

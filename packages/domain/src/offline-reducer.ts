@@ -25,6 +25,7 @@ import {
   type OfflineCommandKind,
   type OfflineFlag,
 } from './offline-commands';
+import { partialVoidProblem, splitLineForVoid, withSplitLine } from './order-line-split';
 import {
   closeOutcome,
   closesOnSettle,
@@ -100,6 +101,8 @@ export interface LocalOrderItem {
   kotPrintedAt?: string;
   /** CQ-2: the KOT round the line went out in (stamped with `kotPrintedAt`, as on the server). */
   kotRound?: number;
+  /** CQ-8: the line this cancelled part was split off (a partial void). */
+  splitFrom?: string;
   /** RX-20: the line's discount (`totalPrice` stays the gross line). */
   lineDiscount?: AppliedLineDiscount;
   /** RX-20: who sold the line (user id), when not the order's salesperson. */
@@ -590,18 +593,44 @@ function kot(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
   };
 }
 
-function voidItem(order: LocalOrder, cmd: OfflineCommand, ctx: ReducerContext): LocalOrder {
-  const itemId = str((cmd.payload as Payload).itemId)?.toLowerCase();
+/**
+ * CQ-8: `quantity` (1 to the line's quantity − 1) voids part of the line, as
+ * the server's `cancelItem`: the line keeps its id at the rest and a new line
+ * (`cancelledLineId`, minted by the device so the server makes the same one)
+ * carries the cancelled units. Absent, or the whole quantity = the whole line.
+ * Returns null for a whole-line void, the lines unchanged for one the server
+ * refuses (no part id, or past the line).
+ */
+function partialVoid(order: LocalOrder, target: LocalOrderItem, p: Payload): LocalOrderItem[] | null {
+  const quantity = typeof p.quantity === 'number' ? p.quantity : undefined;
+  if (quantity === undefined || quantity === target.quantity) return null;
+  const partId = str(p.cancelledLineId)?.toLowerCase();
+  if (!partId || partialVoidProblem(target.quantity, quantity)) return order.items;
+  const { kept, part } = splitLineForVoid(target, quantity, partId);
+  return withSplitLine(order.items, kept, { ...part, status: 'cancelled' });
+}
+
+/**
+ * The line a void acts on, or null when it changes nothing: already
+ * cancelled (the server answers `replayed`), a partial void whose cancelled
+ * part is already there, a served or unknown line.
+ */
+function voidable(order: LocalOrder, itemId: string | undefined, partId: string | undefined): LocalOrderItem | null {
+  if (partId && order.items.some((i) => i.id === partId)) return null;
   const target = order.items.find((i) => i.id === itemId);
-  // Already cancelled = the same end state (the server answers `replayed`).
-  if (!target || target.status === 'cancelled' || target.status === 'served') return order;
-  return reprice(
-    {
-      ...order,
-      items: order.items.map((i) => (i.id === itemId ? { ...i, status: 'cancelled' } : i)),
-    },
-    ctx,
-  );
+  if (!target || target.status === 'cancelled' || target.status === 'served') return null;
+  return target;
+}
+
+function voidItem(order: LocalOrder, cmd: OfflineCommand, ctx: ReducerContext): LocalOrder {
+  const p = cmd.payload as Payload;
+  const itemId = str(p.itemId)?.toLowerCase();
+  const target = voidable(order, itemId, str(p.cancelledLineId)?.toLowerCase());
+  if (!target) return order;
+  const split = partialVoid(order, target, p);
+  if (split === order.items) return order;
+  const items = split ?? order.items.map((i) => (i.id === itemId ? { ...i, status: 'cancelled' } : i));
+  return reprice({ ...order, items }, ctx);
 }
 
 function discount(order: LocalOrder, cmd: OfflineCommand, ctx: ReducerContext): LocalOrder {

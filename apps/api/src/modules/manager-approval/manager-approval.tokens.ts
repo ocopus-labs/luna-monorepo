@@ -190,10 +190,30 @@ export interface OrderActionApprovalRequest {
   orderId: string;
   /** The line a `void_after_kot` voids (or reduces): the token is for that line only. */
   itemId?: string;
+  /**
+   * CQ-8: how many units of the line the void takes off (a partial cancel,
+   * or a lower quantity); absent = the whole line. The token must name the
+   * same: a token for 1 of 4 naan voids exactly 1, never the line.
+   */
+  quantity?: number;
 }
 
 /** The discount columns of a non-discount approval row. */
 export const NO_DISCOUNT = { discountType: 'none', discountValue: 0 } as const;
+
+/**
+ * CQ-8: a `void_after_kot` row's columns: no discount, and the units it
+ * approves (`approved_quantity`; null = the whole line).
+ */
+export const voidApprovalColumns = (quantity?: number) => ({
+  ...NO_DISCOUNT,
+  approvedQuantity: quantity ?? null,
+});
+
+/** The units a `void_after_kot` row approves (null = the whole line). */
+export const voidQuantityOf = (row: {
+  approvedQuantity?: number | null;
+}): number | null => row.approvedQuantity ?? null;
 
 /**
  * Use an order-action approval once, inside the transaction that does the
@@ -218,7 +238,9 @@ export async function consumeOrderActionApproval(
     // A void is for one line: an approval to void the chai can't void the
     // biryani. A cancel token names no line.
     (req.action === 'void_after_kot'
-      ? !req.itemId || row.itemId !== req.itemId
+      ? !req.itemId ||
+        row.itemId !== req.itemId ||
+        voidQuantityOf(row) !== (req.quantity ?? null)
       : row.itemId !== null) ||
     row.usedAt !== null ||
     row.expiresAt <= now

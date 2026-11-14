@@ -62,6 +62,14 @@ export interface ReconcileLine {
   consumes: boolean;
   /** Cancelled/removed after the kitchen started on it (D3). */
   wastedAfterPrep: boolean;
+  /**
+   * CQ-8: the cancelled part of a partial void, split off this line id. It
+   * has no rows of its own: the line it came from posted the sale for every
+   * unit and gives the part's units back when it reconciles at the rest, so
+   * a part wasted after prep books its own units as waste (only when that
+   * line had posted a sale for the ingredient, as a whole void does).
+   */
+  splitFrom?: string;
   snapshot: StockSnapshot | null | undefined;
   stockOverride?: boolean;
 }
@@ -93,6 +101,55 @@ export const VOID_AFTER_PREP = 'void_after_prep';
  * Rows to post so the ledger matches the lines. `allowNewConsumption` false
  * (feature off / deductFromSales off): only reversals.
  */
+/** What a (line, ingredient) has posted so far. */
+interface PostedSums {
+  postedSale: Decimal;
+  postedWaste: Decimal;
+  /** Already back on the shelf through a refund (BE-INV-19). */
+  back: Decimal;
+}
+
+/**
+ * Where the (line, ingredient) should stand: its sale and its waste.
+ * `parentSold` (CQ-8): the line a cancelled part was split off posted a sale
+ * for this ingredient.
+ */
+function desiredFor(
+  line: ReconcileLine,
+  perUnit: Decimal,
+  posted: PostedSums,
+  opts: { allowNewConsumption: boolean; parentSold: boolean },
+): { desiredSale: Decimal; desiredWaste: Decimal } {
+  const { postedSale, postedWaste, back } = posted;
+  const used = roundQty(perUnit.mul(line.quantity)).neg();
+  if (line.consumes) {
+    const sale = Prisma.Decimal.min(used, back.neg());
+    // Never take more than was already taken.
+    return {
+      desiredSale: opts.allowNewConsumption
+        ? sale
+        : Prisma.Decimal.max(sale, postedSale),
+      desiredWaste: ZERO,
+    };
+  }
+  if (line.wastedAfterPrep && line.splitFrom) {
+    // CQ-8: the part's own units, as waste; its line gave them back.
+    return { desiredSale: ZERO, desiredWaste: opts.parentSold ? used : ZERO };
+  }
+  if (line.wastedAfterPrep) {
+    // What the line used (less what a refund returned) stays used, now
+    // booked as waste.
+    return {
+      desiredSale: back.neg(),
+      desiredWaste: Prisma.Decimal.min(
+        ZERO,
+        postedSale.add(back).add(postedWaste),
+      ),
+    };
+  }
+  return { desiredSale: back.neg(), desiredWaste: ZERO };
+}
+
 export function planReconcile(
   lines: readonly ReconcileLine[],
   posted: readonly PostedRow[],
@@ -100,12 +157,15 @@ export function planReconcile(
 ): PlannedRow[] {
   const key = (l: string, i: string) => `${l}\u0000${i}`;
   const sale = new Map<string, Decimal>();
+  // CQ-8: (line, ingredient) pairs that ever posted a sale.
+  const sold = new Set<string>();
   const waste = new Map<string, Decimal>();
   const restocked = new Map<string, Decimal>();
   for (const row of posted) {
     const k = key(row.orderLineId, row.inventoryItemId);
     if (row.kind === 'sale' || row.kind === 'sale_reversal') {
       sale.set(k, (sale.get(k) ?? ZERO).add(dec(row.qtyBase)));
+      if (row.kind === 'sale') sold.add(k);
     } else if (row.kind === 'waste' && row.reasonCode === VOID_AFTER_PREP) {
       waste.set(k, (waste.get(k) ?? ZERO).add(dec(row.qtyBase)));
     } else if (row.kind === 'return_restock') {
@@ -155,30 +215,16 @@ export function planReconcile(
       // returns them a second time.
       const back = restocked.get(k) ?? ZERO;
 
-      let desiredSale: Decimal;
-      let desiredWaste: Decimal;
-      if (line.consumes) {
-        desiredSale = Prisma.Decimal.min(
-          roundQty(ing.perUnit.mul(line.quantity)).neg(),
-          back.neg(),
-        );
-        desiredWaste = ZERO;
-        if (!opts.allowNewConsumption) {
-          // Never take more than was already taken.
-          desiredSale = Prisma.Decimal.max(desiredSale, postedSale);
-        }
-      } else if (line.wastedAfterPrep) {
-        // What the line used (less what a refund returned) stays used, now
-        // booked as waste.
-        desiredSale = back.neg();
-        desiredWaste = Prisma.Decimal.min(
-          ZERO,
-          postedSale.add(back).add(postedWaste),
-        );
-      } else {
-        desiredSale = back.neg();
-        desiredWaste = ZERO;
-      }
+      const { desiredSale, desiredWaste } = desiredFor(
+        line,
+        ing.perUnit,
+        { postedSale, postedWaste, back },
+        {
+          allowNewConsumption: opts.allowNewConsumption,
+          parentSold:
+            !!line.splitFrom && sold.has(key(line.splitFrom, inventoryItemId)),
+        },
+      );
 
       const base = {
         orderLineId: line.id,
