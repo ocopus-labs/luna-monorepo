@@ -49,6 +49,7 @@ import { goldenServices, type GoldenServices } from './helpers/golden-services';
 import { purgeBusinesses } from './helpers/golden-cleanup';
 import { coverFranchises } from './helpers/franchise-coverage';
 import { deleteTestFranchiseAuditRows } from './helpers/audit-maintenance';
+import { createOfflineContext } from 'src/lib/sync/offline-context';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -87,6 +88,9 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
   let sItem: MenuItem;
   /** The brand item's ids after the share (its sizes, add-ons). */
   let yIds = { item: '', m: '', l: '', gift: '', pocket: '' };
+  const deviceId = randomUUID();
+  /** N4: A's catalog revision and a moment before the share (an offline capture). */
+  const offlineAt = { revision: 0, capturedAt: new Date() };
   let openOrder = '';
   let preShareBill = '';
   let reviewDropped: string[] = [];
@@ -349,6 +353,7 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
 
     await seedStores();
     await seedBeforeShare();
+    await seedOffline();
     const preview = await share.previewShare(caller, {
       businessId: storeA,
       itemIds: [x.id],
@@ -490,6 +495,38 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
         stockId: r.id,
       });
     }
+  }
+
+  /** N4: A's shared till, an open drawer, and its revision before the share. */
+  async function seedOffline() {
+    await prisma.device.create({
+      data: {
+        id: deviceId,
+        businessId: storeA,
+        kind: 'shared',
+        name: 'Till A',
+        platform: 'android',
+        publicKey: 'test-key',
+        keyAlgorithm: 'p256',
+        mode: 'counter',
+        registeredBy: owner,
+      },
+    });
+    await prisma.cashDrawerSession.create({
+      data: {
+        businessId: storeA,
+        openedById: owner,
+        status: 'open',
+        openingAmount: 0,
+        openedAt: new Date(Date.now() - 3600_000),
+      },
+    });
+    const head = await prisma.catalogHead.findFirstOrThrow({
+      where: { businessId: storeA },
+      select: { revision: true },
+    });
+    offlineAt.revision = head.revision;
+    offlineAt.capturedAt = new Date();
   }
 
   /** Before the share: a bill at B (S, M) and an open order at A (X, M). */
@@ -677,5 +714,173 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
     expect((sale.pricing as any).total).toBe(450);
     const menuB = await s.menu.getMenu(storeB);
     expect(menuB.items.some((i) => i.id === z.id)).toBe(true);
+  });
+
+  /** N4: an offline sale at A citing X, captured before the share, synced now. */
+  const syncOffline = (o: { capturedAt: Date; grantIssuedAt: Date }) => {
+    const commandId = randomUUID();
+    const orderId = randomUUID();
+    const offline = createOfflineContext({
+      businessId: storeA,
+      commandId,
+      kind: 'order.create',
+      deviceId,
+      seq: 1,
+      hash: 'c'.repeat(64),
+      prevHash: '',
+      capturedAt: o.capturedAt,
+      grantId: randomUUID(),
+      online: false,
+      actor: { userId: owner, name: 'Owner', role: 'restaurant_owner' },
+      grant: {
+        claims: { limits: { cashPerPeriod: 100_000 } },
+        issuedAt: o.grantIssuedAt,
+        expiresAt: new Date(Date.now() + 3600_000),
+      },
+      menuRevision: offlineAt.revision,
+      fields: {
+        orderId,
+        lineIds: [randomUUID()],
+        capturedUnitPrices: [1000],
+        paymentIds: [randomUUID()],
+      },
+    } as never);
+    const [xm] = x.variants ?? [];
+    const run = s.orders.createOrder(
+      storeA,
+      owner,
+      'Owner',
+      {
+        orderType: 'counter',
+        idempotencyKey: commandId,
+        items: [
+          {
+            menuItemId: x.id,
+            variantId: xm.id,
+            name: 'Cotton kurta',
+            quantity: 1,
+          },
+        ],
+        settle: { payments: [{ method: 'cash', amount: 1000 }] },
+      } as never,
+      { actorRole: 'restaurant_owner', quota: quota[storeA] },
+      { offline },
+    );
+    return { offline, orderId, run };
+  };
+
+  it.each([
+    ['verified (R honoured)', true],
+    ['unverified (today’s menu)', false],
+  ])(
+    'N4: an offline sale citing the old item, synced after the share, %s: priced, flagged and deducted',
+    async (_label, verified) => {
+      const before = await levels();
+      const sale = syncOffline({
+        capturedAt: offlineAt.capturedAt,
+        // Verified: the device could have held R (grant before the share).
+        grantIssuedAt: verified
+          ? new Date(offlineAt.capturedAt.getTime() - 3600_000)
+          : new Date(),
+      });
+      await sale.run;
+      const order = await prisma.order.findFirstOrThrow({
+        where: { id: sale.orderId, businessId: storeA },
+      });
+      const [lineRow] = order.items as Array<{
+        menuItemId: string;
+        variantId: string;
+        totalPrice: number;
+      }>;
+      expect(order).toMatchObject({
+        status: 'completed',
+        paymentStatus: 'paid',
+      });
+      expect(lineRow).toMatchObject({
+        menuItemId: yIds.item,
+        variantId: yIds.m,
+        totalPrice: 1000,
+      });
+      expect([...sale.offline.flags]).toEqual([]);
+      expect((await levels()).am).toBe(before.am - 1);
+    },
+  );
+
+  it('N1: a match never reprices a shared add-on another brand item sells here', async () => {
+    const brandRead = await brand.get(brandF, owner);
+    const extras = brandRead.menu.modifierGroups.find(
+      (g) => g.name === 'Extras',
+    )!;
+    // B already sells the pocket at 35 (an override of the brand add-on).
+    await prisma.$transaction((tx) =>
+      repo.writeOverrideInTx(tx, storeB, {
+        catalogId: brandRead.catalog.id,
+        targetKind: 'option',
+        targetId: yIds.pocket,
+        price: '35',
+      }),
+    );
+    const w = await brand.createItem(
+      brandF,
+      {
+        name: 'Waistcoat',
+        price: 800,
+        categoryId: brandRead.menu.categories[0].id,
+        styleCode: `WC${run}`,
+        modifierGroupIds: [extras.id],
+      },
+      owner,
+    );
+    const now = new Date().toISOString();
+    await seed({
+      businessId: storeB,
+      item: {
+        name: 'House waistcoat',
+        price: 800,
+        styleCode: `wc${run}`,
+        variants: [],
+        modifierGroupIds: [`gb-${run}`],
+      },
+      groups: [
+        {
+          id: `gb-${run}`,
+          name: 'Extras',
+          required: false,
+          multiSelect: true,
+          options: [addOn('Extra pocket', 25)],
+          sortOrder: 1,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+    });
+    const preview = await share.previewMatch(caller, {});
+    const link = preview.links.find((l) => l.brandItemId === w.id)!;
+    expect(link.libraryChanges).toMatchObject([
+      { name: 'Extra pocket', before: '25', after: '35' },
+    ]);
+    await share.match(caller, { planHash: preview.planHash });
+    const pocket = { id: yIds.pocket, name: 'Extra pocket', price: 35 };
+    // The other brand item on the group keeps B's 35, and so does the matched one.
+    const other = await sell({
+      businessId: storeB,
+      lines: [line(yIds.m, 950, [pocket])],
+      total: 985,
+    });
+    expect((other.pricing as any).total).toBe(985);
+    const matched = await sell({
+      businessId: storeB,
+      lines: [
+        {
+          menuItemId: w.id,
+          name: 'Waistcoat',
+          quantity: 1,
+          basePrice: 800,
+          modifiers: { addOns: [pocket] },
+        },
+      ],
+      total: 835,
+    });
+    expect((matched.pricing as any).total).toBe(835);
   });
 });
