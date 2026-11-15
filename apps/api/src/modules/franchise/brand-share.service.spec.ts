@@ -103,7 +103,7 @@ function brandMock(calls: string[]) {
       () => BRAND_ROW,
     ),
     createBrandCatalogInTx: jest.fn(),
-    writeBrandInExistingTx: logged(
+    writeBrandInExistingTx: logged<[unknown, string, (d: unknown) => unknown]>(
       calls,
       () => 'brand-write',
       (_tx: unknown, _f: string, mutate: (d: unknown) => unknown) => {
@@ -126,7 +126,7 @@ function catalogMock(calls: string[]) {
       (_t: unknown, b: string) => `head:${b}`,
       () => ({ revision: 1 }),
     ),
-    writeInExistingTx: logged(
+    writeInExistingTx: logged<[unknown, string, (d: unknown) => unknown]>(
       calls,
       (_t: unknown, b: string) => `archive:${b}`,
       (_t: unknown, b: string, mutate: (d: unknown) => unknown) => {
