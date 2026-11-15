@@ -226,6 +226,7 @@ describe('ReturnsLookupService.findBills (CQ-14)', () => {
         { kind: 'variant', id: 'v-m' },
         { kind: 'item', id: 'i-cap' },
       ])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ id: 'o-1' }]);
     const res = await service.findBills(
       'b-1',
@@ -238,7 +239,7 @@ describe('ReturnsLookupService.findBills (CQ-14)', () => {
     expect(valuesOf(resolve)).toEqual(
       expect.arrayContaining(['b-1', '8901234567890']),
     );
-    const find = prisma.$queryRaw.mock.calls[1];
+    const find = prisma.$queryRaw.mock.calls[2];
     expect(sqlOf(find)).toMatch(/o\.business_id = \?/);
     expect(valuesOf(find)[0]).toBe('b-1');
     expect(sqlOf(find)).toMatch(
@@ -260,6 +261,31 @@ describe('ReturnsLookupService.findBills (CQ-14)', () => {
     expect(res.bills.map((b) => b.orderId)).toEqual(['o-1']);
   });
 
+  it('ML-5: a barcode of a shared item also finds bills naming its old item and variant ids', async () => {
+    const { prisma, service } = setup();
+    prisma.$queryRaw
+      .mockResolvedValueOnce([{ kind: 'variant', id: 'y-m' }])
+      .mockResolvedValueOnce([{ kind: 'variant', id: 'x-m' }])
+      .mockResolvedValueOnce([{ id: 'o-old' }]);
+    await service.findBills(
+      'b-1',
+      { barcode: '8901234567890' },
+      { userId: 'u-1' },
+      NOW,
+    );
+    const alias = prisma.$queryRaw.mock.calls[1];
+    expect(sqlOf(alias)).toContain('catalog_item_aliases');
+    expect(sqlOf(alias)).toMatch(/a\.business_id = \?/);
+    expect(valuesOf(alias)).toContain('b-1');
+    const find = prisma.$queryRaw.mock.calls[2];
+    expect(valuesOf(find)).toEqual(
+      expect.arrayContaining([
+        '[{"variantId":"y-m"}]',
+        '[{"variantId":"x-m"}]',
+      ]),
+    );
+  });
+
   it('an unknown barcode finds nothing and reads no orders', async () => {
     const { prisma, service } = setup();
     prisma.$queryRaw.mockResolvedValueOnce([]);
@@ -277,6 +303,7 @@ describe('ReturnsLookupService.findBills (CQ-14)', () => {
     const { prisma, service } = setup();
     prisma.$queryRaw
       .mockResolvedValueOnce([{ kind: 'variant', id: 'v-m' }])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
     await service.findBills(
       'b-1',
@@ -284,7 +311,7 @@ describe('ReturnsLookupService.findBills (CQ-14)', () => {
       { userId: 'u-1' },
       NOW,
     );
-    const find = prisma.$queryRaw.mock.calls[1];
+    const find = prisma.$queryRaw.mock.calls[2];
     expect(sqlOf(find)).toContain('o.customer_id IN');
     expect(valuesOf(find)).toContain('c-1');
   });

@@ -98,6 +98,12 @@ export interface AdoptItemPricing {
 
 export interface AdoptPlan {
   businessId: string;
+  /**
+   * ML-5: X's option / variant id → Y's, for every option that has a
+   * counterpart (stored on the alias, so open and offline orders citing X
+   * still price and deduct).
+   */
+  optionMap: Record<string, string>;
   franchiseId: string;
   localItem: ({ id: string; name: string } & AdoptItemPricing) | null;
   brandItem:
@@ -493,6 +499,7 @@ export class CatalogAdoptRepository {
       brandItem,
       blockers,
       recipes: moves,
+      optionMap: fullOptionMap(xOptions, yOptions, input.optionMap),
       favorites: { moved: fav?.moved ?? 0, merged: fav?.merged ?? 0 },
       groups,
       stockStateItemIds: [X, Y],
@@ -549,6 +556,7 @@ export class CatalogAdoptRepository {
       brandItemId: Y,
       brandCatalogId: plan.brandItem.catalogId,
       recipes: plan.recipes,
+      optionMap: plan.optionMap,
       userId: input.userId ?? null,
     });
     return { plan, revision: write.revision };
@@ -572,6 +580,8 @@ export class CatalogAdoptRepository {
       brandItemId: string;
       brandCatalogId: string;
       recipes: readonly AdoptRecipeMove[];
+      /** X's option / variant ids → Y's (stored on the alias). */
+      optionMap: Readonly<Record<string, string>>;
       userId: string | null;
     },
   ): Promise<void> {
@@ -620,8 +630,9 @@ export class CatalogAdoptRepository {
       withCatalogScope(
         b,
         Prisma.sql`INSERT INTO catalog_item_aliases
-            (business_id, alias_id, catalog_id, item_id, created_at, created_by)
-          SELECT ${b}, ${X}, t.catalog_id, t.id, (now() AT TIME ZONE 'UTC'), ${link.userId}
+            (business_id, alias_id, catalog_id, item_id, option_map, created_at, created_by)
+          SELECT ${b}, ${X}, t.catalog_id, t.id, ${JSON.stringify(link.optionMap)}::jsonb,
+                 (now() AT TIME ZONE 'UTC'), ${link.userId}
             FROM catalog_items t JOIN catalog_scope s ON s.id = t.catalog_id
            WHERE t.catalog_id = ${link.brandCatalogId} AND t.id = ${Y}`,
       ),
@@ -670,6 +681,55 @@ export class CatalogAdoptRepository {
       ),
     );
   }
+}
+
+/** Every option / variant of X that has a counterpart on Y (`mapOption`). */
+export function fullOptionMap(
+  xOptions: readonly OptionRow[],
+  yOptions: readonly OptionRow[],
+  explicit?: Record<string, string>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const o of xOptions) {
+    const to = mapOption(o.id, o, yOptions, explicit, []);
+    if (to !== null) out[o.id] = to;
+  }
+  return out;
+}
+
+/** An archived local item's brand item and its option map. */
+export interface ItemAlias {
+  itemId: string;
+  optionMap: Record<string, string>;
+}
+
+/**
+ * ML-5: the aliases of `ids` at the business (an adopted or shared item's
+ * old id → its brand item and option map), for order paths that still cite
+ * the old id (open orders, offline sales, returns). One statement on the
+ * alias key; empty when none of them was ever adopted.
+ */
+export async function loadItemAliases(
+  db: { $queryRaw: Tx['$queryRaw'] },
+  businessId: string,
+  ids: readonly string[],
+): Promise<Map<string, ItemAlias>> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return new Map();
+  const rows = await db.$queryRaw<
+    Array<{ aliasId: string; itemId: string; optionMap: unknown }>
+  >`SELECT alias_id AS "aliasId", item_id AS "itemId", option_map AS "optionMap"
+      FROM catalog_item_aliases
+     WHERE business_id = ${businessId} AND alias_id = ANY(${unique}::text[])`;
+  return new Map(
+    rows.map((r) => [
+      r.aliasId,
+      {
+        itemId: r.itemId,
+        optionMap: (r.optionMap ?? {}) as Record<string, string>,
+      },
+    ]),
+  );
 }
 
 function pricingOf(r: AdoptItemPricing): AdoptItemPricing {

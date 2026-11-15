@@ -49,6 +49,55 @@ export interface SyncPricingInput {
   citedRevision: number;
   lines: ReadonlyArray<SubmittedLine>;
   capturedUnitPrices?: readonly number[];
+  /**
+   * ML-5 / CAT-8b: items shared with all locations (or adopted) since the
+   * device captured the sale: old id → the brand item and its option map.
+   * A line today's menu can't price through its old id is priced as the
+   * brand item instead of refused.
+   */
+  aliases?: ReadonlyMap<
+    string,
+    { itemId: string; optionMap: Readonly<Record<string, string>> }
+  >;
+}
+
+/** `line` re-addressed to its brand item (ids through the option map). */
+export function aliasedLine(
+  line: SubmittedLine,
+  alias: { itemId: string; optionMap: Readonly<Record<string, string>> },
+): SubmittedLine {
+  const map = (id: string) => alias.optionMap[id] ?? id;
+  const opt = <T extends { id?: string } | null | undefined>(o: T): T =>
+    o && typeof o.id === 'string' ? ({ ...o, id: map(o.id) } as T) : o;
+  const m = line.modifiers;
+  return {
+    ...line,
+    menuItemId: alias.itemId,
+    ...(typeof line.variantId === 'string' && {
+      variantId: map(line.variantId),
+    }),
+    ...(m != null && {
+      modifiers: {
+        ...m,
+        ...(m.size !== undefined && { size: opt(m.size) }),
+        ...(m.spiceLevel !== undefined && { spiceLevel: opt(m.spiceLevel) }),
+        ...(m.addOns != null && { addOns: m.addOns.map((a) => opt(a)) }),
+      },
+    }),
+  };
+}
+
+/** Today's pricing of `line`, through its alias when its own id is gone. */
+function priceToday(
+  current: PricingMenu,
+  line: SubmittedLine,
+  aliases: SyncPricingInput['aliases'],
+): ReturnType<typeof tryPrice> {
+  const cur = tryPrice(current, line);
+  const alias = aliases?.get(line.menuItemId);
+  if ('line' in cur || !alias) return cur;
+  const viaAlias = tryPrice(current, aliasedLine(line, alias));
+  return 'line' in viaAlias ? viaAlias : cur;
 }
 
 export interface SyncRepricedLine {
@@ -200,7 +249,7 @@ export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
       }),
     };
     const captured = input.capturedUnitPrices?.[lineIndex];
-    const cur = tryPrice(current, line);
+    const cur = priceToday(current, line, input.aliases);
     const inCurrent = 'line' in cur;
 
     let chosen: PricedLine;
