@@ -144,7 +144,18 @@ ALTER TABLE "purchase_order_allocations" ADD CONSTRAINT "purchase_order_allocati
 ALTER TABLE "purchase_order_transfers" ADD CONSTRAINT "purchase_order_transfers_business_id_purchase_order_id_fkey" FOREIGN KEY ("business_id", "purchase_order_id") REFERENCES "purchase_orders"("business_id", "id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "purchase_order_transfers" ADD CONSTRAINT "purchase_order_transfers_transfer_id_fkey" FOREIGN KEY ("transfer_id") REFERENCES "stock_transfers"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+-- F-6: `stock_transfers` is created by rx09 (20261221501000), which sorts
+-- after this migration, so on a fresh database (staging, prod, CI) this FK
+-- can't be added here: the unconditional statement aborted
+-- `prisma migrate deploy`. It is added here only where the table already
+-- exists (the dev databases applied the lanes out of order), and otherwise
+-- by 20261228100000_fu2_po_transfers_fk once rx09 has run.
+DO $$
+BEGIN
+  IF to_regclass('public.stock_transfers') IS NOT NULL THEN
+    ALTER TABLE "purchase_order_transfers" ADD CONSTRAINT "purchase_order_transfers_transfer_id_fkey" FOREIGN KEY ("transfer_id") REFERENCES "stock_transfers"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+  END IF;
+END $$;
 
 -- AddForeignKey
 ALTER TABLE "suppliers" ADD CONSTRAINT "suppliers_brand_supplier_id_fkey" FOREIGN KEY ("brand_supplier_id") REFERENCES "brand_suppliers"("id") ON DELETE SET NULL ON UPDATE CASCADE;
