@@ -28,7 +28,11 @@ const worldMod = require('./brand-share-world') as {
 };
 
 const NOW = '2026-11-15T10:00:00.000Z';
-const item = (id: string, over: Partial<MenuItem> = {}): MenuItem => ({
+/** The order the mocked writes ran in, as `step:business` labels. */
+type CallLog = string[];
+type ItemId = MenuItem['id'];
+type BusinessId = ShareWorld['outlets'][number]['businessId'];
+const item = (id: ItemId, over: Partial<MenuItem> = {}): MenuItem => ({
   id,
   name: 'Cotton kurta',
   categoryId: 'c1',
@@ -55,7 +59,7 @@ const menu = (items: MenuItem[]) => ({
   modifierGroups: [],
 });
 
-function scopeOf(ids: string[]) {
+function scopeOf(ids: BusinessId[]) {
   const outlets = ids.map((id) => ({
     businessId: id,
     name: id,
@@ -76,15 +80,18 @@ function scopeOf(ids: string[]) {
 
 /** A jest mock that logs `label(args)` into `calls`, then answers `value`. */
 function logged<A extends unknown[]>(
-  calls: string[],
-  label: (...args: A) => string,
-  value: (...args: A) => unknown,
+  calls: CallLog,
+  label: (args: A) => string,
+  value: (args: A) => unknown,
 ) {
   return jest.fn((...args: A) => {
-    calls.push(label(...args));
-    return Promise.resolve(value(...args));
+    calls.push(label(args));
+    return Promise.resolve(value(args));
   });
 }
+
+/** A write mock's arguments: tx, the business (or franchise), the mutation. */
+type WriteArgs = [unknown, string, (d: unknown) => unknown];
 
 const BRAND_ROW = {
   id: 'bc',
@@ -95,7 +102,7 @@ const BRAND_ROW = {
   lockedFields: [],
 };
 
-function brandMock(calls: string[]) {
+function brandMock(calls: CallLog) {
   return {
     findBrandCatalog: logged(
       calls,
@@ -103,10 +110,10 @@ function brandMock(calls: string[]) {
       () => BRAND_ROW,
     ),
     createBrandCatalogInTx: jest.fn(),
-    writeBrandInExistingTx: logged<[unknown, string, (d: unknown) => unknown]>(
+    writeBrandInExistingTx: logged<WriteArgs>(
       calls,
       () => 'brand-write',
-      (_tx: unknown, _f: string, mutate: (d: unknown) => unknown) => {
+      ([, , mutate]) => {
         mutate({ categories: [], items: [], modifierGroups: [] });
         return {
           members: [
@@ -119,31 +126,31 @@ function brandMock(calls: string[]) {
   };
 }
 
-function catalogMock(calls: string[]) {
+function catalogMock(calls: CallLog) {
   return {
     lockHeadInTx: logged(
       calls,
-      (_t: unknown, b: string) => `head:${b}`,
+      ([, b]: [unknown, string]) => `head:${b}`,
       () => ({ revision: 1 }),
     ),
-    writeInExistingTx: logged<[unknown, string, (d: unknown) => unknown]>(
+    writeInExistingTx: logged<WriteArgs>(
       calls,
-      (_t: unknown, b: string) => `archive:${b}`,
-      (_t: unknown, b: string, mutate: (d: unknown) => unknown) => {
+      ([, b]) => `archive:${b}`,
+      ([, b, mutate]) => {
         mutate({ items: [{ id: b === 'a' ? 'x' : 's' }], groups: [] });
         return { revision: 5 };
       },
     ),
     writeOverrideInTx: logged(
       calls,
-      (_t: unknown, b: string) => `override:${b}`,
+      ([, b]: [unknown, string]) => `override:${b}`,
       () => 10,
     ),
   };
 }
 
 function setup() {
-  const calls: string[] = [];
+  const calls: CallLog = [];
   const tx = {
     $executeRaw: jest.fn(() => Promise.resolve(0)),
     auditLog: {
@@ -167,7 +174,7 @@ function setup() {
   const adopter = {
     moveLinkInTx: logged(
       calls,
-      (_t: unknown, l: { businessId: string }) => `move:${l.businessId}`,
+      ([, l]: [unknown, { businessId: string }]) => `move:${l.businessId}`,
       () => undefined,
     ),
     copyOptionRecipesInTx: jest.fn(() => Promise.resolve(0)),
@@ -202,7 +209,7 @@ function worldWith(outlets: ShareWorld['outlets']): ShareWorld {
 }
 
 const outletOf = (
-  id: string,
+  id: BusinessId,
   items: MenuItem[],
   skip: ShareWorld['outlets'][number]['skip'] = null,
 ) => ({
@@ -424,7 +431,7 @@ describe('ML-5 BrandShareService isolation', () => {
       'head:b',
       'archive:a',
     ]);
-    const at = (c: string) => t.calls.indexOf(c);
+    const at = (c: CallLog[number]) => t.calls.indexOf(c);
     expect(at('archive:b')).toBeLessThan(at('brand-write'));
     expect(at('brand-write')).toBeLessThan(at('move:a'));
     expect(at('move:b')).toBeLessThan(at('override:b'));
