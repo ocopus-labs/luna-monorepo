@@ -125,17 +125,20 @@ export function kotDocument(data: KotData, options: KotLayoutOptions = {}): Prin
   if (data.tableQrPin) doc.line(t.tablePin(data.tableQrPin));
   doc.line(data.staffName ? `${fmt(at)} - ${data.staffName}` : fmt(at)).rule();
 
-  for (const item of data.items) {
-    const tag = item.veg === undefined ? '' : ` ${(t.food ?? KOT_LABELS_EN.food!)(item.veg)}`;
-    doc.bold(true).line(`${item.quantity} x ${item.name}${tag}`).bold(false);
-    for (const d of item.details ?? []) doc.line(`   - ${d}`);
-    if (item.note) doc.bold(true).line(`   >> ${item.note}`).bold(false);
-  }
+  for (const item of data.items) kotItemLines(doc, item, t);
   doc.rule();
   if (data.notes) doc.bold(true).line(t.note(data.notes)).bold(false).rule();
 
   doc.newline().newline().cut();
   return doc.build();
+}
+
+/** One ticket line: `2 x Paneer Tikka (VEG)`, its options, then its note. */
+function kotItemLines(doc: DocumentBuilder, item: KotData['items'][number], t: KotLabels): void {
+  const tag = item.veg === undefined ? '' : ` ${(t.food ?? KOT_LABELS_EN.food!)(item.veg)}`;
+  doc.bold(true).line(`${item.quantity} x ${item.name}${tag}`).bold(false);
+  for (const d of item.details ?? []) doc.line(`   - ${d}`);
+  if (item.note) doc.bold(true).line(`   >> ${item.note}`).bold(false);
 }
 
 /** ESC/POS bytes for a kitchen ticket. */

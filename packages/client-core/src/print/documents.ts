@@ -71,19 +71,19 @@ export function kotDataFromPosKot(kot: PosKot, options: KotDocumentOptions): Kot
     tableQrPin: kot.tableQrPin,
     staffName: kot.staffName,
     timestamp: kot.printedAt,
-    items: (options.items ?? kot.items).map((i) => {
-      const locale = options.locale;
-      const worded = locale && i.picks && i.removals;
-      return {
-        quantity: i.quantity,
-        name: (locale && translatedName(i.translations, locale)) || i.name,
-        ...(typeof i.veg === 'boolean' && { veg: i.veg }),
-        details: worded
-          ? [...i.picks!, ...i.removals!.map((r) => withoutLabel(r, locale))]
-          : i.details,
-        note: i.note,
-      };
-    }),
+    items: (options.items ?? kot.items).map((i) => kotItemData(i, options.locale)),
+  };
+}
+
+/** One KOT line in the printer's language (PR 3/4), with its veg mark (CQ-20). */
+function kotItemData(i: KotLine, locale: LunaLocale | undefined): KotData['items'][number] {
+  const worded = locale && i.picks && i.removals;
+  return {
+    quantity: i.quantity,
+    name: (locale && translatedName(i.translations, locale)) || i.name,
+    ...(typeof i.veg === 'boolean' && { veg: i.veg }),
+    details: worded ? [...i.picks!, ...i.removals!.map((r) => withoutLabel(r, locale))] : i.details,
+    note: i.note,
   };
 }
 

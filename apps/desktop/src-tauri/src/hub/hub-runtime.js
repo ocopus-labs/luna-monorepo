@@ -2082,6 +2082,32 @@
       taxContext
     };
   }
+  function localItemFromServer(i) {
+    return {
+      id: String(i.id ?? "").toLowerCase(),
+      menuItemId: String(i.menuItemId ?? ""),
+      name: String(i.name ?? ""),
+      quantity: num2(i.quantity),
+      basePrice: num2(i.basePrice),
+      ...typeof i.modifierUnitPrice === "number" && { modifierUnitPrice: i.modifierUnitPrice },
+      totalPrice: num2(i.totalPrice),
+      ...pickModifiers(i.modifiers) ? { modifiers: pickModifiers(i.modifiers) } : {},
+      status: str2(i.status) ?? "pending",
+      ...i.readyToServe === true && { readyToServe: true },
+      ...lineFoodMark(i),
+      ...typeof i.taxRate === "number" && { taxRate: i.taxRate },
+      ...str2(i.taxCode) && { taxCode: str2(i.taxCode) },
+      ...typeof i.taxInclusive === "boolean" && { taxInclusive: i.taxInclusive },
+      ...str2(i.categoryId) && { categoryId: str2(i.categoryId) },
+      ...kotStampFrom(i),
+      ...str2(i.variantId) && { variantId: str2(i.variantId) },
+      ...pickVariant(i.variant) && { variant: pickVariant(i.variant) },
+      ...pickLineDiscount(i.lineDiscount) && { lineDiscount: pickLineDiscount(i.lineDiscount) },
+      ...str2(i.soldBy) && { soldBy: str2(i.soldBy) },
+      ...str2(i.promotionId) && { promotionId: str2(i.promotionId) },
+      ...pickLineShares(i.promotions) && { promotions: pickLineShares(i.promotions) }
+    };
+  }
   function localOrderFromServer(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const o = raw;
@@ -2105,30 +2131,7 @@
       ...str2(o.salesStaffId) && { salesStaffId: str2(o.salesStaffId) },
       status: str2(o.status) ?? "active",
       ...str2(o.priority) && { priority: str2(o.priority) },
-      items: items.map((i) => ({
-        id: String(i.id ?? "").toLowerCase(),
-        menuItemId: String(i.menuItemId ?? ""),
-        name: String(i.name ?? ""),
-        quantity: num2(i.quantity),
-        basePrice: num2(i.basePrice),
-        ...typeof i.modifierUnitPrice === "number" && { modifierUnitPrice: i.modifierUnitPrice },
-        totalPrice: num2(i.totalPrice),
-        ...pickModifiers(i.modifiers) ? { modifiers: pickModifiers(i.modifiers) } : {},
-        status: str2(i.status) ?? "pending",
-        ...i.readyToServe === true && { readyToServe: true },
-        ...lineFoodMark(i),
-        ...typeof i.taxRate === "number" && { taxRate: i.taxRate },
-        ...str2(i.taxCode) && { taxCode: str2(i.taxCode) },
-        ...typeof i.taxInclusive === "boolean" && { taxInclusive: i.taxInclusive },
-        ...str2(i.categoryId) && { categoryId: str2(i.categoryId) },
-        ...kotStampFrom(i),
-        ...str2(i.variantId) && { variantId: str2(i.variantId) },
-        ...pickVariant(i.variant) && { variant: pickVariant(i.variant) },
-        ...pickLineDiscount(i.lineDiscount) && { lineDiscount: pickLineDiscount(i.lineDiscount) },
-        ...str2(i.soldBy) && { soldBy: str2(i.soldBy) },
-        ...str2(i.promotionId) && { promotionId: str2(i.promotionId) },
-        ...pickLineShares(i.promotions) && { promotions: pickLineShares(i.promotions) }
-      })),
+      items: items.map(localItemFromServer),
       pricing,
       discountsApplied: discounts.filter((d) => d.type === "percentage" || d.type === "fixed").map((d) => ({
         type: d.type,
