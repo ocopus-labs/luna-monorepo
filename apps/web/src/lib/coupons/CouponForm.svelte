@@ -637,7 +637,7 @@
 
   {#if editable}
     <div
-      class="sticky bottom-16 z-20 -mx-1 flex items-center justify-end gap-2 border-t bg-background/95 px-1 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:bottom-0 lg:hidden"
+      class="sticky bottom-[var(--shell-bottom-inset,0px)] z-20 -mx-1 flex items-center justify-end gap-2 border-t bg-background/95 px-1 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:hidden"
     >
       <Button
         type="submit"

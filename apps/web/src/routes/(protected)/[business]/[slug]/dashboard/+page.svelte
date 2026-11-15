@@ -883,6 +883,14 @@
           {:else if access.links.menu}
             <Button variant="ghost" href="{base}/menu/items">{m.dash_open_menu({ vertical })}</Button>
           {/if}
+          {#if steps && business}
+            <!-- CQ-19 (A-24): with the other first-run actions, above the
+                 checklist, so a phone shows it on the first screen instead of
+                 under the bottom nav. -->
+            <Button variant="outline" href="/business/setup?resume={encodeURIComponent(business.id)}">
+              {m.dash_setup_continue()}<Icon name="arrow-right" size={16} />
+            </Button>
+          {/if}
         {/snippet}
         {#snippet preview()}
           {#if steps && business}
@@ -912,13 +920,6 @@
         {/snippet}
       </PageEmpty>
       </div>
-      {#if steps && business}
-        <div class="-mt-6">
-          <Button variant="outline" href="/business/setup?resume={encodeURIComponent(business.id)}">
-            {m.dash_setup_continue()}<Icon name="arrow-right" size={16} />
-          </Button>
-        </div>
-      {/if}
       <!-- QA-F3 DSH-6: an outlet with no sales of its own (a DC) still sees the stock work. -->
       {#if h && (h.live.transfers || (h.live.lowStock?.count ?? 0) > 0)}
         {@render needsSection('stacked')}

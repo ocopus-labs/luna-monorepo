@@ -40,6 +40,12 @@
     tag?: string | null;
     /** Bold the value (the row's name). */
     strong?: boolean;
+    /**
+     * Let a long text value wrap instead of widening its column: for a name
+     * column in a narrow sheet, where nowrap pushed the figures off a phone
+     * (CQ-19 VE-20). Figures never wrap.
+     */
+    wrap?: boolean;
     /** Replaces `value` (a link, an icon + text). */
     children?: Snippet;
     class?: string;
@@ -58,6 +64,7 @@
     quiet: quietProp = false,
     tone = 'default',
     strong = false,
+    wrap = false,
     tag = null,
     children,
     class: className,
@@ -79,7 +86,8 @@
   const quiet = $derived(quietProp || zero);
   const valueClass = $derived(
     cn(
-      'block text-sm leading-5 whitespace-nowrap',
+      'block text-sm leading-5',
+      wrap && !numeric ? 'text-pretty' : 'whitespace-nowrap',
       numeric && 'tabular-nums',
       strong ? 'font-medium' : numeric ? 'font-medium' : 'font-normal',
       quiet ? 'text-muted-foreground' : 'text-foreground',

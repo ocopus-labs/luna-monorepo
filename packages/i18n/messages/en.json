@@ -21149,6 +21149,8 @@
   "shell_nav_main": "Main",
   "shell_nav_waiting_approval": "waiting for approval",
   "shell_notice_announcement_label": "Announcement",
+  "shell_notice_details": "Details",
+  "shell_notice_details_hide": "Less",
   "shell_notice_dismiss_announcement": "Dismiss announcement",
   "shell_notice_dismiss_maintenance": "Dismiss maintenance notice",
   "shell_notice_maintenance": "Planned maintenance {window}.",

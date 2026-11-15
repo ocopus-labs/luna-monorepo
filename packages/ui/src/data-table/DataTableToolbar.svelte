@@ -91,7 +91,7 @@
     >
   {/if}
 
-  <div class="flex items-center gap-2 sm:ml-auto">
+  <div class="flex max-w-full min-w-0 flex-wrap items-center gap-2 sm:ml-auto">
     {#if hideable.length > 0}
       <DropdownMenu.Root>
         <DropdownMenu.Trigger>

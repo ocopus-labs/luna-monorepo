@@ -37,6 +37,9 @@
       // Exceptions only (archetypes §4): "Closed", never "Open" on every row.
       sub: (o) => (o.isOpenNow ? null : m.dash_outlets_closed()),
       primary: true,
+      // CQ-19 (VE-20): in the phone's sheet a long outlet name wraps, so
+      // Net sales stays on screen.
+      wrap: true,
     }),
     countColumn<OutletToday>({
       id: 'orders',

@@ -200,10 +200,12 @@
         class={pill}
         loading={busy}
         onclick={doClockIn}
-        aria-label={variant === 'bar' || compact ? m.team_clock_in() : undefined}
+        aria-label={compact ? m.team_clock_in() : undefined}
       >
+        <!-- CQ-19 (A-25): the words stay on the phone bar too; a bare round
+             "play" icon read as anything but Clock in. -->
         <Icon name="clock-in" size={big ? 20 : 16} class="text-primary" />
-        <span data-rail-text class={cn(variant === 'bar' && 'max-sm:sr-only', compact && 'sr-only')}
+        <span data-rail-text class={cn(compact && 'sr-only')}
           >{busy ? m.team_clock_clocking_in() : m.team_clock_in()}</span
         >
       </Button>

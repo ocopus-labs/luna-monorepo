@@ -124,7 +124,16 @@
         />
       {/if}
     {/if}
-    <div class={cn('relative z-10 w-24', item.image && '-mt-5', !onAdd && item.isAvailable && 'hidden')}>
+    <!-- In the cart the stepper is 44 px buttons (CQ-19 A-26: 23 px before),
+         a little wider than the photo; it centres under it. -->
+    <div
+      class={cn(
+        'relative z-10',
+        count > 0 && item.isAvailable ? 'w-32' : 'w-24',
+        item.image && '-mt-5',
+        !onAdd && item.isAvailable && 'hidden',
+      )}
+    >
       {#if !item.isAvailable}
         <span
           class="flex h-9 items-center justify-center rounded-lg border border-border bg-card text-xs font-semibold text-muted-foreground"
@@ -137,8 +146,7 @@
           label={m.store_item_in_cart({ name })}
           min={0}
           max={50}
-          size="compact"
-          class="w-full rounded-lg border border-primary bg-card shadow-sm"
+          class="w-full justify-between rounded-lg border-primary bg-card shadow-sm"
           onValueChange={(v) => (v > count ? onAdd?.(item) : onDecrease?.(item))}
         />
       {:else}

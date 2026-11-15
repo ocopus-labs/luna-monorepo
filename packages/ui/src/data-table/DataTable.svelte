@@ -555,7 +555,7 @@
     class={cn(
       'flex flex-wrap items-center gap-2 rounded-xl',
       floating
-        ? 'sticky bottom-24 z-20 border bg-card p-2 pl-4 shadow-lg md:bottom-4'
+        ? 'sticky bottom-[calc(var(--shell-bottom-inset,0px)+1rem)] z-20 border bg-card p-2 pl-4 shadow-lg'
         : 'min-h-11 bg-accent px-3 py-1 text-accent-foreground',
     )}
     role="region"

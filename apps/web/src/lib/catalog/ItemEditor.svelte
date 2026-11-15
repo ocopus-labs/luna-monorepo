@@ -1193,7 +1193,6 @@
       error={null}
       onSave={() => void save()}
       onDiscard={discard}
-      class="max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]"
     >
       {#snippet summary()}{#if uploading}{m.catalog_uploading_photo()}{/if}{/snippet}
     </FormFooter>

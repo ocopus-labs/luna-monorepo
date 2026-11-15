@@ -132,9 +132,11 @@ export function textColumn<T>(
     tag?: (row: T) => string | null | undefined;
     /** The record's name column (bold, the row link, sticky with `stickyFirstColumn`). */
     primary?: boolean;
+    /** Long values wrap instead of widening the column (see `Cell` `wrap`). */
+    wrap?: boolean;
   },
 ): ColumnDef<T> {
-  const { id, header, value, sub, tag, primary = false, def } = options;
+  const { id, header, value, sub, tag, primary = false, wrap = false, def } = options;
   return {
     id,
     header,
@@ -147,6 +149,7 @@ export function textColumn<T>(
         sub: sub?.(row.original) ?? null,
         tag: tag?.(row.original) ?? null,
         strong: primary,
+        wrap,
       }),
   };
 }

@@ -653,7 +653,9 @@
   </div>
 
   {#if access.manage}
-    <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
+    <div
+      class="fixed inset-x-0 bottom-[var(--shell-bottom-inset,0px)] z-20 border-t bg-background px-4 py-3 sm:hidden"
+    >
       <Button class="w-full" onclick={() => go({ new: '1', item: null }, true)}
         ><Icon name="plus" size={16} />{m.inv_add_item()}</Button
       >

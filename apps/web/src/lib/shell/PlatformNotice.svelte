@@ -18,7 +18,7 @@
     type ShellNotice,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Icon, IconButton, cn } from '@ocopus/ui';
+  import { Button, Icon, IconButton, cn } from '@ocopus/ui';
   import { untrack } from 'svelte';
   import { browser } from '$app/environment';
   import { browserStaffClient } from '$lib/session/staff';
@@ -105,6 +105,11 @@
   /** A title as the first sentence: a full stop unless it already ends in one. */
   const sentence = (t: string) => (/[.!?]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
 
+  // CQ-19 (A-28): on a phone the notice is one line (its first sentence,
+  // cut with an ellipsis) until "Details" opens it; the rest stays in the
+  // accessibility tree either way, so a screen reader always hears all of it.
+  let expanded = $state(false);
+
   const toneClass = {
     neutral: 'border-border bg-muted/50 text-foreground',
     warning: 'border-warning/40 bg-warning-soft text-warning-soft-foreground',
@@ -119,7 +124,7 @@
       : m.shell_notice_announcement_label()}
     data-notice={notice.kind}
     class={cn(
-      'flex items-start gap-3 border-b py-1.5 pr-2 pl-4 text-sm sm:pl-8 lg:pl-12',
+      'flex items-start gap-3 border-b py-1.5 pr-2 pl-4 text-sm max-sm:gap-2 max-sm:py-0.5 sm:pl-8 lg:pl-12',
       notice.kind === 'maintenance' ? toneClass.warning : toneClass[notice.tone],
     )}
   >
@@ -131,19 +136,31 @@
         notice.kind === 'announcement' && notice.tone === 'neutral' && 'text-muted-foreground',
       )}
     />
-    <p class="min-w-0 flex-1 py-2 text-pretty">
+    <p class={cn('min-w-0 flex-1 py-2 text-pretty', !expanded && 'max-sm:truncate')}>
       {#if notice.kind === 'maintenance'}
         <span class="font-medium"
           >{m.shell_notice_maintenance({ window: plannedWindowLabel(notice.planned, now) })}</span
         >
-        {m.shell_notice_maintenance_body()}
+        <span class={cn(!expanded && 'max-sm:sr-only')}>{m.shell_notice_maintenance_body()}</span>
       {:else}
         <span class="font-medium">{sentence(notice.announcement.title)}</span>
-        <span class={notice.tone === 'neutral' ? 'text-muted-foreground' : undefined}
-          >{notice.announcement.content}</span
+        <span
+          class={cn(
+            notice.tone === 'neutral' && 'text-muted-foreground',
+            !expanded && 'max-sm:sr-only',
+          )}>{notice.announcement.content}</span
         >
       {/if}
     </p>
+    <Button
+      variant="link"
+      size="sm"
+      class="shrink-0 px-1 text-current sm:hidden"
+      aria-expanded={expanded}
+      data-notice-details
+      onclick={() => (expanded = !expanded)}
+      >{expanded ? m.shell_notice_details_hide() : m.shell_notice_details()}</Button
+    >
     <IconButton
       label={notice.kind === 'maintenance'
         ? m.shell_notice_dismiss_maintenance()

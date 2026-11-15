@@ -45,8 +45,10 @@
   class={cn(
     'z-10 mt-10 flex flex-wrap items-center justify-between gap-3 border-t bg-background/95 py-3 backdrop-blur-sm',
     // Stuck to the bottom only while there is something to save, so a saved
-    // form never covers its own last rows.
-    (changes > 0 || error) && 'sticky bottom-0',
+    // form never covers its own last rows. Inside a shell it stops above the
+    // phone's floating bottom nav (CQ-19: Save sat under it and a tap there
+    // opened More); `--shell-bottom-inset` is 0 everywhere else.
+    (changes > 0 || error) && 'sticky bottom-[var(--shell-bottom-inset,0px)]',
     className,
   )}
 >
