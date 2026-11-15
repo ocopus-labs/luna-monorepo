@@ -34,6 +34,12 @@ export interface OrderItem {
    * never priced. Staff orders get them filled at KOT/receipt time.
    */
   translations?: MenuNameTranslations;
+  /**
+   * CQ-20: the dish's veg / non-veg mark when the line was added
+   * (`lineFoodMark`), for the KDS and KOT. Display only, never priced.
+   * Absent = not marked (or an older line).
+   */
+  isVegetarian?: boolean;
   quantity: number;
   basePrice: number;
   totalPrice: number;

@@ -261,6 +261,12 @@
     return null;
   }
 
+  // src/order-line-food.ts
+  function lineFoodMark(menuItem) {
+    const veg = menuItem?.isVegetarian;
+    return typeof veg === "boolean" ? { isVegetarian: veg } : {};
+  }
+
   // src/order-line-split.ts
   function partialVoidProblem(lineQuantity, quantity) {
     if (!Number.isInteger(quantity) || quantity < 1) return "Cancel at least one";
@@ -1613,6 +1619,7 @@
         ...p.modifiers && { modifiers: p.modifiers },
         status: ready ? "ready" : "pending",
         ...ready && { readyToServe: true },
+        ...lineFoodMark(menuItem),
         taxRate: tax.taxRate,
         ...tax.taxCode && { taxCode: tax.taxCode },
         ...tax.taxInclusive !== void 0 && { taxInclusive: tax.taxInclusive },
@@ -2109,6 +2116,7 @@
         ...pickModifiers(i.modifiers) ? { modifiers: pickModifiers(i.modifiers) } : {},
         status: str2(i.status) ?? "pending",
         ...i.readyToServe === true && { readyToServe: true },
+        ...lineFoodMark(i),
         ...typeof i.taxRate === "number" && { taxRate: i.taxRate },
         ...str2(i.taxCode) && { taxCode: str2(i.taxCode) },
         ...typeof i.taxInclusive === "boolean" && { taxInclusive: i.taxInclusive },

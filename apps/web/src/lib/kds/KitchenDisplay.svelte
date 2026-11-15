@@ -569,6 +569,8 @@
         // The kitchen's language (i18n PR 4): the menu's Hindi / Marathi
         // name when the line has one, else the stored name.
         name: localizedMenuName(l, i18n.locale),
+        // CQ-20 (R-24): the FSSAI veg / non-veg mark, as sold.
+        veg: l.veg,
         options: l.options,
         note: l.notes,
         status: l.status,

@@ -1,5 +1,10 @@
 import { m } from '@ocopus/i18n/messages';
-import { aggregatorOrderLabel, type PromotionHint, type Vertical } from '@ocopus/domain/browser';
+import {
+  aggregatorOrderLabel,
+  lineVeg,
+  type PromotionHint,
+  type Vertical,
+} from '@ocopus/domain/browser';
 import type { Schema } from '@ocopus/contract';
 import {
   minorFromApi,
@@ -558,6 +563,8 @@ export interface PosKot {
   readonly items: readonly {
     readonly name: string;
     readonly quantity: number;
+    /** CQ-20: the dish's veg (`true`) / non-veg (`false`) mark as sold; absent/null = not marked. */
+    readonly veg?: boolean | null;
     /** Picks then "No …" removals, in the screen's language (the browser KOT). */
     readonly details: readonly string[];
     readonly note: string | null;
@@ -605,6 +612,7 @@ export function parseKot(raw: Schema<'KotPrintResponseDto'>): PosKot {
         return {
           name: i.name,
           quantity: i.quantity,
+          veg: lineVeg(i),
           details: orderOptionNames(mods),
           note: note || null,
           categoryId: i.categoryId || null,

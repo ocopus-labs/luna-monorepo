@@ -46,6 +46,11 @@ export interface KotData {
     quantity: number;
     /** In the ticket's language when the menu has it (PR 4), else the stored name. */
     name: string;
+    /**
+     * CQ-20: the dish's FSSAI mark as sold (`true` veg, `false` non-veg),
+     * printed as a short tag after the name; absent = not marked.
+     */
+    veg?: boolean;
     /** Options and "No …" removals, already in the ticket's language. */
     details?: readonly string[];
     note?: string | null;
@@ -73,6 +78,8 @@ export interface KotLabels {
   readonly tablePin: (pin: string) => string;
   /** The order's note: `Note: …`. */
   readonly note: (note: string) => string;
+  /** CQ-20: the tag after a marked dish: `(VEG)`, `(NON-VEG)`. Absent = the English tags. */
+  readonly food?: (veg: boolean) => string;
 }
 
 export const KOT_LABELS_EN: KotLabels = {
@@ -85,6 +92,7 @@ export const KOT_LABELS_EN: KotLabels = {
   orderTable: (type, table) => `${type} - Table ${table}`,
   tablePin: (pin) => `Table PIN: ${pin}`,
   note: (note) => `Note: ${note}`,
+  food: (veg) => (veg ? '(VEG)' : '(NON-VEG)'),
 };
 
 export interface KotLayoutOptions extends LayoutOptions {
@@ -118,7 +126,8 @@ export function kotDocument(data: KotData, options: KotLayoutOptions = {}): Prin
   doc.line(data.staffName ? `${fmt(at)} - ${data.staffName}` : fmt(at)).rule();
 
   for (const item of data.items) {
-    doc.bold(true).line(`${item.quantity} x ${item.name}`).bold(false);
+    const tag = item.veg === undefined ? '' : ` ${(t.food ?? KOT_LABELS_EN.food!)(item.veg)}`;
+    doc.bold(true).line(`${item.quantity} x ${item.name}${tag}`).bold(false);
     for (const d of item.details ?? []) doc.line(`   - ${d}`);
     if (item.note) doc.bold(true).line(`   >> ${item.note}`).bold(false);
   }

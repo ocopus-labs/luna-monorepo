@@ -17,6 +17,7 @@
  * randomness; ids come in on the commands.
  */
 
+import { lineFoodMark } from './order-line-food';
 import {
   OFFLINE_ITEM_STATUS_RANK,
   OFFLINE_ORDER_STATUS_RANK,
@@ -89,6 +90,8 @@ export interface LocalOrderItem {
   /** `pending | preparing | ready | served | cancelled`. */
   status: string;
   readyToServe?: boolean;
+  /** CQ-20: the dish's veg mark as sold (`lineFoodMark`); absent = not marked. */
+  isVegetarian?: boolean;
   taxRate?: number;
   taxCode?: string;
   /** TAX-2: the line's price includes its tax (absent = the order's context). */
@@ -395,6 +398,7 @@ export function priceLocalLines(
       ...(p.modifiers && { modifiers: p.modifiers }),
       status: ready ? 'ready' : 'pending',
       ...(ready && { readyToServe: true }),
+      ...lineFoodMark(menuItem),
       taxRate: tax.taxRate,
       ...(tax.taxCode && { taxCode: tax.taxCode }),
       ...(tax.taxInclusive !== undefined && { taxInclusive: tax.taxInclusive }),
@@ -1079,6 +1083,7 @@ export function localOrderFromServer(raw: unknown): LocalOrder | null {
       ...(pickModifiers(i.modifiers) ? { modifiers: pickModifiers(i.modifiers)! } : {}),
       status: str(i.status) ?? 'pending',
       ...(i.readyToServe === true && { readyToServe: true }),
+      ...lineFoodMark(i),
       ...(typeof i.taxRate === 'number' && { taxRate: i.taxRate }),
       ...(str(i.taxCode) && { taxCode: str(i.taxCode) }),
       ...(typeof i.taxInclusive === 'boolean' && { taxInclusive: i.taxInclusive }),

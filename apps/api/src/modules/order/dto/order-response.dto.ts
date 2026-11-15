@@ -534,6 +534,8 @@ export class KotItemDto {
   name: string;
   /** i18n PR 4: the menu's Hindi / Marathi name; a printer in that language prints it. */
   translations?: OrderLineTranslationsDto;
+  /** CQ-20: the dish's veg (`true`) / non-veg (`false`) mark as sold; absent = not marked. */
+  isVegetarian?: boolean;
   quantity: number;
   status: string;
   /** Options as stored on the order line. */

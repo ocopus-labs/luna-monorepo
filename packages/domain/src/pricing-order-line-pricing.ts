@@ -26,6 +26,8 @@ export interface PricingMenuItem extends ModifierMenuItem {
   categoryId?: string;
   /** Own kitchen setting; absent/null = the category's (ready to serve). */
   requiresKitchen?: boolean | null;
+  /** The FSSAI food mark (`true` veg, `false` non-veg); display only, never priced (CQ-20). */
+  isVegetarian?: boolean | null;
   isCombo?: boolean;
   comboComponents?: { menuItemId: string; name?: string; quantity: number }[];
   /**

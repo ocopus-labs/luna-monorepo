@@ -77,6 +77,7 @@ export function kotDataFromPosKot(kot: PosKot, options: KotDocumentOptions): Kot
       return {
         quantity: i.quantity,
         name: (locale && translatedName(i.translations, locale)) || i.name,
+        ...(typeof i.veg === 'boolean' && { veg: i.veg }),
         details: worded
           ? [...i.picks!, ...i.removals!.map((r) => withoutLabel(r, locale))]
           : i.details,

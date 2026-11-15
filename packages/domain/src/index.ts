@@ -43,6 +43,7 @@ export * from './reviews';
 export * from './guest-notify';
 export * from './online-booking';
 export * from './menu-translations';
+export * from './order-line-food';
 export * from './catalog-needs-price';
 export * from './catalog-sizes';
 export * from './starter-library';

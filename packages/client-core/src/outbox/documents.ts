@@ -2,6 +2,7 @@ import type { ReceiptData } from '@ocopus/print';
 import {
   inclusiveTaxSummary,
   latestKotRound,
+  lineVeg,
   tillTrackingToken,
   type LocalOrder,
   type LocalOrderItem,
@@ -106,6 +107,7 @@ export function localKot(order: LocalOrder, opts: LocalKotOptions): PosKot | nul
       return {
         name: i.name,
         quantity: i.quantity,
+        veg: lineVeg(i),
         details: orderOptionNames(mods),
         note,
         categoryId: i.categoryId ?? null,
