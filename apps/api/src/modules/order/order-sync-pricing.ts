@@ -87,6 +87,39 @@ export function aliasedLine(
   };
 }
 
+/**
+ * A line priced from revision R as the old local item, re-addressed to the
+ * brand item its alias names (option and variant ids through the option
+ * map), keeping R's price and tax copy. Lines of items never shared are
+ * returned as they are.
+ */
+export function readdressed(
+  line: PricedLine,
+  aliases: SyncPricingInput['aliases'],
+): PricedLine {
+  const alias = aliases?.get(line.menuItem.id);
+  if (!alias) return line;
+  const map = (id: string) => alias.optionMap[id] ?? id;
+  const opt = <T extends { id: string } | undefined>(o: T): T =>
+    o ? { ...o, id: map(o.id) } : o;
+  const m = line.modifiers;
+  return {
+    ...line,
+    menuItem: { ...line.menuItem, id: alias.itemId },
+    ...(line.variant && {
+      variant: { ...line.variant, id: map(line.variant.id) },
+    }),
+    ...(m && {
+      modifiers: {
+        ...m,
+        ...(m.size && { size: opt(m.size) }),
+        ...(m.spiceLevel && { spiceLevel: opt(m.spiceLevel) }),
+        ...(m.addOns && { addOns: m.addOns.map((o) => opt(o)) }),
+      },
+    }),
+  };
+}
+
 /** Today's pricing of `line`, through its alias when its own id is gone. */
 function priceToday(
   current: PricingMenu,
@@ -260,8 +293,11 @@ export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
           captured !== undefined &&
           sameMoney(captured, capturedUnitPriceOf(r.line));
         if (honoured || !inCurrent) {
-          chosen = r.line;
-          fromBook.set(r.line.menuItem.id, r.line.menuItem);
+          // ML-5 (review N4): R priced the old local item, which was shared
+          // with all locations since; the line is booked as the brand item
+          // at R's price, so its stock (now the brand item's) is taken.
+          chosen = readdressed(r.line, input.aliases);
+          fromBook.set(chosen.menuItem.id, chosen.menuItem);
           // CAT-9: refused today only for a variant reason (the item gained
           // or lost variants since R): it still exists, so it is charged
           // from R's book, never flagged deleted.

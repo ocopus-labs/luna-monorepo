@@ -76,7 +76,7 @@ describe('ML-5 offline sync of a sale citing a shared item', () => {
     expect(r.lines[0].totalPrice).toBe(230);
   });
 
-  it('verified revision: charged from R as captured; the line keeps X (stock resolves through the alias)', () => {
+  it('verified revision: charged from R as captured, booked as the brand item', () => {
     const r = priceLinesForSync({
       current: after,
       book: { revision: 4, verified: true, pricing: priceBookOf(before) },
@@ -86,7 +86,9 @@ describe('ML-5 offline sync of a sale citing a shared item', () => {
       aliases,
     });
     expect(r.lines[0].totalPrice).toBe(230);
-    expect(r.lines[0].menuItem.id).toBe('x');
+    // Booked as the brand item at R's price: its stock recipes apply (N4).
+    expect(r.lines[0].menuItem.id).toBe('y');
+    expect(r.lines[0].modifiers?.size?.id).toBe('y-large');
   });
 
   it('without the alias the same unverified sale is refused (the bug)', () => {
