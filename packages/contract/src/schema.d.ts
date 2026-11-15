@@ -27674,6 +27674,11 @@ export interface components {
             expectedUpdatedAt?: string;
             notes?: string;
         };
+        MatchOutletItemsApplyDto: {
+            businessIds?: string[];
+            exclude?: components["schemas"]["ShareExclusionDto"][];
+            planHash: string;
+        };
         MatchOutletItemsDto: {
             businessIds?: string[];
             exclude?: components["schemas"]["ShareExclusionDto"][];
@@ -34032,7 +34037,7 @@ export interface components {
         ShareBlockerDto: {
             businessId?: string;
             /** @enum {string} */
-            code: "no_access" | "currency_mismatch" | "local_item_not_found" | "already_shared" | "combo_item" | "local_item_in_combo" | "code_in_brand" | "style_code_in_brand" | "ambiguous_match" | "match_claimed_twice" | "code_held_elsewhere" | "option_recipe_unmapped" | "recipe_conflict" | "option_map_invalid";
+            code: "no_access" | "currency_mismatch" | "local_item_not_found" | "already_shared" | "combo_item" | "local_item_in_combo" | "code_in_brand" | "style_code_in_brand" | "ambiguous_match" | "match_claimed_twice" | "code_held_elsewhere" | "option_recipe_unmapped" | "variant_unmatched" | "recipe_conflict" | "option_map_invalid";
             details?: {
                 [key: string]: unknown;
             };
@@ -34044,11 +34049,18 @@ export interface components {
             /** @description False when the share would start the brand catalog. */
             exists: boolean;
         };
+        ShareDroppedVariantDto: {
+            label: string;
+            /** @description Decimal string. */
+            price: string;
+        };
         ShareExclusionDto: {
             businessId: string;
             itemId: string;
         };
         ShareItemViewDto: {
+            /** @description False when the source item was hidden (it stays hidden). */
+            available: boolean;
             /** @description The brand item's id (in a preview: provisional, minted again on apply). */
             brandItemId: string;
             categoryName: string;
@@ -34056,9 +34068,18 @@ export interface components {
             name: string;
             /** @description True when the brand gets a new category for it. */
             newCategory: boolean;
+            /** @description Decimal string: what it sells at where nothing is linked. */
+            price: string;
             sourceItemId: string;
             styleCode: string | null;
             variants: number;
+        };
+        ShareItemsApplyDto: {
+            businessId: string;
+            /** @description Outlet items found as the same product that stay as they are. */
+            exclude?: components["schemas"]["ShareExclusionDto"][];
+            itemIds: string[];
+            planHash: string;
         };
         ShareItemsDto: {
             businessId: string;
@@ -34071,12 +34092,26 @@ export interface components {
             brandItemName: string;
             businessId: string;
             codes: string[];
+            droppedVariants: components["schemas"]["ShareDroppedVariantDto"][];
+            groupsAdded: string[];
+            /** @description Modifier groups the item leaves / gains at the outlet. */
+            groupsDropped: string[];
             /** @description Quick groups the outlet item leaves. */
             groupsLeft: string[];
+            /** @description The outlet's add-on stock recipes copied to the brand add-ons. */
+            libraryRecipesCopied: number;
             localItemId: string;
             localName: string;
             /** @enum {string} */
             matchedBy: "source" | "code" | "style";
+            /** @description The MRP (item or a size) differs: the outlet takes the brand item's. */
+            mrpChanges: boolean;
+            /** @description Open orders with a line of the outlet's item (they still deduct). */
+            openOrders: number;
+            /** @description The outlet's options the brand item doesn't offer (by name). */
+            optionsDropped: string[];
+            /** @description Options (sizes, add-ons…) whose own price the outlet keeps (an override). */
+            optionsKept: number;
             outletName: string;
             priceAfter: string;
             /** @description Decimal strings: what the outlet charges now and after. */
@@ -34100,7 +34135,7 @@ export interface components {
             /** @enum {string|null} */
             reason: "console_access" | "inactive" | "other_currency" | null;
             /** @enum {string} */
-            status: "linked" | "unchanged" | "skipped";
+            status: "linked" | "new_item" | "unchanged" | "skipped";
         };
         ShareResponseDto: {
             blockers: components["schemas"]["ShareBlockerDto"][];
@@ -34110,10 +34145,27 @@ export interface components {
             /** @description True when nothing refuses it. */
             ok: boolean;
             outlets: components["schemas"]["ShareOutletViewDto"][];
+            /** @description Send back to apply; after a match batch, the fingerprint of what is left. */
+            planHash: string;
             /** @description Match: links left for the next call (0 when done). */
             remaining: number;
+            /** @description Counts over every link. */
+            summary: components["schemas"]["ShareSummaryDto"];
             /** @description Every link (`links` lists at most 500). */
             totalLinks: number;
+        };
+        ShareSummaryDto: {
+            links: number;
+            mrpChanges: number;
+            /** @description Share: outlets where the brand items go on sale as new items. */
+            newAt: number;
+            openOrders: number;
+            optionsDropped: number;
+            outlets: number;
+            priceKept: number;
+            priceRefused: number;
+            taxChanges: number;
+            variantsDropped: number;
         };
         ShiftConflictDto: {
             /** @description Date key of the clashing shift. */
@@ -61227,7 +61279,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MatchOutletItemsDto"];
+                "application/json": components["schemas"]["MatchOutletItemsApplyDto"];
             };
         };
         responses: {
@@ -61421,7 +61473,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ShareItemsDto"];
+                "application/json": components["schemas"]["ShareItemsApplyDto"];
             };
         };
         responses: {

@@ -37745,6 +37745,37 @@
         },
         "type": "object"
       },
+      "MatchOutletItemsApplyDto": {
+        "properties": {
+          "businessIds": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "exclude": {
+            "items": {
+              "$ref": "#/components/schemas/ShareExclusionDto"
+            },
+            "maxItems": 2000,
+            "type": "array"
+          },
+          "planHash": {
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "planHash"
+        ],
+        "type": "object"
+      },
       "MatchOutletItemsDto": {
         "properties": {
           "businessIds": {
@@ -59194,6 +59225,7 @@
               "match_claimed_twice",
               "code_held_elsewhere",
               "option_recipe_unmapped",
+              "variant_unmatched",
               "recipe_conflict",
               "option_map_invalid"
             ],
@@ -59232,6 +59264,22 @@
         ],
         "type": "object"
       },
+      "ShareDroppedVariantDto": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "price": {
+            "description": "Decimal string.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "price"
+        ],
+        "type": "object"
+      },
       "ShareExclusionDto": {
         "properties": {
           "businessId": {
@@ -59253,6 +59301,10 @@
       },
       "ShareItemViewDto": {
         "properties": {
+          "available": {
+            "description": "False when the source item was hidden (it stays hidden).",
+            "type": "boolean"
+          },
           "brandItemId": {
             "description": "The brand item's id (in a preview: provisional, minted again on apply).",
             "type": "string"
@@ -59273,6 +59325,10 @@
             "description": "True when the brand gets a new category for it.",
             "type": "boolean"
           },
+          "price": {
+            "description": "Decimal string: what it sells at where nothing is linked.",
+            "type": "string"
+          },
           "sourceItemId": {
             "type": "string"
           },
@@ -59292,7 +59348,47 @@
           "categoryName",
           "newCategory",
           "variants",
-          "codes"
+          "codes",
+          "price",
+          "available"
+        ],
+        "type": "object"
+      },
+      "ShareItemsApplyDto": {
+        "properties": {
+          "businessId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "exclude": {
+            "description": "Outlet items found as the same product that stay as they are.",
+            "items": {
+              "$ref": "#/components/schemas/ShareExclusionDto"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "itemIds": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "planHash": {
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "itemIds",
+          "planHash"
         ],
         "type": "object"
       },
@@ -59345,12 +59441,35 @@
             },
             "type": "array"
           },
+          "droppedVariants": {
+            "items": {
+              "$ref": "#/components/schemas/ShareDroppedVariantDto"
+            },
+            "type": "array"
+          },
+          "groupsAdded": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "groupsDropped": {
+            "description": "Modifier groups the item leaves / gains at the outlet.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "groupsLeft": {
             "description": "Quick groups the outlet item leaves.",
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "libraryRecipesCopied": {
+            "description": "The outlet's add-on stock recipes copied to the brand add-ons.",
+            "type": "number"
           },
           "localItemId": {
             "type": "string"
@@ -59365,6 +59484,25 @@
               "style"
             ],
             "type": "string"
+          },
+          "mrpChanges": {
+            "description": "The MRP (item or a size) differs: the outlet takes the brand item's.",
+            "type": "boolean"
+          },
+          "openOrders": {
+            "description": "Open orders with a line of the outlet's item (they still deduct).",
+            "type": "number"
+          },
+          "optionsDropped": {
+            "description": "The outlet's options the brand item doesn't offer (by name).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "optionsKept": {
+            "description": "Options (sizes, add-ons…) whose own price the outlet keeps (an override).",
+            "type": "number"
           },
           "outletName": {
             "type": "string"
@@ -59402,6 +59540,7 @@
         },
         "required": [
           "matchedBy",
+          "droppedVariants",
           "businessId",
           "outletName",
           "localItemId",
@@ -59414,10 +59553,17 @@
           "priceKept",
           "priceRefused",
           "taxChanges",
+          "mrpChanges",
+          "optionsKept",
+          "optionsDropped",
           "recipesMoved",
+          "libraryRecipesCopied",
           "variantsAdded",
           "variantsDropped",
-          "groupsLeft"
+          "groupsLeft",
+          "groupsDropped",
+          "groupsAdded",
+          "openOrders"
         ],
         "type": "object"
       },
@@ -59444,6 +59590,7 @@
           "status": {
             "enum": [
               "linked",
+              "new_item",
               "unchanged",
               "skipped"
             ],
@@ -59492,9 +59639,21 @@
             },
             "type": "array"
           },
+          "planHash": {
+            "description": "Send back to apply; after a match batch, the fingerprint of what is left.",
+            "type": "string"
+          },
           "remaining": {
             "description": "Match: links left for the next call (0 when done).",
             "type": "number"
+          },
+          "summary": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShareSummaryDto"
+              }
+            ],
+            "description": "Counts over every link."
           },
           "totalLinks": {
             "description": "Every link (`links` lists at most 500).",
@@ -59509,7 +59668,57 @@
           "ok",
           "brandCatalog",
           "totalLinks",
+          "summary",
+          "planHash",
           "remaining"
+        ],
+        "type": "object"
+      },
+      "ShareSummaryDto": {
+        "properties": {
+          "links": {
+            "type": "number"
+          },
+          "mrpChanges": {
+            "type": "number"
+          },
+          "newAt": {
+            "description": "Share: outlets where the brand items go on sale as new items.",
+            "type": "number"
+          },
+          "openOrders": {
+            "type": "number"
+          },
+          "optionsDropped": {
+            "type": "number"
+          },
+          "outlets": {
+            "type": "number"
+          },
+          "priceKept": {
+            "type": "number"
+          },
+          "priceRefused": {
+            "type": "number"
+          },
+          "taxChanges": {
+            "type": "number"
+          },
+          "variantsDropped": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "links",
+          "outlets",
+          "priceKept",
+          "priceRefused",
+          "taxChanges",
+          "mrpChanges",
+          "optionsDropped",
+          "variantsDropped",
+          "openOrders",
+          "newAt"
         ],
         "type": "object"
       },
@@ -114137,7 +114346,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MatchOutletItemsDto"
+                "$ref": "#/components/schemas/MatchOutletItemsApplyDto"
               }
             }
           },
@@ -114452,7 +114661,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ShareItemsDto"
+                "$ref": "#/components/schemas/ShareItemsApplyDto"
               }
             }
           },

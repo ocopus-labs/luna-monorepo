@@ -15674,6 +15674,7 @@ export const zShareBlockerDto = z.object({
         'match_claimed_twice',
         'code_held_elsewhere',
         'option_recipe_unmapped',
+        'variant_unmatched',
         'recipe_conflict',
         'option_map_invalid'
     ]),
@@ -15687,9 +15688,20 @@ export const zShareBrandCatalogDto = z.object({
     exists: z.boolean()
 });
 
+export const zShareDroppedVariantDto = z.object({
+    label: z.string(),
+    price: z.string()
+});
+
 export const zShareExclusionDto = z.object({
     businessId: z.string().min(1).max(64),
     itemId: z.string().min(1).max(64)
+});
+
+export const zMatchOutletItemsApplyDto = z.object({
+    businessIds: z.array(z.string().min(1).max(64)).min(1).max(200).optional(),
+    exclude: z.array(zShareExclusionDto).max(2000).optional(),
+    planHash: z.string().length(64)
 });
 
 export const zMatchOutletItemsDto = z.object({
@@ -15698,14 +15710,23 @@ export const zMatchOutletItemsDto = z.object({
 });
 
 export const zShareItemViewDto = z.object({
+    available: z.boolean(),
     brandItemId: z.string(),
     categoryName: z.string(),
     codes: z.array(z.string()),
     name: z.string(),
     newCategory: z.boolean(),
+    price: z.string(),
     sourceItemId: z.string(),
     styleCode: z.string().nullable(),
     variants: z.number()
+});
+
+export const zShareItemsApplyDto = z.object({
+    businessId: z.string().min(1).max(64),
+    exclude: z.array(zShareExclusionDto).max(500).optional(),
+    itemIds: z.array(z.string().min(1).max(64)).min(1),
+    planHash: z.string().length(64)
 });
 
 export const zShareItemsDto = z.object({
@@ -15719,7 +15740,11 @@ export const zShareLinkViewDto = z.object({
     brandItemName: z.string(),
     businessId: z.string(),
     codes: z.array(z.string()),
+    droppedVariants: z.array(zShareDroppedVariantDto),
+    groupsAdded: z.array(z.string()),
+    groupsDropped: z.array(z.string()),
     groupsLeft: z.array(z.string()),
+    libraryRecipesCopied: z.number(),
     localItemId: z.string(),
     localName: z.string(),
     matchedBy: z.enum([
@@ -15727,6 +15752,10 @@ export const zShareLinkViewDto = z.object({
         'code',
         'style'
     ]),
+    mrpChanges: z.boolean(),
+    openOrders: z.number(),
+    optionsDropped: z.array(z.string()),
+    optionsKept: z.number(),
     outletName: z.string(),
     priceAfter: z.string(),
     priceBefore: z.string(),
@@ -15749,9 +15778,23 @@ export const zShareOutletViewDto = z.object({
     ]),
     status: z.enum([
         'linked',
+        'new_item',
         'unchanged',
         'skipped'
     ])
+});
+
+export const zShareSummaryDto = z.object({
+    links: z.number(),
+    mrpChanges: z.number(),
+    newAt: z.number(),
+    openOrders: z.number(),
+    optionsDropped: z.number(),
+    outlets: z.number(),
+    priceKept: z.number(),
+    priceRefused: z.number(),
+    taxChanges: z.number(),
+    variantsDropped: z.number()
 });
 
 export const zShareResponseDto = z.object({
@@ -15761,7 +15804,9 @@ export const zShareResponseDto = z.object({
     links: z.array(zShareLinkViewDto),
     ok: z.boolean(),
     outlets: z.array(zShareOutletViewDto),
+    planHash: z.string(),
     remaining: z.number(),
+    summary: zShareSummaryDto,
     totalLinks: z.number()
 });
 
@@ -28146,7 +28191,7 @@ export const zBrandCatalogControllerUpdateVariantPath = z.object({
 
 export const zBrandCatalogControllerUpdateVariantResponse = zMenuItemMutationResponseDto;
 
-export const zBrandShareControllerMatchItemsBody = zMatchOutletItemsDto;
+export const zBrandShareControllerMatchItemsBody = zMatchOutletItemsApplyDto;
 
 export const zBrandShareControllerMatchItemsPath = z.object({
     franchiseId: z.string()
@@ -28208,7 +28253,7 @@ export const zBrandCatalogControllerPublishPath = z.object({
 
 export const zBrandCatalogControllerPublishResponse = zBrandPublishResponseDto;
 
-export const zBrandShareControllerShareItemsBody = zShareItemsDto;
+export const zBrandShareControllerShareItemsBody = zShareItemsApplyDto;
 
 export const zBrandShareControllerShareItemsPath = z.object({
     franchiseId: z.string()
