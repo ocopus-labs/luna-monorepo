@@ -391,13 +391,15 @@ describe('ML-5 BrandShareService isolation', () => {
           item('x', {
             variantAxes: [{ key: 'size', label: 'Size' }],
             variants: [
-              { id: 'x-m', values: { size: 'M' } },
-              { id: 'x-l', values: { size: 'L' }, price: large },
+              { id: 'x-m', values: { size: 'M' }, sortOrder: 0 },
+              { id: 'x-l', values: { size: 'L' }, price: large, sortOrder: 1 },
             ],
             modifiers: {
-              addOns: [{ id: 'x-gift', name: 'Gift wrap', price: 50 }],
+              addOns: [
+                { id: 'x-gift', name: 'Gift wrap', price: 50, sortOrder: 0 },
+              ],
             },
-          } as Partial<MenuItem>),
+          }),
         ]),
         outletOf('b', []),
       ]);
