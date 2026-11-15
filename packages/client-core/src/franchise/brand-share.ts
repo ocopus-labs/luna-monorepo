@@ -44,38 +44,27 @@ const shareBody = (req: ShareRequest): Schema<'ShareItemsDto'> => ({
   ...exclusions(req.exclude),
 });
 
-type SharePath =
-  | '/api/v1/franchise/{franchiseId}/catalog/share/preview'
-  | '/api/v1/franchise/{franchiseId}/catalog/share';
-type MatchPath =
-  | '/api/v1/franchise/{franchiseId}/catalog/match/preview'
-  | '/api/v1/franchise/{franchiseId}/catalog/match';
+const SHARE_PATHS = {
+  preview: '/api/v1/franchise/{franchiseId}/catalog/share/preview',
+  apply: '/api/v1/franchise/{franchiseId}/catalog/share',
+} as const;
+const MATCH_PATHS = {
+  preview: '/api/v1/franchise/{franchiseId}/catalog/match/preview',
+  apply: '/api/v1/franchise/{franchiseId}/catalog/match',
+} as const;
 
-function postShare(
+/** `preview` writes nothing; `apply` writes (the server re-plans under its locks). */
+export type ShareMode = keyof typeof SHARE_PATHS;
+
+/** Share a location's own items with all locations (or preview it). */
+export function shareItems(
   client: PolicyClient,
-  call: { franchiseId: string; path: SharePath },
+  franchiseId: string,
   req: ShareRequest,
+  mode: ShareMode = 'apply',
 ): Promise<ShareView> {
-  return unwrap(client.api.POST(call.path, { ...path(call.franchiseId), body: shareBody(req) }));
+  return unwrap(client.api.POST(SHARE_PATHS[mode], { ...path(franchiseId), body: shareBody(req) }));
 }
-
-function postMatch(
-  client: PolicyClient,
-  call: { franchiseId: string; path: MatchPath },
-  req: MatchRequest,
-): Promise<ShareView> {
-  return unwrap(client.api.POST(call.path, { ...path(call.franchiseId), body: matchBody(req) }));
-}
-
-export const previewShareItems = (client: PolicyClient, franchiseId: string, req: ShareRequest) =>
-  postShare(
-    client,
-    { franchiseId, path: '/api/v1/franchise/{franchiseId}/catalog/share/preview' },
-    req,
-  );
-
-export const shareItems = (client: PolicyClient, franchiseId: string, req: ShareRequest) =>
-  postShare(client, { franchiseId, path: '/api/v1/franchise/{franchiseId}/catalog/share' }, req);
 
 export interface MatchRequest {
   readonly businessIds?: readonly string[];
@@ -87,16 +76,15 @@ const matchBody = (req: MatchRequest): Schema<'MatchOutletItemsDto'> => ({
   ...exclusions(req.exclude),
 });
 
-export const previewMatchOutletItems = (
+/** Link locations' own items to brand items with the same codes (or preview it). */
+export function matchOutletItemsOnce(
   client: PolicyClient,
   franchiseId: string,
   req: MatchRequest = {},
-) =>
-  postMatch(
-    client,
-    { franchiseId, path: '/api/v1/franchise/{franchiseId}/catalog/match/preview' },
-    req,
-  );
+  mode: ShareMode = 'apply',
+): Promise<ShareView> {
+  return unwrap(client.api.POST(MATCH_PATHS[mode], { ...path(franchiseId), body: matchBody(req) }));
+}
 
 /**
  * Link every match, a batch (100) per call until none is left. `onBatch`
@@ -109,11 +97,7 @@ export async function matchOutletItems(
 ): Promise<number> {
   let linked = 0;
   for (let guard = 0; guard < 1000; guard++) {
-    const out = await postMatch(
-      client,
-      { franchiseId, path: '/api/v1/franchise/{franchiseId}/catalog/match' },
-      req,
-    );
+    const out = await matchOutletItemsOnce(client, franchiseId, req);
     linked += out.links.length;
     req.onBatch?.(linked, out.remaining);
     if (out.remaining <= 0 || out.links.length === 0) break;
@@ -130,15 +114,16 @@ export function shareRefusal(error: unknown): ShareBlocker[] | null {
 
 // ── Brand import (items) ────────────────────────────────────────────────
 
-type ImportPath =
-  | '/api/v1/franchise/{franchiseId}/catalog/import/inspect'
-  | '/api/v1/franchise/{franchiseId}/catalog/import/dry-run'
-  | '/api/v1/franchise/{franchiseId}/catalog/import/apply';
+const IMPORT_PATHS = {
+  inspect: '/api/v1/franchise/{franchiseId}/catalog/import/inspect',
+  'dry-run': '/api/v1/franchise/{franchiseId}/catalog/import/dry-run',
+  apply: '/api/v1/franchise/{franchiseId}/catalog/import/apply',
+} as const;
 
 /** One multipart call: the file plus its fields. */
 async function postForm<T>(
   client: PolicyClient,
-  call: { franchiseId: string; path: ImportPath },
+  call: { franchiseId: string; step: keyof typeof IMPORT_PATHS },
   upload: { file: File; fields: Record<string, string | number | undefined> },
 ): Promise<T> {
   const f = new FormData();
@@ -147,7 +132,7 @@ async function postForm<T>(
     if (v !== undefined && v !== '') f.append(k, String(v));
   }
   const out: unknown = await unwrap(
-    client.api.POST(call.path, {
+    client.api.POST(IMPORT_PATHS[call.step], {
       ...path(call.franchiseId),
       body: f as unknown as Schema<'BrandImportApplyFormDto'>,
       bodySerializer: (body: unknown) => body as FormData,
@@ -162,35 +147,25 @@ export interface BrandImportRun {
   readonly mapping: ImportMapping;
 }
 
-export const inspectBrandImport = (
+/** The file's headers and a guessed mapping (nothing written). */
+export function inspectBrandImport(
   client: PolicyClient,
   franchiseId: string,
-  file: File,
-  preset: ImportPreset = 'luna',
-) =>
-  postForm<ImportInspect>(
-    client,
-    { franchiseId, path: '/api/v1/franchise/{franchiseId}/catalog/import/inspect' },
-    { file, fields: { preset } },
-  );
+  upload: { file: File; preset?: ImportPreset },
+): Promise<ImportInspect> {
+  const fields = { preset: upload.preset ?? 'luna' };
+  return postForm(client, { franchiseId, step: 'inspect' }, { file: upload.file, fields });
+}
 
-export const dryRunBrandImport = (client: PolicyClient, franchiseId: string, run: BrandImportRun) =>
-  postForm<ImportDryRun>(
-    client,
-    { franchiseId, path: '/api/v1/franchise/{franchiseId}/catalog/import/dry-run' },
-    { file: run.file, fields: { mapping: JSON.stringify(run.mapping) } },
-  );
-
-export const applyBrandImportBatch = (
+/** Every row planned against the brand catalogue (nothing written). */
+export function dryRunBrandImport(
   client: PolicyClient,
   franchiseId: string,
-  run: BrandImportRun & { from: number },
-) =>
-  postForm<BrandImportBatch>(
-    client,
-    { franchiseId, path: '/api/v1/franchise/{franchiseId}/catalog/import/apply' },
-    { file: run.file, fields: { mapping: JSON.stringify(run.mapping), from: run.from } },
-  );
+  run: BrandImportRun,
+): Promise<ImportDryRun> {
+  const fields = { mapping: JSON.stringify(run.mapping) };
+  return postForm(client, { franchiseId, step: 'dry-run' }, { file: run.file, fields });
+}
 
 /** The whole file, a batch at a time; returns the summed counts and rows to fix. */
 export async function runBrandImport(
@@ -200,9 +175,14 @@ export async function runBrandImport(
 ): Promise<{ counts: BrandImportBatch['counts']; errors: BrandImportBatch['errors'] }> {
   const counts = { create: 0, update: 0, skip: 0, error: 0 };
   const errors: BrandImportBatch['errors'] = [];
+  const mapping = JSON.stringify(run.mapping);
   let from = 0;
   for (let guard = 0; guard < 1000; guard++) {
-    const b = await applyBrandImportBatch(client, franchiseId, { ...run, from });
+    const b = await postForm<BrandImportBatch>(
+      client,
+      { franchiseId, step: 'apply' },
+      { file: run.file, fields: { mapping, from } },
+    );
     for (const k of Object.keys(counts) as Array<keyof typeof counts>) counts[k] += b.counts[k];
     errors.push(...b.errors);
     run.onBatch?.(b);

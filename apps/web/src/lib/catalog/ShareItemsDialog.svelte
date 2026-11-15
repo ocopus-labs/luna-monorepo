@@ -2,7 +2,6 @@
   import {
     brandCatalogKeys,
     invalidateCatalog,
-    previewShareItems,
     shareItems,
     shareRefusal,
     toPresentedError,
@@ -47,13 +46,13 @@
   // Every link found (no exclusions) lists the rows; the current preview decides.
   const all = createQuery(() => ({
     queryKey: key([]),
-    queryFn: () => previewShareItems(client, franchiseId, { businessId, itemIds }),
+    queryFn: () => shareItems(client, franchiseId, { businessId, itemIds }, 'preview'),
     enabled: open && itemIds.length > 0,
     gcTime: 0,
   }));
   const current = createQuery(() => ({
     queryKey: key(exclude),
-    queryFn: () => previewShareItems(client, franchiseId, { businessId, itemIds, exclude }),
+    queryFn: () => shareItems(client, franchiseId, { businessId, itemIds, exclude }, 'preview'),
     enabled: open && itemIds.length > 0 && exclude.length > 0,
     gcTime: 0,
   }));
@@ -82,7 +81,9 @@
       onDone?.();
     } catch (e) {
       const blockers = shareRefusal(e);
-      failure = blockers?.length ? blockers.map((b) => b.message).join(' ') : toPresentedError(e).message;
+      failure = blockers?.length
+        ? blockers.map((b) => b.message).join(' ')
+        : toPresentedError(e).message;
       void all.refetch();
     } finally {
       busy = false;

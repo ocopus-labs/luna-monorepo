@@ -2,13 +2,7 @@
   import type { ShareExclusion, ShareView } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
   import { Alert, Badge, Checkbox, Section } from '@ocopus/ui';
-  import {
-    isExcluded,
-    linkNotes,
-    matchedByText,
-    priceText,
-    skippedText,
-  } from './share';
+  import { isExcluded, linkNotes, matchedByText, priceText, skippedText } from './share';
 
   /**
    * ML-5: the review of a share or a match, from the server's preview: the
@@ -61,7 +55,8 @@
                 : item.categoryName}</span
             >
             {#if item.variants > 0}
-              <Badge tone="outline">{m.catalog_share_sizes({ count: String(item.variants) })}</Badge>
+              <Badge tone="outline">{m.catalog_share_sizes({ count: String(item.variants) })}</Badge
+              >
             {/if}
             {#if item.styleCode}<span class="font-mono text-xs text-muted-foreground"
                 >{item.styleCode}</span
@@ -87,7 +82,10 @@
                   checked={!isExcluded(exclude, ref)}
                   onCheckedChange={() => onToggle(ref)}
                   {disabled}
-                  aria-label={m.catalog_share_link_label({ name: l.localName, outlet: l.outletName })}
+                  aria-label={m.catalog_share_link_label({
+                    name: l.localName,
+                    outlet: l.outletName,
+                  })}
                 />
               </span>
             {/if}

@@ -410,6 +410,45 @@ function sourceGate(
   };
 }
 
+/** What refuses sharing item `id` of `source` (before any copy is made). */
+function itemRefusal(
+  source: ShareOutlet,
+  id: string,
+  brand: MenuData,
+): ShareBlocker | null {
+  const x = source.menu.items.find((i) => i.id === id);
+  if (!x) return missingRefusal(source, id);
+  return linkRefusal(source, x) ?? brandClash(source, x, brand);
+}
+
+interface ShareRun {
+  world: ShareWorld;
+  source: ShareOutlet;
+  planner: Planner;
+  /** The brand as it will be: earlier copies of this request count too. */
+  brand: MenuData;
+  make: { newId: () => string; now: string };
+}
+
+/** Copy `x` into the (working) brand catalog and plan every link to it. */
+function shareOne(run: ShareRun, x: MenuItem) {
+  const { source, brand, planner } = run;
+  const copy = brandCopyOf(x, { source: source.menu, brand, ...run.make });
+  if (copy.createdCategory) brand.categories.push(copy.createdCategory);
+  brand.modifierGroups.push(...copy.createdGroups);
+  brand.items.push(copy.item);
+  planner.claimed.set(`${source.businessId}\u0000${x.id}`, copy.item.id);
+  const links = [
+    plannedLink(
+      { outlet: source, match: { item: x, by: 'source', codes: [] } },
+      copy.item,
+      { policy: run.world.policy, sourceMap: copy.idMap },
+    ),
+    ...planner.siblings(copy.item, source.businessId),
+  ];
+  return { copy: { ...copy, sourceItemId: x.id }, links };
+}
+
 /**
  * What sharing the source outlet's `itemIds` does: one brand copy each, the
  * source item linked to it exactly, and every other writable outlet's same
@@ -426,40 +465,31 @@ export function decideShare(
   if (gate || !source) {
     return { copies: [], links: [], blockers: gate ? [gate] : [] };
   }
-  const planner = new Planner(world, req.exclude ?? [], true);
-  // The brand as it will be: earlier copies of this request count too.
-  const brand: MenuData = {
-    categories: [...world.brand.categories],
-    items: [...world.brand.items],
-    modifierGroups: [...world.brand.modifierGroups],
+  const run: ShareRun = {
+    world,
+    source,
+    planner: new Planner(world, req.exclude ?? [], true),
+    brand: {
+      categories: [...world.brand.categories],
+      items: [...world.brand.items],
+      modifierGroups: [...world.brand.modifierGroups],
+    },
+    make,
   };
-  const copies: ShareDecision['copies'] = [];
-  const links: PlannedLink[] = [];
+  const out: ShareDecision = { copies: [], links: [], blockers: [] };
   for (const id of [...new Set(req.itemIds)]) {
-    const x = source.menu.items.find((i) => i.id === id);
-    const refusal = x
-      ? (linkRefusal(source, x) ?? brandClash(source, x, brand))
-      : missingRefusal(source, id);
-    if (refusal || !x) {
-      if (refusal) planner.blockers.push(refusal);
+    const refusal = itemRefusal(source, id, run.brand);
+    if (refusal) {
+      run.planner.blockers.push(refusal);
       continue;
     }
-    const copy = brandCopyOf(x, { source: source.menu, brand, ...make });
-    copies.push({ ...copy, sourceItemId: x.id });
-    if (copy.createdCategory) brand.categories.push(copy.createdCategory);
-    brand.modifierGroups.push(...copy.createdGroups);
-    brand.items.push(copy.item);
-    planner.claimed.set(`${source.businessId}\u0000${x.id}`, copy.item.id);
-    links.push(
-      plannedLink(
-        { outlet: source, match: { item: x, by: 'source', codes: [] } },
-        copy.item,
-        { policy: world.policy, sourceMap: copy.idMap },
-      ),
-      ...planner.siblings(copy.item, source.businessId),
-    );
+    const x = source.menu.items.find((i) => i.id === id);
+    if (!x) continue;
+    const one = shareOne(run, x);
+    out.copies.push(one.copy);
+    out.links.push(...one.links);
   }
-  return { copies, links, blockers: planner.blockers };
+  return { ...out, blockers: run.planner.blockers };
 }
 
 // ── Match ───────────────────────────────────────────────────────────────

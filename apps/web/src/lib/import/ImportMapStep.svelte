@@ -1,9 +1,5 @@
 <script lang="ts">
-  import {
-    importFieldsOf,
-    type ImportInspect,
-    type ImportTemplate,
-  } from '@ocopus/client-core';
+  import { importFieldsOf, type ImportInspect, type ImportTemplate } from '@ocopus/client-core';
   import {
     missingRequiredFields,
     type ImportEntity,
@@ -98,70 +94,70 @@
 
 <div class="flex flex-col gap-8">
   <div class="flex flex-col gap-6">
-      {#if templates.length}
-        <Field.Root>
-          <Field.Label>{m.import_map_template()}</Field.Label>
-          <div class="flex items-center gap-2">
-            <Select
-              options={templateOptions}
-              value={templateId}
-              onValueChange={onTemplate}
-              class="w-full sm:w-80"
-            />
-            {#if templateId}
-              <IconButton
-                icon="trash"
-                label={m.import_map_template_delete()}
-                onclick={() => onDeleteTemplate(templateId)}
-              />
-            {/if}
-          </div>
-        </Field.Root>
-      {/if}
-
-      <SettingsGroup
-        title={m.import_map_title()}
-        description={m.import_map_lead({ line: inspect.headerLine })}
-      >
-        {#snippet aside()}
-          <span class="text-sm text-muted-foreground tabular-nums"
-            >{m.import_map_rows({ count: countText(inspect.totalRows), name: fileName })}</span
-          >
-        {/snippet}
-        {#each fields as def (def.key)}
-          {@const col = mapping[def.key]}
-          <SettingRow
-            label={fieldLabel(entity, def.key)}
-            description={example(col) ?? (def.required ? m.import_map_required() : undefined)}
-          >
-            {#snippet control()}
-              <Select
-                aria-label={fieldLabel(entity, def.key)}
-                options={columns}
-                value={col === undefined ? NONE : String(col)}
-                onValueChange={(v) => onMapping(def.key, v === NONE ? null : Number(v))}
-                class="w-full sm:w-64"
-              />
-            {/snippet}
-          </SettingRow>
-        {/each}
-      </SettingsGroup>
-
-      {#if takesBalance}
-        <Field.Root required>
-          <Field.Label>{m.import_as_of_label()}</Field.Label>
-          <Field.Description>{m.import_as_of_desc()}</Field.Description>
-          <Input
-            type="date"
-            value={asOf}
-            max={today}
-            oninput={(e) => onAsOf((e.currentTarget as HTMLInputElement).value)}
-            class="w-full sm:w-56"
+    {#if templates.length}
+      <Field.Root>
+        <Field.Label>{m.import_map_template()}</Field.Label>
+        <div class="flex items-center gap-2">
+          <Select
+            options={templateOptions}
+            value={templateId}
+            onValueChange={onTemplate}
+            class="w-full sm:w-80"
           />
-        </Field.Root>
-      {/if}
+          {#if templateId}
+            <IconButton
+              icon="trash"
+              label={m.import_map_template_delete()}
+              onclick={() => onDeleteTemplate(templateId)}
+            />
+          {/if}
+        </div>
+      </Field.Root>
+    {/if}
 
-      {#if saveTemplates}<Field.Root>
+    <SettingsGroup
+      title={m.import_map_title()}
+      description={m.import_map_lead({ line: inspect.headerLine })}
+    >
+      {#snippet aside()}
+        <span class="text-sm text-muted-foreground tabular-nums"
+          >{m.import_map_rows({ count: countText(inspect.totalRows), name: fileName })}</span
+        >
+      {/snippet}
+      {#each fields as def (def.key)}
+        {@const col = mapping[def.key]}
+        <SettingRow
+          label={fieldLabel(entity, def.key)}
+          description={example(col) ?? (def.required ? m.import_map_required() : undefined)}
+        >
+          {#snippet control()}
+            <Select
+              aria-label={fieldLabel(entity, def.key)}
+              options={columns}
+              value={col === undefined ? NONE : String(col)}
+              onValueChange={(v) => onMapping(def.key, v === NONE ? null : Number(v))}
+              class="w-full sm:w-64"
+            />
+          {/snippet}
+        </SettingRow>
+      {/each}
+    </SettingsGroup>
+
+    {#if takesBalance}
+      <Field.Root required>
+        <Field.Label>{m.import_as_of_label()}</Field.Label>
+        <Field.Description>{m.import_as_of_desc()}</Field.Description>
+        <Input
+          type="date"
+          value={asOf}
+          max={today}
+          oninput={(e) => onAsOf((e.currentTarget as HTMLInputElement).value)}
+          class="w-full sm:w-56"
+        />
+      </Field.Root>
+    {/if}
+
+    {#if saveTemplates}<Field.Root>
         <Field.Label>{m.import_map_save_label()}</Field.Label>
         <Field.Description>{m.import_map_save_desc()}</Field.Description>
         <div class="flex flex-wrap items-center gap-2">

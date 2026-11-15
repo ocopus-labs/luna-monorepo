@@ -79,7 +79,13 @@ const VIEW: ShareView = {
   outlets: [
     { businessId: 'a', name: 'Mehta Fashions', status: 'linked', reason: null, links: 1 },
     { businessId: 'b', name: 'Mehta Fashions 2', status: 'linked', reason: null, links: 1 },
-    { businessId: 'f', name: 'Franchise Pune', status: 'skipped', reason: 'console_access', links: 0 },
+    {
+      businessId: 'f',
+      name: 'Franchise Pune',
+      status: 'skipped',
+      reason: 'console_access',
+      links: 0,
+    },
   ],
   blockers: [],
   remaining: 0,

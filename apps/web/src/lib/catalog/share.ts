@@ -31,11 +31,13 @@ export function priceText(l: ShareLink, currency: string): string {
 export function linkNotes(l: ShareLink): string[] {
   const out: string[] = [];
   if (l.taxChanges) out.push(m.catalog_share_tax_changes());
-  if (l.variantsAdded > 0) out.push(m.catalog_share_sizes_added({ count: String(l.variantsAdded) }));
+  if (l.variantsAdded > 0)
+    out.push(m.catalog_share_sizes_added({ count: String(l.variantsAdded) }));
   if (l.variantsDropped > 0) {
     out.push(m.catalog_share_sizes_dropped({ count: String(l.variantsDropped) }));
   }
-  if (l.groupsLeft.length) out.push(m.catalog_share_groups_left({ groups: l.groupsLeft.join(', ') }));
+  if (l.groupsLeft.length)
+    out.push(m.catalog_share_groups_left({ groups: l.groupsLeft.join(', ') }));
   return out;
 }
 

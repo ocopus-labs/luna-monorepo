@@ -199,7 +199,9 @@
   // location (the dialog previews what is created and linked first). Only
   // for a location in a brand, and only for that brand's owners; the
   // server checks again.
-  const franchiseId = $derived(data.outcome === 'ok' ? (data.context?.business.franchiseId ?? null) : null);
+  const franchiseId = $derived(
+    data.outcome === 'ok' ? (data.context?.business.franchiseId ?? null) : null,
+  );
   const brands = createQuery(() => ({
     queryKey: queryKeys.account.brands(),
     queryFn: () => fetchBrands(client),
@@ -818,13 +820,7 @@
 {/if}
 
 {#if franchiseId && canShare}
-  <ShareItemsDialog
-    bind:open={shareOpen}
-    {client}
-    {franchiseId}
-    {businessId}
-    itemIds={sharing}
-  />
+  <ShareItemsDialog bind:open={shareOpen} {client} {franchiseId} {businessId} itemIds={sharing} />
 {/if}
 
 <ConfirmDialog

@@ -10,7 +10,7 @@
     isBrandOwner,
     matchOutletItems,
     MAX_SHARE_ITEMS,
-    previewMatchOutletItems,
+    matchOutletItemsOnce,
     shareRefusal,
     toPresentedError,
     toSectionState,
@@ -114,7 +114,10 @@
     {
       id: 'code',
       header: m.import_field_style_code(),
-      meta: { label: m.import_field_style_code(), cellClass: 'font-mono text-xs text-muted-foreground' },
+      meta: {
+        label: m.import_field_style_code(),
+        cellClass: 'font-mono text-xs text-muted-foreground',
+      },
       cell: ({ row }) => row.original.styleCode ?? row.original.sku ?? '',
     },
     {
@@ -145,13 +148,13 @@
   // Every match found lists the rows; the preview with the exclusions decides.
   const matches = createQuery(() => ({
     queryKey: [...brandCatalogKeys.all(brand?.id ?? ''), 'match', []] as const,
-    queryFn: () => previewMatchOutletItems(client, brand!.id),
+    queryFn: () => matchOutletItemsOnce(client, brand!.id, {}, 'preview'),
     enabled: !!brand && matching && writable,
     gcTime: 0,
   }));
   const matchesNow = createQuery(() => ({
     queryKey: [...brandCatalogKeys.all(brand?.id ?? ''), 'match', exclude] as const,
-    queryFn: () => previewMatchOutletItems(client, brand!.id, { exclude }),
+    queryFn: () => matchOutletItemsOnce(client, brand!.id, { exclude }, 'preview'),
     enabled: !!brand && matching && writable && exclude.length > 0,
     gcTime: 0,
   }));

@@ -66,7 +66,7 @@
     busy = true;
     error = null;
     try {
-      inspect = await inspectBrandImport(client, brand.id, f);
+      inspect = await inspectBrandImport(client, brand.id, { file: f });
       mapping = { ...inspect.mapping };
       step = 'map';
     } catch (e) {
