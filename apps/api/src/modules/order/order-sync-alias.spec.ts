@@ -5,6 +5,13 @@ import {
   type SyncMenu,
 } from './order-sync-pricing';
 
+/** A pricing row with the tax fields the price book also carries. */
+type Taxed = { taxCode?: string; customTaxRate?: number };
+const item = (
+  o: SyncMenu['items'][number] & Taxed,
+): SyncMenu['items'][number] => o;
+const taxed = (o: unknown) => o as Taxed | undefined;
+
 /**
  * ML-5 review H2: an offline (or hub) sale captured before its item was
  * shared with all locations cites the old local item X. At sync, X is gone
@@ -24,14 +31,14 @@ const before: SyncMenu = {
   categories: [{ id: 'c-1' }],
   modifierGroups: [sizes('g-x', 'x-large')],
   items: [
-    {
+    item({
       id: 'x',
       name: 'Kurta',
       price: 200,
       categoryId: 'c-1',
       taxCode: '6211',
       modifierGroupIds: ['g-x'],
-    },
+    }),
   ],
 };
 
@@ -77,12 +84,15 @@ describe('ML-5 offline sync of a sale citing a shared item', () => {
         capturedUnitPrices: [230],
         aliases,
       });
-      expect(r.lines[0].menuItem).toMatchObject({ id: 'x', taxCode: '6211' });
+      expect(r.lines[0].menuItem.id).toBe('x');
+      expect(taxed(r.lines[0].menuItem)?.taxCode).toBe('6211');
       expect(r.lines[0].modifiers?.size?.id).toBe('x-large');
       expect(r.lines[0].totalPrice).toBe(230);
       expect([...r.flags]).toEqual(['item_shared']);
       // The order's menu carries R's copy of X (its tax), for this line only.
-      expect(r.menu.items.find((i) => i.id === 'x')?.taxCode).toBe('6211');
+      expect(taxed(r.menu.items.find((i) => i.id === 'x'))?.taxCode).toBe(
+        '6211',
+      );
     },
   );
 
@@ -104,22 +114,22 @@ describe('ML-5 offline sync of a sale citing a shared item', () => {
     const r4: SyncMenu = {
       ...before,
       items: [
-        {
+        item({
           id: 'l',
           name: 'House kurta',
           price: 200,
           categoryId: 'c-1',
           taxCode: '6204',
           customTaxRate: 12,
-        },
-        {
+        }),
+        item({
           id: 'y',
           name: 'Kurta',
           price: 200,
           categoryId: 'c-1',
           taxCode: '6211',
           customTaxRate: 5,
-        },
+        }),
       ],
       modifierGroups: [],
     };
@@ -143,15 +153,15 @@ describe('ML-5 offline sync of a sale citing a shared item', () => {
       expect(
         r.lines.map((l) => [
           l.menuItem.id,
-          l.menuItem.taxCode,
-          l.menuItem.customTaxRate,
+          taxed(l.menuItem)?.taxCode,
+          taxed(l.menuItem)?.customTaxRate,
         ]),
       ).toEqual([
         ['l', '6204', 12],
         ['y', '6211', 5],
       ]);
       const taxOf = (id: string) => r.menu.items.find((i) => i.id === id);
-      expect([taxOf('l')?.taxCode, taxOf('y')?.taxCode]).toEqual([
+      expect([taxed(taxOf('l'))?.taxCode, taxed(taxOf('y'))?.taxCode]).toEqual([
         '6204',
         '6211',
       ]);

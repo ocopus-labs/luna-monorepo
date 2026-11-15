@@ -349,6 +349,44 @@ describe('ML-5 BrandShareService isolation', () => {
     expect(t.brand.writeBrandInExistingTx).not.toHaveBeenCalled();
   });
 
+  it('R2-1: a share whose sibling sells a shared add-on at another price previews and applies (stable planHash)', async () => {
+    const t = setup();
+    const extras = (id: string, price: number) => ({
+      id,
+      name: 'Extras',
+      required: false,
+      multiSelect: true,
+      options: [
+        { id: `${id}-pocket`, name: 'Extra pocket', price, sortOrder: 0 },
+      ],
+      sortOrder: 1,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    const withExtras = (id: string, it: MenuItem, price: number) => ({
+      ...outletOf(id, [it]),
+      menu: { ...menu([it]), modifierGroups: [extras(`g-${id}`, price)] },
+    });
+    worldMod.loadShareWorld.mockResolvedValue(
+      worldWith([
+        withExtras('a', item('x', { modifierGroupIds: ['g-a'] }), 30),
+        withExtras('b', item('s', { modifierGroupIds: ['g-b'] }), 25),
+      ]),
+    );
+    const preview = await t.svc.previewShare(OWNER, SHARE_X);
+    const sibling = preview.links.find((l) => l.businessId === 'b');
+    expect(sibling?.libraryChanges).toMatchObject([
+      { name: 'Extra pocket', before: '25', after: '30' },
+    ]);
+    // The copied group's ids are minted again by every plan; the hash isn't.
+    const out = await t.svc.share(OWNER, {
+      ...SHARE_X,
+      planHash: preview.planHash,
+    });
+    expect(out.ok).toBe(true);
+    expect(t.brand.writeBrandInExistingTx).toHaveBeenCalled();
+  });
+
   it('locks brand then only the written heads in id order, archives before the brand write, then links; events after', async () => {
     const t = setup();
     worldMod.loadShareWorld.mockResolvedValue(

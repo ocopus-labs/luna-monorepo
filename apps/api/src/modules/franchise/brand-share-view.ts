@@ -253,10 +253,15 @@ export function planHashOf(
   const canonical = JSON.stringify({
     items: p.items.map((i) => ({ ...i, brandItemId: undefined })),
     links: p.links.map(({ view, overrides }) => {
-      const { brandItemId, openOrders, ...rest } = view;
+      const { brandItemId, openOrders, libraryChanges, ...rest } = view;
       return {
         ...rest,
         target: ref(brandItemId),
+        // R2-1: a copied group's option ids are minted again each plan.
+        libraryChanges: libraryChanges.map((c) => ({
+          ...c,
+          optionId: ref(c.optionId),
+        })),
         // N2: busy outlets' order counts move all day; only whether any.
         openOrders: openOrders > 0,
         // N3: the override values written, not just "kept".
@@ -330,12 +335,24 @@ export function present(
   };
 }
 
-/** Every id a share mints (item, sizes, options, groups), as `new:<local id>`. */
+/**
+ * The ids a share actually mints (its item, sizes, inline options, copied
+ * groups and their options), as `new:<the local id they copy>`. A reused
+ * brand group or option keeps its own id (review R2-6).
+ */
 function mintedRefs(p: Planned): Map<string, string> {
   const out = new Map<string, string>();
   for (const c of p.decision.copies) {
-    for (const [local, minted] of Object.entries(c.idMap)) {
-      out.set(minted, `new:${local}`);
+    const minted = new Set<string>([
+      c.item.id,
+      ...(c.item.variants ?? []).map((v) => v.id),
+      ...(['sizes', 'spiceLevels', 'addOns'] as const).flatMap((k) =>
+        (c.item.modifiers?.[k] ?? []).map((o) => o.id),
+      ),
+      ...c.createdGroups.flatMap((g) => [g.id, ...g.options.map((o) => o.id)]),
+    ]);
+    for (const [local, id] of Object.entries(c.idMap)) {
+      if (minted.has(id)) out.set(id, `new:${local}`);
     }
   }
   return out;
