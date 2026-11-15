@@ -37,6 +37,7 @@
     Switch,
   } from '@ocopus/ui';
   import { FormField } from '$lib/forms/field.svelte';
+  import { gstinPlaceholder } from '../gstin';
   import { browserStaffClient } from '$lib/session/staff';
   import FormSection from '../FormSection.svelte';
   import type { Wizard } from '../wizard.svelte';
@@ -422,16 +423,17 @@
               <Field.Description>{m.onboarding_pay_apparel_note()}</Field.Description>
             {/if}
           </Field.Root>
-          <Field.Root disabled={!can.saveTax || busy}>
+          <!-- CQ-22 (R-22): the whole row, so 15 characters and Check fit side by side. -->
+          <Field.Root class="sm:col-span-2" disabled={!can.saveTax || busy}>
             <Field.Label>{regime?.registrationLabel ?? 'GSTIN'}</Field.Label>
-            <div class="flex gap-2">
+            <div class="flex max-w-md items-start gap-2">
               <!-- i18n-ignore-start -->
               <Input
                 autocapitalize="characters"
                 spellcheck={false}
                 maxlength={15}
-                placeholder="29ABCDE1234F1Z5"
-                class="font-medium tracking-wide uppercase"
+                placeholder={gstinPlaceholder(placeOfSupply)}
+                class="min-w-0 flex-1 font-medium tracking-wide uppercase"
                 bind:value={gstin.value}
                 bind:ref={gstin.ref}
                 onblur={gstin.blur}
@@ -440,6 +442,7 @@
               <!-- i18n-ignore-end -->
               <Button
                 variant="outline"
+                class="shrink-0"
                 loading={checking}
                 disabled={!gstin.value.trim()}
                 onclick={checkGstin}>{m.onboarding_pay_check()}</Button
@@ -490,9 +493,17 @@
           </div>
         </Field.Root>
         <div class="flex flex-col gap-1">
-          <Field.Root orientation="horizontal" disabled={!can.saveTax || busy}>
-            <Switch bind:checked={composition} />
-            <Field.Label class="font-normal">{m.onboarding_pay_composition()}</Field.Label>
+          <Field.Root
+            orientation="horizontal"
+            class="flex-nowrap items-start gap-3"
+            disabled={!can.saveTax || busy}
+          >
+            <Switch bind:checked={composition} class="mt-0.5" />
+            <div class="flex min-w-0 flex-col gap-0.5">
+              <Field.Label class="font-normal">{m.onboarding_pay_composition()}</Field.Label>
+              <!-- CQ-22 (A-18): what the scheme is, in plain words. -->
+              <Field.Description>{m.settings_tax_composition_hint()}</Field.Description>
+            </div>
           </Field.Root>
           <Field.Root orientation="horizontal" disabled={!can.saveTax || busy}>
             <Switch bind:checked={eInvoice} />

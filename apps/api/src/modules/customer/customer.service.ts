@@ -597,6 +597,12 @@ export class CustomerService {
    * shape the POS needs (id, name, the E.164 the cashier typed, masked
    * phone). The full record needs an opened profile, which is audited (D8);
    * the lookup is audited too, by id only.
+   *
+   * CQ-22: nobody with this number is a normal answer at the till (a new
+   * guest), so it is `200 { customer: null }`, not a 404 the browser logs as
+   * an error. The null says only "no live customer here with this number",
+   * exactly what the 404 said: the same blind-index match, nothing about any
+   * other data the business holds. Nothing is audited (no record was read).
    */
   async lookupByPhone(
     businessId: string,
@@ -613,7 +619,7 @@ export class CustomerService {
       },
       select: { id: true, name: true, status: true, phoneLast4: true },
     });
-    if (!customer) this.notFound();
+    if (!customer) return { customer: null };
     await this.prisma.auditLog.create({
       data: {
         businessId,

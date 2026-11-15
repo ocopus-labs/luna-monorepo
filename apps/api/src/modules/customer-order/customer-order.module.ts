@@ -20,6 +20,7 @@ import { PaymentModule, UpiModule } from 'src/modules/payment';
 import { CustomerAuthModule } from 'src/modules/customer-auth';
 import { CouponModule } from 'src/modules/coupon';
 import { InventoryModule } from 'src/modules/inventory';
+import { QrModule } from 'src/modules/qr';
 
 /**
  * Guest QR and online checkout (commerce). BND-3b: no restaurant-pack import.
@@ -41,6 +42,7 @@ import { InventoryModule } from 'src/modules/inventory';
     CustomerAuthModule,
     CouponModule,
     InventoryModule,
+    QrModule,
   ],
   controllers: [
     CustomerOrderController,

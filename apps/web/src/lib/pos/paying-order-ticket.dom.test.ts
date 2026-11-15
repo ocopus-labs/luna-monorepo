@@ -127,6 +127,12 @@ describe('PayingOrderTicket (CQ-26)', () => {
     expect(el.textContent).toContain('Paying order 4');
   });
 
+  it('CQ-22 (A-12): names the order by the number the rest of the till calls it', () => {
+    const { el } = render();
+    expect(el.querySelector('h2')!.textContent!.trim()).toBe('Order 4');
+    expect(el.textContent).not.toContain('885E');
+  });
+
   it('shows the customer and their points', () => {
     const { el } = render({
       order: order({ customerId: 'c-1' }),

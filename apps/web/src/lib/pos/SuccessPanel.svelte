@@ -13,7 +13,7 @@
     type PosReceipt,
     type ReceiptChannel,
   } from '@ocopus/client-core';
-  import { Button, Field, Icon, Input, Kbd, Sheet, Skeleton, toast } from '@ocopus/ui';
+  import { Button, Field, Icon, Input, Kbd, Sheet, Skeleton, Tooltip, toast } from '@ocopus/ui';
   import { onMount } from 'svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { money } from './money';
@@ -249,16 +249,22 @@
             </Button>
           {/if}
           {#if canPrintKot}
-            <Button
-              variant="secondary"
-              class="h-14 rounded-2xl"
-              disabled={printingKot}
-              onclick={onPrintKot}
-            >
-              <Icon name="kitchen" size={20} />{kotPrinted
-                ? m.pos_kot_reprint()
-                : m.pos_kot_print()}
-            </Button>
+            <!-- CQ-22 (A-18): KOT kept (kitchens say it), explained on hover/focus. -->
+            <Tooltip content={m.pos_kot_hint()}>
+              {#snippet trigger(props)}
+                <Button
+                  {...props}
+                  variant="secondary"
+                  class="h-14 rounded-2xl"
+                  disabled={printingKot}
+                  onclick={onPrintKot}
+                >
+                  <Icon name="kitchen" size={20} />{kotPrinted
+                    ? m.pos_kot_reprint()
+                    : m.pos_kot_print()}
+                </Button>
+              {/snippet}
+            </Tooltip>
           {/if}
         </div>
         {#if sendOpen}

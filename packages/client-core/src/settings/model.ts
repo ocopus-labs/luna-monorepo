@@ -7,6 +7,7 @@ import {
   staffLanguageOf,
   storedDefaultOrderTypeOf,
   staffReturnLimitOf,
+  clockInBeforeSaleOf,
   storefrontMapPoint,
   deliverySettingsOf,
   type DeliverySettings,
@@ -109,6 +110,8 @@ export interface SettingsBusiness {
   readonly defaultOrderType: PosDefaultOrderType | null;
   /** RX-19: the most a STAFF member may give back on one bill (earlier returns on it included); 0 = none. */
   readonly staffReturnLimit: number;
+  /** CQ-22: the till asks to clock in before the first sale (`settings.clockInBeforeSale`). */
+  readonly clockInBeforeSale: boolean;
   readonly businessHours: Readonly<
     Record<string, { open: string; close: string; isClosed: boolean }>
   > | null;
@@ -173,6 +176,7 @@ export function parseSettingsBusiness(raw: unknown): SettingsBusiness {
     staffLanguage: staffLanguageOf(s),
     defaultOrderType: storedDefaultOrderTypeOf(s),
     staffReturnLimit: staffReturnLimitOf(s),
+    clockInBeforeSale: clockInBeforeSaleOf(s),
     cashDrawerRequired: cashDrawerRequired(s),
     businessHours: hours
       ? Object.fromEntries(

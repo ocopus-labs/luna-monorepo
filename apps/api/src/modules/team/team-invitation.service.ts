@@ -36,6 +36,7 @@ import type {
   InvitationAcceptResponseDto,
   InvitationPreviewDto,
   InviteTeamMemberDto,
+  MyInvitationDto,
   TeamInvitationDto,
 } from './dto';
 import { TeamService, type TeamActor } from './team.service';
@@ -44,6 +45,31 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const hashToken = (token: string) =>
   createHash('sha256').update(token).digest('hex');
+
+const INVITATION_LINK_INCLUDE = {
+  business: {
+    select: {
+      id: true,
+      name: true,
+      logo: true,
+      slug: true,
+      type: true,
+      status: true,
+    },
+  },
+  invitedBy: { select: { id: true, name: true } },
+} satisfies Prisma.TeamInvitationInclude;
+
+type InvitationLinkRow = Prisma.TeamInvitationGetPayload<{
+  include: typeof INVITATION_LINK_INCLUDE;
+}>;
+
+const invitationNotFound = () =>
+  new NotFoundException({
+    code: 'INVITATION_NOT_FOUND',
+    message:
+      'This invitation link is not valid. It may have been replaced by a newer one.',
+  });
 
 type InvitationRow = TeamInvitation & {
   invitedBy?: { id: string; name: string | null } | null;
@@ -446,30 +472,12 @@ export class TeamInvitationService {
 
   // ── Link holder side ─────────────────────────────────────────────────
 
-  private async findByToken(token: string) {
+  private async findByToken(token: string): Promise<InvitationLinkRow> {
     const row = await this.prisma.teamInvitation.findUnique({
       where: { tokenHash: hashToken(token) },
-      include: {
-        business: {
-          select: {
-            id: true,
-            name: true,
-            logo: true,
-            slug: true,
-            type: true,
-            status: true,
-          },
-        },
-        invitedBy: { select: { id: true, name: true } },
-      },
+      include: INVITATION_LINK_INCLUDE,
     });
-    if (!row || row.business.status === 'deleted') {
-      throw new NotFoundException({
-        code: 'INVITATION_NOT_FOUND',
-        message:
-          'This invitation link is not valid. It may have been replaced by a newer one.',
-      });
-    }
+    if (!row || row.business.status === 'deleted') throw invitationNotFound();
     return row;
   }
 
@@ -494,13 +502,85 @@ export class TeamInvitationService {
     };
   }
 
+  /**
+   * CQ-22 (V-25): `GET invitations/mine`, the invitations still open for the
+   * signed-in account's own email, so an invitee who verified and left finds
+   * them on the account home instead of "Create your first business". Only
+   * for a verified email (the invitation goes to whoever proved they own the
+   * address, as at accept), and only what the link's own preview shows.
+   */
+  async listMine(userId: string): Promise<MyInvitationDto[]> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true, emailVerified: true },
+    });
+    if (!user?.emailVerified) return [];
+    const rows = await this.prisma.teamInvitation.findMany({
+      where: {
+        email: user.email.trim().toLowerCase(),
+        status: 'pending',
+        expiresAt: { gt: new Date() },
+        business: { status: 'active' },
+      },
+      include: {
+        business: { select: { name: true, logo: true, type: true } },
+        invitedBy: { select: { name: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      role: row.role,
+      roleLabel: getRoleDisplayName(row.role as UserRole) || row.role,
+      business: {
+        name: row.business.name,
+        type: row.business.type,
+        logo: row.business.logo ?? null,
+      },
+      inviterName: row.invitedBy?.name ?? null,
+      expiresAt: row.expiresAt,
+    }));
+  }
+
+  /**
+   * CQ-22 (V-25): `POST invitations/mine/:id/accept`, the link's accept for
+   * an invitation addressed to this account's email. Any other id is a 404,
+   * so ids of invitations meant for someone else can't be probed.
+   */
+  async acceptMine(
+    invitationId: string,
+    userId: string,
+    context?: AuditContext,
+  ): Promise<InvitationAcceptResponseDto> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true },
+    });
+    const row = user
+      ? await this.prisma.teamInvitation.findFirst({
+          where: { id: invitationId, email: user.email.trim().toLowerCase() },
+          include: INVITATION_LINK_INCLUDE,
+        })
+      : null;
+    if (!row || row.business.status === 'deleted') throw invitationNotFound();
+    return this.acceptRow(row, userId, context);
+  }
+
   /** `POST invitations/:token/accept` for the signed-in invitee. */
   async accept(
     token: string,
     userId: string,
     context?: AuditContext,
   ): Promise<InvitationAcceptResponseDto> {
-    const row = await this.findByToken(token);
+    return this.acceptRow(await this.findByToken(token), userId, context);
+  }
+
+  private async acceptRow(
+    row: InvitationLinkRow,
+    userId: string,
+    context?: AuditContext,
+  ): Promise<InvitationAcceptResponseDto> {
     const business = {
       id: row.business.id,
       name: row.business.name,

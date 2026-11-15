@@ -661,6 +661,7 @@ describe('guest list and cancel', () => {
     ).resolves.toMatchObject({
       enabled: false,
       requests: [],
+      yourOrder: null, // CQ-22: computed with calls off too
     });
     await expect(
       service.listForGuest('spice', { table: '4', t: 'nope' }, DEVICE, NOW),
@@ -695,9 +696,10 @@ describe('guest list and cancel', () => {
         createdAt: new Date(NOW.getTime() + 1),
       },
     );
-    expect(
-      (await service.listForGuest('spice', QR, DEVICE, NOW)).bill,
-    ).toBeNull();
+    const first = await service.listForGuest('spice', QR, DEVICE, NOW);
+    expect(first.bill).toBeNull();
+    // CQ-22 (R-18): a re-scan links this phone to its own order, no call needed.
+    expect(first.yourOrder).toMatchObject({ trackingToken: 'trk-mine' });
     await service.createFromGuest(
       'spice',
       { ...QR, type: 'bill' },
@@ -712,9 +714,8 @@ describe('guest list and cancel', () => {
       },
     );
     // Another phone at the table sees the call but not this guest's bill.
-    expect(
-      (await service.listForGuest('spice', QR, OTHER_DEVICE, NOW)).bill,
-    ).toBeNull();
+    const other = await service.listForGuest('spice', QR, OTHER_DEVICE, NOW);
+    expect([other.bill, other.yourOrder]).toEqual([null, null]);
   });
 
   it('no bill while the order still waits for staff to accept it', async () => {
@@ -737,9 +738,10 @@ describe('guest list and cancel', () => {
       DEVICE,
       NOW,
     );
-    expect(
-      (await service.listForGuest('spice', QR, DEVICE, NOW)).bill,
-    ).toBeNull();
+    const res = await service.listForGuest('spice', QR, DEVICE, NOW);
+    expect(res.bill).toBeNull();
+    // CQ-22: still linked as "your order", waiting for the staff.
+    expect(res.yourOrder).toMatchObject({ awaitingApproval: true });
   });
 
   it('cancels this device’s own call and tells staff', async () => {

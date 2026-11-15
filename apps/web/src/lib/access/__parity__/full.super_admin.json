@@ -1008,6 +1008,11 @@
         "reason": null,
         "write": true
       },
+      "printers": {
+        "read": true,
+        "reason": null,
+        "write": false
+      },
       "order-board": {
         "read": true,
         "reason": null,

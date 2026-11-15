@@ -750,6 +750,11 @@
         "reason": "feature_unavailable_for_type",
         "write": false
       },
+      "printers": {
+        "read": true,
+        "reason": null,
+        "write": false
+      },
       "order-board": {
         "read": true,
         "reason": null,

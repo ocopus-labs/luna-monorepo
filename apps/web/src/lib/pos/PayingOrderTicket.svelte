@@ -1,7 +1,7 @@
 <script lang="ts">
   import {
     formatPoints,
-    shortOrderNumber,
+    callNumber,
     type PosCustomer,
     type PosOrder,
   } from '@ocopus/client-core';
@@ -58,13 +58,13 @@
 
 <section
   class="flex h-full min-h-0 flex-col bg-card dark:bg-popover"
-  aria-label={m.pos_order_short({ number: shortOrderNumber(order.orderNumber) })}
+  aria-label={m.pos_order_short({ number: callNumber(order) })}
   data-paying-order
 >
   <header class="flex flex-col gap-3 border-b border-border/70 px-4 pt-4 pb-3">
     <div class="flex items-baseline justify-between gap-3">
       <h2 class="text-lg font-semibold text-foreground">
-        {m.pos_order_short({ number: shortOrderNumber(order.orderNumber) })}
+        {m.pos_order_short({ number: callNumber(order) })}
       </h2>
       <span class="text-sm text-muted-foreground">{typeLabel}</span>
     </div>

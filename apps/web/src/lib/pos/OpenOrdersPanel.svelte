@@ -84,9 +84,9 @@
   // carries (an app order, or a type switched off since), so no order is
   // unreachable. A single type needs no tabs.
   const typeTabs = $derived.by(() => {
-    const types = new Set<string>(orderTypes);
-    for (const o of orders ?? []) types.add(o.orderType);
-    return [...types];
+    const types: string[] = [...orderTypes];
+    for (const o of orders ?? []) if (!types.includes(o.orderType)) types.push(o.orderType);
+    return types;
   });
   const tabs = $derived<readonly Filter[]>(typeTabs.length > 1 ? ['all', ...typeTabs] : []);
   // A tab that went away (its last order paid) falls back to All.

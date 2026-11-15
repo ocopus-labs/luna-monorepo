@@ -61,6 +61,8 @@ export function settingsAccess(context: BusinessContext, set: UiCapabilitySet): 
     // GC3: the guest pages' look (STOREFRONT_EDITOR_ROLES: owners and managers).
     'guest-pages': section('settings.storefront.read', 'settings.storefront.write'),
     'kitchen-stations': kitchen,
+    // CQ-22 (R-15): an explainer that links on; nothing to write here.
+    printers: { ...general, write: false },
     // The public order board (BE-PUB-01): settings.display through the same
     // PATCH, MANAGER+; on every plan, not tied to the kds feature (D3).
     'order-board': general,

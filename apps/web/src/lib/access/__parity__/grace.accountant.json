@@ -857,6 +857,11 @@
         "reason": null,
         "write": false
       },
+      "printers": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
       "order-board": {
         "read": false,
         "reason": "role",

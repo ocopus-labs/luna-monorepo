@@ -10,6 +10,8 @@ export const queryKeys = {
   session: () => ['session'] as const,
   account: {
     businesses: () => ['account', 'businesses'] as const,
+    /** CQ-22: invitations open for this account's email. */
+    invitations: () => ['account', 'invitations'] as const,
     profile: () => ['account', 'profile'] as const,
     /** `get-session`, read fresh (AUTH-FR-20). */
     session: () => ['account', 'session'] as const,

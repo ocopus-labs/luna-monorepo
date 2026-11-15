@@ -566,6 +566,11 @@
         "reason": "business_blocked",
         "write": false
       },
+      "printers": {
+        "read": false,
+        "reason": "business_blocked",
+        "write": false
+      },
       "order-board": {
         "read": false,
         "reason": "business_blocked",

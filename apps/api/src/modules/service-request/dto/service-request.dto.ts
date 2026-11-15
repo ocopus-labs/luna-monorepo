@@ -90,6 +90,21 @@ export class GuestBillDto {
   trackingToken: string;
 }
 
+/**
+ * CQ-22 (R-18): this device's open table-QR order on this table, so a guest
+ * who scans the table again finds their order and bill instead of a fresh
+ * menu. Never another phone's order (matched by this device's QR hash, or by
+ * the tracker that opened the page).
+ */
+export class GuestYourOrderDto {
+  trackingToken: string;
+  /** What is still due on the order, in the business currency. */
+  balanceDue: number;
+  currency: string;
+  /** Staff haven't accepted it yet. */
+  awaitingApproval: boolean;
+}
+
 export class GuestServiceRequestsResponseDto {
   /** The business takes calls from this table QR. */
   enabled: boolean;
@@ -99,6 +114,8 @@ export class GuestServiceRequestsResponseDto {
   requests: GuestServiceRequestDto[];
   @ApiProperty({ type: GuestBillDto, nullable: true })
   bill: GuestBillDto | null;
+  @ApiProperty({ type: GuestYourOrderDto, nullable: true })
+  yourOrder: GuestYourOrderDto | null;
   /** ISO time on the server, for the strip's timer. */
   serverTime: string;
   /** Poll this often (ms) while a call is open. */

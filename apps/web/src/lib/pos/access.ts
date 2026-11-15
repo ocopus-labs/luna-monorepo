@@ -126,6 +126,8 @@ export interface PosPage {
    * wins on that device.
    */
   readonly defaultOrderType?: OrderType | null;
+  /** CQ-22 (V-26): ask a member on the time clock to clock in before the first sale. */
+  readonly clockInBeforeSale?: boolean;
 }
 
 export function posPage(data: {
@@ -149,6 +151,7 @@ export function posPage(data: {
     access: data.pos,
     role: data.context.role ?? null,
     defaultOrderType: b.defaultOrderType ?? null,
+    clockInBeforeSale: b.clockInBeforeSale === true,
   };
 }
 

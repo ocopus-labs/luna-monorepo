@@ -4,6 +4,7 @@ import {
   type StaffLanguage,
   defaultOrderTypeFor,
   staffReturnLimitOf,
+  clockInBeforeSaleOf,
   type PosDefaultOrderType,
   LAUNCH_CONFIG,
   FEATURE_TIERS,
@@ -96,6 +97,8 @@ export interface BusinessView extends BusinessSummary {
    * stored contexts lack it (read as 0).
    */
   readonly staffReturnLimit?: number;
+  /** CQ-22 (V-26): ask to clock in before the first sale. Optional: older stored contexts lack it (off). */
+  readonly clockInBeforeSale?: boolean;
   /**
    * CX6: the outlet's map pin (`address.coordinates`), which distance bands
    * are measured from and the delivery maps centre on. Null = not set.
@@ -180,6 +183,7 @@ function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
     staffLanguage: staffLanguageOf(b.settings),
     defaultOrderType: defaultOrderTypeFor(b.settings, b.type),
     staffReturnLimit: staffReturnLimitOf(b.settings),
+    clockInBeforeSale: clockInBeforeSaleOf(b.settings),
     palette: resolveBusinessPalette(b.settings?.palette),
     outlet: storefrontMapPoint(b.address),
   };

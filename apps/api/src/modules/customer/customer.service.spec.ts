@@ -936,4 +936,47 @@ describe('CustomerService — live-row guards, delete, figures, export', () => {
       expect(JSON.stringify(audit)).not.toMatch(/9876|asha@|Asha/);
     });
   });
+
+  describe('lookupByPhone (CQ-22)', () => {
+    it('an unknown number is 200 { customer: null }, matched by the same key, nothing audited', async () => {
+      const { service, prisma } = makeMocks();
+      prisma.customer.findFirst.mockResolvedValue(null);
+      await expect(
+        service.lookupByPhone('r-1', '098765 43210', STAFF),
+      ).resolves.toEqual({ customer: null });
+      const query = prisma.customer.findFirst.mock.calls[0][0];
+      expect(query.where).toMatchObject({ businessId: 'r-1', ...LIVE });
+      // The exact-match key (blind index or E.164), never a partial match.
+      expect(query.where.phoneIndex ?? query.where.phone).toEqual(
+        expect.any(String),
+      );
+      expect(prisma.auditLog.create).not.toHaveBeenCalled();
+    });
+
+    it('a known number answers the narrow shape and audits by id only', async () => {
+      const { service, prisma } = makeMocks();
+      prisma.customer.findFirst.mockResolvedValue({
+        id: 'c-1',
+        name: 'Asha',
+        status: 'active',
+        phoneLast4: '3210',
+      });
+      const res = await service.lookupByPhone('r-1', '9876543210', STAFF);
+      expect(res.customer).toMatchObject({ id: 'c-1', phone: E164 });
+      const audit = prisma.auditLog.create.mock.calls[0][0].data;
+      expect(audit).toMatchObject({
+        action: 'customer.lookup',
+        resourceId: 'c-1',
+      });
+      expect(JSON.stringify(audit)).not.toMatch(/9876|Asha/);
+    });
+
+    it('a malformed number is still a 400, never a null', async () => {
+      const { service } = makeMocks();
+      const err = await rejectionOf(
+        service.lookupByPhone('r-1', '12ab', STAFF),
+      );
+      expect(err.getStatus()).toBe(400);
+    });
+  });
 });

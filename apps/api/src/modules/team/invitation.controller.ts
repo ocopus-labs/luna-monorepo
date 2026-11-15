@@ -4,6 +4,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Post,
   Req,
 } from '@nestjs/common';
@@ -15,6 +16,7 @@ import { TeamInvitationService } from './team-invitation.service';
 import {
   InvitationAcceptResponseDto,
   InvitationPreviewResponseDto,
+  MyInvitationsResponseDto,
 } from './dto';
 
 /**
@@ -26,6 +28,35 @@ import {
 @Controller('invitations')
 export class InvitationController {
   constructor(private readonly invitations: TeamInvitationService) {}
+
+  /** CQ-22 (V-25): open invitations for this account's verified email. Before `:token`. */
+  @Get('mine')
+  @Throttle({ medium: { ttl: 60000, limit: 30 } })
+  @ApiOkResponse({ type: MyInvitationsResponseDto })
+  async mine(
+    @Session() session: UserSession,
+  ): Promise<MyInvitationsResponseDto> {
+    return { invitations: await this.invitations.listMine(session.user.id) };
+  }
+
+  /** CQ-22 (V-25): accept one of those from the account home. */
+  @Post('mine/:id/accept')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({
+    short: { ttl: 1000, limit: 2 },
+    medium: { ttl: 60000, limit: 10 },
+  })
+  @ApiOkResponse({ type: InvitationAcceptResponseDto })
+  acceptMine(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Session() session: UserSession,
+    @Req() req: { ip?: string; headers?: Record<string, unknown> },
+  ): Promise<InvitationAcceptResponseDto> {
+    return this.invitations.acceptMine(id, session.user.id, {
+      ipAddress: req.ip,
+      userAgent: req.headers?.['user-agent'] as string | undefined,
+    });
+  }
 
   @Get(':token')
   @AllowAnonymous()

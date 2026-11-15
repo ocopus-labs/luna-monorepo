@@ -2123,6 +2123,7 @@ export const zBusinessTaxFlagsDto = z.object({
 export const zBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
     cashDrawerRequired: z.boolean().optional(),
+    clockInBeforeSale: z.boolean().optional(),
     currency: z.string().optional(),
     defaultOrderType: z.enum(['dine_in', 'takeaway']).optional(),
     language: z.enum([
@@ -3151,8 +3152,8 @@ export const zCreateFloorFixtureDto = z.object({
         'border',
         'success',
         'warning',
-        'destructive',
         'chart-8',
+        'destructive',
         'foreground',
         'primary',
         'chart-1',
@@ -3219,9 +3220,9 @@ export const zCreateLoggedPrivacyRequestDto = z.object({
         'in_person'
     ]),
     kind: z.enum([
+        'erasure',
         'access',
         'correction',
-        'erasure',
         'grievance',
         'nomination'
     ]),
@@ -3297,9 +3298,9 @@ export const zCreatePrivacyRequestDto = z.object({
     email: z.email().max(254),
     inEuOrUk: z.boolean().optional(),
     kind: z.enum([
+        'erasure',
         'access',
         'correction',
-        'erasure',
         'grievance',
         'nomination'
     ]),
@@ -3635,7 +3636,7 @@ export const zCustomerLookupDto = z.object({
 });
 
 export const zCustomerLookupResponseDto = z.object({
-    customer: zCustomerLookupDto
+    customer: zCustomerLookupDto.nullable()
 });
 
 export const zCustomerLoyaltySummaryDto = z.object({
@@ -5814,8 +5815,8 @@ export const zFloorFixtureResponseDto = z.object({
         'border',
         'success',
         'warning',
-        'destructive',
         'chart-8',
+        'destructive',
         'foreground',
         'primary',
         'chart-1',
@@ -5897,8 +5898,8 @@ export const zFloorLayoutFixtureDto = z.object({
         'border',
         'success',
         'warning',
-        'destructive',
         'chart-8',
+        'destructive',
         'foreground',
         'primary',
         'chart-1',
@@ -7032,13 +7033,21 @@ export const zCreateServiceRequestResponseDto = z.object({
     request: zGuestServiceRequestDto
 });
 
+export const zGuestYourOrderDto = z.object({
+    awaitingApproval: z.boolean(),
+    balanceDue: z.number(),
+    currency: z.string(),
+    trackingToken: z.string()
+});
+
 export const zGuestServiceRequestsResponseDto = z.object({
     bill: zGuestBillDto.nullable(),
     enabled: z.boolean(),
     muted: z.boolean(),
     pollMs: z.number(),
     requests: z.array(zGuestServiceRequestDto),
-    serverTime: z.string()
+    serverTime: z.string(),
+    yourOrder: zGuestYourOrderDto.nullable()
 });
 
 export const zHeatCellDto = z.object({
@@ -9633,6 +9642,19 @@ export const zMyBookingsResponseDto = z.object({
     bookings: z.array(zMyBookingRowDto)
 });
 
+export const zMyInvitationDto = z.object({
+    business: zInvitationBusinessDto,
+    expiresAt: z.iso.datetime(),
+    id: z.string(),
+    inviterName: z.string().nullable(),
+    role: z.string(),
+    roleLabel: z.string()
+});
+
+export const zMyInvitationsResponseDto = z.object({
+    invitations: z.array(zMyInvitationDto)
+});
+
 export const zMyReviewBusinessDto = z.object({
     id: z.string(),
     logo: z.string().nullable(),
@@ -10511,6 +10533,7 @@ export const zOrderingSettingsViewDto = z.object({
 });
 
 export const zOrderingSettingsResponseDto = z.object({
+    qrCodesCreated: z.number().optional(),
     settings: zOrderingSettingsViewDto
 });
 
@@ -18050,6 +18073,7 @@ export const zUpdateBusinessLogoDto = z.object({
 export const zUpdateBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
     cashDrawerRequired: z.boolean().optional(),
+    clockInBeforeSale: z.boolean().optional(),
     currency: z.string().optional(),
     defaultOrderType: z.enum(['dine_in', 'takeaway']).optional(),
     display: zDisplaySettingsDto.optional(),
@@ -18287,8 +18311,8 @@ export const zUpdateFloorFixtureDto = z.object({
         'border',
         'success',
         'warning',
-        'destructive',
         'chart-8',
+        'destructive',
         'foreground',
         'primary',
         'chart-1',
@@ -18666,8 +18690,8 @@ export const zUpdatePrivacyRequestDto = z.object({
     status: z.enum([
         'completed',
         'rejected',
-        'in_progress',
-        'withdrawn'
+        'withdrawn',
+        'in_progress'
     ]).optional()
 });
 
@@ -20392,14 +20416,14 @@ export const zAdminPrivacyRequestControllerListQuery = z.object({
         'open',
         'rejected',
         'pending_verification',
-        'in_progress',
-        'withdrawn'
+        'withdrawn',
+        'in_progress'
     ]).optional(),
     state: z.enum(['active', 'closed']).optional(),
     kind: z.enum([
+        'erasure',
         'access',
         'correction',
-        'erasure',
         'grievance',
         'nomination'
     ]).optional(),
@@ -25499,14 +25523,14 @@ export const zBusinessPrivacyRequestControllerListQuery = z.object({
         'open',
         'rejected',
         'pending_verification',
-        'in_progress',
-        'withdrawn'
+        'withdrawn',
+        'in_progress'
     ]).optional(),
     state: z.enum(['active', 'closed']).optional(),
     kind: z.enum([
+        'erasure',
         'access',
         'correction',
-        'erasure',
         'grievance',
         'nomination'
     ]).optional(),
@@ -28487,6 +28511,14 @@ export const zFranchiseControllerSyncMenuResponse = zBrandLinkResponseDto;
 export const zFranchiseControllerSyncSettingsPath = z.object({
     id: z.string()
 });
+
+export const zInvitationControllerMineResponse = zMyInvitationsResponseDto;
+
+export const zInvitationControllerAcceptMinePath = z.object({
+    id: z.string()
+});
+
+export const zInvitationControllerAcceptMineResponse = zInvitationAcceptResponseDto;
 
 export const zInvitationControllerPreviewPath = z.object({
     token: z.string()

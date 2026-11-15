@@ -750,25 +750,33 @@ export async function startTableSession(
  * Exact phone lookup; `null` when nobody has that number. The server
  * normalises any common form to E.164 (BE-CUS-12), and the phone travels in
  * the body so it never lands in a URL or an access log (D9).
+ *
+ * CQ-22: an unknown number answers `200 { customer: null }`. A 404 is still
+ * read as "nobody" for an API that predates it (a till ahead of its server).
  */
 export async function findCustomerByPhone(
   client: PolicyClient,
   businessId: string,
   phone: string,
 ): Promise<PosCustomer | null> {
+  let raw: unknown;
   try {
-    return parsePosCustomer(
-      await unwrap(
-        client.api.POST('/api/v1/business/{businessId}/customers/lookup', {
-          ...biz(businessId),
-          body: { phone },
-        }),
-      ),
+    raw = await unwrap(
+      client.api.POST('/api/v1/business/{businessId}/customers/lookup', {
+        ...biz(businessId),
+        body: { phone },
+      }),
     );
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;
   }
+  return isNobody(raw) ? null : parsePosCustomer(raw);
+}
+
+/** `{ customer: null }`: nobody here has that number. */
+function isNobody(raw: unknown): boolean {
+  return (raw as { customer?: unknown } | null)?.customer === null;
 }
 
 export async function fetchPosCustomer(

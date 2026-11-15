@@ -33,6 +33,7 @@ import {
 import { BusinessRoles } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { CustomerOrderService } from './customer-order.service';
+import { QrService } from 'src/modules/qr';
 import { qrDeviceFromRequest } from 'src/lib/qr-abuse';
 
 /** The QR device (BE-OO-27); see `qrDeviceFromRequest`. */
@@ -60,7 +61,10 @@ import {
 // FND-1/FND-2: rows keep the deprecated `restaurantId` beside `businessId` until FND-3.
 @UseInterceptors(LegacyBusinessIdInterceptor)
 export class CustomerOrderController {
-  constructor(private readonly customerOrderService: CustomerOrderService) {}
+  constructor(
+    private readonly customerOrderService: CustomerOrderService,
+    private readonly qrService: QrService,
+  ) {}
 
   // ==================== PUBLIC ENDPOINTS (no auth) ====================
 
@@ -294,6 +298,13 @@ export class CustomerOrderController {
       dto,
       session.user.id,
     );
+    // CQ-22 (R-17): turning QR ordering on gives every table its code, so
+    // there is nothing left to find under Tables › QR codes. Idempotent:
+    // a table that has a code keeps it (its printed URL never changes).
+    if (dto.selfOrderEnabled === true && settings.selfOrderEnabled) {
+      const { created } = await this.qrService.generateAllTableQrs(businessId);
+      return { settings, qrCodesCreated: created };
+    }
     return { settings };
   }
 }

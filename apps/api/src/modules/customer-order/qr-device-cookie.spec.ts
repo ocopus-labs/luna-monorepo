@@ -16,6 +16,8 @@ jest.mock('better-auth/node', () => ({
   fromNodeHeaders: () => new Headers(),
   toNodeHandler: () => () => undefined,
 }));
+// CQ-22: the controller takes QrService (QR codes on enable); not used here.
+jest.mock('src/modules/qr', () => ({ QrService: class {} }));
 jest.mock('./customer-order.service', () => ({
   CustomerOrderService: class CustomerOrderService {},
 }));
@@ -31,7 +33,7 @@ function call(
     getPublicBusinessInfo: jest.fn(async () => ({})),
     getPublicMenu: jest.fn(async () => ({})),
   };
-  const controller = new CustomerOrderController(service as never);
+  const controller = new CustomerOrderController(service as never, {} as never);
   const res = { cookie: jest.fn() };
   const req = { cookies, headers };
   return { controller, service, res, req };

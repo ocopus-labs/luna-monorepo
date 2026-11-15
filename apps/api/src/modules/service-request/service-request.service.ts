@@ -46,6 +46,7 @@ import {
 import type {
   CreateServiceRequestDto,
   GuestBillDto,
+  GuestYourOrderDto,
   GuestServiceRequestDto,
   GuestServiceRequestsResponseDto,
   GuestTableAuthDto,
@@ -280,6 +281,7 @@ export class ServiceRequestService {
     const base = {
       serverTime: now.toISOString(),
       pollMs: SERVICE_REQUEST_LIMITS.guestPollMs,
+      yourOrder: await this.guestYourOrder(ctx),
     };
     if (!ctx.enabled) {
       return {
@@ -318,21 +320,10 @@ export class ServiceRequestService {
    * placed. Shown only on that guest's page (R5), never to anyone else.
    */
   private async guestBill(ctx: GuestContext): Promise<GuestBillDto | null> {
-    const order = await this.prisma.order.findFirst({
-      where: {
-        businessId: ctx.businessId,
-        tableId: ctx.table.id,
-        orderSource: 'customer_qr',
-        deletedAt: null,
-        trackingToken: { not: null },
-        status: { notIn: [...CLOSED_ORDER_STATUSES, 'pending_approval'] },
-        ...(ctx.viaOrderId
-          ? { id: ctx.viaOrderId }
-          : { qrDeviceHash: ctx.deviceHash }),
-      },
-      orderBy: { createdAt: 'desc' },
-      select: { balanceDue: true, trackingToken: true },
-    });
+    const order = await this.guestOrder(ctx, [
+      ...CLOSED_ORDER_STATUSES,
+      'pending_approval',
+    ]);
     const due = order ? Number(order.balanceDue) : 0;
     if (!order?.trackingToken || !(due > 0)) return null;
     return {
@@ -340,6 +331,43 @@ export class ServiceRequestService {
       currency: ctx.currency,
       trackingToken: order.trackingToken,
     };
+  }
+
+  /**
+   * CQ-22 (R-18): this guest's open order on this table (accepted or still
+   * waiting for staff), for the "Your order" link after a re-scan. The same
+   * device-or-tracker match as the bill: never another guest's order.
+   */
+  private async guestYourOrder(
+    ctx: GuestContext,
+  ): Promise<GuestYourOrderDto | null> {
+    const order = await this.guestOrder(ctx, CLOSED_ORDER_STATUSES);
+    if (!order?.trackingToken) return null;
+    return {
+      trackingToken: order.trackingToken,
+      balanceDue: Math.round(Number(order.balanceDue ?? 0) * 100) / 100,
+      currency: ctx.currency,
+      awaitingApproval: order.status === 'pending_approval',
+    };
+  }
+
+  /** This device's (or the opening tracker's) newest table-QR order here. */
+  private guestOrder(ctx: GuestContext, excluded: readonly string[]) {
+    return this.prisma.order.findFirst({
+      where: {
+        businessId: ctx.businessId,
+        tableId: ctx.table.id,
+        orderSource: 'customer_qr',
+        deletedAt: null,
+        trackingToken: { not: null },
+        status: { notIn: [...excluded] },
+        ...(ctx.viaOrderId
+          ? { id: ctx.viaOrderId }
+          : { qrDeviceHash: ctx.deviceHash }),
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { balanceDue: true, trackingToken: true, status: true },
+    });
   }
 
   /**

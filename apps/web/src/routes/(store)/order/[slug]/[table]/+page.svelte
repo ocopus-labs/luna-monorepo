@@ -9,6 +9,7 @@
   import HubLink from '$lib/store/HubLink.svelte';
   import StoreMenuView from '$lib/store/StoreMenuView.svelte';
   import StoreFooter from '$lib/store/StoreFooter.svelte';
+  import YourOrderLink from '$lib/store/YourOrderLink.svelte';
   import { tableStore } from '$lib/store/context.svelte';
   import { m } from '@ocopus/i18n/messages';
   import type { PageData } from './$types';
@@ -121,6 +122,7 @@
       <CallStaffButton {calls} where={m.store_table_label({ table })} />
     {/snippet}
     {#snippet top()}
+      <YourOrderLink order={calls.data?.yourOrder} />
       <CallStrip {calls} />
     {/snippet}
     {#snippet notice()}
