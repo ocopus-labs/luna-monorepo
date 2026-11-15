@@ -9,7 +9,7 @@ import {
   requiresKitchenByDefault,
   type ImportPreset,
 } from '@ocopus/domain';
-import { Prisma } from '@prisma/client';
+import { Prisma, type Business, type Franchise } from '@prisma/client';
 import { emitCatalogChanged } from 'src/lib/events/catalog.events';
 import { TenantContext } from 'src/lib/tenant';
 import {
@@ -43,6 +43,10 @@ import {
 import { readRecords, text, type ImportRecord } from './import-records';
 import { countOutcomes, errorRows, previewRows } from './import-responses';
 import { ImportTableCache } from './import-table-cache';
+
+/** The brand's franchise (an HQ route's, checked by the caller). */
+type FranchiseId = Franchise['id'];
+type Currency = Business['currency'];
 
 const HEAD = { revision: 0, menuVersion: 1 } as const;
 const BRAND_IMPORT_TX = { timeout: 120_000, maxWait: 10_000 } as const;
@@ -130,7 +134,7 @@ export class BrandItemsImportService {
   async inspect(
     file: UploadedImportFile | undefined,
     preset: ImportPreset | undefined,
-    currency: string,
+    currency: Currency,
   ): Promise<ImportInspectResponseDto> {
     const { table } = await readImportTable(this.cache, file, 'items');
     const mapping = guessImportMapping(
@@ -167,7 +171,7 @@ export class BrandItemsImportService {
    */
   async heldCodes(
     db: Pick<Prisma.TransactionClient, '$queryRaw'>,
-    franchiseId: string,
+    franchiseId: FranchiseId,
   ): Promise<Map<string, HeldCode>> {
     const rows = await db.$queryRaw<HeldCode[]>`
       SELECT DISTINCT ON (lower(k.code)) lower(k.code) AS code,
@@ -207,10 +211,10 @@ export class BrandItemsImportService {
   }
 
   async dryRun(
-    franchiseId: string,
+    franchiseId: FranchiseId,
     file: UploadedImportFile | undefined,
     mapping: string,
-    currency: string,
+    currency: Currency,
   ): Promise<ImportDryRunResponseDto> {
     const started = Date.now();
     const { table, records } = await this.records(file, mapping);
@@ -242,7 +246,7 @@ export class BrandItemsImportService {
 
   /** Write rows `from` … `from + batchRows` to the brand catalog. */
   async applyBatch(
-    franchiseId: string,
+    franchiseId: FranchiseId,
     file: UploadedImportFile | undefined,
     mapping: string,
     from: number,
@@ -282,7 +286,7 @@ export class BrandItemsImportService {
    * or a second collision, is thrown.
    */
   private async writeBatch(
-    franchiseId: string,
+    franchiseId: FranchiseId,
     batch: readonly ImportRecord[],
   ): Promise<BatchWrite> {
     try {
@@ -299,7 +303,7 @@ export class BrandItemsImportService {
   }
 
   private async writeOnce(
-    franchiseId: string,
+    franchiseId: FranchiseId,
     batch: readonly ImportRecord[],
   ): Promise<BatchWrite> {
     let outcomes: RowOutcome[] = [];
