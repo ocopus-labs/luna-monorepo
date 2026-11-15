@@ -74,7 +74,9 @@ function itemRow(n: number, c: { s: number; colour: string; size: string }): (st
     rate,
     `₹ ${(price + 200).toLocaleString('en-IN')}`,
     '6205',
-    '12%',
+    // GST 2.0: apparel's configured rate is 5% (the ₹2,500 slab lifts a
+    // dearer piece to 18% at the till); 12% was retired on 22 Sep 2025.
+    '5%',
   ];
 }
 

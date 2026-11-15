@@ -114,7 +114,8 @@ function itemRows(styles: number, tag: string): (string | number)[][] {
           n % 3 === 0 ? '1,299.50' : 1299.5,
           '₹ 1,499',
           '6205',
-          '12%',
+          // GST 2.0: apparel is configured at 5% (12% was retired).
+          '5%',
         ]);
       }
     }
@@ -548,7 +549,7 @@ d('RX-16 bulk import on pos_test', () => {
       price: 1299.5,
       mrp: 1499,
       taxCode: '6205',
-      customTaxRate: 12,
+      customTaxRate: 5,
     });
     expect(style0.variants).toHaveLength(12);
     expect(style0.variants![0].barcodeFormat).toBe('EAN13');
