@@ -86,7 +86,12 @@
         </div>
       </div>
       {#if actions}
-        <div class="flex shrink-0 flex-wrap items-center gap-2">{@render actions()}</div>
+        <!-- max-w-full: on a phone the actions take their own line and wrap
+             there; shrink-0 alone kept them on one row wider than the screen
+             (CQ-19: Menu, Expenses). -->
+        <div class="flex max-w-full shrink-0 flex-wrap items-center gap-2">
+          {@render actions()}
+        </div>
       {/if}
     </div>
   </div>

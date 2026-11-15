@@ -333,7 +333,9 @@
   </div>
 
   {#if access.manageTransfers}
-    <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
+    <div
+      class="fixed inset-x-0 bottom-[var(--shell-bottom-inset,0px)] z-20 border-t bg-background px-4 py-3 sm:hidden"
+    >
       <Button class="w-full" size="touch" href={newHref}
         ><Icon name="plus" size={16} />{m.inv_tr_new()}</Button
       >

@@ -849,7 +849,7 @@
   {#if error}<Alert tone="destructive" class="max-w-2xl">{error}</Alert>{/if}
 
   <div
-    class="sticky bottom-24 z-20 -mx-1 flex flex-wrap items-center justify-end gap-2 border-t bg-background/95 px-1 py-3.5 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:bottom-0"
+    class="sticky bottom-[var(--shell-bottom-inset,0px)] z-20 -mx-1 flex flex-wrap items-center justify-end gap-2 border-t bg-background/95 px-1 py-3.5 backdrop-blur supports-[backdrop-filter]:bg-background/80"
   >
     <div class="flex w-full items-center justify-end gap-2">
       <Button

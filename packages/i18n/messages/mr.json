@@ -21107,6 +21107,8 @@
   "shell_nav_main": "मुख्य",
   "shell_nav_waiting_approval": "मंजुरी बाकी",
   "shell_notice_announcement_label": "घोषणा",
+  "shell_notice_details": "तपशील",
+  "shell_notice_details_hide": "कमी",
   "shell_notice_dismiss_announcement": "घोषणा काढा",
   "shell_notice_dismiss_maintenance": "मेंटेनन्सची सूचना काढा",
   "shell_notice_maintenance": "नियोजित मेंटेनन्स: {window}.",

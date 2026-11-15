@@ -105,7 +105,7 @@
   }
 </script>
 
-<ShellPlanes contentClass="max-w-7xl">
+<ShellPlanes contentClass="max-w-7xl" bottomNav={false}>
   {#snippet railHeader()}
     <div class="flex items-center justify-between gap-2 px-3 pt-2">
       <a

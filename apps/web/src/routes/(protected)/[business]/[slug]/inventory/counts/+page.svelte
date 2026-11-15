@@ -241,7 +241,9 @@
 
   {#if access.startCount}
     {#if !firstRun}
-      <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
+      <div
+        class="fixed inset-x-0 bottom-[var(--shell-bottom-inset,0px)] z-20 border-t bg-background px-4 py-3 sm:hidden"
+      >
         <Button class="w-full" size="touch" onclick={() => (starting = true)}
           ><Icon name="plus" size={16} />{m.inv_start_count()}</Button
         >

@@ -55,6 +55,36 @@
   let table = $state<HTMLTableElement | null>(null);
   let active: HTMLElement | null = null;
 
+  // CQ-19 (V-34, VE-20): a table wider than its box scrolls inside it, but a
+  // column cut at the edge read as broken. While more columns lie to a side,
+  // that edge fades out, so the cut reads as "scroll for more".
+  let edges = $state({ left: false, right: false });
+  function measureEdges() {
+    const el = scrollRef;
+    if (!el) return;
+    const max = el.scrollWidth - el.clientWidth;
+    const left = max > 1 && el.scrollLeft > 1;
+    const right = max > 1 && el.scrollLeft < max - 1;
+    if (left !== edges.left || right !== edges.right) edges = { left, right };
+  }
+  $effect(() => {
+    const el = scrollRef;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measureEdges);
+    observer.observe(el);
+    if (table) observer.observe(table);
+    measureEdges();
+    return () => observer.disconnect();
+  });
+  const FADE = '2.5rem';
+  const edgeStyle = $derived.by(() => {
+    if (!edges.left && !edges.right) return '';
+    const from = edges.left ? `transparent, black ${FADE}` : 'black';
+    const to = edges.right ? `black calc(100% - ${FADE}), transparent` : 'black';
+    const mask = `linear-gradient(to right, ${from}, ${to})`;
+    return `mask-image: ${mask}; -webkit-mask-image: ${mask}`;
+  });
+
   function rows(): HTMLElement[] {
     return table ? [...table.querySelectorAll<HTMLElement>('tbody tr[data-row]')] : [];
   }
@@ -144,7 +174,11 @@
 <div
   bind:this={scrollRef}
   class={cn('relative w-full min-w-0 overflow-x-auto', className)}
-  style={scrollStyle}
+  style={[scrollStyle, edgeStyle].filter(Boolean).join('; ') || undefined}
+  data-scroll-more={edges.left || edges.right
+    ? [edges.left && 'left', edges.right && 'right'].filter(Boolean).join(' ')
+    : undefined}
+  onscroll={measureEdges}
 >
   <table
     bind:this={table}

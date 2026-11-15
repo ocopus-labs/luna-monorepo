@@ -391,7 +391,6 @@
         error={anyOutside ? m.catalog_brand_outside() : null}
         onSave={() => void save()}
         onDiscard={discard}
-        class="max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]"
       />
     {/if}
   </form>

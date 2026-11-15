@@ -178,7 +178,7 @@
     </p>
     <StarterPickList {packs} bind:packId {picked} {locale} disabled={!canWrite} />
     <div
-      class="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 border-t bg-background px-1 py-3"
+      class="sticky bottom-[var(--shell-bottom-inset,0px)] z-10 -mx-1 flex flex-wrap items-center gap-3 border-t bg-background px-1 py-3"
     >
       <p class="text-sm font-medium text-foreground tabular-nums" aria-live="polite">
         {m.catalog_starter_selected({ count: picked.size })}

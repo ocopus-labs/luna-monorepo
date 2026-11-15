@@ -415,7 +415,7 @@
 
             {#if open}
               <div
-                class="fixed inset-x-0 bottom-16 z-20 flex gap-2 border-t bg-background px-4 py-3 sm:static sm:justify-end sm:border-t sm:bg-transparent sm:px-0 sm:pt-6"
+                class="fixed inset-x-0 bottom-[var(--shell-bottom-inset,0px)] z-20 flex gap-2 border-t bg-background px-4 py-3 sm:static sm:justify-end sm:border-t sm:bg-transparent sm:px-0 sm:pt-6"
               >
                 {#if step === 'enter'}
                   {#if canReview}

@@ -50,6 +50,11 @@
      * PR 5): no skip link and no `#main`, which the till's own main owns.
      */
     parked?: boolean;
+    /**
+     * The shell floats a bottom nav below `md` (account, tenant, HQ). The
+     * admin shell has none, so nothing has to clear it there.
+     */
+    bottomNav?: boolean;
     children: Snippet;
   }
 
@@ -64,6 +69,7 @@
     flush = false,
     aside,
     parked = false,
+    bottomNav = true,
     children,
   }: Props = $props();
 </script>
@@ -77,7 +83,18 @@
   </a>
 {/if}
 
-<div class="min-h-dvh bg-canvas sm:p-3 md:flex md:items-start md:gap-3">
+<!-- CQ-19: `--shell-bottom-inset` is how much of the screen's foot the
+     floating bottom nav covers (safe area included), 0 from `md` up or with no
+     bottom nav. Anything pinned to the bottom of the page (a form's save bar, a
+     bulk-action bar, a sticky "Create" bar) sits above it with
+     `bottom-[var(--shell-bottom-inset,0px)]`, instead of guessing the nav's
+     height with `bottom-16`/`bottom-24`. -->
+<div
+  class={cn(
+    'min-h-dvh bg-canvas [--shell-bottom-inset:0px] sm:p-3 md:flex md:items-start md:gap-3',
+    bottomNav && 'max-md:[--shell-bottom-inset:calc(5.5rem+env(safe-area-inset-bottom))]',
+  )}
+>
   <aside
     data-rail={rail}
     class="sticky top-3 hidden h-[calc(100dvh-1.5rem)] w-60 shrink-0 flex-col gap-5 rounded-[1.25rem] bg-sidebar p-3 text-sidebar-foreground md:flex lg:w-64"
@@ -91,7 +108,7 @@
     class={cn(
       'flex min-w-0 flex-1 flex-col bg-background sm:rounded-[1.25rem] sm:shadow-xs',
       flush
-        ? 'h-dvh overflow-hidden pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:h-[calc(100dvh-1.5rem)] md:pb-0'
+        ? 'h-dvh overflow-hidden pb-(--shell-bottom-inset) sm:h-[calc(100dvh-1.5rem)]'
         : 'min-h-dvh sm:min-h-[calc(100dvh-1.5rem)]',
     )}
   >
@@ -112,8 +129,10 @@
         this={parked ? 'div' : 'main'}
         id={parked ? undefined : 'main'}
         tabindex="-1"
-        class="flex min-h-0 w-full min-w-0 flex-1 flex-col outline-none"
+        class="flex min-h-0 w-full min-w-0 flex-1 flex-col outline-none [--shell-bottom-inset:0px]"
       >
+        <!-- The plane above already stops short of the nav, so its own
+             scrollers' sticky footers need no further inset. -->
         {@render children()}
       </svelte:element>
     {:else}
@@ -121,7 +140,7 @@
         this={parked ? 'div' : 'main'}
         id={parked ? undefined : 'main'}
         tabindex="-1"
-        class="flex w-full min-w-0 flex-1 flex-col px-4 pt-8 pb-32 outline-none sm:px-8 md:pb-14 lg:px-12 lg:pt-12"
+        class="flex w-full min-w-0 flex-1 flex-col px-4 pt-8 pb-[calc(var(--shell-bottom-inset)+3.5rem)] outline-none sm:px-8 lg:px-12 lg:pt-12"
       >
         <!-- The one content column: titles and content line up across tabs
              (pages never set their own width). -->

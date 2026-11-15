@@ -452,7 +452,7 @@
     </section>
 
     <div
-      class="sticky bottom-16 z-20 -mx-1 flex flex-col gap-3 border-t bg-background/95 px-1 py-3.5 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:bottom-0"
+      class="sticky bottom-[var(--shell-bottom-inset,0px)] z-20 -mx-1 flex flex-col gap-3 border-t bg-background/95 px-1 py-3.5 backdrop-blur supports-[backdrop-filter]:bg-background/80"
     >
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
       {#if touched && problems.length}

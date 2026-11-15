@@ -532,7 +532,7 @@
 
       {#if access.reorderDrafts && lines.length > 0}
         <div
-          class="sticky bottom-16 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t bg-background px-4 py-3 sm:-mx-8 sm:px-8 md:bottom-0 lg:-mx-12 lg:px-12"
+          class="sticky bottom-[var(--shell-bottom-inset,0px)] z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t bg-background px-4 py-3 sm:-mx-8 sm:px-8 lg:-mx-12 lg:px-12"
         >
           <p class="text-sm text-muted-foreground" role="status">
             {m.inv_ro_picked({ count: pickedCount })}
