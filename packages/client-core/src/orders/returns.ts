@@ -86,7 +86,7 @@ export async function fetchCustomerReturnCredits(
   businessId: string,
   query: { customerId: string },
 ): Promise<CustomerReturnCredits> {
-  const res = await client.api.GET('/api/v1/business/{businessId}/returns/credits', {
+  const res = client.api.GET('/api/v1/business/{businessId}/returns/credits', {
     params: { path: { businessId }, query },
   });
   return unwrap(res);
