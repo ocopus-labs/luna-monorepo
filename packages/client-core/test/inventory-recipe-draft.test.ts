@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { lineProblem, recipeDraftFrom, recipeSaveBody, type ItemRecipe } from '../src/index';
+import {
+  draftCosting,
+  draftLineCost,
+  draftLineCostText,
+  lineDraftFor,
+  lineDraftFrom,
+  lineProblem,
+  recipeDraftFrom,
+  recipeSaveBody,
+  type InventoryItem,
+  type ItemRecipe,
+  type RecipeLine,
+} from '../src/index';
 
 const line = (over: Record<string, unknown> = {}) => ({
   id: 'l1',
@@ -112,5 +124,86 @@ describe('recipeFingerprint with a half-typed row', () => {
       stopWhenOut: true,
     } as never;
     expect(() => recipeFingerprint(draft)).not.toThrow();
+  });
+});
+
+describe('live recipe cost (CQ-27, CE-11)', () => {
+  // Milk at ₹60 a litre = ₹0.06 per ml.
+  const milk = {
+    id: 'milk',
+    name: 'Milk',
+    kind: 'raw',
+    baseUnit: 'ml',
+    displayUnit: 'l',
+    units: [],
+    yieldPct: '100.00',
+    isActive: true,
+    avgCostBase: '0.060000',
+  } as unknown as InventoryItem;
+
+  it('a just-added line costs as soon as a quantity is typed, before any save', () => {
+    const l = lineDraftFor(milk);
+    expect(draftLineCost(l)).toBe(0);
+    l.qty = '150';
+    expect(draftLineCostText(l)).toBe('9.00');
+    l.unit = 'l';
+    l.qty = '0.2';
+    expect(draftLineCostText(l)).toBe('12.00');
+  });
+
+  it('grosses up for yield unless "Use 100 % here"', () => {
+    const l = { ...lineDraftFor(milk), qty: '90', yieldPct: '90.00' };
+    expect(draftLineCostText(l)).toBe('6.00');
+    expect(draftLineCostText({ ...l, fullYield: true })).toBe('5.40');
+  });
+
+  it("a saved line in the ingredient's own unit keeps costing when edited", () => {
+    const saved = lineDraftFrom(
+      line({
+        inventoryItemId: 'milk',
+        baseUnit: 'ml',
+        qty: '2.000',
+        unit: 'Cup',
+        qtyBase: '300.000',
+        grossBase: '300.000',
+        lineCost: '18.00',
+        avgCostBase: '0.060000',
+      }) as unknown as RecipeLine,
+    );
+    expect(draftLineCostText(saved)).toBe('18.00');
+    saved.qty = '3';
+    expect(draftLineCostText(saved)).toBe('27.00');
+  });
+
+  it('no cost figure, or a quantity that is not a number: not costed here', () => {
+    const l = { ...lineDraftFor({ ...milk, avgCostBase: undefined } as InventoryItem), qty: '1' };
+    expect(draftLineCost(l)).toBeNull();
+    expect(draftLineCost({ ...lineDraftFor(milk), qty: 'abc' })).toBeNull();
+  });
+
+  it('food cost, % of price and margin from the rows as they stand', () => {
+    const a = { ...lineDraftFor(milk), qty: '150' };
+    const b = { ...lineDraftFor({ ...milk, id: 'coffee', avgCostBase: '1.5' }), unit: 'ml', qty: '18' };
+    expect(draftCosting([a, b], { price: '120.00', targetPct: 30 })).toEqual({
+      foodCost: '36.00',
+      foodCostPct: '30.0',
+      margin: '84.00',
+      high: false,
+    });
+    expect(draftCosting([a, b], { price: '100', targetPct: 30 })).toMatchObject({
+      foodCostPct: '36.0',
+      high: true,
+    });
+    expect(draftCosting([a], { price: 0, targetPct: 30 })).toMatchObject({
+      foodCostPct: null,
+      high: false,
+    });
+    expect(draftCosting([], { price: '50', targetPct: 30 })).toMatchObject({ foodCost: '0.00' });
+  });
+
+  it('any row that cannot be costed: null, the saved figures stand', () => {
+    const a = { ...lineDraftFor(milk), qty: '150' };
+    const b = { ...lineDraftFor({ ...milk, avgCostBase: undefined } as InventoryItem), qty: '1' };
+    expect(draftCosting([a, b], { price: '120', targetPct: 30 })).toBeNull();
   });
 });

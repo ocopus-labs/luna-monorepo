@@ -8264,6 +8264,11 @@ export const zInventoryItemDto = z.object({
         'pc'
     ]),
     category: z.string(),
+    coverState: z.enum([
+        'days',
+        'none',
+        'short_history'
+    ]),
     createdAt: z.string(),
     dailyUsageBase: z.string().nullable(),
     daysLeft: z.string().nullable(),
@@ -13348,6 +13353,7 @@ export const zReceiveTransferDto = z.object({
 
 export const zRecipeLineDto = z.object({
     archived: z.boolean(),
+    avgCostBase: z.string().optional(),
     baseUnit: z.string(),
     displayUnit: z.string(),
     grossBase: z.string(),

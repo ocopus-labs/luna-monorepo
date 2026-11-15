@@ -2,6 +2,7 @@
   import { businessVertical } from '$lib/i18n/vertical';
   import { browser } from '$app/environment';
   import {
+    draftLineCostText,
     entryUnitsFor,
     fetchInventoryList,
     formatMoney,
@@ -169,10 +170,12 @@
               >{/if}
           </div>
           {#if seeCost}
+            {@const cost = draftLineCostText(line) ?? line.lineCost}
+            <!-- CE-11: costed as typed, the saved figure when it can't be. -->
             <span
               class="flex min-h-11 w-20 items-center justify-end text-sm text-muted-foreground tabular-nums max-sm:ml-auto max-sm:w-auto"
             >
-              {line.lineCost ? formatMoney(line.lineCost, currency) : '—'}
+              {cost ? formatMoney(cost, currency) : '—'}
             </span>
           {/if}
           {#if !readOnly}

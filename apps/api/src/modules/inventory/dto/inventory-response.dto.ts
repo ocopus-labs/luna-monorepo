@@ -265,12 +265,12 @@ export class RecipeLineDto {
   grossBase: string;
   yieldPct: string;
   yieldPctOverride: string | null;
-  /** Cost roles only, per portion. */
   /**
    * Cost roles only: the ingredient's weighted average ₹ per base unit, so
    * the editor can cost an unsaved line live (CE-11).
    */
   avgCostBase?: string;
+  /** Cost roles only, per portion. */
   lineCost?: string;
 }
 

@@ -34412,16 +34412,25 @@
           "category": {
             "type": "string"
           },
+          "coverState": {
+            "description": "Days-of-cover state (CE-8): `none` without recipe usage in 14 days,\n`short_history` with under 3 days of it (too soon to say), `days` with\na figure in `daysLeft`.",
+            "enum": [
+              "days",
+              "none",
+              "short_history"
+            ],
+            "type": "string"
+          },
           "createdAt": {
             "type": "string"
           },
           "dailyUsageBase": {
-            "description": "Average daily recipe usage over 14 days (base units), null without sales.",
+            "description": "Average daily recipe usage over the days observed (base units); null unless `coverState` is `days`.",
             "nullable": true,
             "type": "string"
           },
           "daysLeft": {
-            "description": "On hand ÷ daily usage, 1 dp; null without sales.",
+            "description": "On hand ÷ daily usage, rounded down (1 dp under 10 days, whole days above); null unless `coverState` is `days`.",
             "nullable": true,
             "type": "string"
           },
@@ -34539,6 +34548,7 @@
           "expiryDate",
           "isActive",
           "lastCountedAt",
+          "coverState",
           "dailyUsageBase",
           "daysLeft",
           "createdAt",
@@ -51372,6 +51382,10 @@
         "properties": {
           "archived": {
             "type": "boolean"
+          },
+          "avgCostBase": {
+            "description": "Cost roles only: the ingredient's weighted average ₹ per base unit, so\nthe editor can cost an unsaved line live (CE-11).",
+            "type": "string"
           },
           "baseUnit": {
             "type": "string"
