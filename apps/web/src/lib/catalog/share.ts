@@ -45,20 +45,15 @@ export function linkNotes(l: ShareLink, currency: string): string[] {
   if (l.droppedVariants.length) {
     out.push(
       m.catalog_share_sizes_dropped({
-        sizes: list(
-          l.droppedVariants.map((v) => `${v.label} (${formatMoney(v.price, currency)})`),
-        ),
+        sizes: list(l.droppedVariants.map((v) => `${v.label} (${formatMoney(v.price, currency)})`)),
       }),
     );
   }
   if (l.groupsDropped.length)
     out.push(m.catalog_share_groups_dropped({ groups: list(l.groupsDropped) }));
-  if (l.groupsAdded.length)
-    out.push(m.catalog_share_groups_added({ groups: list(l.groupsAdded) }));
-  if (l.groupsLeft.length)
-    out.push(m.catalog_share_groups_left({ groups: list(l.groupsLeft) }));
-  if (l.openOrders > 0)
-    out.push(m.catalog_share_open_orders({ count: String(l.openOrders) }));
+  if (l.groupsAdded.length) out.push(m.catalog_share_groups_added({ groups: list(l.groupsAdded) }));
+  if (l.groupsLeft.length) out.push(m.catalog_share_groups_left({ groups: list(l.groupsLeft) }));
+  if (l.openOrders > 0) out.push(m.catalog_share_open_orders({ count: String(l.openOrders) }));
   return out;
 }
 

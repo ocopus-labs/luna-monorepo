@@ -188,8 +188,8 @@
       matchFailure = sharePlanChanged(e)
         ? m.catalog_share_changed()
         : blockers?.length
-        ? blockers.map((b) => b.message).join(' ')
-        : toPresentedError(e).message;
+          ? blockers.map((b) => b.message).join(' ')
+          : toPresentedError(e).message;
     } finally {
       linking = false;
     }
