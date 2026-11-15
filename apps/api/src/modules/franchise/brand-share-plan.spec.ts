@@ -55,6 +55,8 @@ function outlet(
     skip: null,
     menu: menu(items),
     aliased: new Set(),
+    overrides: new Map(),
+    openOrders: new Map(),
     ...over,
   };
 }
@@ -104,11 +106,12 @@ describe('ML-5 decideShare', () => {
     ]);
     // Name-only lookalike at c is never linked.
     const sibling = d.links[1];
-    expect(sibling.price).toMatchObject({
-      before: '949',
-      after: '949',
-      kept: true,
-    });
+    expect(sibling.keep).toMatchObject({ before: '949', after: '949' });
+    expect(sibling.keep.overrides).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ targetKind: 'item', price: '949' }),
+      ]),
+    );
     expect(sibling.variantsAdded).toBe(1);
     expect(d.links[0].optionMap['x-m']).toBe(y.variants?.[0].id);
   });
@@ -323,8 +326,109 @@ describe('ML-5 withRecipes', () => {
     expect(out.links[1].recipes.map((r) => r.toOptionId)).toEqual([
       y.variants?.[0].id,
     ]);
+    // L2: a size with stock and no brand counterpart is named.
     expect(out.blockers.map((b) => [b.code, b.businessId])).toEqual([
-      ['option_recipe_unmapped', 'b'],
+      ['variant_unmatched', 'b'],
     ]);
+    expect(out.blockers[0].details).toMatchObject({ labels: ['XL'] });
+  });
+
+  it('H3: copies a library add-on recipe onto the brand add-on, once per outlet; refuses an unmatched one', () => {
+    const extras = (id: string, opts: Array<[string, string]>) => ({
+      id,
+      name: 'Extras',
+      required: false,
+      multiSelect: true,
+      options: opts.map(([oid, name], i) => ({
+        id: oid,
+        name,
+        price: 30,
+        sortOrder: i,
+      })),
+      sortOrder: 1,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    const src = outlet(
+      'a',
+      [item('x', { modifierGroupIds: ['g'], variants: [] })],
+      {
+        menu: {
+          ...menu([item('x', { modifierGroupIds: ['g'], variants: [] })]),
+          modifierGroups: [extras('g', [['g-shot', 'Extra shot']])],
+        },
+      },
+    );
+    const d = decideShare(
+      world([src]),
+      { businessId: 'a', itemIds: ['x'] },
+      make,
+    );
+    const brandShot = d.copies[0].idMap['g-shot'];
+    const out = withRecipes(
+      d.links,
+      () => [
+        {
+          id: 'rl',
+          ownerType: 'catalog_option',
+          menuItemId: null,
+          optionId: 'g-shot',
+        },
+      ],
+      (b) => b,
+    );
+    expect(out.blockers).toEqual([]);
+    expect(out.links[0].libraryRecipes).toEqual([
+      { recipeId: 'rl', toOptionId: brandShot },
+    ]);
+
+    // The brand group lacks the add-on: its stock recipe would be lost.
+    const brandG = extras('bg', [['bg-other', 'Oat milk']]);
+    const sib = outlet(
+      'b',
+      [item('s', { modifierGroupIds: ['lg'], variants: [], sku: 'MFFK01' })],
+      {
+        menu: {
+          ...menu([
+            item('s', {
+              modifierGroupIds: ['lg'],
+              variants: [],
+              sku: 'MFFK01',
+            }),
+          ]),
+          modifierGroups: [extras('lg', [['lg-shot', 'Extra shot']])],
+        },
+      },
+    );
+    const w = world(
+      [sib],
+      [item('y', { modifierGroupIds: ['bg'], variants: [], sku: 'MFFK01' })],
+    );
+    const m = decideMatch(
+      { ...w, brand: { ...w.brand, modifierGroups: [brandG] } },
+      {},
+    );
+    const r = withRecipes(
+      m.links,
+      () => [
+        {
+          id: 'rs',
+          ownerType: 'catalog_option',
+          menuItemId: null,
+          optionId: 'lg-shot',
+        },
+      ],
+      (b) => b,
+    );
+    expect(r.blockers.map((b) => b.code)).toEqual(['option_recipe_unmapped']);
+  });
+
+  it('H2: counts open orders with a line of the linked item', () => {
+    const d = decideShare(
+      world([outlet('a', [item('x')], { openOrders: new Map([['x', 2]]) })]),
+      { businessId: 'a', itemIds: ['x'] },
+      make,
+    );
+    expect(d.links[0].openOrders).toBe(2);
   });
 });

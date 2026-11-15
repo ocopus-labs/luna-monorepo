@@ -170,6 +170,7 @@ function setup() {
       (_t: unknown, l: { businessId: string }) => `move:${l.businessId}`,
       () => undefined,
     ),
+    copyOptionRecipesInTx: jest.fn(() => Promise.resolve(0)),
   };
   const availability = { recompute: jest.fn(() => Promise.resolve([])) };
   const events = {
@@ -210,7 +211,17 @@ const outletOf = (
   skip,
   menu: menu(items),
   aliased: new Set<string>(),
+  overrides: new Map(),
+  openOrders: new Map(),
 });
+
+const OWNER = { franchiseId: 'f1', userId: 'u1' };
+const SHARE_X = { businessId: 'a', itemIds: ['x'] };
+
+/** The preview's fingerprint for the mocked world (what the web sends back). */
+async function previewed(svc: BrandShareService) {
+  return (await svc.previewShare(OWNER, SHARE_X)).planHash;
+}
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -288,11 +299,9 @@ describe('ML-5 BrandShareService isolation', () => {
         outletOf('f', [item('fx')], 'console_access'),
       ]),
     );
+    const planHash = await previewed(t.svc);
     const err = await t.svc
-      .share(
-        { franchiseId: 'f1', userId: 'u1' },
-        { businessId: 'a', itemIds: ['x'] },
-      )
+      .share(OWNER, { ...SHARE_X, planHash })
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ConflictException);
     expect((err as ConflictException).getResponse()).toMatchObject({
@@ -311,18 +320,44 @@ describe('ML-5 BrandShareService isolation', () => {
     expect(t.events.emit).not.toHaveBeenCalled();
   });
 
-  it('locks brand then heads in id order, archives before the brand write, then links; events after', async () => {
+  it('H4: an apply whose plan moved since the preview is 409 CATALOG_SHARE_PLAN_CHANGED, nothing written', async () => {
     const t = setup();
+    worldMod.loadShareWorld.mockResolvedValue(
+      worldWith([outletOf('a', [item('x')]), outletOf('b', [item('s')])]),
+    );
+    const planHash = await previewed(t.svc);
+    // The sibling's price changed after the preview.
     worldMod.loadShareWorld.mockResolvedValue(
       worldWith([
         outletOf('a', [item('x')]),
         outletOf('b', [item('s', { price: 949 })]),
       ]),
     );
-    const out = await t.svc.share(
-      { franchiseId: 'f1', userId: 'u1' },
-      { businessId: 'a', itemIds: ['x'] },
+    const err = await t.svc
+      .share(OWNER, { ...SHARE_X, planHash })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect((err as ConflictException).getResponse()).toMatchObject({
+      code: 'CATALOG_SHARE_PLAN_CHANGED',
+    });
+    expect(t.catalog.lockHeadInTx).not.toHaveBeenCalled();
+    expect(t.catalog.writeInExistingTx).not.toHaveBeenCalled();
+    expect(t.brand.writeBrandInExistingTx).not.toHaveBeenCalled();
+  });
+
+  it('locks brand then only the written heads in id order, archives before the brand write, then links; events after', async () => {
+    const t = setup();
+    worldMod.loadShareWorld.mockResolvedValue(
+      worldWith([
+        outletOf('a', [item('x')]),
+        outletOf('b', [item('s', { price: 949 })]),
+        outletOf('c', [], 'console_access'),
+      ]),
     );
+    const planHash = await previewed(t.svc);
+    t.calls.length = 0;
+    const out = await t.svc.share(OWNER, { ...SHARE_X, planHash });
+    expect(t.calls).not.toContain('head:c');
     expect(out.ok).toBe(true);
     expect(
       out.links.map((l) => [l.businessId, l.matchedBy, l.priceKept]),

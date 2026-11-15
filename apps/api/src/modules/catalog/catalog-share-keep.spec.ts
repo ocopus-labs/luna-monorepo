@@ -1,0 +1,292 @@
+import {
+  priceSubmittedLines,
+  type PricingMenu,
+  type SubmittedLine,
+} from '@ocopus/domain';
+import type { MenuItem, ModifierGroup } from 'src/modules/menu';
+import { keepPlan, siblingIdMap, type KeepPlan } from './catalog-share-keep';
+
+/**
+ * ML-5 review C1, C2, H1, M3: linking an outlet's own item to a brand item
+ * keeps what the outlet charges and shows. Proved through the till's own
+ * pricing (`priceSubmittedLines`) over the brand item with the planned
+ * overrides applied as `assembleMenu` applies them.
+ */
+
+const NOW = '2026-11-15T10:00:00.000Z';
+
+const item = (over: Partial<MenuItem>): MenuItem => ({
+  id: 'x',
+  name: 'Cotton kurta',
+  categoryId: 'c1',
+  price: 100,
+  isAvailable: true,
+  sortOrder: 1,
+  createdAt: NOW,
+  updatedAt: NOW,
+  ...over,
+});
+
+const group = (
+  id: string,
+  options: Array<[string, string, number]>,
+): ModifierGroup => ({
+  id,
+  name: 'Extras',
+  required: false,
+  multiSelect: true,
+  options: options.map(([oid, name, price], i) => ({
+    id: oid,
+    name,
+    price,
+    sortOrder: i,
+  })),
+  sortOrder: 1,
+  createdAt: NOW,
+  updatedAt: NOW,
+});
+
+/** The brand item as the outlet's till reads it: overrides applied (as `assembleMenu`). */
+function effective(
+  target: MenuItem,
+  groups: readonly ModifierGroup[],
+  plan: KeepPlan,
+): PricingMenu {
+  const ov = new Map(
+    plan.overrides.map((o) => [`${o.targetKind}:${o.targetId}`, o]),
+  );
+  const price = (kind: string, id: string, base: number | undefined) => {
+    const o = ov.get(`${kind}:${id}`);
+    return o?.price != null ? Number(o.price) : base;
+  };
+  const opt = <T extends { id: string; price: number }>(o: T): T => ({
+    ...o,
+    price: price('option', o.id, o.price) ?? 0,
+  });
+  const it: MenuItem = {
+    ...target,
+    price: price('item', target.id, target.price) ?? 0,
+    variants: target.variants?.map((v) => ({
+      ...v,
+      ...(v.price !== undefined || ov.get(`variant:${v.id}`)?.price != null
+        ? { price: price('variant', v.id, v.price) }
+        : {}),
+    })),
+    modifiers: target.modifiers && {
+      ...target.modifiers,
+      sizes: target.modifiers.sizes?.map(opt),
+      addOns: target.modifiers.addOns?.map(opt),
+    },
+  };
+  return {
+    items: [it],
+    modifierGroups: groups.map((g) => ({ ...g, options: g.options.map(opt) })),
+  } as unknown as PricingMenu;
+}
+
+const unitPrice = (menu: PricingMenu, line: SubmittedLine) => {
+  const [priced] = priceSubmittedLines(menu, [line], {
+    allowUnavailable: true,
+  });
+  return priced.totalPrice / priced.quantity;
+};
+
+describe('ML-5 keepPlan', () => {
+  it('C1: a size without its own price keeps the outlet price after the item override', () => {
+    const local = item({
+      price: 100,
+      variantAxes: [{ key: 'size', label: 'Size' }],
+      variants: [
+        { id: 'l-m', values: { size: 'M' }, sku: 'K-M', sortOrder: 0 },
+      ],
+    });
+    const target = item({
+      id: 'y',
+      price: 110,
+      variantAxes: [{ key: 'size', label: 'Size' }],
+      variants: [
+        { id: 'y-m', values: { size: 'M' }, sku: 'K-M', sortOrder: 0 },
+      ],
+    });
+    const idMap = siblingIdMap(local, [], target, []);
+    const plan = keepPlan({
+      local,
+      localGroups: [],
+      target,
+      targetGroups: [],
+      idMap,
+      existing: new Map(),
+      allowed: () => true,
+    });
+    const menu = effective(target, [], plan);
+    expect(
+      unitPrice(menu, { menuItemId: 'y', variantId: 'y-m', quantity: 1 }),
+    ).toBe(100);
+    // A size with its own brand price but none locally: kept at the outlet's item price.
+    const own = item({
+      ...target,
+      variants: [
+        {
+          id: 'y-m',
+          values: { size: 'M' },
+          sku: 'K-M',
+          price: 120,
+          sortOrder: 0,
+        },
+      ],
+    });
+    const plan2 = keepPlan({
+      local,
+      localGroups: [],
+      target: own,
+      targetGroups: [],
+      idMap,
+      existing: new Map(),
+      allowed: () => true,
+    });
+    expect(
+      unitPrice(effective(own, [], plan2), {
+        menuItemId: 'y',
+        variantId: 'y-m',
+        quantity: 1,
+      }),
+    ).toBe(100);
+  });
+
+  it('C2: keeps size and add-on prices through option overrides; reports dropped options and groups', () => {
+    const local = item({
+      modifiers: {
+        sizes: [
+          { id: 'l-r', name: 'Regular', price: 0, sortOrder: 0 },
+          { id: 'l-l', name: 'Large', price: 30, sortOrder: 1 },
+        ],
+        addOns: [
+          { id: 'l-gift', name: 'Gift wrap', price: 20, sortOrder: 0 },
+          { id: 'l-tag', name: 'Name tag', price: 10, sortOrder: 1 },
+        ],
+      },
+      modifierGroupIds: ['lg'],
+    });
+    const target = item({
+      id: 'y',
+      modifiers: {
+        sizes: [
+          { id: 'y-r', name: 'Regular', price: 0, sortOrder: 0 },
+          { id: 'y-l', name: 'Large', price: 50, sortOrder: 1 },
+        ],
+        addOns: [{ id: 'y-gift', name: 'Gift wrap', price: 25, sortOrder: 0 }],
+      },
+      modifierGroupIds: ['bg'],
+    });
+    const lg = group('lg', [['lg-shot', 'Extra shot', 30]]);
+    const bg = {
+      ...group('bg', [['bg-shot', 'Extra shot', 50]]),
+      name: 'Extras',
+    };
+    const idMap = siblingIdMap(local, [lg], target, [bg]);
+    const plan = keepPlan({
+      local,
+      localGroups: [lg],
+      target,
+      targetGroups: [bg],
+      idMap,
+      existing: new Map(),
+      allowed: () => true,
+    });
+    const menu = effective(target, [bg], plan);
+    const line: SubmittedLine = {
+      menuItemId: 'y',
+      quantity: 1,
+      modifiers: {
+        size: { id: 'y-l', name: 'Large' },
+        addOns: [{ id: 'y-gift', name: 'Gift wrap' }],
+      },
+    };
+    expect(unitPrice(menu, line)).toBe(150);
+    expect(plan.optionsKept).toBe(3);
+    expect(plan.overrides).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          targetKind: 'option',
+          targetId: 'bg-shot',
+          price: '30',
+        }),
+      ]),
+    );
+    expect(plan.optionsDropped).toEqual(['Name tag']);
+    expect(plan.groupsDropped).toEqual([]);
+  });
+
+  it('H1: replaces an old price / hidden override on the brand item with the outlet’s state', () => {
+    const local = item({ price: 100 });
+    const target = item({ id: 'y', price: 100 });
+    const plan = keepPlan({
+      local,
+      localGroups: [],
+      target,
+      targetGroups: [],
+      idMap: { x: 'y' },
+      existing: new Map([
+        ['item:y', { price: '150', isAvailable: false, hidden: true }],
+      ]),
+      allowed: () => true,
+    });
+    expect(plan.overrides).toEqual([
+      {
+        targetKind: 'item',
+        targetId: 'y',
+        price: null,
+        isAvailable: null,
+        hidden: false,
+      },
+    ]);
+    // Nothing to write when the outlet already sells it as the brand does.
+    const none = keepPlan({
+      local,
+      localGroups: [],
+      target,
+      targetGroups: [],
+      idMap: { x: 'y' },
+      existing: new Map(),
+      allowed: () => true,
+    });
+    expect(none.overrides).toEqual([]);
+  });
+
+  it('refuses to keep a price the policy locks, and reports GST and MRP differences', () => {
+    const plan = keepPlan({
+      local: item({ price: 90, taxCode: '6204', mrp: 120 }),
+      localGroups: [],
+      target: item({ id: 'y', price: 100, taxCode: '6211', mrp: 150 }),
+      targetGroups: [],
+      idMap: { x: 'y' },
+      existing: new Map(),
+      allowed: () => false,
+    });
+    expect(plan).toMatchObject({
+      refused: true,
+      after: '100',
+      taxChanges: true,
+      mrpChanges: true,
+    });
+    expect(plan.overrides).toEqual([]);
+  });
+
+  it('L1: names and prices the sizes the brand item lacks', () => {
+    const plan = keepPlan({
+      local: item({
+        variantAxes: [{ key: 'size', label: 'Size' }],
+        variants: [
+          { id: 'l-xl', values: { size: 'XL' }, price: 130, sortOrder: 0 },
+        ],
+      }),
+      localGroups: [],
+      target: item({ id: 'y', variants: [] }),
+      targetGroups: [],
+      idMap: { x: 'y' },
+      existing: new Map(),
+      allowed: () => true,
+    });
+    expect(plan.variantsDropped).toEqual([{ label: 'XL', price: '130' }]);
+  });
+});

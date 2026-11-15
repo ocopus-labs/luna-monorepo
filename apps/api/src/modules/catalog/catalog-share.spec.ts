@@ -5,7 +5,6 @@ import {
   itemCodes,
   matchesIn,
   optionRowsOf,
-  priceKeep,
   variantMapOf,
 } from './catalog-share';
 
@@ -146,6 +145,55 @@ describe('ML-5 brandCopyOf', () => {
     expect(copy.item.categoryId).toBe('c-brand');
   });
 
+  it('C2: never reuses a brand group whose option price differs; maps every library option id', () => {
+    const fabric = (id: string, price: number) => ({
+      id,
+      name: 'Gift',
+      required: false,
+      multiSelect: false,
+      options: [{ id: `${id}-o`, name: 'Wrap', price, sortOrder: 0 }],
+      sortOrder: 1,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    const x = kurta({ modifierGroupIds: ['g-local'] });
+    const copy = brandCopyOf(x, {
+      source: { ...source, modifierGroups: [fabric('g-local', 30)] },
+      brand: {
+        categories: [],
+        items: [],
+        modifierGroups: [fabric('g-brand', 50)],
+      },
+      newId: ids(),
+      now: NOW,
+    });
+    expect(copy.createdGroups).toHaveLength(1);
+    expect(copy.createdGroups[0].options[0].price).toBe(30);
+    expect(copy.idMap['g-local-o']).toBe(copy.createdGroups[0].options[0].id);
+    const same = brandCopyOf(x, {
+      source: { ...source, modifierGroups: [fabric('g-local', 50)] },
+      brand: {
+        categories: [],
+        items: [],
+        modifierGroups: [fabric('g-brand', 50)],
+      },
+      newId: ids(),
+      now: NOW,
+    });
+    expect(same.createdGroups).toEqual([]);
+    expect(same.idMap['g-local-o']).toBe('g-brand-o');
+  });
+
+  it('M2: a hidden source item stays hidden on the brand row', () => {
+    const copy = brandCopyOf(kurta({ isAvailable: false }), {
+      source,
+      brand: { categories: [], items: [], modifierGroups: [] },
+      newId: ids(),
+      now: NOW,
+    });
+    expect(copy.item.isAvailable).toBe(false);
+  });
+
   it('reuses a covering brand library group, else copies it', () => {
     const group = (id: string, opts: string[]) => ({
       id,
@@ -230,7 +278,7 @@ describe('ML-5 matchesIn', () => {
   });
 });
 
-describe('ML-5 variantMapOf / priceKeep', () => {
+describe('ML-5 variantMapOf', () => {
   const target = kurta({
     id: 'y1',
     variants: [
@@ -267,43 +315,6 @@ describe('ML-5 variantMapOf / priceKeep', () => {
     expect(vm.map).toEqual({ 'l-m': 'y-m', 'l-l': 'y-l' });
     expect(vm.unmatched).toEqual(['l-s']);
     expect(vm.added).toEqual(['y-xl']);
-  });
-
-  it('keeps a different outlet price with an override when allowed, else reports the change', () => {
-    const local = kurta({
-      price: 949,
-      variants: [
-        {
-          id: 'l-m',
-          values: { size: 'M', colour: 'White' },
-          sku: 'MFFK01-M-WHT',
-          sortOrder: 0,
-        },
-      ],
-    });
-    const ok = priceKeep(local, target, { 'l-m': 'y-m' }, () => true);
-    expect(ok.overrides).toEqual([
-      { targetKind: 'item', targetId: 'y1', price: '949' },
-      { targetKind: 'variant', targetId: 'y-m', price: '949' },
-    ]);
-    expect(ok).toMatchObject({
-      before: '949',
-      after: '949',
-      refused: false,
-      taxChanges: false,
-    });
-    const locked = priceKeep(local, target, { 'l-m': 'y-m' }, () => false);
-    expect(locked.overrides).toEqual([]);
-    expect(locked).toMatchObject({ after: '999', refused: true });
-  });
-
-  it('keeps a hidden item hidden and flags a GST difference', () => {
-    const local = kurta({ isAvailable: false, taxCode: '6204', variants: [] });
-    const out = priceKeep(local, target, {}, () => true);
-    expect(out.overrides).toEqual([
-      { targetKind: 'item', targetId: 'y1', isAvailable: false },
-    ]);
-    expect(out.taxChanges).toBe(true);
   });
 
   it('moves a variant stock recipe onto the mapped brand variant (by values, via optionRowsOf)', () => {
