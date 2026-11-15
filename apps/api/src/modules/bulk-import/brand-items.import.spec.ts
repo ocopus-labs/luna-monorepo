@@ -63,46 +63,105 @@ describe('ML-5 brand import: codes an outlet already sells', () => {
   });
 });
 
-describe('ML-5 brand import: a code taken by an outlet mid-batch (R2-5)', () => {
-  it('turns the refused brand write into rows to fix and moves on', async () => {
-    const prisma = {
-      $transaction: jest.fn(() =>
-        Promise.reject(
-          new ConflictException({
-            code: 'CATALOG_ID_COLLISION',
-            message: 'taken',
-          }),
-        ),
+describe('ML-5 brand import: a code taken by an outlet mid-batch (R3-3)', () => {
+  const file = {
+    buffer: Buffer.from(
+      'Name,Category,SKU,Price\r\nStole,Acc,ST-1,499\r\nShawl,Acc,SH-1,899\r\n',
+    ),
+    originalname: 'brand.csv',
+  };
+  const mapping = JSON.stringify({ name: 0, category: 1, sku: 2, price: 3 });
+  const conflict = (code: string) =>
+    new ConflictException({ code, message: code });
+
+  /** A brand write that refuses `refusals` times, then writes. */
+  function world(refusals: Error[]) {
+    // What outlets hold, read by each attempt: nothing, then ST-1 (raced in).
+    const heldReads = [
+      [],
+      [{ code: 'st-1', outlet: 'Mehta Fashions', product: 'Silk stole' }],
+    ];
+    const tx = {
+      $queryRaw: jest.fn(() => Promise.resolve(heldReads.shift() ?? [])),
+    };
+    const written: string[][] = [];
+    const brand = {
+      findBrandCatalog: jest.fn(() => Promise.resolve({ id: 'bc' })),
+      writeBrandInExistingTx: jest.fn(
+        (_t: unknown, _f: unknown, mutate: (d: unknown) => unknown) => {
+          const draft = { categories: [], items: [], modifierGroups: [] };
+          mutate(draft);
+          const refusal = refusals.shift();
+          if (refusal) return Promise.reject(refusal);
+          written.push(draft.items.map((i: { name: string }) => i.name));
+          return Promise.resolve({
+            written: true,
+            members: [{ businessId: 'a', revision: 3 }],
+          });
+        },
       ),
+    };
+    const prisma = {
+      $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
     };
     const events = { emit: jest.fn() };
     const svc = new BrandItemsImportService(
       prisma as never,
-      {} as never,
+      brand as never,
       events as never,
     );
-    const file = {
-      buffer: Buffer.from(
-        'Name,Category,SKU,Price\r\nStole,Acc,ST-1,499\r\nShawl,Acc,SH-1,899\r\n',
-      ),
-      originalname: 'brand.csv',
-    };
-    const out = await svc.applyBatch(
-      'f1',
-      file,
-      JSON.stringify({ name: 0, category: 1, sku: 2, price: 3 }),
-      0,
-    );
+    return { svc, brand, events, written };
+  }
+
+  it('retries a code collision once: the raced style is a row naming the outlet and code, the rest is written', async () => {
+    const t = world([conflict('CATALOG_ID_COLLISION')]);
+    const out = await t.svc.applyBatch('f1', file, mapping, 0);
+    expect(t.brand.writeBrandInExistingTx).toHaveBeenCalledTimes(2);
+    expect(t.written).toEqual([['Shawl']]);
     expect(out).toMatchObject({
       done: true,
-      nextRow: 2,
-      counts: { create: 0, error: 2 },
-      outletsUpdated: 0,
+      counts: { create: 1, error: 1 },
+      outletsUpdated: 1,
     });
-    expect(out.errors.map((e) => e.issues[0].code)).toEqual([
-      'code_conflict',
-      'code_conflict',
+    expect(out.errors).toMatchObject([
+      {
+        issues: [
+          {
+            code: 'outlet_item',
+            params: { outlet: 'Mehta Fashions', code: 'st-1' },
+          },
+        ],
+      },
     ]);
-    expect(events.emit).not.toHaveBeenCalled();
+    expect(t.events.emit).toHaveBeenCalled();
+  });
+
+  it('a unique violation (CATALOG_CODE_TAKEN) is a code collision too', async () => {
+    const t = world([conflict('CATALOG_CODE_TAKEN')]);
+    const out = await t.svc.applyBatch('f1', file, mapping, 0);
+    expect(out.counts).toMatchObject({ create: 1, error: 1 });
+  });
+
+  it('rethrows CATALOG_VERSION_CONFLICT (no retry, no row errors)', async () => {
+    const t = world([conflict('CATALOG_VERSION_CONFLICT')]);
+    const err = await t.svc
+      .applyBatch('f1', file, mapping, 0)
+      .catch((e: unknown) => e);
+    expect((err as ConflictException).getResponse()).toMatchObject({
+      code: 'CATALOG_VERSION_CONFLICT',
+    });
+    expect(t.brand.writeBrandInExistingTx).toHaveBeenCalledTimes(1);
+    expect(t.events.emit).not.toHaveBeenCalled();
+  });
+
+  it('a second collision is thrown, never silently dropped', async () => {
+    const t = world([
+      conflict('CATALOG_ID_COLLISION'),
+      conflict('CATALOG_ID_COLLISION'),
+    ]);
+    await expect(
+      t.svc.applyBatch('f1', file, mapping, 0),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(t.events.emit).not.toHaveBeenCalled();
   });
 });

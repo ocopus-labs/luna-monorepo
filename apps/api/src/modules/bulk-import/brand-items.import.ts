@@ -274,58 +274,70 @@ export class BrandItemsImportService {
    * One batch in one brand write. L3: the brand row first (as the write
    * takes it), then the codes outlets hold. Outlet writes don't take the
    * brand row, so a code an outlet adds after that read can still refuse
-   * the brand write (409). Review R2-5: such a refusal makes every row of
-   * the batch a row to fix (`code_conflict`), nothing written, and the run
-   * goes on; importing the file again picks them up.
+   * the brand write (409 `CATALOG_ID_COLLISION` / `CATALOG_CODE_TAKEN`).
+   * Review R3-3: only such a code collision is retried, once: the retry
+   * reads the outlet's code as held, so that style comes back as
+   * `outlet_item` rows naming the outlet and the code, and the rest of the
+   * batch is written. Anything else (`CATALOG_VERSION_CONFLICT` included),
+   * or a second collision, is thrown.
    */
   private async writeBatch(
     franchiseId: string,
     batch: readonly ImportRecord[],
-  ): Promise<{
-    outcomes: RowOutcome[];
-    categoriesCreated: number;
-    members: Array<{ businessId: string; revision: number }>;
-  }> {
-    let outcomes: RowOutcome[] = [];
-    let categoriesCreated = 0;
+  ): Promise<BatchWrite> {
     try {
-      const out = await TenantContext.runCrossTenant(() =>
-        this.prisma.$transaction(async (tx) => {
-          await this.brand.findBrandCatalog(franchiseId, tx, {
-            lock: 'update',
-          });
-          const held = await this.heldCodes(tx, franchiseId);
-          return this.brand.writeBrandInExistingTx(tx, franchiseId, (draft) => {
-            const planned = this.plan(draft, batch, held);
-            outcomes = planned.outcomes;
-            categoriesCreated = planned.result.categoriesCreated;
-            return touched(planned.result) ? planned.result : NO_CATALOG_CHANGE;
-          });
-        }, BRAND_IMPORT_TX),
-      );
-      return {
-        outcomes,
-        categoriesCreated,
-        members: out.written ? out.members : [],
-      };
+      return await this.writeOnce(franchiseId, batch);
     } catch (e) {
       const mapped = catalogWriteError(e);
-      if (!(mapped instanceof ConflictException)) throw mapped;
-      return {
-        outcomes: batch.map((r) => conflictRow(r)),
-        categoriesCreated: 0,
-        members: [],
-      };
+      if (!isCodeCollision(mapped)) throw mapped;
     }
+    try {
+      return await this.writeOnce(franchiseId, batch);
+    } catch (e) {
+      throw catalogWriteError(e);
+    }
+  }
+
+  private async writeOnce(
+    franchiseId: string,
+    batch: readonly ImportRecord[],
+  ): Promise<BatchWrite> {
+    let outcomes: RowOutcome[] = [];
+    let categoriesCreated = 0;
+    const out = await TenantContext.runCrossTenant(() =>
+      this.prisma.$transaction(async (tx) => {
+        await this.brand.findBrandCatalog(franchiseId, tx, {
+          lock: 'update',
+        });
+        const held = await this.heldCodes(tx, franchiseId);
+        return this.brand.writeBrandInExistingTx(tx, franchiseId, (draft) => {
+          const planned = this.plan(draft, batch, held);
+          outcomes = planned.outcomes;
+          categoriesCreated = planned.result.categoriesCreated;
+          return touched(planned.result) ? planned.result : NO_CATALOG_CHANGE;
+        });
+      }, BRAND_IMPORT_TX),
+    );
+    return {
+      outcomes,
+      categoriesCreated,
+      members: out.written ? out.members : [],
+    };
   }
 }
 
-/** A row of a batch the brand write refused (a code taken meanwhile). */
-const conflictRow = (r: ImportRecord): RowOutcome => ({
-  line: r.line,
-  action: 'error',
-  label: text(r, 'name') ?? text(r, 'sku') ?? '',
-  issues: [{ code: 'code_conflict' }],
-});
+interface BatchWrite {
+  outcomes: RowOutcome[];
+  categoriesCreated: number;
+  members: Array<{ businessId: string; revision: number }>;
+}
+
+/** The brand write refused a code or id a member outlet took meanwhile. */
+const CODE_COLLISIONS = new Set(['CATALOG_ID_COLLISION', 'CATALOG_CODE_TAKEN']);
+function isCodeCollision(e: unknown): boolean {
+  if (!(e instanceof ConflictException)) return false;
+  const body = e.getResponse() as { code?: unknown };
+  return typeof body.code === 'string' && CODE_COLLISIONS.has(body.code);
+}
 
 const touched = (r: ApplyItemsResult) => r.touchedItemIds.length > 0;
