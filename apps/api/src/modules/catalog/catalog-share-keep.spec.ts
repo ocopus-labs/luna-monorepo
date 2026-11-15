@@ -46,32 +46,41 @@ const group = (
   updatedAt: NOW,
 });
 
+/** A planned override's price for `kind:id`, if it sets one. */
+function overridePrice(plan: KeepPlan, kind: string, id: string) {
+  const o = plan.overrides.find(
+    (x) => x.targetKind === kind && x.targetId === id,
+  );
+  return o?.price != null ? Number(o.price) : undefined;
+}
+
+/** Options with their planned option overrides applied. */
+const withOptionOverrides =
+  (plan: KeepPlan) =>
+  <T extends { id: string; price: number }>(o: T): T => ({
+    ...o,
+    price: overridePrice(plan, 'option', o.id) ?? o.price,
+  });
+
+/** Sizes with their planned variant overrides (none = the item's price). */
+function withVariantOverrides(target: MenuItem, plan: KeepPlan) {
+  return target.variants?.map((v) => {
+    const price = overridePrice(plan, 'variant', v.id) ?? v.price;
+    return price === undefined ? v : { ...v, price };
+  });
+}
+
 /** The brand item as the outlet's till reads it: overrides applied (as `assembleMenu`). */
 function effective(
   target: MenuItem,
   groups: readonly ModifierGroup[],
   plan: KeepPlan,
 ): PricingMenu {
-  const ov = new Map(
-    plan.overrides.map((o) => [`${o.targetKind}:${o.targetId}`, o]),
-  );
-  const price = (kind: string, id: string, base: number | undefined) => {
-    const o = ov.get(`${kind}:${id}`);
-    return o?.price != null ? Number(o.price) : base;
-  };
-  const opt = <T extends { id: string; price: number }>(o: T): T => ({
-    ...o,
-    price: price('option', o.id, o.price) ?? 0,
-  });
+  const opt = withOptionOverrides(plan);
   const it: MenuItem = {
     ...target,
-    price: price('item', target.id, target.price) ?? 0,
-    variants: target.variants?.map((v) => ({
-      ...v,
-      ...(v.price !== undefined || ov.get(`variant:${v.id}`)?.price != null
-        ? { price: price('variant', v.id, v.price) }
-        : {}),
-    })),
+    price: overridePrice(plan, 'item', target.id) ?? target.price,
+    variants: withVariantOverrides(target, plan),
     modifiers: target.modifiers && {
       ...target.modifiers,
       sizes: target.modifiers.sizes?.map(opt),

@@ -128,32 +128,40 @@ interface Acc {
   refused: boolean;
 }
 
+/** The price an override must keep (null = none), and whether the policy allows it. */
+function wantedPrice(acc: Acc, c: Compare): string | null {
+  if (c.local.equals(c.brand)) return null;
+  const ok = acc.input.allowed(
+    c.brandRow.toString(),
+    c.local.toString(),
+    c.mrp,
+  );
+  if (!ok) acc.refused = true;
+  return ok ? c.local.toString() : null;
+}
+
+const samePrice = (a: string | null, b: string | null) =>
+  a === null || b === null ? a === b : dec(a).equals(dec(b));
+
+/** Whether the stored override differs from the wanted state. */
+const differs = (was: ExistingOverride, want: KeepOverride) =>
+  was.hidden ||
+  was.isAvailable !== want.isAvailable ||
+  !samePrice(was.price, want.price);
+
 /** The wanted override of one target; returns the price it will charge. */
 function keep(acc: Acc, c: Compare): Prisma.Decimal {
-  const same = c.local.equals(c.brand);
-  const ok =
-    same || acc.input.allowed(c.brandRow.toString(), c.local.toString(), c.mrp);
-  if (!ok) acc.refused = true;
-  const price = !same && ok ? c.local.toString() : null;
-  const isAvailable =
-    c.localAvailable === c.brandAvailable ? null : c.localAvailable;
+  const want: KeepOverride = {
+    targetKind: c.kind,
+    targetId: c.id,
+    price: wantedPrice(acc, c),
+    isAvailable:
+      c.localAvailable === c.brandAvailable ? null : c.localAvailable,
+    hidden: false,
+  };
   const was = acc.input.existing.get(`${c.kind}:${c.id}`) ?? NONE;
-  const differs =
-    was.hidden ||
-    (was.price === null
-      ? price !== null
-      : !dec(was.price).equals(dec(price))) ||
-    was.isAvailable !== isAvailable;
-  if (differs) {
-    acc.overrides.push({
-      targetKind: c.kind,
-      targetId: c.id,
-      price,
-      isAvailable,
-      hidden: false,
-    });
-  }
-  return price !== null ? c.local : c.brand;
+  if (differs(was, want)) acc.overrides.push(want);
+  return want.price !== null ? c.local : c.brand;
 }
 
 const mrpText = (...m: Array<number | undefined>) => {
@@ -199,31 +207,33 @@ function keepOption(
   return !dec(to.price).equals(priced);
 }
 
+/** Each local option with its brand counterpart (undefined = none). */
+function optionPairs(
+  input: KeepInput,
+): Array<[MenuItemModifier, MenuItemModifier | undefined]> {
+  const { local, target, idMap, localGroups, targetGroups } = input;
+  const pairOf =
+    (theirs: readonly MenuItemModifier[]) => (o: MenuItemModifier) =>
+      [o, theirs.find((t) => t.id === idMap[o.id])] as [
+        MenuItemModifier,
+        MenuItemModifier | undefined,
+      ];
+  const inline = (['sizes', 'spiceLevels', 'addOns'] as const).flatMap((slot) =>
+    (local.modifiers?.[slot] ?? []).map(pairOf(target.modifiers?.[slot] ?? [])),
+  );
+  const brandOptions = targetGroups.flatMap((g) => g.options);
+  const library = localGroups
+    .flatMap((g) => g.options)
+    .map(pairOf(brandOptions));
+  return [...inline, ...library];
+}
+
 /** Inline and library options; returns how many keep their own price. */
 function keepOptions(acc: Acc, dropped: string[]): number {
-  const { local, target, idMap, localGroups, targetGroups } = acc.input;
   let kept = 0;
-  const tally = (o: MenuItemModifier, to: MenuItemModifier | undefined) => {
+  for (const [o, to] of optionPairs(acc.input)) {
     if (!to) dropped.push(o.name);
     else if (keepOption(acc, o, to)) kept++;
-  };
-  for (const slot of ['sizes', 'spiceLevels', 'addOns'] as const) {
-    const theirs = target.modifiers?.[slot] ?? [];
-    for (const o of local.modifiers?.[slot] ?? []) {
-      tally(
-        o,
-        theirs.find((t) => t.id === idMap[o.id]),
-      );
-    }
-  }
-  const brandOptions = targetGroups.flatMap((g) => g.options);
-  for (const g of localGroups) {
-    for (const o of g.options) {
-      tally(
-        o,
-        brandOptions.find((t) => t.id === idMap[o.id]),
-      );
-    }
   }
   return kept;
 }
@@ -314,16 +324,34 @@ export function siblingIdMap(
   target: MenuItem,
   targetGroups: readonly ModifierGroup[],
 ): Record<string, string> {
-  const out: Record<string, string> = {
+  return {
     [local.id]: target.id,
     ...variantMapOf(local, target).map,
+    ...inlineOptionMap(local, target),
+    ...libraryOptionMap(localGroups, targetGroups),
   };
+}
+
+/** Inline options by list and name (`mapOption`). */
+function inlineOptionMap(
+  local: MenuItem,
+  target: MenuItem,
+): Record<string, string> {
   const theirs = optionRowsOf(target).filter((o) => o.slot !== 'variant');
-  for (const o of optionRowsOf(local)) {
-    if (o.slot === 'variant') continue;
+  const out: Record<string, string> = {};
+  for (const o of optionRowsOf(local).filter((r) => r.slot !== 'variant')) {
     const to = mapOption(o.id, o, theirs, undefined, []);
     if (to !== null) out[o.id] = to;
   }
+  return out;
+}
+
+/** Library groups by name, their options by name. */
+function libraryOptionMap(
+  localGroups: readonly ModifierGroup[],
+  targetGroups: readonly ModifierGroup[],
+): Record<string, string> {
+  const out: Record<string, string> = {};
   for (const g of localGroups) {
     const tg = targetGroups.find((t) => norm(t.name) === norm(g.name));
     if (!tg) continue;

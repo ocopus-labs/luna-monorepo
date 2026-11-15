@@ -240,6 +240,42 @@ function coveringGroup(
   );
 }
 
+/** A copy of local group `local` for the brand (new ids, mapped in `idMap`). */
+function copyGroup(
+  local: ModifierGroup,
+  ctx: CopyContext & { pool: readonly ModifierGroup[] },
+  idMap: Record<string, string>,
+): ModifierGroup {
+  const copy: ModifierGroup = {
+    ...structuredClone(local),
+    id: ctx.newId(),
+    options: local.options.map((o) => {
+      const optionId = ctx.newId();
+      idMap[o.id] = optionId;
+      return { ...structuredClone(o), id: optionId };
+    }),
+    sortOrder: ctx.pool.reduce((m, g) => Math.max(m, g.sortOrder), 0) + 1,
+    createdAt: ctx.now,
+    updatedAt: ctx.now,
+  };
+  delete copy.version;
+  idMap[local.id] = copy.id;
+  return copy;
+}
+
+/** H3: a reused brand group's options by the local option ids (recipes move by them). */
+function mapReused(
+  local: ModifierGroup,
+  reuse: ModifierGroup,
+  idMap: Record<string, string>,
+): void {
+  idMap[local.id] = reuse.id;
+  for (const o of local.options) {
+    const same = samePriced(reuse, o);
+    if (same) idMap[o.id] = same.id;
+  }
+}
+
 function brandGroupsFor(
   ids: readonly string[] | undefined,
   ctx: CopyContext,
@@ -247,37 +283,15 @@ function brandGroupsFor(
 ): { ids: string[]; created: ModifierGroup[] } {
   const created: ModifierGroup[] = [];
   const out: string[] = [];
-  for (const id of ids ?? []) {
-    const local = ctx.source.modifierGroups.find((g) => g.id === id);
-    if (!local) continue;
+  const locals = (ids ?? []).flatMap((id) =>
+    ctx.source.modifierGroups.filter((g) => g.id === id),
+  );
+  for (const local of locals) {
     const pool = [...ctx.brand.modifierGroups, ...created];
     const reuse = coveringGroup(local, pool);
-    if (reuse) {
-      idMap[id] = reuse.id;
-      // H3: library option recipes move by these ids.
-      for (const o of local.options) {
-        const same = samePriced(reuse, o);
-        if (same) idMap[o.id] = same.id;
-      }
-      out.push(reuse.id);
-      continue;
-    }
-    const copy: ModifierGroup = {
-      ...structuredClone(local),
-      id: ctx.newId(),
-      options: local.options.map((o) => {
-        const optionId = ctx.newId();
-        idMap[o.id] = optionId;
-        return { ...structuredClone(o), id: optionId };
-      }),
-      sortOrder: pool.reduce((m, g) => Math.max(m, g.sortOrder), 0) + 1,
-      createdAt: ctx.now,
-      updatedAt: ctx.now,
-    };
-    delete copy.version;
-    idMap[id] = copy.id;
-    created.push(copy);
-    out.push(copy.id);
+    if (reuse) mapReused(local, reuse, idMap);
+    else created.push(copyGroup(local, { ...ctx, pool }, idMap));
+    out.push(idMap[local.id]);
   }
   return { ids: out, created };
 }

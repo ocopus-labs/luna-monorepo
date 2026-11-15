@@ -333,93 +333,74 @@ describe('ML-5 withRecipes', () => {
     expect(out.blockers[0].details).toMatchObject({ labels: ['XL'] });
   });
 
-  it('H3: copies a library add-on recipe onto the brand add-on, once per outlet; refuses an unmatched one', () => {
-    const extras = (id: string, opts: Array<[string, string]>) => ({
-      id,
-      name: 'Extras',
-      required: false,
-      multiSelect: true,
-      options: opts.map(([oid, name], i) => ({
-        id: oid,
-        name,
-        price: 30,
-        sortOrder: i,
-      })),
-      sortOrder: 1,
-      createdAt: NOW,
-      updatedAt: NOW,
+  const extras = (id: string, opts: Array<[string, string]>) => ({
+    id,
+    name: 'Extras',
+    required: false,
+    multiSelect: true,
+    options: opts.map(([oid, name], i) => ({
+      id: oid,
+      name,
+      price: 30,
+      sortOrder: i,
+    })),
+    sortOrder: 1,
+    createdAt: NOW,
+    updatedAt: NOW,
+  });
+  /** An outlet whose only own item uses library group `g` (`[option id, name]`). */
+  const withGroup = (
+    id: string,
+    it: MenuItem,
+    g: { id: string; opts: Array<[string, string]> },
+  ) =>
+    outlet(id, [it], {
+      menu: { ...menu([it]), modifierGroups: [extras(g.id, g.opts)] },
     });
-    const src = outlet(
-      'a',
-      [item('x', { modifierGroupIds: ['g'], variants: [] })],
-      {
-        menu: {
-          ...menu([item('x', { modifierGroupIds: ['g'], variants: [] })]),
-          modifierGroups: [extras('g', [['g-shot', 'Extra shot']])],
-        },
-      },
-    );
+  const libraryRecipe = (id: string, optionId: string) => () => [
+    { id, ownerType: 'catalog_option', menuItemId: null, optionId },
+  ];
+
+  it('H3: copies a library add-on recipe onto the brand add-on', () => {
+    const x = item('x', { modifierGroupIds: ['g'], variants: [] });
+    const src = withGroup('a', x, {
+      id: 'g',
+      opts: [['g-shot', 'Extra shot']],
+    });
     const d = decideShare(
       world([src]),
       { businessId: 'a', itemIds: ['x'] },
       make,
     );
-    const brandShot = d.copies[0].idMap['g-shot'];
-    const out = withRecipes(
-      d.links,
-      () => [
-        {
-          id: 'rl',
-          ownerType: 'catalog_option',
-          menuItemId: null,
-          optionId: 'g-shot',
-        },
-      ],
-      (b) => b,
-    );
+    const out = withRecipes(d.links, libraryRecipe('rl', 'g-shot'), (b) => b);
     expect(out.blockers).toEqual([]);
     expect(out.links[0].libraryRecipes).toEqual([
-      { recipeId: 'rl', toOptionId: brandShot },
+      { recipeId: 'rl', toOptionId: d.copies[0].idMap['g-shot'] },
     ]);
+  });
 
-    // The brand group lacks the add-on: its stock recipe would be lost.
+  it('H3: refuses a library add-on with stock the brand item’s group lacks', () => {
+    const s = item('s', {
+      modifierGroupIds: ['lg'],
+      variants: [],
+      sku: 'MFFK01',
+    });
+    const sib = withGroup('b', s, {
+      id: 'lg',
+      opts: [['lg-shot', 'Extra shot']],
+    });
+    const y = item('y', {
+      modifierGroupIds: ['bg'],
+      variants: [],
+      sku: 'MFFK01',
+    });
+    const w = world([sib], [y]);
     const brandG = extras('bg', [['bg-other', 'Oat milk']]);
-    const sib = outlet(
-      'b',
-      [item('s', { modifierGroupIds: ['lg'], variants: [], sku: 'MFFK01' })],
-      {
-        menu: {
-          ...menu([
-            item('s', {
-              modifierGroupIds: ['lg'],
-              variants: [],
-              sku: 'MFFK01',
-            }),
-          ]),
-          modifierGroups: [extras('lg', [['lg-shot', 'Extra shot']])],
-        },
-      },
-    );
-    const w = world(
-      [sib],
-      [item('y', { modifierGroupIds: ['bg'], variants: [], sku: 'MFFK01' })],
-    );
     const m = decideMatch(
       { ...w, brand: { ...w.brand, modifierGroups: [brandG] } },
       {},
     );
-    const r = withRecipes(
-      m.links,
-      () => [
-        {
-          id: 'rs',
-          ownerType: 'catalog_option',
-          menuItemId: null,
-          optionId: 'lg-shot',
-        },
-      ],
-      (b) => b,
-    );
+    const r = withRecipes(m.links, libraryRecipe('rs', 'lg-shot'), (b) => b);
     expect(r.blockers.map((b) => b.code)).toEqual(['option_recipe_unmapped']);
   });
 

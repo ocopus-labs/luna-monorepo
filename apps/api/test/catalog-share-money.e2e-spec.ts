@@ -69,7 +69,11 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
   const brandF = randomUUID();
   const storeA = randomUUID();
   const storeB = randomUUID();
-  const code = (c: string) => `${c}-${run}`.toUpperCase();
+  const codes = {
+    km: `KM-${run}`.toUpperCase(),
+    kl: `KL-${run}`.toUpperCase(),
+    thread: `THREAD-${run}`.toUpperCase(),
+  };
   const barcodeM = `29${String(Date.now()).slice(-10)}7`;
   const stock = {
     am: randomUUID(),
@@ -81,7 +85,8 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
   const caller = { franchiseId: brandF, userId: owner };
   let x: MenuItem;
   let sItem: MenuItem;
-  let y: MenuItem;
+  /** The brand item's ids after the share (its sizes, add-ons). */
+  let yIds = { item: '', m: '', l: '', gift: '', pocket: '' };
   let openOrder = '';
   let preShareBill = '';
   let reviewDropped: string[] = [];
@@ -123,7 +128,17 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
       },
     });
 
-  const stockItem = (id: string, businessId: string, sku: string, qty = 10) =>
+  const stockItem = ({
+    id,
+    businessId,
+    sku,
+    qty = 10,
+  }: {
+    id: string;
+    businessId: string;
+    sku: string;
+    qty?: number;
+  }) =>
     prisma.inventoryItem.create({
       data: {
         id,
@@ -143,10 +158,13 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
         avgCostBase: 400,
       },
     });
-  const recipe = async (
-    businessId: string,
-    link: { menuItemId: string | null; optionId: string; stockId: string },
-  ) => {
+  const recipe = async (link: {
+    businessId: string;
+    menuItemId: string | null;
+    optionId: string;
+    stockId: string;
+  }) => {
+    const { businessId } = link;
     const r = await prisma.recipe.create({
       data: {
         businessId,
@@ -167,18 +185,33 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
       },
     });
   };
-  const onHand = async (id: string) =>
-    Number(
-      (await prisma.inventoryItem.findUniqueOrThrow({ where: { id } }))
-        .stockBase,
-    );
+  /** Every test stock item's on-hand, by its key in `stock`. */
+  const levels = async () => {
+    const rows = await prisma.inventoryItem.findMany({
+      where: { id: { in: Object.values(stock) } },
+      select: { id: true, stockBase: true },
+    });
+    const of = (id: string) =>
+      Number(rows.find((r) => r.id === id)?.stockBase ?? NaN);
+    return {
+      am: of(stock.am),
+      al: of(stock.al),
+      bm: of(stock.bm),
+      bl: of(stock.bl),
+      thread: of(stock.thread),
+    };
+  };
 
   /** One own item (with its library groups) through the CAT-3 writer. */
-  const seed = async (
-    businessId: string,
-    item: Partial<MenuItem>,
-    groups: MenuData['modifierGroups'] = [],
-  ): Promise<MenuItem> => {
+  const seed = async ({
+    businessId,
+    item,
+    groups = [],
+  }: {
+    businessId: string;
+    item: Partial<MenuItem>;
+    groups?: MenuData['modifierGroups'];
+  }): Promise<MenuItem> => {
     const now = new Date().toISOString();
     const id = randomUUID();
     const out = await repo.write(businessId, (draft: MenuData) => {
@@ -212,7 +245,15 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
   };
 
   /** A counter sale through the real OrderService (server reprice, GST, stock). */
-  const sell = async (businessId: string, lines: Line[], total: number) => {
+  const sell = async ({
+    businessId,
+    lines,
+    total,
+  }: {
+    businessId: string;
+    lines: Line[];
+    total: number;
+  }) => {
     const res = (await s.orders.createOrder(
       businessId,
       owner,
@@ -306,119 +347,158 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
       );
     }
 
-    const sizes = {
-      variantAxes: [{ key: 'size', label: 'Size' }],
+    await seedStores();
+    await seedBeforeShare();
+    const preview = await share.previewShare(caller, {
+      businessId: storeA,
+      itemIds: [x.id],
+    });
+    reviewDropped = preview.links.flatMap((l) => l.optionsDropped);
+    expect(preview.summary.openOrders).toBe(1);
+    const out = await share.share(caller, {
+      businessId: storeA,
+      itemIds: [x.id],
+      planHash: preview.planHash,
+    });
+    const brandRead = await brand.get(brandF, owner);
+    const y = brandRead.menu.items.find(
+      (i) => i.id === out.items[0].brandItemId,
+    ) as MenuItem;
+    yIds = {
+      item: y.id,
+      m: (y.variants ?? []).find((v) => v.values.size === 'M')!.id,
+      l: (y.variants ?? []).find((v) => v.values.size === 'L')!.id,
+      gift: (y.modifiers?.addOns ?? []).find((o) => o.name === 'Gift wrap')!.id,
+      pocket: brandRead.menu.modifierGroups
+        .find((g) => g.name === 'Extras')!
+        .options.find((o) => o.name === 'Extra pocket')!.id,
     };
-    const pocket = randomUUID();
-    const nowIso = new Date().toISOString();
-    x = await seed(
-      storeA,
-      {
-        ...sizes,
-        variants: [
-          {
-            id: randomUUID(),
-            values: { size: 'M' },
-            sku: code('KM'),
-            barcode: barcodeM,
-            barcodeFormat: 'ean13',
-            sortOrder: 0,
-          },
-          {
-            id: randomUUID(),
-            values: { size: 'L' },
-            sku: code('KL'),
-            price: 1100,
-            sortOrder: 1,
-          },
-        ],
-        modifiers: {
-          addOns: [
-            { id: randomUUID(), name: 'Gift wrap', price: 50, sortOrder: 0 },
-          ],
-        },
+  });
+
+  const SIZES = { variantAxes: [{ key: 'size', label: 'Size' }] };
+  const sized = (m: { price?: number }, l: { price?: number }) => [
+    {
+      id: randomUUID(),
+      values: { size: 'M' },
+      sku: codes.km,
+      barcode: barcodeM,
+      barcodeFormat: 'ean13',
+      sortOrder: 0,
+      ...m,
+    },
+    {
+      id: randomUUID(),
+      values: { size: 'L' },
+      sku: codes.kl,
+      sortOrder: 1,
+      ...l,
+    },
+  ];
+  const addOn = (name: string, price: number, sortOrder = 0) => ({
+    id: randomUUID(),
+    name,
+    price,
+    sortOrder,
+  });
+
+  /** A: X with sizes, a gift wrap and the "Extras" library group; B: S. */
+  async function seedStores() {
+    const now = new Date().toISOString();
+    const pocket = addOn('Extra pocket', 30);
+    x = await seed({
+      businessId: storeA,
+      item: {
+        ...SIZES,
+        variants: sized({}, { price: 1100 }),
+        modifiers: { addOns: [addOn('Gift wrap', 50)] },
         modifierGroupIds: [`g-${run}`],
       },
-      [
+      groups: [
         {
           id: `g-${run}`,
           name: 'Extras',
           required: false,
           multiSelect: true,
-          options: [
-            { id: pocket, name: 'Extra pocket', price: 30, sortOrder: 0 },
-          ],
+          options: [pocket],
           sortOrder: 1,
-          createdAt: nowIso,
-          updatedAt: nowIso,
+          createdAt: now,
+          updatedAt: now,
         },
       ],
-    );
-    sItem = await seed(storeB, {
-      ...sizes,
-      price: 950,
-      variants: [
-        {
-          id: randomUUID(),
-          values: { size: 'M' },
-          sku: code('KM'),
-          barcode: barcodeM,
-          barcodeFormat: 'ean13',
-          sortOrder: 0,
+    });
+    sItem = await seed({
+      businessId: storeB,
+      item: {
+        ...SIZES,
+        price: 950,
+        variants: sized({}, { price: 1080 }),
+        modifiers: {
+          addOns: [addOn('Gift wrap', 30), addOn('Name tag', 10, 1)],
         },
-        {
-          id: randomUUID(),
-          values: { size: 'L' },
-          sku: code('KL'),
-          price: 1080,
-          sortOrder: 1,
-        },
-      ],
-      modifiers: {
-        addOns: [
-          { id: randomUUID(), name: 'Gift wrap', price: 30, sortOrder: 0 },
-          { id: randomUUID(), name: 'Name tag', price: 10, sortOrder: 1 },
-        ],
       },
     });
-    await stockItem(stock.am, storeA, code('KM'));
-    await stockItem(stock.al, storeA, code('KL'));
-    await stockItem(stock.bm, storeB, code('KM'));
-    await stockItem(stock.bl, storeB, code('KL'));
-    await stockItem(stock.thread, storeA, code('THREAD'), 100);
+    await seedStock(pocket.id);
+  }
+
+  /** Stock items, size stock recipes at both stores, the pocket's thread at A. */
+  async function seedStock(pocketId: string) {
     const [xm, xl] = x.variants ?? [];
     const [sm, sl] = sItem.variants ?? [];
-    await recipe(storeA, {
-      menuItemId: x.id,
-      optionId: xm.id,
-      stockId: stock.am,
-    });
-    await recipe(storeA, {
-      menuItemId: x.id,
-      optionId: xl.id,
-      stockId: stock.al,
-    });
-    await recipe(storeB, {
-      menuItemId: sItem.id,
-      optionId: sm.id,
-      stockId: stock.bm,
-    });
-    await recipe(storeB, {
-      menuItemId: sItem.id,
-      optionId: sl.id,
-      stockId: stock.bl,
-    });
-    await recipe(storeA, {
-      menuItemId: null,
-      optionId: pocket,
-      stockId: stock.thread,
-    });
+    const rows = [
+      {
+        id: stock.am,
+        businessId: storeA,
+        sku: codes.km,
+        item: x.id,
+        opt: xm.id,
+      },
+      {
+        id: stock.al,
+        businessId: storeA,
+        sku: codes.kl,
+        item: x.id,
+        opt: xl.id,
+      },
+      {
+        id: stock.bm,
+        businessId: storeB,
+        sku: codes.km,
+        item: sItem.id,
+        opt: sm.id,
+      },
+      {
+        id: stock.bl,
+        businessId: storeB,
+        sku: codes.kl,
+        item: sItem.id,
+        opt: sl.id,
+      },
+      {
+        id: stock.thread,
+        businessId: storeA,
+        sku: codes.thread,
+        item: null,
+        opt: pocketId,
+      },
+    ];
+    for (const r of rows) {
+      await stockItem({ id: r.id, businessId: r.businessId, sku: r.sku });
+      await recipe({
+        businessId: r.businessId,
+        menuItemId: r.item,
+        optionId: r.opt,
+        stockId: r.id,
+      });
+    }
+  }
 
-    // Before the share: a bill at B (S, M) and an open order at A (X, M).
+  /** Before the share: a bill at B (S, M) and an open order at A (X, M). */
+  async function seedBeforeShare() {
+    const [sm] = sItem.variants ?? [];
     preShareBill = (
-      await sell(
-        storeB,
-        [
+      await sell({
+        businessId: storeB,
+        lines: [
           {
             menuItemId: sItem.id,
             variantId: sm.id,
@@ -427,8 +507,8 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
             basePrice: 950,
           },
         ],
-        950,
-      )
+        total: 950,
+      })
     ).id;
     openOrder = randomUUID();
     await prisma.order.create({
@@ -444,7 +524,7 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
           {
             id: randomUUID(),
             menuItemId: x.id,
-            variantId: xm.id,
+            variantId: (x.variants ?? [])[0].id,
             name: 'Cotton kurta',
             quantity: 1,
             unitPrice: 1000,
@@ -457,23 +537,7 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
         currency: 'INR',
       },
     });
-
-    const preview = await share.previewShare(caller, {
-      businessId: storeA,
-      itemIds: [x.id],
-    });
-    reviewDropped = preview.links.flatMap((l) => l.optionsDropped);
-    expect(preview.summary.openOrders).toBe(1);
-    const out = await share.share(caller, {
-      businessId: storeA,
-      itemIds: [x.id],
-      planHash: preview.planHash,
-    });
-    const brandRead = await brand.get(brandF, owner);
-    y = brandRead.menu.items.find(
-      (i) => i.id === out.items[0].brandItemId,
-    ) as MenuItem;
-  });
+  }
 
   afterAll(async () => {
     if (!prisma) return;
@@ -485,76 +549,49 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
     await prisma.$disconnect();
   });
 
-  const yVariant = (size: string) =>
-    (y.variants ?? []).find((v) => v.values.size === size)!.id;
-  const yAddOn = (name: string) =>
-    (y.modifiers?.addOns ?? []).find((o) => o.name === name)!;
+  const line = (variantId: string, basePrice: number, addOns?: Line[]) => ({
+    menuItemId: yIds.item,
+    variantId,
+    name: 'Cotton kurta',
+    quantity: 1,
+    basePrice,
+    ...(addOns && { modifiers: { addOns } }),
+  });
 
   it('9 + C1/C2: the sibling’s till sells the brand item at its own prices, GST inside, and deducts its own stock', async () => {
-    const bm = await onHand(stock.bm);
-    const bl = await onHand(stock.bl);
-    const gift = yAddOn('Gift wrap');
-    const sale = await sell(
-      storeB,
-      [
-        {
-          menuItemId: y.id,
-          variantId: yVariant('M'),
-          name: 'Cotton kurta',
-          quantity: 1,
-          basePrice: 950,
-          modifiers: { addOns: [{ id: gift.id, name: gift.name, price: 30 }] },
-        },
-        {
-          menuItemId: y.id,
-          variantId: yVariant('L'),
-          name: 'Cotton kurta',
-          quantity: 1,
-          basePrice: 1080,
-        },
-      ],
-      950 + 30 + 1080,
-    );
-    const items = sale.items as Array<{
-      totalPrice: number;
-      variantId: string;
-    }>;
+    const before = await levels();
+    const gift = { id: yIds.gift, name: 'Gift wrap', price: 30 };
+    const sale = await sell({
+      businessId: storeB,
+      lines: [line(yIds.m, 950, [gift]), line(yIds.l, 1080)],
+      total: 950 + 30 + 1080,
+    });
+    const items = sale.items as Array<{ totalPrice: number }>;
     expect(items.map((l) => l.totalPrice)).toEqual([980, 1080]);
     const pricing = sale.pricing as any;
     expect(pricing).toMatchObject({ total: 2060, taxInclusive: true });
     // 5% GST inside each line's own price (back-calculated, to the paisa).
-    const taxed = pricing.taxBreakdown.items.map((t: any) => [
+    const taxed = pricing.taxBreakdown.items.map((t: any, i: number) => [
       t.taxRate,
-      Math.abs(
-        t.taxableValue * 1.05 -
-          [980, 1080][pricing.taxBreakdown.items.indexOf(t)],
-      ) < 0.02,
+      Math.abs(t.taxableValue * 1.05 - [980, 1080][i]) < 0.02,
     ]);
     expect(taxed).toEqual([
       [5, true],
       [5, true],
     ]);
-    expect(await onHand(stock.bm)).toBe(bm - 1);
-    expect(await onHand(stock.bl)).toBe(bl - 1);
+    const after = await levels();
+    expect([after.bm, after.bl]).toEqual([before.bm - 1, before.bl - 1]);
   });
 
   it('9: the source’s till sells it at the source’s prices and deducts the source’s stock', async () => {
-    const al = await onHand(stock.al);
-    const sale = await sell(
-      storeA,
-      [
-        {
-          menuItemId: y.id,
-          variantId: yVariant('L'),
-          name: 'Cotton kurta',
-          quantity: 1,
-          basePrice: 1100,
-        },
-      ],
-      1100,
-    );
+    const before = await levels();
+    const sale = await sell({
+      businessId: storeA,
+      lines: [line(yIds.l, 1100)],
+      total: 1100,
+    });
     expect((sale.pricing as any).total).toBe(1100);
-    expect(await onHand(stock.al)).toBe(al - 1);
+    expect((await levels()).al).toBe(before.al - 1);
   });
 
   it('2: the option the brand item lacks was in the review', () => {
@@ -562,31 +599,18 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
   });
 
   it('7 (H3): the source’s library add-on still deducts its stock on the brand item', async () => {
-    const thread = await onHand(stock.thread);
-    const pocket = (await brand.get(brandF, owner)).menu.modifierGroups
-      .find((g) => g.name === 'Extras')!
-      .options.find((o) => o.name === 'Extra pocket')!;
-    await sell(
-      storeA,
-      [
-        {
-          menuItemId: y.id,
-          variantId: yVariant('M'),
-          name: 'Cotton kurta',
-          quantity: 1,
-          basePrice: 1000,
-          modifiers: {
-            addOns: [{ id: pocket.id, name: pocket.name, price: 30 }],
-          },
-        },
-      ],
-      1030,
-    );
-    expect(await onHand(stock.thread)).toBe(thread - 1);
+    const before = await levels();
+    const pocket = { id: yIds.pocket, name: 'Extra pocket', price: 30 };
+    await sell({
+      businessId: storeA,
+      lines: [line(yIds.m, 1000, [pocket])],
+      total: 1030,
+    });
+    expect((await levels()).thread).toBe(before.thread - 1);
   });
 
   it('5 (H2): an open order citing the old item, sent to the kitchen after the share, still deducts', async () => {
-    const am = await onHand(stock.am);
+    const before = await levels();
     await prisma.order.update({
       where: { id: openOrder },
       data: { status: 'preparing' },
@@ -598,7 +622,7 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
         name: 'Owner',
       }),
     );
-    expect(await onHand(stock.am)).toBe(am - 1);
+    expect((await levels()).am).toBe(before.am - 1);
   });
 
   it('10 (M1): the variant’s barcode finds the sibling’s bill from before the share', async () => {
@@ -611,43 +635,45 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
   });
 
   it('4 (H1): a match onto a brand item the sibling had overridden keeps its own price and shows it again', async () => {
-    const cat = (await brand.get(brandF, owner)).menu.categories[0].id;
+    const brandRead = await brand.get(brandF, owner);
     const z = await brand.createItem(
       brandF,
       {
         name: 'Stole',
         price: 500,
-        categoryId: cat,
+        categoryId: brandRead.menu.categories[0].id,
         styleCode: `ST${run}`,
         taxCode: '6214',
       },
       owner,
     );
-    const brandCatalogId = (await brand.get(brandF, owner)).catalog.id;
     await prisma.$transaction((tx) =>
       repo.writeOverrideInTx(tx, storeB, {
-        catalogId: brandCatalogId,
+        catalogId: brandRead.catalog.id,
         targetKind: 'item',
         targetId: z.id,
         price: '700',
         hidden: true,
       }),
     );
-    await seed(storeB, {
-      name: 'House stole',
-      price: 450,
-      styleCode: `st${run}`,
-      taxCode: '6214',
-      variants: [],
+    await seed({
+      businessId: storeB,
+      item: {
+        name: 'House stole',
+        price: 450,
+        styleCode: `st${run}`,
+        taxCode: '6214',
+        variants: [],
+      },
     });
     const preview = await share.previewMatch(caller, {});
     expect(preview.links.map((l) => l.brandItemId)).toEqual([z.id]);
     await share.match(caller, { planHash: preview.planHash });
-    const sale = await sell(
-      storeB,
-      [{ menuItemId: z.id, name: 'Stole', quantity: 1, basePrice: 450 }],
-      450,
-    );
+    const sale = await sell({
+      businessId: storeB,
+      lines: [{ menuItemId: z.id, name: 'Stole', quantity: 1, basePrice: 450 }],
+      total: 450,
+    });
     expect((sale.pricing as any).total).toBe(450);
     const menuB = await s.menu.getMenu(storeB);
     expect(menuB.items.some((i) => i.id === z.id)).toBe(true);

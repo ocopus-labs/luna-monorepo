@@ -30,31 +30,28 @@ export function priceText(l: ShareLink, currency: string): string {
 
 /** The other facts of a link worth knowing before it is written. */
 export function linkNotes(l: ShareLink, currency: string): string[] {
-  const out: string[] = [];
   const list = (xs: readonly string[]) => xs.join(', ');
-  if (l.taxChanges) out.push(m.catalog_share_tax_changes());
-  if (l.mrpChanges) out.push(m.catalog_share_mrp_changes());
-  if (l.optionsKept > 0) {
-    out.push(m.catalog_share_options_kept({ count: String(l.optionsKept) }));
-  }
-  if (l.optionsDropped.length) {
-    out.push(m.catalog_share_options_dropped({ names: list(l.optionsDropped) }));
-  }
-  if (l.variantsAdded > 0)
-    out.push(m.catalog_share_sizes_added({ count: String(l.variantsAdded) }));
-  if (l.droppedVariants.length) {
-    out.push(
-      m.catalog_share_sizes_dropped({
-        sizes: list(l.droppedVariants.map((v) => `${v.label} (${formatMoney(v.price, currency)})`)),
-      }),
-    );
-  }
-  if (l.groupsDropped.length)
-    out.push(m.catalog_share_groups_dropped({ groups: list(l.groupsDropped) }));
-  if (l.groupsAdded.length) out.push(m.catalog_share_groups_added({ groups: list(l.groupsAdded) }));
-  if (l.groupsLeft.length) out.push(m.catalog_share_groups_left({ groups: list(l.groupsLeft) }));
-  if (l.openOrders > 0) out.push(m.catalog_share_open_orders({ count: String(l.openOrders) }));
-  return out;
+  const sizes = l.droppedVariants.map((v) => `${v.label} (${formatMoney(v.price, currency)})`);
+  // [applies, words]: each fact said only when it holds.
+  const notes: Array<[boolean, () => string]> = [
+    [l.taxChanges, () => m.catalog_share_tax_changes()],
+    [l.mrpChanges, () => m.catalog_share_mrp_changes()],
+    [l.optionsKept > 0, () => m.catalog_share_options_kept({ count: String(l.optionsKept) })],
+    [
+      l.optionsDropped.length > 0,
+      () => m.catalog_share_options_dropped({ names: list(l.optionsDropped) }),
+    ],
+    [l.variantsAdded > 0, () => m.catalog_share_sizes_added({ count: String(l.variantsAdded) })],
+    [sizes.length > 0, () => m.catalog_share_sizes_dropped({ sizes: list(sizes) })],
+    [
+      l.groupsDropped.length > 0,
+      () => m.catalog_share_groups_dropped({ groups: list(l.groupsDropped) }),
+    ],
+    [l.groupsAdded.length > 0, () => m.catalog_share_groups_added({ groups: list(l.groupsAdded) })],
+    [l.groupsLeft.length > 0, () => m.catalog_share_groups_left({ groups: list(l.groupsLeft) })],
+    [l.openOrders > 0, () => m.catalog_share_open_orders({ count: String(l.openOrders) })],
+  ];
+  return notes.filter(([on]) => on).map(([, words]) => words());
 }
 
 /** The whole plan's counts in one line (the list stops at 500 links). */

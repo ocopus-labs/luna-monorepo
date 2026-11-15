@@ -173,28 +173,24 @@ export class OrderConsumptionService {
     businessId: string,
     lines: readonly ConsumableLine[],
     menuItems: Map<string, ConsumptionMenuItem>,
-  ): Promise<Map<ConsumableLine, ConsumptionTarget>> {
+  ): Promise<(l: ConsumableLine) => ConsumptionTarget> {
     const aliases = await aliasesForMissing(
       tx,
       businessId,
       lines.map((l) => l.menuItemId ?? ''),
       menuItems,
     );
-    const out = new Map<ConsumableLine, ConsumptionTarget>();
-    if (!aliases.size) return out;
-    const brandIds = [...new Set([...aliases.values()].map((a) => a.itemId))];
-    const more = await OrderConsumptionService.menuItemsFor(
-      tx,
-      businessId,
-      brandIds,
-    );
-    for (const [id, mi] of more) if (!menuItems.has(id)) menuItems.set(id, mi);
-    for (const l of lines) {
-      if (l.menuItemId && aliases.has(l.menuItemId)) {
-        out.set(l, consumptionTargetOf(l, aliases));
-      }
+    if (aliases.size) {
+      const brandIds = [...new Set([...aliases.values()].map((a) => a.itemId))];
+      const more = await OrderConsumptionService.menuItemsFor(
+        tx,
+        businessId,
+        brandIds,
+      );
+      for (const [id, mi] of more)
+        if (!menuItems.has(id)) menuItems.set(id, mi);
     }
-    return out;
+    return (l) => consumptionTargetOf(l, aliases);
   }
 
   /**
@@ -262,11 +258,13 @@ export class OrderConsumptionService {
           toPin.map((l) => l.menuItemId),
           knownMenuItems,
         );
-        // ML-5 / CAT-8b: a line citing an item shared with all locations
-        // (or adopted) since it was taken consumes as the brand item.
-        const targets = await this.targetsFor(tx, businessId, toPin, menuItems);
-        const targetOf = (l: ConsumableLine) =>
-          targets.get(l) ?? consumptionTargetOf(l, new Map());
+        // ML-5: a line citing an item shared since consumes as the brand item.
+        const targetOf = await this.targetsFor(
+          tx,
+          businessId,
+          toPin,
+          menuItems,
+        );
         // Combo components are recipe owners too.
         const ids = new Set<string>();
         const collect = (id: string, depth: number) => {
@@ -319,14 +317,7 @@ export class OrderConsumptionService {
         const now = new Date();
         for (const l of toPin) {
           l.stock = snapshotOf(
-            consumptionPerUnit(
-              {
-                menuItemId: targetOf(l).menuItemId,
-                optionIds: targetOf(l).optionIds,
-              },
-              menuItems,
-              book,
-            ),
+            consumptionPerUnit(targetOf(l), menuItems, book),
             now,
           );
           snapshotted++;

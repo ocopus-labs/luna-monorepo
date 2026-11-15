@@ -131,48 +131,91 @@ export async function loadShareWorld(
         SELECT business_id AS "businessId", alias_id AS "aliasId"
           FROM catalog_item_aliases WHERE business_id = ANY(${ids}::text[])`
     : [];
-  const overrides = await overridesByOutlet(db, ids, brand?.id ?? null);
-  const open = await openOrdersByOutlet(db, ids);
+  const extras = {
+    aliasRows,
+    overrides: await overridesByOutlet(db, ids, brand?.id ?? null),
+    open: await openOrdersByOutlet(db, ids),
+  };
   const read: ShareOutlet[] = [];
   for (const o of outlets) {
-    const skip = skipReasonOf(o, currency);
-    const menu =
-      skip === 'other_currency'
-        ? EMPTY
-        : menuDataOf(
-            assembleMenu(await loadWritableCatalogRows(db, o.businessId, HEAD)),
-          );
-    read.push({
-      businessId: o.businessId,
-      name: o.name,
-      skip,
-      menu,
-      aliased: new Set(
-        aliasRows
-          .filter((a) => a.businessId === o.businessId)
-          .map((a) => a.aliasId),
-      ),
-      overrides: overrides.get(o.businessId) ?? new Map(),
-      openOrders: open.get(o.businessId) ?? new Map(),
-    });
+    read.push(await outletRead(db, { outlet: o, currency, extras }));
   }
   return {
     brandCatalogId: brand?.id ?? null,
     currency,
-    policy: brand
-      ? {
-          pricePolicy: brand.pricePolicy,
-          priceBandPct: brand.priceBandPct,
-          lockedFields: brand.lockedFields,
-        }
-      : {
-          pricePolicy: 'free',
-          priceBandPct: null,
-          lockedFields: [...DEFAULT_LOCKED_FIELDS],
-        },
+    policy: policyOf(brand),
     brand: brandMenu,
     outlets: read,
   };
+}
+
+/** The brand's override policy (a brand without a catalog yet: the default). */
+function policyOf(brand: BrandCatalogInfo | null): ShareWorld['policy'] {
+  if (!brand) {
+    return {
+      pricePolicy: 'free',
+      priceBandPct: null,
+      lockedFields: [...DEFAULT_LOCKED_FIELDS],
+    };
+  }
+  return {
+    pricePolicy: brand.pricePolicy,
+    priceBandPct: brand.priceBandPct,
+    lockedFields: brand.lockedFields,
+  };
+}
+
+/** One outlet as the planner reads it (its own catalog: its write scope). */
+async function outletRead(
+  db: Db,
+  r: {
+    outlet: HqOutlet;
+    currency: string;
+    extras: {
+      aliasRows: ReadonlyArray<{ businessId: string; aliasId: string }>;
+      overrides: Map<string, Map<string, ExistingOverride>>;
+      open: Map<string, Map<string, number>>;
+    };
+  },
+): Promise<ShareOutlet> {
+  const b = r.outlet.businessId;
+  const skip = skipReasonOf(r.outlet, r.currency);
+  const menu =
+    skip === 'other_currency'
+      ? EMPTY
+      : menuDataOf(assembleMenu(await loadWritableCatalogRows(db, b, HEAD)));
+  return {
+    businessId: b,
+    name: r.outlet.name,
+    skip,
+    menu,
+    aliased: new Set(
+      r.extras.aliasRows
+        .filter((a) => a.businessId === b)
+        .map((a) => a.aliasId),
+    ),
+    overrides: r.extras.overrides.get(b) ?? new Map(),
+    openOrders: r.extras.open.get(b) ?? new Map(),
+  };
+}
+
+/** Per outlet: the item ids and library option ids whose recipes a plan needs. */
+function wantedRecipes(links: readonly PlannedLink[]) {
+  const want = new Map<string, { items: Set<string>; options: Set<string> }>();
+  for (const l of links) {
+    const w = want.get(l.businessId) ?? {
+      items: new Set(),
+      options: new Set(),
+    };
+    w.items.add(l.local.id).add(l.target.id);
+    const ids = l.localGroups.flatMap((g) => g.options.map((o) => o.id));
+    for (const id of ids) {
+      w.options.add(id);
+      if (l.optionMap[id]) w.options.add(l.optionMap[id]);
+    }
+    want.set(l.businessId, w);
+  }
+  return want;
 }
 
 /**
@@ -185,21 +228,7 @@ export async function loadLinkRecipes(
   db: Db,
   links: readonly PlannedLink[],
 ): Promise<Map<string, RecipeRef[]>> {
-  const want = new Map<string, { items: Set<string>; options: Set<string> }>();
-  for (const l of links) {
-    const w = want.get(l.businessId) ?? {
-      items: new Set(),
-      options: new Set(),
-    };
-    w.items.add(l.local.id).add(l.target.id);
-    for (const g of l.localGroups) {
-      for (const o of g.options) {
-        w.options.add(o.id);
-        if (l.optionMap[o.id]) w.options.add(l.optionMap[o.id]);
-      }
-    }
-    want.set(l.businessId, w);
-  }
+  const want = wantedRecipes(links);
   const out = new Map<string, RecipeRef[]>();
   for (const [businessId, w] of want) {
     out.set(
