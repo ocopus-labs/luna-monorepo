@@ -237,7 +237,7 @@ describe('ML-5 BrandShareService isolation', () => {
     await expect(
       t.svc.share(
         { franchiseId: 'f1', userId: 'area-mgr' },
-        { businessId: 'a', itemIds: ['x'] },
+        { businessId: 'a', itemIds: ['x'], planHash: 'f'.repeat(64) },
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
     await expect(
@@ -260,7 +260,11 @@ describe('ML-5 BrandShareService isolation', () => {
     await expect(
       t.svc.share(
         { franchiseId: 'f1', userId: 'u1' },
-        { businessId: 'other-owners-outlet', itemIds: ['x'] },
+        {
+          businessId: 'other-owners-outlet',
+          itemIds: ['x'],
+          planHash: 'f'.repeat(64),
+        },
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
     await expect(

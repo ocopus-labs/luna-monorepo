@@ -221,6 +221,19 @@ d('ML-5 share with all locations on pos_test', () => {
     }),
   });
 
+  const NOHASH = '0'.repeat(64);
+  const caller = () => ({ franchiseId: brandF, userId: owner });
+  /** What the web does: preview, then apply with the preview's `planHash`. */
+  const shareNow = async (req: { businessId: string; itemIds: string[] }) =>
+    share.share(caller(), {
+      ...req,
+      planHash: (await share.previewShare(caller(), req)).planHash,
+    });
+  const matchNow = async () =>
+    share.match(caller(), {
+      planHash: (await share.previewMatch(caller(), {})).planHash,
+    });
+
   let x: MenuItem;
   let s: MenuItem;
   let fx: MenuItem;
@@ -406,7 +419,10 @@ d('ML-5 share with all locations on pos_test', () => {
     expect(
       (
         await statusOf(
-          share.share({ franchiseId: brandF, userId: viewer }, req),
+          share.share(
+            { franchiseId: brandF, userId: viewer },
+            { ...req, planHash: NOHASH },
+          ),
         )
       ).status,
     ).toBe(403);
@@ -416,15 +432,21 @@ d('ML-5 share with all locations on pos_test', () => {
         await statusOf(
           share.share(
             { franchiseId: brandF, userId: owner },
-            { businessId: gStore, itemIds: [x.id] },
+            { businessId: gStore, itemIds: [x.id], planHash: NOHASH },
           ),
         )
       ).status,
     ).toBe(404);
     // Our outlet named under someone else's brand: no access there.
     expect(
-      (await statusOf(share.share({ franchiseId: brandG, userId: owner }, req)))
-        .status,
+      (
+        await statusOf(
+          share.share(
+            { franchiseId: brandG, userId: owner },
+            { ...req, planHash: NOHASH },
+          ),
+        )
+      ).status,
     ).toBe(403);
     expect(
       (
@@ -481,10 +503,7 @@ d('ML-5 share with all locations on pos_test', () => {
   it('shares: the brand item carries codes, HSN, GST and translations', async () => {
     fBefore = await ownItems(franchisee);
     gBefore = await ownItems(gStore);
-    const out = await share.share(
-      { franchiseId: brandF, userId: owner },
-      { businessId: storeA, itemIds: [x.id] },
-    );
+    const out = await shareNow({ businessId: storeA, itemIds: [x.id] });
     expect(out.ok).toBe(true);
     y = out.items[0].brandItemId;
 
@@ -579,12 +598,7 @@ d('ML-5 share with all locations on pos_test', () => {
 
   it('refuses the same share again (already_shared) without writing', async () => {
     const before = await snapshot();
-    const r = await statusOf(
-      share.share(
-        { franchiseId: brandF, userId: owner },
-        { businessId: storeA, itemIds: [x.id] },
-      ),
-    );
+    const r = await statusOf(shareNow({ businessId: storeA, itemIds: [x.id] }));
     expect(r).toMatchObject({ status: 409, code: 'CATALOG_SHARE_REFUSED' });
     expect(r.details?.blockers?.[0].code).toBe('already_shared');
     expect(await snapshot()).toEqual(before);
@@ -614,7 +628,7 @@ d('ML-5 share with all locations on pos_test', () => {
         l.matchedBy,
       ]),
     ).toEqual([[storeB, local.id, y2.id, 'style']]);
-    const done = await share.match({ franchiseId: brandF, userId: owner }, {});
+    const done = await matchNow();
     expect(done).toMatchObject({ ok: true, remaining: 0, totalLinks: 1 });
     expect(
       (await ownItems(storeB)).find((i) => i.id === local.id)?.archived,

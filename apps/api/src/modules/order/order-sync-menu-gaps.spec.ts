@@ -84,6 +84,8 @@ const EMPTY = {
 function setup() {
   const now = Date.now();
   const prisma = {
+    // ML-5: a line missing from today's menu looks up its alias (none here).
+    $queryRaw: jest.fn().mockResolvedValue([]),
     menuRevision: {
       findUnique: jest.fn().mockResolvedValue({
         revision: 1,
