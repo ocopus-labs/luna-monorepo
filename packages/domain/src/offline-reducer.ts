@@ -1047,7 +1047,7 @@ function pickPricing(v: unknown): PricedOrder | null {
  * row: an allow-list of the fields above, so no customer or PII field
  * (`ORDER_PII_FIELDS`, the audit trail, payments) is ever copied.
  */
-/** One server line as a local line: the fields the screens read, typed (CQ-20 split out). */
+/** One server line as a local line: the fields the screens read, typed. */
 function localItemFromServer(i: Record<string, unknown>): LocalOrderItem {
   return {
     id: String(i.id ?? '').toLowerCase(),
@@ -1061,11 +1061,25 @@ function localItemFromServer(i: Record<string, unknown>): LocalOrderItem {
     status: str(i.status) ?? 'pending',
     ...(i.readyToServe === true && { readyToServe: true }),
     ...lineFoodMark(i),
+    ...lineTaxFromServer(i),
+    ...kotStampFrom(i),
+    ...lineSaleFromServer(i),
+  };
+}
+
+/** The line's tax and category as the server stamped them. */
+function lineTaxFromServer(i: Record<string, unknown>): Partial<LocalOrderItem> {
+  return {
     ...(typeof i.taxRate === 'number' && { taxRate: i.taxRate }),
     ...(str(i.taxCode) && { taxCode: str(i.taxCode) }),
     ...(typeof i.taxInclusive === 'boolean' && { taxInclusive: i.taxInclusive }),
     ...(str(i.categoryId) && { categoryId: str(i.categoryId) }),
-    ...kotStampFrom(i),
+  };
+}
+
+/** The variant, line discount, seller and schemes on the line. */
+function lineSaleFromServer(i: Record<string, unknown>): Partial<LocalOrderItem> {
+  return {
     ...(str(i.variantId) && { variantId: str(i.variantId) }),
     ...(pickVariant(i.variant) && { variant: pickVariant(i.variant)! }),
     ...(pickLineDiscount(i.lineDiscount) && { lineDiscount: pickLineDiscount(i.lineDiscount)! }),
