@@ -771,62 +771,99 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
   };
 
   /** After the share the brand item moves on (GST 12 %, HSN 6204, MRP 1,399). */
-  const brandMovesOn = async () => {
+  const brandMovesOn = async (price?: number) => {
     await brand.updateItem(
       brandF,
       yIds.item,
-      { taxCode: '6204', customTaxRate: 12, mrp: 1399 } as never,
+      {
+        taxCode: '6204',
+        customTaxRate: 12,
+        mrp: 1399,
+        ...(price !== undefined && { price }),
+      } as never,
       owner,
     );
   };
 
-  it.each([
-    ['verified (R honoured)', true],
-    ['unverified', false],
-  ])(
-    'N4 (round 3): an offline sale citing the old item, synced after the share, %s: booked as captured, flagged item_shared, deducted once',
-    async (_label, verified) => {
-      if (verified) await brandMovesOn();
+  /** One N4 sale synced; the order's single line and the sale's flags. */
+  const syncedLine = async (verified: boolean) => {
+    const sale = syncOffline({
+      capturedAt: offlineAt.capturedAt,
+      // Verified: the device could have held R (grant before the share).
+      grantIssuedAt: verified
+        ? new Date(offlineAt.capturedAt.getTime() - 3600_000)
+        : new Date(),
+    });
+    await sale.run;
+    const order = await prisma.order.findFirstOrThrow({
+      where: { id: sale.orderId, businessId: storeA },
+    });
+    expect(order).toMatchObject({ status: 'completed', paymentStatus: 'paid' });
+    const [lineRow] = order.items as Array<Record<string, unknown>>;
+    return { lineRow, flags: [...sale.offline.flags] };
+  };
+
+  /** Stock follows the line to A's M stock item, exactly once. */
+  const deductedOnce = async (
+    lineRow: Record<string, unknown>,
+    before: Awaited<ReturnType<typeof levels>>,
+  ) => {
+    expect((await levels()).am).toBe(before.am - 1);
+    const moves = await prisma.stockTransaction.count({
+      where: {
+        businessId: storeA,
+        orderLineId: lineRow.id as string,
+        kind: 'sale',
+      },
+    });
+    expect(moves).toBe(1);
+  };
+
+  it('N4 (round 3), verified: an offline sale citing the old item is booked exactly as captured, flagged item_shared, deducted once', async () => {
+    await brandMovesOn();
+    const before = await levels();
+    const { lineRow, flags } = await syncedLine(true);
+    const [xm] = x.variants ?? [];
+    // Exactly as captured: X, its size, its price, GST and MRP (not Y's now).
+    expect(lineRow).toMatchObject({
+      menuItemId: x.id,
+      variantId: xm.id,
+      totalPrice: 1000,
+      taxCode: '6211',
+      taxRate: 5,
+      mrp: 1299,
+    });
+    expect(flags).toEqual(['item_shared']);
+    // Stock follows X → Y (the alias) to A's M stock item.
+    await deductedOnce(lineRow, before);
+  });
+
+  it('N4 (round 4, R3-1), unverified: the old book is not trusted; priced as the brand item today, repriced + item_shared, deducted once', async () => {
+    await brandMovesOn(1050);
+    try {
+      // Y as A sells it today (A keeps its own MRP for it).
+      const yAtA = (await s.menu.getMenu(storeA)).items.find(
+        (i) => i.id === yIds.item,
+      );
       const before = await levels();
-      const sale = syncOffline({
-        capturedAt: offlineAt.capturedAt,
-        // Verified: the device could have held R (grant before the share).
-        grantIssuedAt: verified
-          ? new Date(offlineAt.capturedAt.getTime() - 3600_000)
-          : new Date(),
-      });
-      await sale.run;
-      const order = await prisma.order.findFirstOrThrow({
-        where: { id: sale.orderId, businessId: storeA },
-      });
-      expect(order).toMatchObject({
-        status: 'completed',
-        paymentStatus: 'paid',
-      });
-      const [lineRow] = order.items as Array<Record<string, unknown>>;
-      const [xm] = x.variants ?? [];
-      // Exactly as captured: X, its size, its price, GST and MRP (not Y's now).
+      const { lineRow, flags } = await syncedLine(false);
+      // Not the old book's 1000 / HSN 6211 / 5 %: the brand item today.
       expect(lineRow).toMatchObject({
-        menuItemId: x.id,
-        variantId: xm.id,
-        totalPrice: 1000,
-        taxCode: '6211',
-        taxRate: 5,
-        mrp: 1299,
+        menuItemId: yIds.item,
+        variantId: yIds.m,
+        totalPrice: 1050,
+        taxCode: '6204',
+        taxRate: 12,
+        mrp: Number(yAtA?.mrp),
       });
-      expect([...sale.offline.flags]).toContain('item_shared');
-      // Stock follows X → Y (the alias) to A's M stock item, exactly once.
-      expect((await levels()).am).toBe(before.am - 1);
-      const moves = await prisma.stockTransaction.count({
-        where: {
-          businessId: storeA,
-          orderLineId: lineRow.id as string,
-          kind: 'sale',
-        },
-      });
-      expect(moves).toBe(1);
-    },
-  );
+      expect(flags).toEqual(
+        expect.arrayContaining(['item_shared', 'repriced']),
+      );
+      await deductedOnce(lineRow, before);
+    } finally {
+      await brandMovesOn(1000);
+    }
+  });
 
   /**
    * N1 setup: B already sells the shared "Extra pocket" at 35 (an override),
