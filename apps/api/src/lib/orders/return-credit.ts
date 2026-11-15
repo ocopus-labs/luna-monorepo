@@ -203,6 +203,31 @@ export function assertCreditReference(
 }
 
 /**
+ * Lock a credit to spend it (scoped by business): only the credit row is
+ * locked (`FOR UPDATE OF sr`); its bill's customer rides the same statement
+ * (CQ-14, F-15). Not found (or no credit on it) throws.
+ */
+async function lockCreditForSpendTx(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+  creditId: string,
+): Promise<SpendCreditRow> {
+  const rows = await tx.$queryRawUnsafe<SpendCreditRow[]>(
+    `SELECT sr."id", sr."order_id", sr."currency", sr."credit_amount", sr."credit_balance", sr."credit_expires_at",
+            o."id" AS "bill_id", o."customer_id" AS "bill_customer_id"
+       FROM "sales_returns" sr
+       LEFT JOIN "orders" o ON o."id" = sr."order_id" AND o."business_id" = sr."business_id"
+      WHERE sr."id" = $1 AND sr."business_id" = $2 AND sr."credit_balance" IS NOT NULL
+      FOR UPDATE OF sr`,
+    creditId,
+    businessId,
+  );
+  const row = rows?.[0];
+  if (!row) throw returnCreditNotFound();
+  return row;
+}
+
+/**
  * Spend `amount` of credit `creditId` on a payment, inside the payment's
  * transaction: lock the return row (scoped by business), re-check the
  * balance, decrement it and record the spend. Throws (rolling the payment
@@ -224,20 +249,7 @@ export async function redeemReturnCreditTx(
   },
 ): Promise<{ balanceAfter: number; returnOrderId: string }> {
   const now = p.now ?? new Date();
-  // Only the credit row is locked (`FOR UPDATE OF sr`); its bill's customer
-  // rides the same statement (CQ-14).
-  const rows = await tx.$queryRawUnsafe<SpendCreditRow[]>(
-    `SELECT sr."id", sr."order_id", sr."currency", sr."credit_amount", sr."credit_balance", sr."credit_expires_at",
-            o."id" AS "bill_id", o."customer_id" AS "bill_customer_id"
-       FROM "sales_returns" sr
-       LEFT JOIN "orders" o ON o."id" = sr."order_id" AND o."business_id" = sr."business_id"
-      WHERE sr."id" = $1 AND sr."business_id" = $2 AND sr."credit_balance" IS NOT NULL
-      FOR UPDATE OF sr`,
-    p.creditId,
-    p.businessId,
-  );
-  const row = rows?.[0];
-  if (!row) throw returnCreditNotFound();
+  const row = await lockCreditForSpendTx(tx, p.businessId, p.creditId);
   assertCreditPaysThisSale(row, {
     id: p.orderId,
     customerId: p.saleCustomerId,

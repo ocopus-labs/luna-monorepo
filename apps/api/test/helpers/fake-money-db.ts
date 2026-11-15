@@ -189,6 +189,17 @@ function uniqueViolation(index: string) {
   );
 }
 
+/** CQ-14: the credit's bill (its customer), as the credit lock joins it. */
+function creditBillOf(orders: Row[], credit: Row) {
+  const bill = orders.find(
+    (o) => o.id === credit.orderId && o.businessId === credit.businessId,
+  );
+  return {
+    bill_id: (bill?.id as string | undefined) ?? null,
+    bill_customer_id: (bill?.customerId as string | undefined) ?? null,
+  };
+}
+
 export function createFakeMoneyDb(seed: {
   orders?: Row[];
   payments?: Row[];
@@ -406,16 +417,6 @@ export function createFakeMoneyDb(seed: {
       }
       // ORD-5: the return-credit row lock (`"id" = $1 AND "business_id" = $2`).
       if (sql.includes('"sales_returns"')) {
-        const billOf = (r: Row) => {
-          if (!sql.includes('"bill_customer_id"')) return {};
-          const bill = db.orders.find(
-            (o) => o.id === r.orderId && o.businessId === r.businessId,
-          );
-          return {
-            bill_id: (bill?.id as string | undefined) ?? null,
-            bill_customer_id: (bill?.customerId as string | undefined) ?? null,
-          };
-        };
         db.locks += 1;
         db.lockLog.push('sales_returns');
         const hook = lockHooks.sales_returns.shift();
@@ -446,7 +447,7 @@ export function createFakeMoneyDb(seed: {
                   credit_balance: row.creditBalance,
                   credit_expires_at: row.creditExpiresAt ?? null,
                   // CQ-14: the bill's customer, joined in the same statement.
-                  ...billOf(row),
+                  ...creditBillOf(db.orders, row),
                 },
               ]
             : [],

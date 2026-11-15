@@ -52,6 +52,14 @@ const pricedOrder = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+/** F-15: the credit note's HSN fallback, read only when a line needs it. */
+const businessDouble = (type = 'retail') => ({
+  findUnique: jest.fn(async ({ where }: { where: unknown }) => {
+    expect(where).toEqual({ id: BIZ });
+    return { type };
+  }),
+});
+
 function setup(
   opts: {
     order?: Record<string, unknown> | null;
@@ -139,13 +147,7 @@ function setup(
     order: {
       findFirst: jest.fn(async () => ({ paymentStatus: 'partially_refunded' })),
     },
-    // F-15: the credit note's HSN fallback, read only when a line needs it.
-    business: {
-      findUnique: jest.fn(async ({ where }: any) => {
-        expect(where).toEqual({ id: BIZ });
-        return { type: opts.businessType ?? 'retail' };
-      }),
-    },
+    business: businessDouble(opts.businessType),
   };
   const port = {
     refundReturnTx: jest.fn(async (_tx: unknown, req: any) => {
