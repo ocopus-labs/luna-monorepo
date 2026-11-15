@@ -43,6 +43,38 @@ const FIGURES = {
   excluded: { count: 0, currencies: [] },
 };
 
+const RATE_5 = {
+  rate: 5,
+  invoiceCount: 4,
+  taxableValue: 2465.71,
+  cgst: 61.65,
+  sgst: 61.64,
+  igst: 0,
+  otherTax: 0,
+  totalTax: 123.29,
+};
+
+const SESSION = {
+  id: 'd-1',
+  openedAt: new Date('2026-11-14T03:30:00Z'),
+  closedAt: new Date('2026-11-14T16:30:00Z'),
+  openingAmount: '500.00',
+  expectedAmount: '1489.00',
+  actualAmount: '1480.00',
+  difference: '-9.00',
+  closedBy: { name: 'Asha' },
+};
+
+const PAYMENT_SUMMARY = {
+  netAmount: 2489,
+  grossAmount: 2589,
+  refundedAmount: 100,
+  byMethod: {
+    cash: { count: 2, gross: 1089, refunds: 100, net: 989 },
+    upi: { count: 2, gross: 1500, refunds: 0, net: 1500 },
+  },
+};
+
 function setup(opts: { gst?: boolean; drawers?: boolean } = {}) {
   const { gst = true, drawers = true } = opts;
   const analytics = {
@@ -53,15 +85,7 @@ function setup(opts: { gst?: boolean; drawers?: boolean } = {}) {
   };
   const payments = {
     getPaymentSummary: jest.fn().mockResolvedValue({
-      summary: {
-        netAmount: 2489,
-        grossAmount: 2589,
-        refundedAmount: 100,
-        byMethod: {
-          cash: { count: 2, gross: 1089, refunds: 100, net: 989 },
-          upi: { count: 2, gross: 1500, refunds: 0, net: 1500 },
-        },
-      },
+      summary: PAYMENT_SUMMARY,
     }),
   };
   const tax = {
@@ -69,30 +93,8 @@ function setup(opts: { gst?: boolean; drawers?: boolean } = {}) {
       .fn()
       .mockResolvedValue({ enabled: gst, regime: 'gst_india' }),
     getGstSummary: jest.fn().mockResolvedValue({
-      rateSummary: [
-        {
-          rate: 5,
-          invoiceCount: 4,
-          orderCount: 4,
-          taxableValue: 2465.71,
-          cgst: 61.65,
-          sgst: 61.64,
-          igst: 0,
-          otherTax: 0,
-          totalTax: 123.29,
-        },
-      ],
+      rateSummary: [{ ...RATE_5, orderCount: 4 }],
     }),
-  };
-  const session = {
-    id: 'd-1',
-    openedAt: new Date('2026-11-14T03:30:00Z'),
-    closedAt: new Date('2026-11-14T16:30:00Z'),
-    openingAmount: '500.00',
-    expectedAmount: '1489.00',
-    actualAmount: '1480.00',
-    difference: '-9.00',
-    closedBy: { name: 'Asha' },
   };
   const prisma = {
     business: {
@@ -100,7 +102,7 @@ function setup(opts: { gst?: boolean; drawers?: boolean } = {}) {
     },
     cashDrawerSession: {
       findFirst: jest.fn().mockResolvedValue(drawers ? { id: 'd-1' } : null),
-      findMany: jest.fn().mockResolvedValue(drawers ? [session] : []),
+      findMany: jest.fn().mockResolvedValue(drawers ? [SESSION] : []),
       aggregate: jest
         .fn()
         .mockResolvedValue({ _sum: { difference: drawers ? '-9.00' : null } }),
@@ -174,7 +176,7 @@ describe('CQ-21 day close: figures', () => {
   });
 
   it('passes each aggregate through unchanged', async () => {
-    const { service, prisma, tax } = setup();
+    const { service, tax } = setup();
     const r = await service.getDayClose(
       'b-1',
       '2026-11-14',
@@ -203,6 +205,22 @@ describe('CQ-21 day close: figures', () => {
       net: 989,
     });
     expect(r.payments.netAmount).toBe(2489);
+    expect(tax.getGstSummary).toHaveBeenCalledWith(
+      'b-1',
+      '2026-11-14',
+      '2026-11-14',
+    );
+    expect(r.taxByRate).toEqual([RATE_5]);
+  });
+
+  it('drawers: each closed that business day, as stored, with the DB sum', async () => {
+    const { service, prisma } = setup();
+    const r = await service.getDayClose(
+      'b-1',
+      '2026-11-14',
+      USER_ROLES.MANAGER,
+      NOW,
+    );
     expect(r.drawers).toEqual({
       sessions: [
         {
@@ -227,23 +245,6 @@ describe('CQ-21 day close: figures', () => {
     expect(where).toMatchObject({ businessId: 'b-1', status: 'closed' });
     expect(where.closedAt.gte.toISOString()).toBe('2026-11-13T18:30:00.000Z');
     expect(where.closedAt.lt.toISOString()).toBe('2026-11-14T18:30:00.000Z');
-    expect(tax.getGstSummary).toHaveBeenCalledWith(
-      'b-1',
-      '2026-11-14',
-      '2026-11-14',
-    );
-    expect(r.taxByRate).toEqual([
-      {
-        rate: 5,
-        invoiceCount: 4,
-        taxableValue: 2465.71,
-        cgst: 61.65,
-        sgst: 61.64,
-        igst: 0,
-        otherTax: 0,
-        totalTax: 123.29,
-      },
-    ]);
   });
 
   it('no drawer ever and no GST: those sections are null, not zeros', async () => {
