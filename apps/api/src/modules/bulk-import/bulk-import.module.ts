@@ -9,6 +9,7 @@ import { LedgerModule } from 'src/modules/ledger';
 import { PurchaseOrderModule } from 'src/modules/purchase-order';
 import { BulkImportController } from './bulk-import.controller';
 import { BulkImportService } from './bulk-import.service';
+import { BrandItemsImportService } from './brand-items.import';
 import { CustomersImporter } from './customers.importer';
 import { ImportImagesProcessor } from './import-images.processor';
 import { ImportTemplatesService } from './import-templates.service';
@@ -46,6 +47,9 @@ import { SuppliersImporter } from './suppliers.importer';
     ImportImagesService,
     ImportTemplatesService,
     ImportImagesProcessor,
+    // ML-5: brand-level items import (HQ routes in the franchise module).
+    BrandItemsImportService,
   ],
+  exports: [BrandItemsImportService],
 })
 export class BulkImportModule {}
