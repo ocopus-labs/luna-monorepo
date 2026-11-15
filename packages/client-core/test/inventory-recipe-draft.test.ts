@@ -183,7 +183,11 @@ describe('live recipe cost (CQ-27, CE-11)', () => {
 
   it('food cost, % of price and margin from the rows as they stand', () => {
     const a = { ...lineDraftFor(milk), qty: '150' };
-    const b = { ...lineDraftFor({ ...milk, id: 'coffee', avgCostBase: '1.5' }), unit: 'ml', qty: '18' };
+    const b = {
+      ...lineDraftFor({ ...milk, id: 'coffee', avgCostBase: '1.5' }),
+      unit: 'ml',
+      qty: '18',
+    };
     expect(draftCosting([a, b], { price: '120.00', targetPct: 30 })).toEqual({
       foodCost: '36.00',
       foodCostPct: '30.0',

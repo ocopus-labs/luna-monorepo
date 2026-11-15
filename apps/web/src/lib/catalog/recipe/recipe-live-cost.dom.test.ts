@@ -122,7 +122,11 @@ async function render() {
   document.body.append(target);
   app = mount(QueryHarness, {
     target,
-    props: { client: createQueryClient(), component: RecipeEditor as never, props: { catalog, item } },
+    props: {
+      client: createQueryClient(),
+      component: RecipeEditor as never,
+      props: { catalog, item },
+    },
   });
   flushSync();
   await vi.waitFor(() => expect(target.querySelector('[role="combobox"]')).not.toBeNull());
