@@ -109,49 +109,91 @@ export class ReturnsLookupService {
   async findBills(
     businessId: string,
     q: FindReturnBillsQueryDto,
+    actor: { userId?: string } = {},
     now: Date = new Date(),
   ): Promise<FindReturnBillsResponseDto> {
-    if (!q.phone && !q.customerId && !q.barcode) {
-      throw new BadRequestException({
-        code: 'RETURN_FIND_TERM_REQUIRED',
-        message: 'Give a phone number, a customer or a barcode to search by.',
-      });
-    }
-    const window = ReturnsLookupService.windowOf(q, now);
-    const limit = q.limit ?? FIND_DEFAULT_LIMIT;
-    const offset = q.offset ?? 0;
-    const customerIds = await this.customerIdsFor(businessId, q);
-    if (customerIds && customerIds.length === 0) return NO_BILLS;
-    let rows: OrderRowForFind[];
-    if (q.barcode) {
-      const targets = await this.barcodeTargets(businessId, q);
-      if (!targets.variantIds.length && !targets.itemIds.length) {
-        return NO_BILLS;
-      }
-      rows = await this.ordersWithLines(businessId, targets, {
-        window,
-        customerIds,
-        take: limit + 1,
-        skip: offset,
-      });
-    } else {
-      rows = await this.prisma.order.findMany({
-        where: {
-          ...returnableWhere(businessId, window),
-          customerId: { in: customerIds ?? [] },
+    const found = await this.searchBills(businessId, q, now);
+    await this.recordSearch(businessId, q, actor, found.bills.length > 0);
+    return found;
+  }
+
+  /**
+   * Who searched, by what and whether anything matched: ids and flags only,
+   * never the phone or barcode (compliance PR-1).
+   */
+  private async recordSearch(
+    businessId: string,
+    q: FindReturnBillsQueryDto,
+    actor: { userId?: string },
+    hit: boolean,
+  ): Promise<void> {
+    await this.prisma.auditLog.create({
+      data: {
+        businessId,
+        userId: actor.userId ?? null,
+        action: 'returns.find',
+        resource: 'order',
+        details: {
+          byPhone: !!q.phone,
+          byCustomer: !!q.customerId,
+          byBarcode: !!q.barcode,
+          hit,
         },
-        select: ORDER_FIND_SELECT,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: limit + 1,
-        skip: offset,
-      });
-    }
+      },
+    });
+  }
+
+  private async searchBills(
+    businessId: string,
+    q: FindReturnBillsQueryDto,
+    now: Date,
+  ): Promise<FindReturnBillsResponseDto> {
+    assertHasTerm(q);
+    const window = ReturnsLookupService.windowOf(q, now);
+    const page = {
+      take: (q.limit ?? FIND_DEFAULT_LIMIT) + 1,
+      skip: q.offset ?? 0,
+    };
+    const customerIds = await this.customerIdsFor(businessId, q);
+    if (customerIds?.length === 0) return NO_BILLS;
+    const rows = q.barcode
+      ? await this.ordersByBarcode(businessId, q, {
+          window,
+          customerIds,
+          ...page,
+        })
+      : await this.prisma.order.findMany({
+          where: {
+            ...returnableWhere(businessId, window),
+            customerId: { in: customerIds ?? [] },
+          },
+          select: ORDER_FIND_SELECT,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          ...page,
+        });
+    const limit = page.take - 1;
     return {
       bills: rows.slice(0, limit).map(billOf),
       hasMore: rows.length > limit,
       from: window.from,
       to: window.to,
     };
+  }
+
+  /** The barcode's variants/items, then the bills that sold one (none: no bills). */
+  private async ordersByBarcode(
+    businessId: string,
+    q: { barcode?: string },
+    o: {
+      window: FindWindow;
+      customerIds: string[] | null;
+      take: number;
+      skip: number;
+    },
+  ): Promise<OrderRowForFind[]> {
+    const targets = await this.barcodeTargets(businessId, q);
+    if (!targets.variantIds.length && !targets.itemIds.length) return [];
+    return this.ordersWithLines(businessId, targets, o);
   }
 
   /**
@@ -319,6 +361,15 @@ const NO_BILLS: FindReturnBillsResponseDto = {
 };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** 400 `RETURN_FIND_TERM_REQUIRED` unless the search names something. */
+function assertHasTerm(q: FindReturnBillsQueryDto): void {
+  if ([q.phone, q.customerId, q.barcode].some(Boolean)) return;
+  throw new BadRequestException({
+    code: 'RETURN_FIND_TERM_REQUIRED',
+    message: 'Give a phone number, a customer or a barcode to search by.',
+  });
+}
 
 /** Why a search window can't be used, or null. */
 function windowProblem(from: Date, to: Date): string | null {

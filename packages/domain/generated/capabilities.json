@@ -19927,13 +19927,17 @@
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
-      "throttle": {
-        "medium": {
-          "ttl": 60000,
-          "limit": 60
+      "throttle": null,
+      "skipThrottle": false,
+      "actorThrottle": {
+        "scope": "returns-find",
+        "limits": {
+          "sustained": {
+            "ttl": 60000,
+            "limit": 20
+          }
         }
       },
-      "skipThrottle": false,
       "cacheTtlSeconds": null
     },
     {

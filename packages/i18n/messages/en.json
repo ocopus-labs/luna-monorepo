@@ -16517,6 +16517,7 @@
   "pay_credit_hint": "Scan the QR on the return slip, or type the number.",
   "pay_credit_number": "Return credit number",
   "pay_credit_offline": "Return credit is checked online. Take it once this device is back online.",
+  "pay_credit_other_customer": "This credit is from a customer's bill. Attach that customer to this sale to use it.",
   "pay_credit_record": "Pay {amount} with return credit",
   "pay_credit_remainder": "{amount} stays on the credit for another sale.",
   "pay_credit_remove": "Remove return credit",

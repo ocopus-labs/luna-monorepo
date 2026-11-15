@@ -5768,7 +5768,7 @@ export const zFavoritesResponseDto = z.object({
 
 export const zFindReturnBillsQueryDto = z.object({
     barcode: z.string().min(1).max(64).regex(/^[\x21-\x7e]+$/).optional(),
-    customerId: z.string().max(64).optional(),
+    customerId: z.uuid().optional(),
     from: z.string().optional(),
     limit: z.number().gte(1).lte(50).optional(),
     offset: z.number().gte(0).lte(1000).optional(),
@@ -14409,6 +14409,7 @@ export const zReturnCreditResponseDto = z.object({
     creditBalance: z.number(),
     creditId: z.string(),
     currency: z.string(),
+    customerId: z.string().nullish(),
     expiresAt: z.iso.datetime().nullable(),
     orderId: z.string(),
     redemptions: z.array(zReturnCreditRedemptionDto),
@@ -26299,7 +26300,7 @@ export const zReturnsControllerCustomerCreditsPath = z.object({
 });
 
 export const zReturnsControllerCustomerCreditsQuery = z.object({
-    customerId: z.string().max(64)
+    customerId: z.uuid()
 });
 
 export const zReturnsControllerCustomerCreditsResponse = zCustomerReturnCreditsResponseDto;

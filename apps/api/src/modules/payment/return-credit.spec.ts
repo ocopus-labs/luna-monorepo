@@ -369,7 +369,16 @@ describe('a return_credit payment spends the credit under its lock', () => {
     expect(other.db.creditRedemptions).toHaveLength(0);
     expect(other.db.payments).toHaveLength(0);
 
-    // A bearer slip (either bill without a customer) still pays.
+    // A customer's credit on a sale with no customer: refused too.
+    const anonymous = setup({
+      orders: [paidOrder({ customerId: 'c-1' }), newOrder('o-1', 60)],
+    });
+    expect(
+      await codeOf(anonymous.service.createPayment('r-1', 's', creditPay('o-1', 60))),
+    ).toBe('RETURN_CREDIT_OTHER_CUSTOMER');
+    expect(anonymous.db.salesReturns[0].creditBalance).toBe(100);
+
+    // A bearer slip (the credit's bill had no customer) pays for anyone.
     const bearer = setup({
       orders: [paidOrder(), { ...newOrder('o-1', 60), customerId: 'c-2' }],
     });
@@ -380,7 +389,12 @@ describe('a return_credit payment spends the credit under its lock', () => {
   it('CQ-14: assertCreditCustomer', () => {
     expect(() => assertCreditCustomer('c-1', 'c-1')).not.toThrow();
     expect(() => assertCreditCustomer(null, 'c-1')).not.toThrow();
-    expect(() => assertCreditCustomer('c-1', null)).not.toThrow();
+    expect(() => assertCreditCustomer(null, null)).not.toThrow();
+    expect(() => assertCreditCustomer('c-1', null)).toThrow(
+      expect.objectContaining({
+        response: expect.objectContaining({ code: 'RETURN_CREDIT_OTHER_CUSTOMER' }),
+      }),
+    );
     expect(() => assertCreditCustomer('c-1', 'c-2')).toThrow(
       expect.objectContaining({
         response: expect.objectContaining({

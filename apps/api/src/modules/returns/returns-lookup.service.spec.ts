@@ -53,6 +53,7 @@ function setup() {
     customer: { findMany: jest.fn().mockResolvedValue([{ id: 'c-1' }]) },
     order: { findMany: jest.fn().mockResolvedValue([order('o-1')]) },
     salesReturn: { findMany: jest.fn().mockResolvedValue([]) },
+    auditLog: { create: jest.fn().mockResolvedValue({}) },
     $queryRaw: jest.fn(),
   };
   return { prisma, service: new ReturnsLookupService(prisma as never) };
@@ -79,7 +80,12 @@ describe('ReturnsLookupService.findBills (CQ-14)', () => {
 
   it('finds by phone through the blind index, never the encrypted column', async () => {
     const { prisma, service } = setup();
-    const res = await service.findBills('b-1', { phone: '098765 43210' }, NOW);
+    const res = await service.findBills(
+      'b-1',
+      { phone: '098765 43210' },
+      { userId: 'u-1' },
+      NOW,
+    );
     const where = prisma.customer.findMany.mock.calls[0][0].where;
     expect(where.businessId).toBe('b-1');
     expect(where).not.toHaveProperty('phone');
@@ -107,12 +113,31 @@ describe('ReturnsLookupService.findBills (CQ-14)', () => {
     // Per bill only: nothing that adds bills up, and no contact details.
     expect(res).not.toHaveProperty('total');
     expect(JSON.stringify(res)).not.toMatch(/phone|9876543210/i);
+    // The search is recorded with ids and flags only, never the number.
+    const audit = prisma.auditLog.create.mock.calls[0][0].data;
+    expect(audit).toMatchObject({
+      businessId: 'b-1',
+      userId: 'u-1',
+      action: 'returns.find',
+      details: {
+        byPhone: true,
+        byCustomer: false,
+        byBarcode: false,
+        hit: true,
+      },
+    });
+    expect(JSON.stringify(audit)).not.toContain('98765');
   });
 
   it('refuses a phone that is not a number (400), without searching', async () => {
     const { prisma, service } = setup();
     await expect(
-      service.findBills('b-1', { phone: 'not-a-phone' }, NOW),
+      service.findBills(
+        'b-1',
+        { phone: 'not-a-phone' },
+        { userId: 'u-1' },
+        NOW,
+      ),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.order.findMany).not.toHaveBeenCalled();
   });
@@ -120,14 +145,24 @@ describe('ReturnsLookupService.findBills (CQ-14)', () => {
   it('no customer with that phone in this business: no bills, no order read', async () => {
     const { prisma, service } = setup();
     prisma.customer.findMany.mockResolvedValue([]);
-    const res = await service.findBills('b-1', { phone: '9876543210' }, NOW);
+    const res = await service.findBills(
+      'b-1',
+      { phone: '9876543210' },
+      { userId: 'u-1' },
+      NOW,
+    );
     expect(res).toEqual({ bills: [], hasMore: false });
     expect(prisma.order.findMany).not.toHaveBeenCalled();
   });
 
   it('finds by customer id, scoped by the business (another business’s customer matches nothing)', async () => {
     const { prisma, service } = setup();
-    await service.findBills('b-1', { customerId: 'c-1' }, NOW);
+    await service.findBills(
+      'b-1',
+      { customerId: 'c-1' },
+      { userId: 'u-1' },
+      NOW,
+    );
     expect(prisma.customer.findMany.mock.calls[0][0].where).toEqual({
       businessId: 'b-1',
       id: 'c-1',
@@ -136,6 +171,7 @@ describe('ReturnsLookupService.findBills (CQ-14)', () => {
     const other = await service.findBills(
       'b-1',
       { customerId: 'c-of-b-2' },
+      { userId: 'u-1' },
       NOW,
     );
     expect(other.bills).toEqual([]);
@@ -150,6 +186,7 @@ describe('ReturnsLookupService.findBills (CQ-14)', () => {
     const res = await service.findBills(
       'b-1',
       { customerId: 'c-1', limit: 2, offset: 4 },
+      { userId: 'u-1' },
       NOW,
     );
     const args = prisma.order.findMany.mock.calls[0][0];
@@ -177,9 +214,9 @@ describe('ReturnsLookupService.findBills (CQ-14)', () => {
         to: '2026-11-01T00:00:00Z',
       }),
     ).toThrow(BadRequestException);
-    await expect(service.findBills('b-1', {}, NOW)).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+    await expect(
+      service.findBills('b-1', {}, { userId: 'u-1' }, NOW),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('finds by barcode: variant/item in this business’s catalogs, then JSONB containment', async () => {
@@ -193,6 +230,7 @@ describe('ReturnsLookupService.findBills (CQ-14)', () => {
     const res = await service.findBills(
       'b-1',
       { barcode: '8901234567890' },
+      { userId: 'u-1' },
       NOW,
     );
     const resolve = prisma.$queryRaw.mock.calls[0];
@@ -225,7 +263,12 @@ describe('ReturnsLookupService.findBills (CQ-14)', () => {
   it('an unknown barcode finds nothing and reads no orders', async () => {
     const { prisma, service } = setup();
     prisma.$queryRaw.mockResolvedValueOnce([]);
-    const res = await service.findBills('b-1', { barcode: 'NOPE' }, NOW);
+    const res = await service.findBills(
+      'b-1',
+      { barcode: 'NOPE' },
+      { userId: 'u-1' },
+      NOW,
+    );
     expect(res.bills).toEqual([]);
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
   });
@@ -238,6 +281,7 @@ describe('ReturnsLookupService.findBills (CQ-14)', () => {
     await service.findBills(
       'b-1',
       { phone: '9876543210', barcode: '890' },
+      { userId: 'u-1' },
       NOW,
     );
     const find = prisma.$queryRaw.mock.calls[1];
@@ -324,11 +368,15 @@ describe('ReturnsController CQ-14 routes', () => {
       customerCredits: jest.fn().mockResolvedValue({ credits: [] }),
     };
     const c = new ReturnsController({} as never, lookup as never);
-    await c.findBills('b-1', { phone: '9876543210' });
+    await c.findBills('b-1', { phone: '9876543210' }, {
+      user: { id: 'u-1' },
+    } as never);
     await c.customerCredits('b-1', { customerId: 'c-1' });
-    expect(lookup.findBills).toHaveBeenCalledWith('b-1', {
-      phone: '9876543210',
-    });
+    expect(lookup.findBills).toHaveBeenCalledWith(
+      'b-1',
+      { phone: '9876543210' },
+      { userId: 'u-1' },
+    );
     expect(lookup.customerCredits).toHaveBeenCalledWith('b-1', {
       customerId: 'c-1',
     });

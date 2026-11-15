@@ -80,6 +80,13 @@
   const balanceMinor = $derived(credit ? minorFromApi(credit.creditBalance, currency) : 0n);
   const useMinor = $derived(balanceMinor < dueMinor ? balanceMinor : dueMinor);
   const sameCurrency = $derived(!credit || credit.currency === currency);
+  /**
+   * CQ-14: a credit from a customer's bill pays only for that customer's
+   * sale (the server refuses otherwise); say so before anyone tries.
+   */
+  const otherCustomer = $derived(
+    !!credit?.customerId && credit.customerId !== (customerId ?? null),
+  );
 
   async function check(event?: SubmitEvent) {
     event?.preventDefault();
@@ -97,7 +104,7 @@
     }
     if (autoApplyPending) {
       autoApplyPending = false;
-      if (credit && credit.usable && sameCurrency) apply();
+      if (credit && credit.usable && sameCurrency && !otherCustomer) apply();
     }
   }
 
@@ -122,7 +129,7 @@
   });
 
   function apply() {
-    if (!credit || !credit.usable || useMinor <= 0n || busy || disabled) return;
+    if (!credit || !credit.usable || otherCustomer || useMinor <= 0n || busy || disabled) return;
     onApply({ creditId: credit.creditId, amountMinor: useMinor, balanceMinor });
   }
 
@@ -227,6 +234,8 @@
           </p>
           {#if !sameCurrency}
             <Alert tone="warning" role="status">{m.err_return_credit_currency_mismatch()}</Alert>
+          {:else if otherCustomer}
+            <Alert tone="warning" role="status">{m.pay_credit_other_customer()}</Alert>
           {:else if !credit.usable}
             <Alert tone="warning" role="status"
               >{balanceMinor <= 0n ? m.pay_credit_used_up() : m.err_return_credit_expired()}</Alert

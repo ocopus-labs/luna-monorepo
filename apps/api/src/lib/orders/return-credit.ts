@@ -131,17 +131,16 @@ export function assertCreditCovers(
 
 /**
  * CQ-14 (V-4): a credit returned from a customer's bill pays only for that
- * customer. Refused when both bills name a customer and they differ; a
- * credit from a bill with no customer, or a sale with none attached, stays
- * a bearer slip as before (the cashier holds the printed slip).
+ * customer's sale: the sale must name the same customer (a sale with no
+ * customer is refused too, so a listed credit can't be spent anonymously).
+ * Only a credit from a bill with no customer stays a bearer slip.
  */
 export function assertCreditCustomer(
   creditCustomerId: string | null | undefined,
   saleCustomerId: string | null | undefined,
 ): void {
-  // A bearer slip: one of the bills names no customer.
-  if (!creditCustomerId || !saleCustomerId) return;
-  if (creditCustomerId !== saleCustomerId) {
+  // A bearer slip: the credit's bill names no customer.
+  if (creditCustomerId && creditCustomerId !== saleCustomerId) {
     throw new UnprocessableEntityException({
       code: 'RETURN_CREDIT_OTHER_CUSTOMER',
       message:
@@ -153,7 +152,7 @@ export function assertCreditCustomer(
 /**
  * A credit pays for a new sale (never the bill it came from:
  * RETURN_CREDIT_SAME_ORDER) of the same customer (`assertCreditCustomer`;
- * both bills read in this business only).
+ * the sale's row locked, both bills read in this business only).
  */
 async function assertCreditPaysThisSaleTx(
   tx: Prisma.TransactionClient,
@@ -169,6 +168,13 @@ async function assertCreditPaysThisSaleTx(
         'A return credit pays for a new sale, not the bill it came from.',
     });
   }
+  // The sale's customer can't change under us (re-entrant: the payment
+  // already holds this lock).
+  await tx.$queryRawUnsafe(
+    `SELECT "id" FROM "orders" WHERE "id" = $1 AND "business_id" = $2 FOR UPDATE`,
+    saleOrderId,
+    businessId,
+  );
   const orders = await tx.order.findMany({
     where: { businessId, id: { in: [creditOrderId, saleOrderId] } },
     select: { id: true, customerId: true },

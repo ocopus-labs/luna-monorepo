@@ -24855,7 +24855,7 @@
             "type": "string"
           },
           "customerId": {
-            "maxLength": 64,
+            "format": "uuid",
             "type": "string"
           },
           "from": {
@@ -54774,6 +54774,11 @@
             "type": "string"
           },
           "currency": {
+            "type": "string"
+          },
+          "customerId": {
+            "description": "CQ-14: the customer the credit's bill names (it pays only for that\ncustomer's sale); null = a bearer slip.",
+            "nullable": true,
             "type": "string"
           },
           "expiresAt": {
@@ -104789,7 +104794,7 @@
             "name": "customerId",
             "required": true,
             "schema": {
-              "maxLength": 64,
+              "format": "uuid",
               "type": "string"
             }
           }

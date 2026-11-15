@@ -14,7 +14,7 @@ import {
 import { Session } from '@thallesp/nestjs-better-auth';
 import { Throttle } from '@nestjs/throttler';
 import { ApiOkResponse } from '@nestjs/swagger';
-import { BusinessRoles, UserSession } from 'src/lib/common';
+import { ActorThrottle, BusinessRoles, UserSession } from 'src/lib/common';
 import { USER_ROLES, canSeeRevenue } from 'src/lib/auth/roles.constants';
 import { ReturnsService } from './returns.service';
 import { ReturnsLookupService } from './returns-lookup.service';
@@ -141,12 +141,18 @@ export class ReturnsController {
   @BusinessRoles(...STAFF_RETURN_ROLES)
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: FindReturnBillsResponseDto })
-  @Throttle({ medium: { ttl: 60_000, limit: 60 } })
+  // Per signed-in user (tills share one NAT address): a phone search is a
+  // PII lookup, so a few a minute is plenty at a counter.
+  @ActorThrottle({
+    scope: 'returns-find',
+    limits: { sustained: { ttl: 60_000, limit: 20 } },
+  })
   findBills(
     @Param('businessId') businessId: string,
     @Body() dto: FindReturnBillsQueryDto,
+    @Session() session: UserSession,
   ): Promise<FindReturnBillsResponseDto> {
-    return this.lookup.findBills(businessId, dto);
+    return this.lookup.findBills(businessId, dto, { userId: session.user.id });
   }
 
   /**

@@ -23776,6 +23776,7 @@ export interface components {
         FindReturnBillsQueryDto: {
             /** @description A variant's or an item's barcode, as scanned. */
             barcode?: string;
+            /** Format: uuid */
             customerId?: string;
             from?: string;
             limit?: number;
@@ -32552,6 +32553,11 @@ export interface components {
             /** @description The exchange return's id: what a `return_credit` payment names. */
             creditId: string;
             currency: string;
+            /**
+             * @description CQ-14: the customer the credit's bill names (it pays only for that
+             *     customer's sale); null = a bearer slip.
+             */
+            customerId?: string | null;
             /**
              * Format: date-time
              * @description Null = never expires (the default).

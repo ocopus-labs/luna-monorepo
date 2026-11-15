@@ -11,8 +11,9 @@
 //    misses the sale finds nothing.
 // 2. Return part of it as exchange credit; the credit is listed for that
 //    customer only.
-// 3. A sale for another customer can't spend it (nothing spent); the same
-//    customer's next sale spends it (credit + cash), and the list empties.
+// 3. A sale for another customer, or with no customer, can't spend it
+//    (nothing spent); the same customer's next sale spends it (credit +
+//    cash), and the list empties.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -358,6 +359,31 @@ d("CQ-14 find the bill and spend a customer's credit on pos_test", () => {
       response: { code: 'RETURN_CREDIT_OTHER_CUSTOMER' },
     });
     expect(await balanceOf(credit)).toBe(1050);
+    // Nor a sale with no customer attached (the credit is the customer's).
+    const anonymous = (await s.orders
+      .createOrder(
+        businessId,
+        ownerId,
+        'Owner',
+        {
+          orderType: 'counter',
+          idempotencyKey: `cq14-${run}-${randomUUID().slice(0, 8)}`,
+          items: [CAP],
+          settle: {
+            payments: [
+              { method: 'return_credit', amount: 525, returnCreditId: credit },
+            ],
+          },
+        } as never,
+        { actorRole: 'restaurant_owner', quota: quotas[businessId] },
+      )
+      .catch((e: unknown) => e)) as { response?: { code?: string } };
+    expect(anonymous.response?.code).toBe('RETURN_CREDIT_OTHER_CUSTOMER');
+    expect(await balanceOf(credit)).toBe(1050);
+    // The till sees whose credit it is.
+    expect((await returns.getCredit(businessId, credit)).customerId).toBe(
+      customers.asha,
+    );
 
     const sale = await sell(
       [SHIRT, CAP],

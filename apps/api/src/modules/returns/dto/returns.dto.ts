@@ -6,6 +6,7 @@ import {
   IsBoolean,
   IsIn,
   IsISO8601,
+  IsUUID,
   IsInt,
   IsOptional,
   IsString,
@@ -342,6 +343,11 @@ export class ReturnCreditResponseDto {
   usable: boolean;
   /** Earlier spends; empty for STAFF (MANAGER+ and ACCOUNTANT see them). */
   redemptions: ReturnCreditRedemptionDto[];
+  /**
+   * CQ-14: the customer the credit's bill names (it pays only for that
+   * customer's sale); null = a bearer slip.
+   */
+  customerId?: string | null;
 }
 
 // ── CQ-14: find the bill, a customer's credits ───────────────────────────
@@ -361,8 +367,7 @@ export class FindReturnBillsQueryDto {
   phone?: string;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(64)
+  @IsUUID()
   customerId?: string;
 
   /** A variant's or an item's barcode, as scanned. */
@@ -423,8 +428,7 @@ export class FindReturnBillsResponseDto {
 
 /** `GET …/returns/credits?customerId=` (CQ-14). */
 export class CustomerReturnCreditsQueryDto {
-  @IsString()
-  @MaxLength(64)
+  @IsUUID()
   customerId: string;
 }
 
