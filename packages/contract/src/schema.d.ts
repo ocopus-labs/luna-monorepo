@@ -13585,6 +13585,73 @@ export interface paths {
         patch: operations["BrandCatalogController_updateGroup"];
         trace?: never;
     };
+    "/api/v1/franchise/{franchiseId}/catalog/import/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Write the next batch (500 rows) to the brand catalog. */
+        post: operations["BrandShareController_apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/import/dry-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Plan every row against the brand catalog. Writes nothing. */
+        post: operations["BrandShareController_dryRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/import/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read the file's headers and guess the mapping (nothing written). */
+        post: operations["BrandShareController_inspect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BrandShareController_template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/franchise/{franchiseId}/catalog/items": {
         parameters: {
             query?: never;
@@ -13688,6 +13755,40 @@ export interface paths {
         patch: operations["BrandCatalogController_updateVariant"];
         trace?: never;
     };
+    "/api/v1/franchise/{franchiseId}/catalog/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link them (100 per call; `remaining` says how many are left). */
+        post: operations["BrandShareController_matchItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/match/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Which outlet items are the same product as a brand item (nothing written). */
+        post: operations["BrandShareController_previewMatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/franchise/{franchiseId}/catalog/modifier-groups": {
         parameters: {
             query?: never;
@@ -13753,6 +13854,40 @@ export interface paths {
          *     write gate.
          */
         post: operations["BrandCatalogController_publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Share: brand copies made, every outlet's same product linked, one transaction. */
+        post: operations["BrandShareController_shareItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/share/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What sharing these items would create and link (nothing written). */
+        post: operations["BrandShareController_previewShare"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18686,6 +18821,52 @@ export interface components {
             pricesIncludeTax: boolean | null;
             /** @description False until HQ starts the brand catalog (then `catalog` and `menu` are null). */
             started: boolean;
+        };
+        BrandImportApplyFormDto: {
+            /** Format: binary */
+            file: string;
+            /**
+             * @description The first data row (0-based) of this batch: the last batch's `nextRow`.
+             * @default 0
+             */
+            from: number;
+            /**
+             * @description JSON object: field key → column index (0-based).
+             * @example {"name":1,"price":6}
+             */
+            mapping: string;
+            /** @enum {string} */
+            preset?: "luna" | "vasy";
+        };
+        BrandImportBatchResponseDto: {
+            categoriesCreated: number;
+            counts: components["schemas"]["ImportCountsDto"];
+            done: boolean;
+            /** @description This batch's rows to fix, with their cells. */
+            errors: components["schemas"]["ImportErrorRowDto"][];
+            /** @description Where the next batch starts. */
+            nextRow: number;
+            /** @description Member outlets whose menu this batch moved. */
+            outletsUpdated: number;
+            tookMs: number;
+            totalRows: number;
+        };
+        BrandImportInspectFormDto: {
+            /** Format: binary */
+            file: string;
+            /** @enum {string} */
+            preset?: "luna" | "vasy";
+        };
+        BrandImportRunFormDto: {
+            /** Format: binary */
+            file: string;
+            /**
+             * @description JSON object: field key → column index (0-based).
+             * @example {"name":1,"price":6}
+             */
+            mapping: string;
+            /** @enum {string} */
+            preset?: "luna" | "vasy";
         };
         BrandLinkOutletDto: {
             businessId: string;
@@ -27493,6 +27674,10 @@ export interface components {
             expectedUpdatedAt?: string;
             notes?: string;
         };
+        MatchOutletItemsDto: {
+            businessIds?: string[];
+            exclude?: components["schemas"]["ShareExclusionDto"][];
+        };
         MemberInviteAcceptedDto: {
             franchiseId: string;
             role: string;
@@ -33843,6 +34028,92 @@ export interface components {
             saveUpi: boolean;
             seedCatalog: boolean;
             toggleFeatures: boolean;
+        };
+        ShareBlockerDto: {
+            businessId?: string;
+            /** @enum {string} */
+            code: "no_access" | "currency_mismatch" | "local_item_not_found" | "already_shared" | "combo_item" | "local_item_in_combo" | "code_in_brand" | "style_code_in_brand" | "ambiguous_match" | "match_claimed_twice" | "code_held_elsewhere" | "option_recipe_unmapped" | "recipe_conflict" | "option_map_invalid";
+            details?: {
+                [key: string]: unknown;
+            };
+            itemId?: string;
+            message: string;
+        };
+        ShareBrandCatalogDto: {
+            currency: string;
+            /** @description False when the share would start the brand catalog. */
+            exists: boolean;
+        };
+        ShareExclusionDto: {
+            businessId: string;
+            itemId: string;
+        };
+        ShareItemViewDto: {
+            /** @description The brand item's id (in a preview: provisional, minted again on apply). */
+            brandItemId: string;
+            categoryName: string;
+            codes: string[];
+            name: string;
+            /** @description True when the brand gets a new category for it. */
+            newCategory: boolean;
+            sourceItemId: string;
+            styleCode: string | null;
+            variants: number;
+        };
+        ShareItemsDto: {
+            businessId: string;
+            /** @description Outlet items found as the same product that stay as they are. */
+            exclude?: components["schemas"]["ShareExclusionDto"][];
+            itemIds: string[];
+        };
+        ShareLinkViewDto: {
+            brandItemId: string;
+            brandItemName: string;
+            businessId: string;
+            codes: string[];
+            /** @description Quick groups the outlet item leaves. */
+            groupsLeft: string[];
+            localItemId: string;
+            localName: string;
+            /** @enum {string} */
+            matchedBy: "source" | "code" | "style";
+            outletName: string;
+            priceAfter: string;
+            /** @description Decimal strings: what the outlet charges now and after. */
+            priceBefore: string;
+            /** @description An outlet override keeps its own price. */
+            priceKept: boolean;
+            /** @description The brand price policy refuses its price: it moves to the brand's. */
+            priceRefused: boolean;
+            recipesMoved: number;
+            /** @description HSN / GST differ: the outlet takes the brand item's. */
+            taxChanges: boolean;
+            /** @description Brand sizes the outlet didn't have (stock set up on first touch). */
+            variantsAdded: number;
+            /** @description Outlet sizes the brand item has none of (no stock link, so dropped). */
+            variantsDropped: number;
+        };
+        ShareOutletViewDto: {
+            businessId: string;
+            links: number;
+            name: string;
+            /** @enum {string|null} */
+            reason: "console_access" | "inactive" | "other_currency" | null;
+            /** @enum {string} */
+            status: "linked" | "unchanged" | "skipped";
+        };
+        ShareResponseDto: {
+            blockers: components["schemas"]["ShareBlockerDto"][];
+            brandCatalog: components["schemas"]["ShareBrandCatalogDto"];
+            items: components["schemas"]["ShareItemViewDto"][];
+            links: components["schemas"]["ShareLinkViewDto"][];
+            /** @description True when nothing refuses it. */
+            ok: boolean;
+            outlets: components["schemas"]["ShareOutletViewDto"][];
+            /** @description Match: links left for the next call (0 when done). */
+            remaining: number;
+            /** @description Every link (`links` lists at most 500). */
+            totalLinks: number;
         };
         ShiftConflictDto: {
             /** @description Date key of the clashing shift. */
@@ -60628,6 +60899,123 @@ export interface operations {
             };
         };
     };
+    BrandShareController_apply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["BrandImportApplyFormDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandImportBatchResponseDto"];
+                };
+            };
+            /** @description IMPORT_TOO_LARGE */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BrandShareController_dryRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["BrandImportRunFormDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportDryRunResponseDto"];
+                };
+            };
+            /** @description IMPORT_TOO_LARGE */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BrandShareController_inspect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["BrandImportInspectFormDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportInspectResponseDto"];
+                };
+            };
+            /** @description IMPORT_TOO_LARGE */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BrandShareController_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
     BrandCatalogController_createItem: {
         parameters: {
             query?: never;
@@ -60828,6 +61216,56 @@ export interface operations {
             };
         };
     };
+    BrandShareController_matchItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchOutletItemsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareResponseDto"];
+                };
+            };
+        };
+    };
+    BrandShareController_previewMatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchOutletItemsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareResponseDto"];
+                };
+            };
+        };
+    };
     BrandCatalogController_createModifierGroup: {
         parameters: {
             query?: never;
@@ -60968,6 +61406,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BrandPublishResponseDto"];
+                };
+            };
+        };
+    };
+    BrandShareController_shareItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareItemsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareResponseDto"];
+                };
+            };
+        };
+    };
+    BrandShareController_previewShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareItemsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareResponseDto"];
                 };
             };
         };

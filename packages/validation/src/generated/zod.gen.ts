@@ -1836,6 +1836,24 @@ export const zBrandCatalogCreatedResponseDto = z.object({
     message: z.string()
 });
 
+export const zBrandImportApplyFormDto = z.object({
+    file: z.string(),
+    from: z.number().gte(0).optional().default(0),
+    mapping: z.string().max(4000),
+    preset: z.enum(['luna', 'vasy']).optional()
+});
+
+export const zBrandImportInspectFormDto = z.object({
+    file: z.string(),
+    preset: z.enum(['luna', 'vasy']).optional()
+});
+
+export const zBrandImportRunFormDto = z.object({
+    file: z.string(),
+    mapping: z.string().max(4000),
+    preset: z.enum(['luna', 'vasy']).optional()
+});
+
 export const zBrandLinkOutletDto = z.object({
     businessId: z.string(),
     linked: z.boolean(),
@@ -8051,6 +8069,17 @@ export const zImportErrorRowDto = z.object({
     cells: z.array(z.string()),
     issues: z.array(zImportRowIssueDto),
     line: z.number()
+});
+
+export const zBrandImportBatchResponseDto = z.object({
+    categoriesCreated: z.number(),
+    counts: zImportCountsDto,
+    done: z.boolean(),
+    errors: z.array(zImportErrorRowDto),
+    nextRow: z.number(),
+    outletsUpdated: z.number(),
+    tookMs: z.number(),
+    totalRows: z.number()
 });
 
 export const zImportRowDto = z.object({
@@ -15628,6 +15657,112 @@ export const zSetupCapabilitiesResponseDto = z.object({
     saveUpi: z.boolean(),
     seedCatalog: z.boolean(),
     toggleFeatures: z.boolean()
+});
+
+export const zShareBlockerDto = z.object({
+    businessId: z.string().optional(),
+    code: z.enum([
+        'no_access',
+        'currency_mismatch',
+        'local_item_not_found',
+        'already_shared',
+        'combo_item',
+        'local_item_in_combo',
+        'code_in_brand',
+        'style_code_in_brand',
+        'ambiguous_match',
+        'match_claimed_twice',
+        'code_held_elsewhere',
+        'option_recipe_unmapped',
+        'recipe_conflict',
+        'option_map_invalid'
+    ]),
+    details: z.record(z.string(), z.unknown()).optional(),
+    itemId: z.string().optional(),
+    message: z.string()
+});
+
+export const zShareBrandCatalogDto = z.object({
+    currency: z.string(),
+    exists: z.boolean()
+});
+
+export const zShareExclusionDto = z.object({
+    businessId: z.string().min(1).max(64),
+    itemId: z.string().min(1).max(64)
+});
+
+export const zMatchOutletItemsDto = z.object({
+    businessIds: z.array(z.string().min(1).max(64)).min(1).max(200).optional(),
+    exclude: z.array(zShareExclusionDto).max(2000).optional()
+});
+
+export const zShareItemViewDto = z.object({
+    brandItemId: z.string(),
+    categoryName: z.string(),
+    codes: z.array(z.string()),
+    name: z.string(),
+    newCategory: z.boolean(),
+    sourceItemId: z.string(),
+    styleCode: z.string().nullable(),
+    variants: z.number()
+});
+
+export const zShareItemsDto = z.object({
+    businessId: z.string().min(1).max(64),
+    exclude: z.array(zShareExclusionDto).max(500).optional(),
+    itemIds: z.array(z.string().min(1).max(64)).min(1)
+});
+
+export const zShareLinkViewDto = z.object({
+    brandItemId: z.string(),
+    brandItemName: z.string(),
+    businessId: z.string(),
+    codes: z.array(z.string()),
+    groupsLeft: z.array(z.string()),
+    localItemId: z.string(),
+    localName: z.string(),
+    matchedBy: z.enum([
+        'source',
+        'code',
+        'style'
+    ]),
+    outletName: z.string(),
+    priceAfter: z.string(),
+    priceBefore: z.string(),
+    priceKept: z.boolean(),
+    priceRefused: z.boolean(),
+    recipesMoved: z.number(),
+    taxChanges: z.boolean(),
+    variantsAdded: z.number(),
+    variantsDropped: z.number()
+});
+
+export const zShareOutletViewDto = z.object({
+    businessId: z.string(),
+    links: z.number(),
+    name: z.string(),
+    reason: z.enum([
+        'console_access',
+        'inactive',
+        'other_currency'
+    ]),
+    status: z.enum([
+        'linked',
+        'unchanged',
+        'skipped'
+    ])
+});
+
+export const zShareResponseDto = z.object({
+    blockers: z.array(zShareBlockerDto),
+    brandCatalog: zShareBrandCatalogDto,
+    items: z.array(zShareItemViewDto),
+    links: z.array(zShareLinkViewDto),
+    ok: z.boolean(),
+    outlets: z.array(zShareOutletViewDto),
+    remaining: z.number(),
+    totalLinks: z.number()
 });
 
 export const zShiftConflictDto = z.object({
@@ -27913,6 +28048,36 @@ export const zBrandCatalogControllerUpdateGroupPath = z.object({
 
 export const zBrandCatalogControllerUpdateGroupResponse = zQuickGroupMutationResponseDto;
 
+export const zBrandShareControllerApplyBody = zBrandImportApplyFormDto;
+
+export const zBrandShareControllerApplyPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandShareControllerApplyResponse = zBrandImportBatchResponseDto;
+
+export const zBrandShareControllerDryRunBody = zBrandImportRunFormDto;
+
+export const zBrandShareControllerDryRunPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandShareControllerDryRunResponse = zImportDryRunResponseDto;
+
+export const zBrandShareControllerInspectBody = zBrandImportInspectFormDto;
+
+export const zBrandShareControllerInspectPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandShareControllerInspectResponse = zImportInspectResponseDto;
+
+export const zBrandShareControllerTemplatePath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandShareControllerTemplateResponse = z.string();
+
 export const zBrandCatalogControllerCreateItemBody = zCreateMenuItemDto;
 
 export const zBrandCatalogControllerCreateItemPath = z.object({
@@ -27981,6 +28146,22 @@ export const zBrandCatalogControllerUpdateVariantPath = z.object({
 
 export const zBrandCatalogControllerUpdateVariantResponse = zMenuItemMutationResponseDto;
 
+export const zBrandShareControllerMatchItemsBody = zMatchOutletItemsDto;
+
+export const zBrandShareControllerMatchItemsPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandShareControllerMatchItemsResponse = zShareResponseDto;
+
+export const zBrandShareControllerPreviewMatchBody = zMatchOutletItemsDto;
+
+export const zBrandShareControllerPreviewMatchPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandShareControllerPreviewMatchResponse = zShareResponseDto;
+
 export const zBrandCatalogControllerCreateModifierGroupBody = zCreateModifierGroupDto;
 
 export const zBrandCatalogControllerCreateModifierGroupPath = z.object({
@@ -28026,6 +28207,22 @@ export const zBrandCatalogControllerPublishPath = z.object({
 });
 
 export const zBrandCatalogControllerPublishResponse = zBrandPublishResponseDto;
+
+export const zBrandShareControllerShareItemsBody = zShareItemsDto;
+
+export const zBrandShareControllerShareItemsPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandShareControllerShareItemsResponse = zShareResponseDto;
+
+export const zBrandShareControllerPreviewShareBody = zShareItemsDto;
+
+export const zBrandShareControllerPreviewSharePath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandShareControllerPreviewShareResponse = zShareResponseDto;
 
 export const zBrandPromotionControllerListPath = z.object({
     franchiseId: z.string()
