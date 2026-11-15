@@ -72,6 +72,16 @@ interface CreditRow {
   credit_expires_at: Date | null;
 }
 
+/**
+ * The credit row a spend locks, with (CQ-14) its bill's customer read in
+ * the same statement: `bill_id` null when the bill can't be read in this
+ * business.
+ */
+interface SpendCreditRow extends CreditRow {
+  bill_id: string | null;
+  bill_customer_id: string | null;
+}
+
 /** Whether a credit can be spent at `now` (has a balance, not expired). */
 export function creditUsable(
   row: { creditBalance: number; expiresAt: Date | null },
@@ -151,16 +161,16 @@ export function assertCreditCustomer(
 
 /**
  * A credit pays for a new sale (never the bill it came from:
- * RETURN_CREDIT_SAME_ORDER) of the same customer (`assertCreditCustomer`;
- * the sale's row locked, both bills read in this business only).
+ * RETURN_CREDIT_SAME_ORDER) of the same customer (`assertCreditCustomer`).
+ * `credit` is the locked credit row with its bill's customer (bill read in
+ * this business only); `sale` is the sale as the payment read it under its
+ * order lock, so its customer can't change under us.
  */
-export async function assertCreditPaysThisSaleTx(
-  tx: Prisma.TransactionClient,
-  businessId: string,
-  creditOrderId: string,
-  saleOrderId: string,
-): Promise<void> {
-  if (creditOrderId === saleOrderId) {
+export function assertCreditPaysThisSale(
+  credit: Pick<SpendCreditRow, 'order_id' | 'bill_id' | 'bill_customer_id'>,
+  sale: { id: string; customerId: string | null | undefined },
+): void {
+  if (credit.order_id === sale.id) {
     // The credit came from this very bill; it can't pay for itself.
     throw new UnprocessableEntityException({
       code: 'RETURN_CREDIT_SAME_ORDER',
@@ -168,22 +178,9 @@ export async function assertCreditPaysThisSaleTx(
         'A return credit pays for a new sale, not the bill it came from.',
     });
   }
-  // The sale's customer can't change under us (re-entrant: the payment
-  // already holds this lock).
-  await tx.$queryRawUnsafe(
-    `SELECT "id" FROM "orders" WHERE "id" = $1 AND "business_id" = $2 FOR UPDATE`,
-    saleOrderId,
-    businessId,
-  );
-  const orders = await tx.order.findMany({
-    where: { businessId, id: { in: [creditOrderId, saleOrderId] } },
-    select: { id: true, customerId: true },
-  });
-  const creditBill = orders.find((o) => o.id === creditOrderId);
   // Fail closed: a credit whose bill can't be read is never a bearer slip.
-  if (!creditBill) throw returnCreditNotFound();
-  const sale = orders.find((o) => o.id === saleOrderId);
-  assertCreditCustomer(creditBill.customerId, sale?.customerId ?? null);
+  if (!credit.bill_id) throw returnCreditNotFound();
+  assertCreditCustomer(credit.bill_customer_id, sale.customerId ?? null);
 }
 
 /** A `return_credit` tender must name its credit, and nothing else may. */
@@ -218,6 +215,8 @@ export async function redeemReturnCreditTx(
     creditId: string;
     paymentId: string;
     orderId: string;
+    /** The sale's customer, read under the payment's order lock. */
+    saleCustomerId: string | null;
     amount: number;
     currency: string;
     staffId?: string | null;
@@ -225,17 +224,21 @@ export async function redeemReturnCreditTx(
   },
 ): Promise<{ balanceAfter: number; returnOrderId: string }> {
   const now = p.now ?? new Date();
-  const rows = await tx.$queryRawUnsafe<CreditRow[]>(
-    `SELECT "id", "order_id", "currency", "credit_amount", "credit_balance", "credit_expires_at"
-       FROM "sales_returns"
-      WHERE "id" = $1 AND "business_id" = $2 AND "credit_balance" IS NOT NULL
-      FOR UPDATE`,
+  // Only the credit row is locked (`FOR UPDATE OF sr`); its bill's customer
+  // rides the same statement (CQ-14).
+  const rows = await tx.$queryRawUnsafe<SpendCreditRow[]>(
+    `SELECT sr."id", sr."order_id", sr."currency", sr."credit_amount", sr."credit_balance", sr."credit_expires_at",
+            o."id" AS "bill_id", o."customer_id" AS "bill_customer_id"
+       FROM "sales_returns" sr
+       LEFT JOIN "orders" o ON o."id" = sr."order_id" AND o."business_id" = sr."business_id"
+      WHERE sr."id" = $1 AND sr."business_id" = $2 AND sr."credit_balance" IS NOT NULL
+      FOR UPDATE OF sr`,
     p.creditId,
     p.businessId,
   );
   const row = rows?.[0];
   if (!row) throw returnCreditNotFound();
-  await assertCreditPaysThisSaleTx(tx, p.businessId, row.order_id, p.orderId);
+  assertCreditPaysThisSale(row, { id: p.orderId, customerId: p.saleCustomerId });
   const balance = round2(Number(row.credit_balance ?? 0));
   const amount = round2(p.amount);
   assertCreditCovers(

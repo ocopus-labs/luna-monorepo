@@ -59,6 +59,8 @@ export interface ReturnCreditTender {
   dto: CreatePaymentDto;
   paymentId: PaymentId;
   currency: string;
+  /** The sale's customer, from the order read under its payment lock. */
+  saleCustomerId: string | null;
   offline?: OfflineContext;
 }
 
@@ -79,6 +81,7 @@ export async function redeemReturnCreditTender(
     creditId: t.dto.returnCreditId,
     paymentId: t.paymentId,
     orderId: t.dto.orderId,
+    saleCustomerId: t.saleCustomerId,
     amount: t.dto.amount,
     currency: t.currency,
     staffId: t.staffId,
