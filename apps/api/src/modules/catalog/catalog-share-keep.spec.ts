@@ -213,18 +213,54 @@ describe('ML-5 keepPlan', () => {
       },
     };
     expect(unitPrice(menu, line)).toBe(150);
-    expect(plan.optionsKept).toBe(3);
-    expect(plan.overrides).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          targetKind: 'option',
-          targetId: 'bg-shot',
-          price: '30',
-        }),
-      ]),
-    );
+    expect(plan.optionsKept).toBe(2);
+    // N1: the shared group's add-on is never overridden (it would reprice
+    // every brand item on the group at the outlet); the change is reported.
+    expect(plan.overrides.some((o) => o.targetId === 'bg-shot')).toBe(false);
+    expect(plan.libraryChanges).toEqual([
+      {
+        optionId: 'bg-shot',
+        name: 'Extra shot',
+        before: '30',
+        after: '50',
+        availabilityChanges: false,
+      },
+    ]);
     expect(plan.optionsDropped).toEqual(['Name tag']);
     expect(plan.groupsDropped).toEqual([]);
+  });
+
+  it('N1: compares a shared add-on with what the outlet charges for it today, and writes nothing', () => {
+    const local = item({ modifierGroupIds: ['lg'] });
+    const target = item({ id: 'y', modifierGroupIds: ['bg'] });
+    const lg = group('lg', [['lg-shot', 'Extra shot', 40]]);
+    const bg = group('bg', [['bg-shot', 'Extra shot', 50]]);
+    const keepAt = (
+      existing: Map<
+        string,
+        { price: string | null; isAvailable: boolean | null; hidden: boolean }
+      >,
+    ) =>
+      keepPlan({
+        local,
+        localGroups: [lg],
+        target,
+        targetGroups: [bg],
+        idMap: siblingIdMap(local, [lg], target, [bg]),
+        existing,
+        allowed: () => true,
+      });
+    // Another brand item on the group already sells the shot at 40 here.
+    const same = keepAt(
+      new Map([
+        ['option:bg-shot', { price: '40', isAvailable: null, hidden: false }],
+      ]),
+    );
+    expect(same.overrides).toEqual([]);
+    expect(same.libraryChanges).toEqual([]);
+    const other = keepAt(new Map());
+    expect(other.overrides).toEqual([]);
+    expect(other.libraryChanges).toMatchObject([{ before: '40', after: '50' }]);
   });
 
   it('H1: replaces an old price / hidden override on the brand item with the outlet’s state', () => {

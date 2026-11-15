@@ -73,6 +73,7 @@ export type ShareBlockerCode =
   | 'code_held_elsewhere'
   | 'option_recipe_unmapped'
   | 'variant_unmatched'
+  | 'library_option_shared'
   | 'recipe_conflict'
   | 'option_map_invalid';
 
@@ -150,6 +151,8 @@ export interface LibraryRecipeCopy {
 export interface PlannedLinkWithRecipes extends PlannedLink {
   recipes: AdoptRecipeMove[];
   libraryRecipes: LibraryRecipeCopy[];
+  /** L-c: add-ons whose brand add-on already has its own recipe here (kept). */
+  libraryRecipesKept: string[];
 }
 
 export interface ShareDecision {
@@ -591,7 +594,7 @@ export function withRecipes(
   const blockers: ShareBlocker[] = [];
   const out: PlannedLinkWithRecipes[] = [];
   // One copy per brand option and outlet, however many links share a group.
-  const copied = new Set<string>();
+  const copied = new Map<string, string>();
   for (const l of links) {
     const recipes = recipesOf(l.businessId);
     const said = (code: ShareBlockerCode, message: string, details?: object) =>
@@ -614,9 +617,21 @@ export function withRecipes(
         { options: library.unmapped },
       );
     }
-    out.push({ ...l, recipes: planned.moves, libraryRecipes: library.copies });
+    if (library.conflicts.length) {
+      said(
+        'library_option_shared',
+        'Two of its add-ons with different stock recipes match one brand add-on. Merge them first, or leave this item out.',
+        { options: library.conflicts },
+      );
+    }
+    out.push({
+      ...l,
+      recipes: planned.moves,
+      libraryRecipes: library.copies,
+      libraryRecipesKept: library.kept,
+    });
   }
-  return { links: out, blockers };
+  return { links: out, blockers: [...blockers, ...overrideConflicts(links)] };
 }
 
 function itemRecipeMoves(l: PlannedLink, recipes: readonly RecipeRef[]) {
@@ -670,35 +685,89 @@ function itemRecipeBlockers(
 /**
  * H3: the outlet's stock recipes of the local item's library options
  * (`menu_item_id` NULL, keyed by option id) copied to the brand options they
- * map to (the outlet's own group stays, so they are copied, not moved). A
- * brand option that already has a recipe at the outlet keeps it; an option
- * with a recipe and no brand counterpart is reported.
+ * map to (the outlet's own group stays, so they are copied, not moved).
+ * Review L-c: a brand option that already has a recipe at the outlet keeps
+ * it and is reported (`kept`); two different local recipes for one brand
+ * option are a conflict (`conflicts`), never a silent pick; an option with a
+ * recipe and no brand counterpart is reported (`unmapped`).
  */
 function libraryRecipeCopies(
   l: PlannedLink,
   recipes: readonly RecipeRef[],
-  copied: Set<string>,
-): { copies: LibraryRecipeCopy[]; unmapped: string[] } {
-  const options = l.localGroups.flatMap((g) => g.options);
+  copied: Map<string, string>,
+): {
+  copies: LibraryRecipeCopy[];
+  unmapped: string[];
+  kept: string[];
+  conflicts: string[];
+} {
   const byOption = new Map(
     recipes.flatMap((r) =>
       r.menuItemId === null && r.optionId ? [[r.optionId, r] as const] : [],
     ),
   );
-  const copies: LibraryRecipeCopy[] = [];
-  const unmapped: string[] = [];
-  for (const o of options) {
+  const out = {
+    copies: [] as LibraryRecipeCopy[],
+    unmapped: [] as string[],
+    kept: [] as string[],
+    conflicts: [] as string[],
+  };
+  for (const o of l.localGroups.flatMap((g) => g.options)) {
     const r = byOption.get(o.id);
-    if (!r) continue;
     const to = l.optionMap[o.id];
-    if (!to) {
-      unmapped.push(o.name);
-      continue;
-    }
-    const key = `${l.businessId}\u0000${to}`;
-    if (byOption.has(to) || copied.has(key)) continue;
-    copied.add(key);
-    copies.push({ recipeId: r.id, toOptionId: to });
+    if (!r) continue;
+    if (!to) out.unmapped.push(o.name);
+    else if (byOption.has(to)) out.kept.push(o.name);
+    else
+      placeCopy(
+        out,
+        { key: `${l.businessId}\u0000${to}`, r, to, name: o.name },
+        copied,
+      );
   }
-  return { copies, unmapped };
+  return out;
+}
+
+/** One copy per brand option and outlet; a different second recipe conflicts. */
+function placeCopy(
+  out: { copies: LibraryRecipeCopy[]; conflicts: string[] },
+  c: { key: string; r: RecipeRef; to: string; name: string },
+  copied: Map<string, string>,
+): void {
+  const had = copied.get(c.key);
+  if (had === undefined) {
+    copied.set(c.key, c.r.id);
+    out.copies.push({ recipeId: c.r.id, toOptionId: c.to });
+  } else if (had !== c.r.id) {
+    out.conflicts.push(c.name);
+  }
+}
+
+/**
+ * Review N1: two links of one plan that want different override states for
+ * the same brand target at one outlet (the last write would win).
+ */
+export function overrideConflicts(
+  links: readonly PlannedLink[],
+): ShareBlocker[] {
+  const seen = new Map<string, string>();
+  const out: ShareBlocker[] = [];
+  for (const l of links) {
+    for (const o of l.keep.overrides) {
+      const key = `${l.businessId}\u0000${o.targetKind}\u0000${o.targetId}`;
+      const want = JSON.stringify([o.price, o.isAvailable]);
+      const had = seen.get(key);
+      if (had !== undefined && had !== want) {
+        out.push({
+          code: 'library_option_shared',
+          message: `Two items at this outlet want different prices for the same brand ${o.targetKind}. Share them one at a time, or leave one out.`,
+          businessId: l.businessId,
+          itemId: l.local.id,
+          details: { targetKind: o.targetKind, targetId: o.targetId },
+        });
+      }
+      seen.set(key, want);
+    }
+  }
+  return out;
 }

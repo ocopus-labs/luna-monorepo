@@ -1,6 +1,10 @@
 import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
-import type { DroppedVariant } from 'src/modules/catalog';
+import type {
+  DroppedVariant,
+  KeepOverride,
+  LibraryChange,
+} from 'src/modules/catalog';
 import type {
   PlannedLinkWithRecipes,
   ShareBlocker,
@@ -33,6 +37,13 @@ export interface ShareItemView {
   price: string;
   /** M2: false when the source item was hidden (it stays hidden). */
   available: boolean;
+  /** M2 / L-a: the GST it sells under where nothing is linked. */
+  taxCode: string | null;
+  taxCategory: string | null;
+  /** Decimal string; null = the outlet's default rate. */
+  taxRate: string | null;
+  /** Decimal string; null = no MRP. */
+  mrp: string | null;
 }
 
 export interface ShareLinkView {
@@ -50,8 +61,17 @@ export interface ShareLinkView {
   priceRefused: boolean;
   taxChanges: boolean;
   mrpChanges: boolean;
+  /** N3: GST / HSN (`code|category|rate`) and MRP before → after. */
+  taxBefore: string;
+  taxAfter: string;
+  mrpBefore: string | null;
+  mrpAfter: string | null;
   /** Options (sizes, add-ons…) whose own price the outlet keeps. */
   optionsKept: number;
+  /** N1: shared-group add-ons that sell at the outlet unlike before (never overridden). */
+  libraryChanges: LibraryChange[];
+  /** L-c: add-ons whose brand add-on already had its own stock recipe here. */
+  libraryRecipesKept: string[];
   optionsDropped: string[];
   recipesMoved: number;
   libraryRecipesCopied: number;
@@ -88,6 +108,8 @@ export interface ShareSummary {
   taxChanges: number;
   mrpChanges: number;
   optionsDropped: number;
+  /** N1: shared-group add-ons whose price or availability changes. */
+  libraryChanges: number;
   variantsDropped: number;
   openOrders: number;
   /** Share: outlets where the brand items go on sale as new items. */
@@ -144,7 +166,13 @@ export function linkView(
     priceRefused: k.refused,
     taxChanges: k.taxChanges,
     mrpChanges: k.mrpChanges,
+    taxBefore: k.tax.before,
+    taxAfter: k.tax.after,
+    mrpBefore: k.mrp.before,
+    mrpAfter: k.mrp.after,
     optionsKept: k.optionsKept,
+    libraryChanges: k.libraryChanges,
+    libraryRecipesKept: l.libraryRecipesKept,
     optionsDropped: k.optionsDropped,
     recipesMoved: l.recipes.length,
     libraryRecipesCopied: l.libraryRecipes.length,
@@ -182,6 +210,10 @@ function itemViews(p: Planned): ShareItemView[] {
     ].filter((x): x is string => !!x),
     price: new Prisma.Decimal(c.item.price ?? 0).toString(),
     available: c.item.isAvailable !== false,
+    taxCode: c.item.taxCode ?? null,
+    taxCategory: c.item.taxCategory ?? null,
+    taxRate: c.item.customTaxRate == null ? null : String(c.item.customTaxRate),
+    mrp: c.item.mrp ? String(c.item.mrp) : null,
   }));
 }
 
@@ -199,6 +231,7 @@ function summaryOf(
     taxChanges: n((l) => l.taxChanges),
     mrpChanges: n((l) => l.mrpChanges),
     optionsDropped: n((l) => l.optionsDropped.length),
+    libraryChanges: n((l) => l.libraryChanges.length),
     variantsDropped: n((l) => l.variantsDropped),
     openOrders: n((l) => l.openOrders),
     newAt: outlets.filter((o) => o.status === 'new_item').length,
@@ -210,19 +243,40 @@ function summaryOf(
  * their source item, since their ids are minted again), items and blockers.
  */
 export function planHashOf(
-  p: Pick<ShareView, 'items' | 'blockers'> & { links: ShareLinkView[] },
+  p: Pick<ShareView, 'items' | 'blockers'> & {
+    links: HashedLink[];
+    /** A share's freshly minted ids → `new:<the local id they copy>`. */
+    minted?: ReadonlyMap<string, string>;
+  },
 ): string {
-  const source = new Map(p.items.map((i) => [i.brandItemId, i.sourceItemId]));
-  const ref = (id: string) => (source.has(id) ? `new:${source.get(id)}` : id);
+  const ref = (id: string) => p.minted?.get(id) ?? id;
   const canonical = JSON.stringify({
     items: p.items.map((i) => ({ ...i, brandItemId: undefined })),
-    links: p.links.map(({ brandItemId, ...rest }) => ({
-      ...rest,
-      target: ref(brandItemId),
-    })),
+    links: p.links.map(({ view, overrides }) => {
+      const { brandItemId, openOrders, ...rest } = view;
+      return {
+        ...rest,
+        target: ref(brandItemId),
+        // N2: busy outlets' order counts move all day; only whether any.
+        openOrders: openOrders > 0,
+        // N3: the override values written, not just "kept".
+        overrides: overrides.map((o) => [
+          o.targetKind,
+          ref(o.targetId),
+          o.price,
+          o.isAvailable,
+        ]),
+      };
+    }),
     blockers: p.blockers.map((b) => [b.code, b.businessId, b.itemId]),
   });
   return createHash('sha256').update(canonical).digest('hex');
+}
+
+/** A link as its fingerprint sees it: what it says and what it writes. */
+export interface HashedLink {
+  view: ShareLinkView;
+  overrides: readonly KeepOverride[];
 }
 
 function outletViews(p: Planned, share: boolean): ShareOutletView[] {
@@ -249,9 +303,11 @@ export function present(
   const views = p.links.map((l) => linkView(l, names.get(l.businessId) ?? ''));
   const items = itemViews(p);
   const outlets = outletViews(p, opts.share);
-  const pending = opts.rest
-    ? opts.rest.map((l) => linkView(l, names.get(l.businessId) ?? ''))
-    : views;
+  const hashed = (l: PlannedLinkWithRecipes): HashedLink => ({
+    view: linkView(l, names.get(l.businessId) ?? ''),
+    overrides: l.keep.overrides,
+  });
+  const pending = (opts.rest ?? p.links).map(hashed);
   return {
     ok: p.blockers.length === 0,
     brandCatalog: {
@@ -265,8 +321,24 @@ export function present(
     outlets,
     blockers: p.blockers,
     remaining: opts.rest?.length ?? 0,
-    planHash: planHashOf({ items, links: pending, blockers: p.blockers }),
+    planHash: planHashOf({
+      items,
+      links: pending,
+      blockers: p.blockers,
+      minted: mintedRefs(p),
+    }),
   };
+}
+
+/** Every id a share mints (item, sizes, options, groups), as `new:<local id>`. */
+function mintedRefs(p: Planned): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const c of p.decision.copies) {
+    for (const [local, minted] of Object.entries(c.idMap)) {
+      out.set(minted, `new:${local}`);
+    }
+  }
+  return out;
 }
 
 export function emptyView(): ShareView {
@@ -281,5 +353,5 @@ export function emptyView(): ShareView {
     blockers: [],
     remaining: 0,
   };
-  return { ...view, planHash: planHashOf(view) };
+  return { ...view, planHash: planHashOf({ ...view, links: [] }) };
 }

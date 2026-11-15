@@ -59,6 +59,18 @@ export type PriceAllowed = (
   mrp: string | null,
 ) => boolean;
 
+/** A shared add-on that sells at the outlet unlike the local one did (N1). */
+export interface LibraryChange {
+  /** The brand option id (several links may name the same one). */
+  optionId: string;
+  name: string;
+  /** Decimal strings: the local price and what the outlet charges after. */
+  before: string;
+  after: string;
+  /** The local add-on was hidden, the brand one shows (or the reverse). */
+  availabilityChanges: boolean;
+}
+
 export interface DroppedVariant {
   label: string;
   price: string;
@@ -71,10 +83,20 @@ export interface KeepPlan {
   after: string;
   /** Some price the policy won't let the outlet keep moves to the brand's. */
   refused: boolean;
-  /** Options (sizes, spice levels, add-ons, library) whose own price is kept. */
+  /** Inline options (sizes, spice levels, add-ons) whose own price is kept. */
   optionsKept: number;
+  /**
+   * Review N1: add-ons of shared modifier groups whose price or availability
+   * at the outlet differs. Never overridden (an override of a library option
+   * reaches every brand item using the group there): they sell as the brand
+   * group does at the outlet, and the review says so.
+   */
+  libraryChanges: LibraryChange[];
   taxChanges: boolean;
   mrpChanges: boolean;
+  /** GST / HSN (`code|category|rate`) and MRP, before → after (N3). */
+  tax: { before: string; after: string };
+  mrp: { before: string | null; after: string | null };
   /** The outlet's options the brand item doesn't offer (by name). */
   optionsDropped: string[];
   /** The outlet's sizes the brand item doesn't have. */
@@ -207,35 +229,73 @@ function keepOption(
   return !dec(to.price).equals(priced);
 }
 
-/** Each local option with its brand counterpart (undefined = none). */
-function optionPairs(
-  input: KeepInput,
-): Array<[MenuItemModifier, MenuItemModifier | undefined]> {
-  const { local, target, idMap, localGroups, targetGroups } = input;
-  const pairOf =
-    (theirs: readonly MenuItemModifier[]) => (o: MenuItemModifier) =>
-      [o, theirs.find((t) => t.id === idMap[o.id])] as [
-        MenuItemModifier,
-        MenuItemModifier | undefined,
-      ];
-  const inline = (['sizes', 'spiceLevels', 'addOns'] as const).flatMap((slot) =>
-    (local.modifiers?.[slot] ?? []).map(pairOf(target.modifiers?.[slot] ?? [])),
+type OptionPair = [MenuItemModifier, MenuItemModifier | undefined];
+
+const pairOf =
+  (
+    idMap: Readonly<Record<string, string>>,
+    theirs: readonly MenuItemModifier[],
+  ) =>
+  (o: MenuItemModifier): OptionPair => [
+    o,
+    theirs.find((t) => t.id === idMap[o.id]),
+  ];
+
+/** Each local inline option with its brand counterpart (undefined = none). */
+function inlinePairs(input: KeepInput): OptionPair[] {
+  const { local, target, idMap } = input;
+  return (['sizes', 'spiceLevels', 'addOns'] as const).flatMap((slot) =>
+    (local.modifiers?.[slot] ?? []).map(
+      pairOf(idMap, target.modifiers?.[slot] ?? []),
+    ),
   );
-  const brandOptions = targetGroups.flatMap((g) => g.options);
-  const library = localGroups
-    .flatMap((g) => g.options)
-    .map(pairOf(brandOptions));
-  return [...inline, ...library];
 }
 
-/** Inline and library options; returns how many keep their own price. */
+/** Each local library add-on with its brand group's counterpart. */
+function libraryPairs(input: KeepInput): OptionPair[] {
+  const brandOptions = input.targetGroups.flatMap((g) => g.options);
+  return input.localGroups
+    .flatMap((g) => g.options)
+    .map(pairOf(input.idMap, brandOptions));
+}
+
+/** Inline options: overrides keep their prices; returns how many do. */
 function keepOptions(acc: Acc, dropped: string[]): number {
   let kept = 0;
-  for (const [o, to] of optionPairs(acc.input)) {
+  for (const [o, to] of inlinePairs(acc.input)) {
     if (!to) dropped.push(o.name);
     else if (keepOption(acc, o, to)) kept++;
   }
   return kept;
+}
+
+/**
+ * N1: library add-ons are never overridden (it would reprice every brand
+ * item on the group at the outlet); a different price or availability is
+ * reported against what the outlet charges for the brand add-on today (its
+ * existing override, else the brand price).
+ */
+function libraryChanges(input: KeepInput, dropped: string[]): LibraryChange[] {
+  const out: LibraryChange[] = [];
+  for (const [o, to] of libraryPairs(input)) {
+    if (!to) {
+      dropped.push(o.name);
+      continue;
+    }
+    const was = input.existing.get(`option:${to.id}`);
+    const charged = dec(was?.price ?? to.price);
+    const shown = was?.isAvailable ?? to.isAvailable !== false;
+    const availabilityChanges = (o.isAvailable !== false) !== shown;
+    if (charged.equals(dec(o.price)) && !availabilityChanges) continue;
+    out.push({
+      optionId: to.id,
+      name: o.name,
+      before: dec(o.price).toString(),
+      after: charged.toString(),
+      availabilityChanges,
+    });
+  }
+  return out;
 }
 
 const taxOf = (i: MenuItem) =>
@@ -299,14 +359,18 @@ export function keepPlan(input: KeepInput): KeepPlan {
   keepVariants(acc, itemAfter);
   const optionsDropped: string[] = [];
   const optionsKept = keepOptions(acc, optionsDropped);
+  const library = libraryChanges(input, optionsDropped);
   return {
     overrides: acc.overrides,
     before: dec(local.price).toString(),
     after: itemAfter.toString(),
     refused: acc.refused,
     optionsKept,
+    libraryChanges: library,
     taxChanges: taxOf(local) !== taxOf(target),
     mrpChanges: mrpDiffers(input),
+    tax: { before: taxOf(local), after: taxOf(target) },
+    mrp: { before: mrpText(local.mrp), after: mrpText(target.mrp) },
     optionsDropped,
     variantsDropped: droppedVariants(input),
     ...groupChanges(input),

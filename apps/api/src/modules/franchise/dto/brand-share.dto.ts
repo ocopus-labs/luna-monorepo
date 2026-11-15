@@ -103,6 +103,7 @@ export const SHARE_BLOCKER_CODES = [
   'code_held_elsewhere',
   'option_recipe_unmapped',
   'variant_unmatched',
+  'library_option_shared',
   'recipe_conflict',
   'option_map_invalid',
 ] as const;
@@ -139,6 +140,27 @@ export class ShareItemViewDto {
   price!: string;
   /** False when the source item was hidden (it stays hidden). */
   available!: boolean;
+  /** The GST it sells under where nothing is linked. */
+  @ApiProperty({ type: String, nullable: true })
+  taxCode!: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  taxCategory!: string | null;
+  /** Decimal string; null = the outlet's default rate. */
+  @ApiProperty({ type: String, nullable: true })
+  taxRate!: string | null;
+  /** Decimal string; null = no MRP. */
+  @ApiProperty({ type: String, nullable: true })
+  mrp!: string | null;
+}
+
+/** A shared-group add-on that sells at the outlet unlike before (never overridden). */
+export class ShareLibraryChangeDto {
+  optionId!: string;
+  name!: string;
+  /** Decimal strings. */
+  before!: string;
+  after!: string;
+  availabilityChanges!: boolean;
 }
 
 export class ShareDroppedVariantDto {
@@ -168,6 +190,18 @@ export class ShareLinkViewDto {
   taxChanges!: boolean;
   /** The MRP (item or a size) differs: the outlet takes the brand item's. */
   mrpChanges!: boolean;
+  /** GST / HSN (`code|category|rate`) and MRP, before → after. */
+  taxBefore!: string;
+  taxAfter!: string;
+  @ApiProperty({ type: String, nullable: true })
+  mrpBefore!: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  mrpAfter!: string | null;
+  /** Add-ons of shared modifier groups whose price or availability changes here. */
+  @ApiProperty({ type: [ShareLibraryChangeDto] })
+  libraryChanges!: ShareLibraryChangeDto[];
+  /** Add-ons whose brand add-on already had its own stock recipe here (kept). */
+  libraryRecipesKept!: string[];
   /** Options (sizes, add-ons…) whose own price the outlet keeps (an override). */
   optionsKept!: number;
   /** The outlet's options the brand item doesn't offer (by name). */
@@ -198,6 +232,7 @@ export class ShareSummaryDto {
   taxChanges!: number;
   mrpChanges!: number;
   optionsDropped!: number;
+  libraryChanges!: number;
   variantsDropped!: number;
   openOrders!: number;
   /** Share: outlets where the brand items go on sale as new items. */

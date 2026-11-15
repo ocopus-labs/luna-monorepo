@@ -1559,7 +1559,7 @@ export const ERROR_CODES = {
     httpStatus: 409,
     area: "catalog",
     description:
-      "ML-5: franchise HQ asked to share outlet items with all locations (or to link outlet items to brand items), and something refuses it; nothing was written. `details.blockers` = [{ code, message, businessId?, itemId?, details? }], codes: `no_access`, `currency_mismatch`, `local_item_not_found`, `already_shared`, `combo_item`, `local_item_in_combo`, `code_in_brand`, `style_code_in_brand`, `ambiguous_match`, `match_claimed_twice`, `code_held_elsewhere`, `option_recipe_unmapped`, `variant_unmatched`, `recipe_conflict`, `option_map_invalid`. `POST …/catalog/share/preview` and `…/match/preview` return the same list without writing.",
+      "ML-5: franchise HQ asked to share outlet items with all locations (or to link outlet items to brand items), and something refuses it; nothing was written. `details.blockers` = [{ code, message, businessId?, itemId?, details? }], codes: `no_access`, `currency_mismatch`, `local_item_not_found`, `already_shared`, `combo_item`, `local_item_in_combo`, `code_in_brand`, `style_code_in_brand`, `ambiguous_match`, `match_claimed_twice`, `code_held_elsewhere`, `option_recipe_unmapped`, `variant_unmatched`, `library_option_shared`, `recipe_conflict`, `option_map_invalid`. `POST …/catalog/share/preview` and `…/match/preview` return the same list without writing.",
   },
   CATALOG_SHARE_PLAN_CHANGED: {
     httpStatus: 409,

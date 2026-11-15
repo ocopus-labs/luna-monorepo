@@ -661,7 +661,14 @@ export class CatalogAdoptRepository {
         where: { businessId, id: c.recipeId, menuItemId: null },
         include: { lines: true },
       });
-      if (!r) continue;
+      if (!r) {
+        throw new ConflictException({
+          code: 'CATALOG_SHARE_REFUSED',
+          message:
+            "An add-on's stock recipe changed meanwhile. Check again and retry.",
+          details: { blockers: [] },
+        });
+      }
       const id = randomUUID();
       await tx.recipe.create({
         data: {
