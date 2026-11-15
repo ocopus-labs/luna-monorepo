@@ -34,8 +34,38 @@ export function linkNotes(l: ShareLink, currency: string): string[] {
   const sizes = l.droppedVariants.map((v) => `${v.label} (${formatMoney(v.price, currency)})`);
   // [applies, words]: each fact said only when it holds.
   const notes: Array<[boolean, () => string]> = [
-    [l.taxChanges, () => m.catalog_share_tax_changes()],
-    [l.mrpChanges, () => m.catalog_share_mrp_changes()],
+    [
+      l.taxChanges,
+      () => m.catalog_share_tax_from_to({ from: taxText(l.taxBefore), to: taxText(l.taxAfter) }),
+    ],
+    [
+      l.mrpChanges,
+      () =>
+        m.catalog_share_mrp_from_to({
+          from: mrpText(l.mrpBefore, currency),
+          to: mrpText(l.mrpAfter, currency),
+        }),
+    ],
+    [
+      l.libraryChanges.length > 0,
+      () =>
+        m.catalog_share_library_changes({
+          options: list(
+            l.libraryChanges.map(
+              (c) =>
+                `${c.name} ${formatMoney(c.before, currency)} → ${formatMoney(c.after, currency)}`,
+            ),
+          ),
+        }),
+    ],
+    [
+      l.libraryRecipesCopied > 0,
+      () => m.catalog_share_library_recipes({ count: String(l.libraryRecipesCopied) }),
+    ],
+    [
+      l.libraryRecipesKept.length > 0,
+      () => m.catalog_share_library_recipes_kept({ names: list(l.libraryRecipesKept) }),
+    ],
     [l.optionsKept > 0, () => m.catalog_share_options_kept({ count: String(l.optionsKept) })],
     [
       l.optionsDropped.length > 0,
@@ -52,6 +82,20 @@ export function linkNotes(l: ShareLink, currency: string): string[] {
     [l.openOrders > 0, () => m.catalog_share_open_orders({ count: String(l.openOrders) })],
   ];
   return notes.filter(([on]) => on).map(([, words]) => words());
+}
+
+/** `code|category|rate` as people read it: "HSN 6211, 5%". */
+export function taxText(key: string): string {
+  const [code, category, rate] = key.split('|');
+  const parts = [
+    code ? m.catalog_share_hsn({ code }) : '',
+    rate ? `${rate}%` : (category ?? ''),
+  ].filter(Boolean);
+  return parts.length ? parts.join(', ') : m.catalog_share_tax_default();
+}
+
+function mrpText(v: string | null, currency: string): string {
+  return v ? formatMoney(v, currency) : m.catalog_share_no_mrp();
 }
 
 /** The whole plan's counts in one line (the list stops at 500 links). */

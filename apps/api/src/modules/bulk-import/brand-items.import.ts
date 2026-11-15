@@ -254,8 +254,11 @@ export class BrandItemsImportService {
     let created = 0;
     const out = await TenantContext.runCrossTenant(() =>
       this.prisma.$transaction(async (tx) => {
-        // L3: the brand row first (as the write takes it), then the codes,
-        // so a racing outlet code fails one row, never the whole batch.
+        // L3 / L-b: the brand row first (as the write takes it), then the
+        // codes outlets hold. Outlet writes don't take the brand row, so a
+        // code an outlet adds after this read still refuses the brand write
+        // (409): the batch's rows come back as rows to fix and the run goes
+        // on (`writeBatch`); importing the file again picks them up.
         await this.brand.findBrandCatalog(franchiseId, tx, { lock: 'update' });
         const held = await this.heldCodes(tx, franchiseId);
         return this.brand.writeBrandInExistingTx(tx, franchiseId, (draft) => {
