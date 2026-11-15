@@ -14168,7 +14168,8 @@ export const zResolveSyncReviewDto = z.object({
         'upi_over_offline_cap',
         'upi_disputed',
         'offline_price_adjustment',
-        'offline_approval_refused'
+        'offline_approval_refused',
+        'item_shared'
     ])).min(1)
 });
 
@@ -14192,7 +14193,8 @@ export const zResolveSyncReviewResponseDto = z.object({
         'upi_over_offline_cap',
         'upi_disputed',
         'offline_price_adjustment',
-        'offline_approval_refused'
+        'offline_approval_refused',
+        'item_shared'
     ])),
     orderId: z.string(),
     reviewedAt: z.string(),
@@ -14215,7 +14217,8 @@ export const zResolveSyncReviewResponseDto = z.object({
         'upi_over_offline_cap',
         'upi_disputed',
         'offline_price_adjustment',
-        'offline_approval_refused'
+        'offline_approval_refused',
+        'item_shared'
     ]))
 });
 
@@ -16980,7 +16983,8 @@ export const zSyncCommandResultDto = z.object({
         'upi_over_offline_cap',
         'upi_disputed',
         'offline_price_adjustment',
-        'offline_approval_refused'
+        'offline_approval_refused',
+        'item_shared'
     ])).optional(),
     id: z.string(),
     message: z.string().optional(),
@@ -17039,7 +17043,8 @@ export const zSyncReviewDetailDto = z.object({
         'upi_over_offline_cap',
         'upi_disputed',
         'offline_price_adjustment',
-        'offline_approval_refused'
+        'offline_approval_refused',
+        'item_shared'
     ])),
     kind: z.string()
 });
@@ -17082,7 +17087,8 @@ export const zSyncReviewItemDto = z.object({
         'upi_over_offline_cap',
         'upi_disputed',
         'offline_price_adjustment',
-        'offline_approval_refused'
+        'offline_approval_refused',
+        'item_shared'
     ])),
     offlineRef: z.string().nullish(),
     openFlags: z.array(z.enum([
@@ -17104,7 +17110,8 @@ export const zSyncReviewItemDto = z.object({
         'upi_over_offline_cap',
         'upi_disputed',
         'offline_price_adjustment',
-        'offline_approval_refused'
+        'offline_approval_refused',
+        'item_shared'
     ])),
     orderId: z.string(),
     orderNumber: z.string(),

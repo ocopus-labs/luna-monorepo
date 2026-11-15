@@ -54091,7 +54091,8 @@
                 "upi_over_offline_cap",
                 "upi_disputed",
                 "offline_price_adjustment",
-                "offline_approval_refused"
+                "offline_approval_refused",
+                "item_shared"
               ],
               "type": "string"
             },
@@ -54127,7 +54128,8 @@
                 "upi_over_offline_cap",
                 "upi_disputed",
                 "offline_price_adjustment",
-                "offline_approval_refused"
+                "offline_approval_refused",
+                "item_shared"
               ],
               "type": "string"
             },
@@ -54160,7 +54162,8 @@
                 "upi_over_offline_cap",
                 "upi_disputed",
                 "offline_price_adjustment",
-                "offline_approval_refused"
+                "offline_approval_refused",
+                "item_shared"
               ],
               "type": "string"
             },
@@ -63131,7 +63134,8 @@
                 "upi_over_offline_cap",
                 "upi_disputed",
                 "offline_price_adjustment",
-                "offline_approval_refused"
+                "offline_approval_refused",
+                "item_shared"
               ],
               "type": "string"
             },
@@ -63306,7 +63310,8 @@
                 "upi_over_offline_cap",
                 "upi_disputed",
                 "offline_price_adjustment",
-                "offline_approval_refused"
+                "offline_approval_refused",
+                "item_shared"
               ],
               "type": "string"
             },
@@ -63420,7 +63425,8 @@
                 "upi_over_offline_cap",
                 "upi_disputed",
                 "offline_price_adjustment",
-                "offline_approval_refused"
+                "offline_approval_refused",
+                "item_shared"
               ],
               "type": "string"
             },
@@ -63453,7 +63459,8 @@
                 "upi_over_offline_cap",
                 "upi_disputed",
                 "offline_price_adjustment",
-                "offline_approval_refused"
+                "offline_approval_refused",
+                "item_shared"
               ],
               "type": "string"
             },
