@@ -388,7 +388,7 @@ to one, else the till\'s quoted cart subtotal for a new sale.']
   claimedAt DateTime
   approvalId String [unique, note: 'The token row issued at claim.']
   createdAt DateTime [default: `now()`, not null]
-  updatedAt DateTime [not null]
+  updatedAt DateTime [default: `now()`, not null, note: 'F-6: the column has a DEFAULT (manager_approval_requests migration).']
   business businesses [not null]
 
   Note: 'A till asking for a manager\'s approval from a phone (BE-NAT-01, NAT-08):

@@ -1,11 +1,18 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { Prisma } from '@prisma/client';
-import { STANDARD_UNITS } from '@ocopus/domain';
+import {
+  COVER_WINDOW_DAYS,
+  STANDARD_UNITS,
+  daysOfCover,
+  observedUsageDays,
+} from '@ocopus/domain';
 import { readCatalogItems } from 'src/modules/catalog';
 
-/** Days of recipe usage a reorder suggestion averages over. */
-const USAGE_WINDOW_DAYS = 14;
+/** Days of use a reorder suggestion orders for, above par. */
+const ORDER_HORIZON_DAYS = 14;
+/** Cover at or under this many days is suggested even above par. */
+const REORDER_WITHIN_DAYS = 7;
 
 export interface ForecastPoint {
   date: string;
@@ -30,8 +37,17 @@ export interface ReorderSuggestion {
   unit: string;
   currentStock: number;
   minimumStock: number;
-  avgDailyConsumption: number;
-  estimatedDaysRemaining: number;
+  /**
+   * F-12: `days` is a suggestion from the observed rate of use (the stock
+   * screens' rule, CQ-27); `short_history` (fewer than
+   * `COVER_MIN_HISTORY_DAYS` days of sales) only tops a below-par item up
+   * to par, with no rate and no days left.
+   */
+  basis: 'days' | 'short_history';
+  /** Per day over the days actually observed; null with short history. */
+  avgDailyConsumption: number | null;
+  /** The stock screens' days of cover; null with short history. */
+  estimatedDaysRemaining: number | null;
   suggestedOrderQuantity: number;
   linkedMenuItems: string[];
 }
@@ -262,6 +278,12 @@ export class PredictionService {
    * `sale_reversal` rows), in the item's display unit. The dishes come from
    * `recipe_lines`, named from the menu (no more "Unknown" from the retired
    * `linkedMenuItems`).
+   *
+   * F-12: the rate of use is the window's usage over the days actually
+   * observed since the first sale in it (`observedUsageDays`), as the stock
+   * screens' days of cover do (CQ-27), not over a fixed 14 days that made a
+   * new item look barely used. With fewer than 3 days of sales there is no
+   * rate: a below-par item is topped up to par, anything else waits.
    */
   async getReorderSuggestions(
     businessId: string,
@@ -279,7 +301,8 @@ export class PredictionService {
     if (lines.length === 0) return [];
 
     const itemIds = [...new Set(lines.map((l) => l.inventoryItemId))];
-    const since = new Date(Date.now() - USAGE_WINDOW_DAYS * 86_400_000);
+    const now = new Date();
+    const since = new Date(now.getTime() - COVER_WINDOW_DAYS * 86_400_000);
     const [items, usage, menu] = await Promise.all([
       this.prisma.inventoryItem.findMany({
         where: { businessId, id: { in: itemIds } },
@@ -301,6 +324,7 @@ export class PredictionService {
           performedAt: { gte: since },
         },
         _sum: { qtyBase: true },
+        _min: { performedAt: true },
       }),
       // The dishes' names: their live catalog items (CAT-6), one statement.
       readCatalogItems(this.prisma, businessId, {
@@ -309,69 +333,31 @@ export class PredictionService {
         ),
       }),
     ]);
-    const used = new Map(
-      usage.map((u) => [
-        u.inventoryItemId,
-        new Prisma.Decimal(u._sum.qtyBase ?? 0).neg(),
-      ]),
-    );
-    const menuNames = new Map<string, string>(
-      menu.items.flatMap((mi) =>
-        mi.id && mi.name ? [[mi.id, mi.name] as const] : [],
-      ),
-    );
-    const dishesOf = new Map<string, Set<string>>();
-    for (const l of lines) {
-      const name = l.recipe.menuItemId
-        ? menuNames.get(l.recipe.menuItemId)
-        : undefined;
-      if (!name) continue;
-      const set = dishesOf.get(l.inventoryItemId) ?? new Set<string>();
-      set.add(name);
-      dishesOf.set(l.inventoryItemId, set);
-    }
+    const usageOf = new Map(usage.map((u) => [u.inventoryItemId, u]));
+    const dishesOf = dishesByItem(lines, menu.items);
 
     const suggestions: ReorderSuggestion[] = [];
     for (const item of items) {
-      const total = used.get(item.id) ?? new Prisma.Decimal(0);
-      if (total.lte(0)) continue;
-      const factor = new Prisma.Decimal(
-        STANDARD_UNITS[item.displayUnit.toLowerCase()]?.factor ?? '1',
-      );
-      const daily = total.div(USAGE_WINDOW_DAYS);
-      const stock = new Prisma.Decimal(item.stockBase);
-      const par = new Prisma.Decimal(item.parBase);
-      const daysLeft = stock.lte(0) ? new Prisma.Decimal(0) : stock.div(daily);
-      if (daysLeft.gt(7) && stock.gt(par)) continue;
-      // Enough for 14 days above par, rounded up in the display unit.
-      const target = par.add(daily.mul(USAGE_WINDOW_DAYS));
-      const toOrder = Prisma.Decimal.max(target.sub(stock), 0)
-        .div(factor)
-        .toDecimalPlaces(0, Prisma.Decimal.ROUND_UP);
-      const inDisplay = (v: Prisma.Decimal, dp: number) =>
-        v
-          .div(factor)
-          .toDecimalPlaces(dp, Prisma.Decimal.ROUND_HALF_UP)
-          .toNumber();
+      const u = usageOf.get(item.id);
+      const suggestion =
+        u &&
+        reorderSuggestionFor(
+          item,
+          new Prisma.Decimal(u._sum.qtyBase ?? 0).neg(),
+          observedUsageDays(u._min?.performedAt ?? null, now),
+        );
+      if (!suggestion) continue;
       suggestions.push({
-        inventoryItemId: item.id,
-        name: item.name,
-        sku: item.sku,
-        unit: item.displayUnit,
-        currentStock: inDisplay(stock, 3),
-        minimumStock: inDisplay(par, 3),
-        avgDailyConsumption: inDisplay(daily, 2),
-        estimatedDaysRemaining: daysLeft
-          .toDecimalPlaces(1, Prisma.Decimal.ROUND_DOWN)
-          .toNumber(),
-        suggestedOrderQuantity: toOrder.toNumber(),
+        ...suggestion,
         linkedMenuItems: [...(dishesOf.get(item.id) ?? [])].sort(),
       });
     }
 
-    // Most urgent first.
+    // Most urgent first; short-history top-ups (no days figure) after.
     return suggestions.sort(
-      (a, b) => a.estimatedDaysRemaining - b.estimatedDaysRemaining,
+      (a, b) =>
+        (a.estimatedDaysRemaining ?? Infinity) -
+        (b.estimatedDaysRemaining ?? Infinity),
     );
   }
 
@@ -473,4 +459,98 @@ export class PredictionService {
       this.logger.error('Failed to run daily forecast generation:', error);
     }
   }
+}
+
+/** Each inventory item's dishes, named from the live menu. */
+function dishesByItem(
+  lines: readonly {
+    inventoryItemId: string;
+    recipe: { menuItemId: string | null };
+  }[],
+  menuItems: readonly { id?: string | null; name?: string | null }[],
+): Map<string, Set<string>> {
+  const menuNames = new Map<string, string>(
+    menuItems.flatMap((mi) =>
+      mi.id && mi.name ? [[mi.id, mi.name] as const] : [],
+    ),
+  );
+  const dishesOf = new Map<string, Set<string>>();
+  for (const l of lines) {
+    const name = l.recipe.menuItemId
+      ? menuNames.get(l.recipe.menuItemId)
+      : undefined;
+    if (!name) continue;
+    const set = dishesOf.get(l.inventoryItemId) ?? new Set<string>();
+    set.add(name);
+    dishesOf.set(l.inventoryItemId, set);
+  }
+  return dishesOf;
+}
+
+interface StockedItem {
+  id: string;
+  name: string;
+  sku: string;
+  displayUnit: string;
+  stockBase: Prisma.Decimal | string | number;
+  parBase: Prisma.Decimal | string | number;
+}
+
+/**
+ * One item's reorder suggestion (F-12), or null when it needs none: no net
+ * usage; over 7 days of cover and above par; or, with too little history
+ * for a rate, above par. Quantities are in the display unit, the order
+ * rounded up.
+ */
+export function reorderSuggestionFor(
+  item: StockedItem,
+  used: Prisma.Decimal,
+  observedDays: number,
+): Omit<ReorderSuggestion, 'linkedMenuItems'> | null {
+  const stock = new Prisma.Decimal(item.stockBase);
+  const par = new Prisma.Decimal(item.parBase);
+  const cover = daysOfCover({
+    stock: stock.toNumber(),
+    used: used.toNumber(),
+    observedDays,
+  });
+  if (cover.state === 'none') return null;
+  const factor = new Prisma.Decimal(
+    STANDARD_UNITS[item.displayUnit.toLowerCase()]?.factor ?? '1',
+  );
+  const inDisplay = (v: Prisma.Decimal, dp: number) =>
+    v.div(factor).toDecimalPlaces(dp, Prisma.Decimal.ROUND_HALF_UP).toNumber();
+  const orderUpTo = (target: Prisma.Decimal) =>
+    Prisma.Decimal.max(target.sub(stock), 0)
+      .div(factor)
+      .toDecimalPlaces(0, Prisma.Decimal.ROUND_UP)
+      .toNumber();
+  const base = {
+    inventoryItemId: item.id,
+    name: item.name,
+    sku: item.sku,
+    unit: item.displayUnit,
+    currentStock: inDisplay(stock, 3),
+    minimumStock: inDisplay(par, 3),
+  };
+  if (cover.state === 'short_history') {
+    if (stock.gt(par)) return null;
+    return {
+      ...base,
+      basis: 'short_history',
+      avgDailyConsumption: null,
+      estimatedDaysRemaining: null,
+      suggestedOrderQuantity: orderUpTo(par),
+    };
+  }
+  if (cover.days > REORDER_WITHIN_DAYS && stock.gt(par)) return null;
+  const daily = used.div(observedDays);
+  return {
+    ...base,
+    basis: 'days',
+    avgDailyConsumption: inDisplay(daily, 2),
+    estimatedDaysRemaining: cover.days,
+    // Enough for 14 days above par.
+    suggestedOrderQuantity: orderUpTo(par.add(daily.mul(ORDER_HORIZON_DAYS))),
+  };
 }

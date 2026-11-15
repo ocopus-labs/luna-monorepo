@@ -45,61 +45,15 @@ ALTER TABLE "push_subscription_businesses" DROP CONSTRAINT "push_subscription_bu
 
 ALTER TABLE "push_subscriptions" DROP CONSTRAINT "push_subscriptions_user_id_fkey";
 
--- At most one live LAN hub per business (lan_hub, LAN-01). Prisma has no
--- syntax for a partial unique index.
-DROP INDEX "devices_one_hub_per_business";
-
--- Live outbox rows only, for the poller's claim (outbox_pending_index, perf
--- PR 1). Prisma 7 has no syntax for a partial index.
-DROP INDEX "outbox_events_pending_idx";
-
--- Pending accounting-outbox rows only, for lane E's projector
--- (rx01_accounting_outbox). Prisma 7 has no syntax for a partial index.
-DROP INDEX "accounting_outbox_pending_idx";
-
--- Unsealed franchise audit rows only, for the sealer (rx34_franchise_hq_core).
--- Prisma 7 has no syntax for a partial index.
-DROP INDEX "franchise_audit_logs_unsealed_idx";
-
--- At most one pending ownership transfer per outlet (rx35_outlet_lifecycle).
--- Prisma 7 has no syntax for a partial unique index.
-DROP INDEX "franchise_invites_one_pending_transfer";
-
--- Orders that name a salesperson only, for the salesperson filter
--- (rx20_salesperson_commission). Prisma 7 has no syntax for a partial index.
-DROP INDEX "orders_business_id_sales_staff_id_created_at_idx";
-
--- One supplier invoice number per supplier per financial year among held and
--- posted purchase bills (rx05_purchase_bills). Prisma 7 has no syntax for a
--- partial unique index.
-DROP INDEX "purchase_bills_supplier_invoice_key";
-
--- One wallet spend and one voucher redemption per payment
--- (rx48_stored_value). Prisma 7 has no syntax for a partial unique index.
-DROP INDEX "wallet_entries_one_spend_per_payment";
-
-DROP INDEX "gift_voucher_entries_one_redeem_per_payment";
-
--- The voucher expiry sweep's partial index (rx48_stored_value).
-DROP INDEX "gift_vouchers_active_expiry_idx";
-
 -- A replacement voucher's same-business FK to the one it replaced
 -- (rx48_stored_value); the model has no relation field for it.
 ALTER TABLE "gift_vouchers" DROP CONSTRAINT "gift_vouchers_replaced_from_fkey";
-
--- One alteration ticket per charge line (rx49_alterations). Prisma 7 has no
--- syntax for a partial unique index.
-DROP INDEX "alteration_tickets_one_per_charge_line";
 
 -- alteration_tickets' SQL-only FKs to businesses and customers
 -- (rx49_alterations); the model has no relation fields.
 ALTER TABLE "alteration_tickets" DROP CONSTRAINT "alteration_tickets_business_id_fkey";
 
 ALTER TABLE "alteration_tickets" DROP CONSTRAINT "alteration_tickets_customer_fkey";
-
--- One scheduled dues reminder per customer per week (rx69_dues_reminders).
--- Prisma 7 has no syntax for a partial unique index.
-DROP INDEX "receivable_reminders_one_scheduled_per_week";
 
 -- The dues reminder tables' SQL-only FKs (rx69_dues_reminders); the models
 -- have no relation fields.
@@ -126,3 +80,38 @@ ALTER TABLE "estimates" DROP CONSTRAINT "estimates_converted_order_id_fkey";
 ALTER TABLE "estimate_counters" DROP CONSTRAINT "estimate_counters_business_id_fkey";
 
 ALTER TABLE "estimate_settings" DROP CONSTRAINT "estimate_settings_business_id_fkey";
+
+-- Partial indexes (a WHERE clause) are not listed: `prisma7 migrate diff`
+-- (7.10) neither describes nor proposes dropping them, so an entry for one
+-- only ever showed up as stale (F-6). They are still created by their
+-- migrations: devices_one_hub_per_business (lan_hub),
+-- outbox_events_pending_idx (outbox_pending_index),
+-- accounting_outbox_pending_idx (rx01), franchise_audit_logs_unsealed_idx
+-- (rx34), franchise_invites_one_pending_transfer (rx35),
+-- orders_business_id_sales_staff_id_created_at_idx (rx20),
+-- purchase_bills_supplier_invoice_key (rx05),
+-- wallet_entries_one_spend_per_payment and
+-- gift_voucher_entries_one_redeem_per_payment and
+-- gift_vouchers_active_expiry_idx (rx48),
+-- alteration_tickets_one_per_charge_line (rx49),
+-- receivable_reminders_one_scheduled_per_week (rx69).
+
+-- Offline sync (offline_sync, OFF-03a) and device PINs / offline grants
+-- (OFF-02): tenant, device and user FKs with no Prisma relation fields, so
+-- Business, Device and User carry no back-relations (F-6: these were missing
+-- here, so the check failed on every migrated database).
+ALTER TABLE "device_pin_users" DROP CONSTRAINT "device_pin_users_business_id_fkey";
+
+ALTER TABLE "device_pin_users" DROP CONSTRAINT "device_pin_users_user_id_fkey";
+
+ALTER TABLE "device_sync_state" DROP CONSTRAINT "device_sync_state_business_id_fkey";
+
+ALTER TABLE "device_sync_state" DROP CONSTRAINT "device_sync_state_device_id_fkey";
+
+ALTER TABLE "offline_grants" DROP CONSTRAINT "offline_grants_business_id_fkey";
+
+ALTER TABLE "sync_command_failures" DROP CONSTRAINT "sync_command_failures_business_id_fkey";
+
+ALTER TABLE "sync_commands" DROP CONSTRAINT "sync_commands_business_id_fkey";
+
+ALTER TABLE "sync_commands" DROP CONSTRAINT "sync_commands_device_id_fkey";

@@ -94,7 +94,7 @@
       ? new DraftForm<MenuItemDraft>(itemDraft(item.data), menuItemDraftSchema({ itemId }))
       : null,
   );
-  const notices = $derived(editorNotices(page.url.searchParams));
+  const notices = $derived(editorNotices(page.state));
   const dropped = $derived(notices.dropped);
   const recipeUnsaved = $derived(notices.recipeUnsaved);
   const variantsUnsaved = $derived(notices.variantsUnsaved);

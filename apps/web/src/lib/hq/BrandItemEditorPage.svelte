@@ -59,8 +59,9 @@
       : null,
   );
   const item = $derived(itemId ? (loaded?.items.find((i) => i.id === itemId) ?? null) : null);
-  // CQ-29: what a new item's save couldn't finish (ItemEditor moves here with it).
-  const notices = $derived(editorNotices(page.url.searchParams));
+  // CQ-29: what a new item's save couldn't finish (ItemEditor moves here with it,
+  // F-13: in history state, never the URL).
+  const notices = $derived(editorNotices(page.state));
   const listHref = $derived(`/franchise/${encodeURIComponent(brand.slug)}/catalog`);
   const missing = $derived(!!itemId && !!loaded && !item);
 

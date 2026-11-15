@@ -481,12 +481,14 @@ model ManagerApprovalRequest {
   /// The token row issued at claim.
   approvalId        String?   @unique @map("approval_id")
   createdAt         DateTime  @default(now()) @map("created_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
+  /// F-6: the column has a DEFAULT (manager_approval_requests migration).
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at")
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@index([businessId, status, expiresAt])
-  @@index([businessId, requestedByUserId, createdAt])
+  /// F-6: the name the physical business rename gave it (63-byte limit).
+  @@index([businessId, requestedByUserId, createdAt], map: "manager_approval_requests_business_id_requested_by_user_id_cr")
   @@map("manager_approval_requests")
 }
 

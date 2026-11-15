@@ -66,6 +66,7 @@
   import ScanInput from '$lib/scan/ScanInput.svelte';
   import CodeOwnerNote from './CodeOwnerNote.svelte';
   import { countEdits } from './edit-count';
+  import { editorNoticesState, hasEditorNotices, type EditorNotices } from './editor-notices';
   import { codeTakenField, findCodeOwner, otherOwner, type CodeOwner } from './scan-to-add';
   import ProductSuggestionNote from './ProductSuggestionNote.svelte';
   import {
@@ -546,20 +547,22 @@
         }
         // The item exists now, so the page moves to it; a failed recipe save
         // stays on screen there (with the reason) rather than a passing toast.
-        const query = [
-          ...(lost.length ? [`dropped=${encodeURIComponent(lost.join(','))}`] : []),
-          ...(recipeError ? [`recipe=${encodeURIComponent(recipeError)}`] : []),
-          ...(variantError ? [`variants=${encodeURIComponent(variantError)}`] : []),
-        ]
-          .join('&')
-          .replace(/^(?=.)/, '?');
-        if (!lost.length && !recipeError && !variantError && onCreated) {
+        // F-13: the reasons go in history state, never the URL.
+        const notices: EditorNotices = {
+          dropped: lost,
+          recipeUnsaved: recipeError ?? null,
+          variantsUnsaved: variantError,
+        };
+        if (!hasEditorNotices(notices) && onCreated) {
           await onCreated(saved);
           return;
         }
-        if (!lost.length && !recipeError && !variantError)
+        if (!hasEditorNotices(notices))
           toast.success(m.catalog_item_added_toast({ name: saved.name }));
-        await goto(`${h.editHref(saved.id)}${query}`, { replaceState: true });
+        await goto(h.editHref(saved.id), {
+          replaceState: true,
+          state: editorNoticesState(notices),
+        });
       }
     } catch (failure) {
       if (isCatalogVersionConflict(failure)) {
