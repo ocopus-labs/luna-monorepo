@@ -806,7 +806,12 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
     },
   );
 
-  it('N1: a match never reprices a shared add-on another brand item sells here', async () => {
+  /**
+   * N1 setup: B already sells the shared "Extra pocket" at 35 (an override),
+   * a second brand item (W) uses the same group, and B's own waistcoat
+   * (same style code) has its own "Extras" group with the pocket at 25.
+   */
+  async function seedSharedAddOnCase() {
     const brandRead = await brand.get(brandF, owner);
     const extras = brandRead.menu.modifierGroups.find(
       (g) => g.name === 'Extras',
@@ -854,6 +859,11 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
         },
       ],
     });
+    return w;
+  }
+
+  it('N1: a match never reprices a shared add-on another brand item sells here', async () => {
+    const w = await seedSharedAddOnCase();
     const preview = await share.previewMatch(caller, {});
     const link = preview.links.find((l) => l.brandItemId === w.id)!;
     expect(link.libraryChanges).toMatchObject([
