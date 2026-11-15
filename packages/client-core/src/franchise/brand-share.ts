@@ -44,31 +44,38 @@ const shareBody = (req: ShareRequest): Schema<'ShareItemsDto'> => ({
   ...exclusions(req.exclude),
 });
 
-export function previewShareItems(
+type SharePath =
+  | '/api/v1/franchise/{franchiseId}/catalog/share/preview'
+  | '/api/v1/franchise/{franchiseId}/catalog/share';
+type MatchPath =
+  | '/api/v1/franchise/{franchiseId}/catalog/match/preview'
+  | '/api/v1/franchise/{franchiseId}/catalog/match';
+
+function postShare(
   client: PolicyClient,
-  franchiseId: string,
+  call: { franchiseId: string; path: SharePath },
   req: ShareRequest,
 ): Promise<ShareView> {
-  return unwrap(
-    client.api.POST('/api/v1/franchise/{franchiseId}/catalog/share/preview', {
-      ...path(franchiseId),
-      body: shareBody(req),
-    }),
-  );
+  return unwrap(client.api.POST(call.path, { ...path(call.franchiseId), body: shareBody(req) }));
 }
 
-export function shareItems(
+function postMatch(
   client: PolicyClient,
-  franchiseId: string,
-  req: ShareRequest,
+  call: { franchiseId: string; path: MatchPath },
+  req: MatchRequest,
 ): Promise<ShareView> {
-  return unwrap(
-    client.api.POST('/api/v1/franchise/{franchiseId}/catalog/share', {
-      ...path(franchiseId),
-      body: shareBody(req),
-    }),
-  );
+  return unwrap(client.api.POST(call.path, { ...path(call.franchiseId), body: matchBody(req) }));
 }
+
+export const previewShareItems = (client: PolicyClient, franchiseId: string, req: ShareRequest) =>
+  postShare(
+    client,
+    { franchiseId, path: '/api/v1/franchise/{franchiseId}/catalog/share/preview' },
+    req,
+  );
+
+export const shareItems = (client: PolicyClient, franchiseId: string, req: ShareRequest) =>
+  postShare(client, { franchiseId, path: '/api/v1/franchise/{franchiseId}/catalog/share' }, req);
 
 export interface MatchRequest {
   readonly businessIds?: readonly string[];
@@ -80,18 +87,16 @@ const matchBody = (req: MatchRequest): Schema<'MatchOutletItemsDto'> => ({
   ...exclusions(req.exclude),
 });
 
-export function previewMatchOutletItems(
+export const previewMatchOutletItems = (
   client: PolicyClient,
   franchiseId: string,
   req: MatchRequest = {},
-): Promise<ShareView> {
-  return unwrap(
-    client.api.POST('/api/v1/franchise/{franchiseId}/catalog/match/preview', {
-      ...path(franchiseId),
-      body: matchBody(req),
-    }),
+) =>
+  postMatch(
+    client,
+    { franchiseId, path: '/api/v1/franchise/{franchiseId}/catalog/match/preview' },
+    req,
   );
-}
 
 /**
  * Link every match, a batch (100) per call until none is left. `onBatch`
@@ -100,19 +105,17 @@ export function previewMatchOutletItems(
 export async function matchOutletItems(
   client: PolicyClient,
   franchiseId: string,
-  req: MatchRequest = {},
-  onBatch?: (linked: number, remaining: number) => void,
+  req: MatchRequest & { onBatch?: (linked: number, remaining: number) => void } = {},
 ): Promise<number> {
   let linked = 0;
   for (let guard = 0; guard < 1000; guard++) {
-    const out = await unwrap(
-      client.api.POST('/api/v1/franchise/{franchiseId}/catalog/match', {
-        ...path(franchiseId),
-        body: matchBody(req),
-      }),
+    const out = await postMatch(
+      client,
+      { franchiseId, path: '/api/v1/franchise/{franchiseId}/catalog/match' },
+      req,
     );
     linked += out.links.length;
-    onBatch?.(linked, out.remaining);
+    req.onBatch?.(linked, out.remaining);
     if (out.remaining <= 0 || out.links.length === 0) break;
   }
   return linked;
@@ -127,82 +130,82 @@ export function shareRefusal(error: unknown): ShareBlocker[] | null {
 
 // ── Brand import (items) ────────────────────────────────────────────────
 
-function form(file: File, fields: Record<string, string | number | undefined>): FormData {
+type ImportPath =
+  | '/api/v1/franchise/{franchiseId}/catalog/import/inspect'
+  | '/api/v1/franchise/{franchiseId}/catalog/import/dry-run'
+  | '/api/v1/franchise/{franchiseId}/catalog/import/apply';
+
+/** One multipart call: the file plus its fields. */
+async function postForm<T>(
+  client: PolicyClient,
+  call: { franchiseId: string; path: ImportPath },
+  upload: { file: File; fields: Record<string, string | number | undefined> },
+): Promise<T> {
   const f = new FormData();
-  f.append('file', file, file.name);
-  for (const [k, v] of Object.entries(fields)) {
+  f.append('file', upload.file, upload.file.name);
+  for (const [k, v] of Object.entries(upload.fields)) {
     if (v !== undefined && v !== '') f.append(k, String(v));
   }
-  return f;
+  const out: unknown = await unwrap(
+    client.api.POST(call.path, {
+      ...path(call.franchiseId),
+      body: f as unknown as Schema<'BrandImportApplyFormDto'>,
+      bodySerializer: (body: unknown) => body as FormData,
+    }),
+  );
+  return out as T;
 }
 
-export function inspectBrandImport(
+/** A sheet being imported: the file and its column mapping. */
+export interface BrandImportRun {
+  readonly file: File;
+  readonly mapping: ImportMapping;
+}
+
+export const inspectBrandImport = (
   client: PolicyClient,
   franchiseId: string,
   file: File,
   preset: ImportPreset = 'luna',
-): Promise<ImportInspect> {
-  return unwrap(
-    client.api.POST('/api/v1/franchise/{franchiseId}/catalog/import/inspect', {
-      ...path(franchiseId),
-      body: form(file, { preset }) as unknown as Schema<'BrandImportInspectFormDto'>,
-      bodySerializer: (body) => body as unknown as FormData,
-    }),
+) =>
+  postForm<ImportInspect>(
+    client,
+    { franchiseId, path: '/api/v1/franchise/{franchiseId}/catalog/import/inspect' },
+    { file, fields: { preset } },
   );
-}
 
-export function dryRunBrandImport(
+export const dryRunBrandImport = (client: PolicyClient, franchiseId: string, run: BrandImportRun) =>
+  postForm<ImportDryRun>(
+    client,
+    { franchiseId, path: '/api/v1/franchise/{franchiseId}/catalog/import/dry-run' },
+    { file: run.file, fields: { mapping: JSON.stringify(run.mapping) } },
+  );
+
+export const applyBrandImportBatch = (
   client: PolicyClient,
   franchiseId: string,
-  file: File,
-  mapping: ImportMapping,
-): Promise<ImportDryRun> {
-  return unwrap(
-    client.api.POST('/api/v1/franchise/{franchiseId}/catalog/import/dry-run', {
-      ...path(franchiseId),
-      body: form(file, {
-        mapping: JSON.stringify(mapping),
-      }) as unknown as Schema<'BrandImportRunFormDto'>,
-      bodySerializer: (body) => body as unknown as FormData,
-    }),
+  run: BrandImportRun & { from: number },
+) =>
+  postForm<BrandImportBatch>(
+    client,
+    { franchiseId, path: '/api/v1/franchise/{franchiseId}/catalog/import/apply' },
+    { file: run.file, fields: { mapping: JSON.stringify(run.mapping), from: run.from } },
   );
-}
-
-export function applyBrandImportBatch(
-  client: PolicyClient,
-  franchiseId: string,
-  file: File,
-  mapping: ImportMapping,
-  from: number,
-): Promise<BrandImportBatch> {
-  return unwrap(
-    client.api.POST('/api/v1/franchise/{franchiseId}/catalog/import/apply', {
-      ...path(franchiseId),
-      body: form(file, {
-        mapping: JSON.stringify(mapping),
-        from,
-      }) as unknown as Schema<'BrandImportApplyFormDto'>,
-      bodySerializer: (body) => body as unknown as FormData,
-    }),
-  );
-}
 
 /** The whole file, a batch at a time; returns the summed counts and rows to fix. */
 export async function runBrandImport(
   client: PolicyClient,
   franchiseId: string,
-  file: File,
-  mapping: ImportMapping,
-  onBatch?: (b: BrandImportBatch) => void,
+  run: BrandImportRun & { onBatch?: (b: BrandImportBatch) => void },
 ): Promise<{ counts: BrandImportBatch['counts']; errors: BrandImportBatch['errors'] }> {
   const counts = { create: 0, update: 0, skip: 0, error: 0 };
   const errors: BrandImportBatch['errors'] = [];
   let from = 0;
   for (let guard = 0; guard < 1000; guard++) {
-    const b = await applyBrandImportBatch(client, franchiseId, file, mapping, from);
+    const b = await applyBrandImportBatch(client, franchiseId, { ...run, from });
     for (const k of Object.keys(counts) as Array<keyof typeof counts>) counts[k] += b.counts[k];
     errors.push(...b.errors);
-    onBatch?.(b);
+    run.onBatch?.(b);
     if (b.done || b.nextRow <= from) break;
     from = b.nextRow;
   }

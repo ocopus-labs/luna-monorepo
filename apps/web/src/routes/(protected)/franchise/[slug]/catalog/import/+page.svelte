@@ -90,7 +90,7 @@
     busy = true;
     error = null;
     try {
-      dry = await dryRunBrandImport(client, brand.id, file, mapping);
+      dry = await dryRunBrandImport(client, brand.id, { file, mapping });
       step = 'review';
     } catch (e) {
       error = message(e);
@@ -105,7 +105,11 @@
     error = null;
     done = 0;
     try {
-      result = await runBrandImport(client, brand.id, file, mapping, (b) => (done = b.nextRow));
+      result = await runBrandImport(client, brand.id, {
+        file,
+        mapping,
+        onBatch: (b) => (done = b.nextRow),
+      });
       step = 'done';
       await queryClient.invalidateQueries({ queryKey: brandCatalogKeys.all(brand.id) });
     } catch (e) {

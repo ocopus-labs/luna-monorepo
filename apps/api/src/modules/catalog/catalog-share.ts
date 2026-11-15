@@ -178,6 +178,22 @@ function copyOptions(
   });
 }
 
+/** A local category's optional fields a brand copy keeps. */
+function categoryExtras(
+  local: MenuCategory | undefined,
+): Partial<MenuCategory> {
+  if (!local) return {};
+  const out: Partial<MenuCategory> = {};
+  if (local.description) out.description = local.description;
+  if (local.translations)
+    out.translations = structuredClone(local.translations);
+  if (local.image) out.image = local.image;
+  if (local.requiresKitchen !== undefined) {
+    out.requiresKitchen = local.requiresKitchen;
+  }
+  return out;
+}
+
 function brandCategoryFor(
   categoryId: string,
   ctx: CopyContext,
@@ -191,14 +207,7 @@ function brandCategoryFor(
   const created: MenuCategory = {
     id: ctx.newId(),
     name,
-    ...(local?.description && { description: local.description }),
-    ...(local?.translations && {
-      translations: structuredClone(local.translations),
-    }),
-    ...(local?.image && { image: local.image }),
-    ...(local?.requiresKitchen !== undefined && {
-      requiresKitchen: local.requiresKitchen,
-    }),
+    ...categoryExtras(local),
     sortOrder:
       ctx.brand.categories.reduce((m, c) => Math.max(m, c.sortOrder), 0) + 1,
     isActive: true,
@@ -342,25 +351,71 @@ export type PriceAllowed = (
   mrp: string | null,
 ) => boolean;
 
-function keepPrice(
+/** One brand target an outlet's own price / availability is compared with. */
+interface KeepTarget {
+  kind: KeepOverride['targetKind'];
+  id: string;
+  local: Prisma.Decimal;
+  brand: Prisma.Decimal;
+  mrp: string | null;
+  hidden: boolean;
+}
+
+/** The overrides keeping `t` as the outlet sells it; false = a price refused. */
+function keepTarget(
   out: KeepOverride[],
-  kind: KeepOverride['targetKind'],
-  targetId: string,
-  local: Prisma.Decimal,
-  brand: Prisma.Decimal,
-  mrp: string | null,
+  t: KeepTarget,
   allowed: PriceAllowed,
 ): boolean {
-  if (local.equals(brand)) return true;
-  if (!allowed(brand.toString(), local.toString(), mrp)) return false;
-  out.push({ targetKind: kind, targetId, price: local.toString() });
-  return true;
+  const o: KeepOverride = { targetKind: t.kind, targetId: t.id };
+  const same = t.local.equals(t.brand);
+  const ok = same || allowed(t.brand.toString(), t.local.toString(), t.mrp);
+  if (!same && ok) o.price = t.local.toString();
+  if (t.hidden) o.isAvailable = false;
+  if (o.price !== undefined || o.isAvailable === false) out.push(o);
+  return ok;
 }
+
+const mrpOf = (...mrps: Array<number | undefined>) => {
+  const m = mrps.find((x) => !!x);
+  return m ? String(m) : null;
+};
 
 const taxOf = (i: MenuItem) =>
   [i.taxCode ?? '', i.taxCategory ?? '', String(i.customTaxRate ?? '')].join(
     '|',
   );
+
+/** The item and each mapped variant of `local`, as targets on `target`. */
+function keepTargets(
+  local: MenuItem,
+  target: MenuItem,
+  variants: Record<string, string>,
+): KeepTarget[] {
+  const out: KeepTarget[] = [
+    {
+      kind: 'item',
+      id: target.id,
+      local: dec(local.price),
+      brand: dec(target.price),
+      mrp: mrpOf(target.mrp),
+      hidden: local.isAvailable === false,
+    },
+  ];
+  for (const lv of local.variants ?? []) {
+    const tv = target.variants?.find((v) => v.id === variants[lv.id]);
+    if (!tv) continue;
+    out.push({
+      kind: 'variant',
+      id: tv.id,
+      local: dec(lv.price ?? local.price),
+      brand: dec(tv.price ?? target.price),
+      mrp: mrpOf(tv.mrp, target.mrp),
+      hidden: lv.isAvailable === false,
+    });
+  }
+  return out;
+}
 
 /**
  * What linking `local` to `target` does to the outlet's prices: each price
@@ -376,56 +431,15 @@ export function priceKeep(
   allowed: PriceAllowed,
 ): PriceKeep {
   const overrides: KeepOverride[] = [];
-  let ok = keepPrice(
-    overrides,
-    'item',
-    target.id,
-    dec(local.price),
-    dec(target.price),
-    target.mrp ? String(target.mrp) : null,
-    allowed,
-  );
-  if (local.isAvailable === false) {
-    const o = overrides.find((x) => x.targetKind === 'item');
-    if (o) o.isAvailable = false;
-    else
-      overrides.push({
-        targetKind: 'item',
-        targetId: target.id,
-        isAvailable: false,
-      });
-  }
-  for (const lv of local.variants ?? []) {
-    const tid = variants[lv.id];
-    const tv = target.variants?.find((v) => v.id === tid);
-    if (!tv) continue;
-    const kept = keepPrice(
-      overrides,
-      'variant',
-      tv.id,
-      dec(lv.price ?? local.price),
-      dec(tv.price ?? target.price),
-      tv.mrp ? String(tv.mrp) : target.mrp ? String(target.mrp) : null,
-      allowed,
-    );
-    ok = ok && kept;
-    if (lv.isAvailable === false) {
-      const o = overrides.find((x) => x.targetId === tv.id);
-      if (o) o.isAvailable = false;
-      else
-        overrides.push({
-          targetKind: 'variant',
-          targetId: tv.id,
-          isAvailable: false,
-        });
-    }
-  }
+  const refused = keepTargets(local, target, variants)
+    .map((t) => keepTarget(overrides, t, allowed))
+    .includes(false);
   const after = overrides.find((o) => o.targetKind === 'item' && o.price);
   return {
     overrides,
     before: dec(local.price).toString(),
     after: after?.price ?? dec(target.price).toString(),
-    refused: !ok,
+    refused,
     taxChanges: taxOf(local) !== taxOf(target),
   };
 }

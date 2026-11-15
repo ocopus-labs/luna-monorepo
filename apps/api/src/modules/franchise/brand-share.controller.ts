@@ -44,6 +44,11 @@ import {
 
 const VALIDATE = new ValidationPipe({ transform: true, whitelist: true });
 
+const caller = (franchiseId: string, session: UserSession) => ({
+  franchiseId,
+  userId: session.user.id,
+});
+
 /**
  * ML-5 "Share with all locations" (VE-1), on the brand catalog's path
  * (`/franchise/:franchiseId/catalog/…`): share an outlet's items with every
@@ -73,7 +78,7 @@ export class BrandShareController {
     @Body() dto: ShareItemsDto,
     @Session() session: UserSession,
   ) {
-    return this.sharing.previewShare(franchiseId, dto, session.user.id);
+    return this.sharing.previewShare(caller(franchiseId, session), dto);
   }
 
   /** Share: brand copies made, every outlet's same product linked, one transaction. */
@@ -88,9 +93,8 @@ export class BrandShareController {
     @Req() req: Request,
   ) {
     return this.sharing.share(
-      franchiseId,
+      caller(franchiseId, session),
       dto,
-      session.user.id,
       BrandShareController.ctx(req),
     );
   }
@@ -105,7 +109,7 @@ export class BrandShareController {
     @Body() dto: MatchOutletItemsDto,
     @Session() session: UserSession,
   ) {
-    return this.sharing.previewMatch(franchiseId, dto, session.user.id);
+    return this.sharing.previewMatch(caller(franchiseId, session), dto);
   }
 
   /** Link them (100 per call; `remaining` says how many are left). */
@@ -120,9 +124,8 @@ export class BrandShareController {
     @Req() req: Request,
   ) {
     return this.sharing.match(
-      franchiseId,
+      caller(franchiseId, session),
       dto,
-      session.user.id,
       BrandShareController.ctx(req),
     );
   }
@@ -140,7 +143,7 @@ export class BrandShareController {
     @Session() session: UserSession,
     @Res() res: Response,
   ): Promise<void> {
-    await this.sharing.importAccess(franchiseId, session.user.id, false);
+    await this.sharing.importAccess(caller(franchiseId, session), false);
     const buffer = await importTemplateWorkbook('items');
     res.set({
       'Content-Type':
@@ -167,8 +170,7 @@ export class BrandShareController {
     @Session() session: UserSession,
   ): Promise<ImportInspectResponseDto> {
     const brand = await this.sharing.importAccess(
-      franchiseId,
-      session.user.id,
+      caller(franchiseId, session),
       false,
     );
     return this.imports.inspect(file, body.preset, brand.currency);
@@ -190,8 +192,7 @@ export class BrandShareController {
     @Session() session: UserSession,
   ): Promise<ImportDryRunResponseDto> {
     const brand = await this.sharing.importAccess(
-      franchiseId,
-      session.user.id,
+      caller(franchiseId, session),
       false,
     );
     return this.imports.dryRun(franchiseId, file, body.mapping, brand.currency);
@@ -212,7 +213,7 @@ export class BrandShareController {
     @Body() body: BrandImportApplyFormDto,
     @Session() session: UserSession,
   ): Promise<BrandImportBatchResponseDto> {
-    await this.sharing.importAccess(franchiseId, session.user.id, true);
+    await this.sharing.importAccess(caller(franchiseId, session), true);
     return this.imports.applyBatch(
       franchiseId,
       file,

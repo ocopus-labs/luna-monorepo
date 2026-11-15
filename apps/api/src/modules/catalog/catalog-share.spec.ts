@@ -77,41 +77,49 @@ const source: Pick<MenuData, 'categories' | 'modifierGroups'> = {
 };
 
 describe('ML-5 brandCopyOf', () => {
-  it('copies the item with new ids and keeps codes, HSN, GST, translations, variants and options', () => {
-    const copy = brandCopyOf(kurta(), {
+  const fresh = () =>
+    brandCopyOf(kurta(), {
       source,
       brand: { categories: [], items: [], modifierGroups: [] },
       newId: ids(),
       now: NOW,
     });
-    const item = copy.item;
+
+  it('copies the item with new ids and keeps codes, HSN, GST and translations', () => {
+    const { item } = fresh();
     expect(item.id).not.toBe('x1');
-    expect(item.styleCode).toBe('MFFK01');
-    expect(item.taxCode).toBe('6211');
-    expect(item.customTaxRate).toBe(5);
-    expect(item.translations).toEqual({ hi: { name: 'सूती कुर्ता' } });
-    expect(item.variants?.map((v) => v.sku)).toEqual([
-      'MFFK01-M-WHT',
-      'MFFK01-L-WHT',
-    ]);
-    expect(item.variants?.[0].barcode).toBe('8900000000017');
-    expect(item.variants?.[1].price).toBe(1099);
-    expect(item.variants?.map((v) => v.id)).not.toContain('v-m');
-    expect(item.variants?.[0]).not.toHaveProperty('version');
-    expect(item.modifiers?.addOns?.[0].id).not.toBe('o-gift');
-    // Outlet-only data never goes up to a brand row.
-    expect(item).not.toHaveProperty('eligibleStaffIds');
-    expect(item).not.toHaveProperty('foodCost');
-    expect(item).not.toHaveProperty('version');
-    // Every local id maps to its copy (recipes move exactly).
-    expect(copy.idMap['v-m']).toBe(item.variants?.[0].id);
-    expect(copy.idMap['o-gift']).toBe(item.modifiers?.addOns?.[0].id);
-    // The category is copied (with its translations) when the brand has none of that name.
-    expect(copy.createdCategory).toMatchObject({
+    expect(item).toMatchObject({
+      styleCode: 'MFFK01',
+      taxCode: '6211',
+      customTaxRate: 5,
+      translations: { hi: { name: 'सूती कुर्ता' } },
+      variants: [
+        { sku: 'MFFK01-M-WHT', barcode: '8900000000017' },
+        { sku: 'MFFK01-L-WHT', price: 1099 },
+      ],
+    });
+  });
+
+  it('gives variants and options new ids, mapped from the local ones; drops outlet-only data', () => {
+    const { item, idMap } = fresh();
+    const [m] = item.variants ?? [];
+    const [gift] = item.modifiers?.addOns ?? [];
+    expect([m.id, gift.id]).not.toContain('v-m');
+    expect(m).not.toHaveProperty('version');
+    expect(idMap['v-m']).toBe(m.id);
+    expect(idMap['o-gift']).toBe(gift.id);
+    for (const k of ['eligibleStaffIds', 'foodCost', 'version']) {
+      expect(item).not.toHaveProperty(k);
+    }
+  });
+
+  it('copies the category (with its translations) when the brand has none of that name', () => {
+    const { item, createdCategory } = fresh();
+    expect(createdCategory).toMatchObject({
       name: 'Kurtas',
       translations: { hi: { name: 'कुर्ते' } },
     });
-    expect(item.categoryId).toBe(copy.createdCategory?.id);
+    expect(item.categoryId).toBe(createdCategory?.id);
   });
 
   it('reuses a brand category of the same name (case-insensitive)', () => {

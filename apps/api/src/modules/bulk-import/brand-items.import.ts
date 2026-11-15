@@ -54,6 +54,32 @@ export interface HeldCode {
   product: string;
 }
 
+/** The style a row belongs to, keyed as `groupStyles` keys it. */
+const styleKeyOf = (r: ImportRecord) => {
+  const style = text(r, 'styleCode');
+  return style ? normaliseStyleCode(style) : lower(text(r, 'name'));
+};
+
+/** The outlet item holding one of the row's codes, if any. */
+const heldBy = (r: ImportRecord, held: ReadonlyMap<string, HeldCode>) =>
+  [text(r, 'sku'), text(r, 'barcode')]
+    .filter((c): c is string => !!c)
+    .map((c) => held.get(c.trim().toLowerCase()))
+    .find((h) => !!h);
+
+const outletItemRow = (r: ImportRecord, h: HeldCode): RowOutcome => ({
+  line: r.line,
+  action: 'error',
+  label: text(r, 'name') ?? text(r, 'sku') ?? '',
+  issues: [
+    {
+      code: 'outlet_item',
+      field: 'sku',
+      params: { outlet: h.outlet, product: h.product, code: h.code },
+    },
+  ],
+});
+
 /**
  * Style groups (as `groupStyles` keys them) with a row whose SKU / barcode an
  * outlet's own item holds: every row of such a style is an error row
@@ -64,41 +90,16 @@ export function splitHeld(
   records: readonly ImportRecord[],
   held: ReadonlyMap<string, HeldCode>,
 ): { rows: ImportRecord[]; refused: RowOutcome[] } {
-  const keyOf = (r: ImportRecord) => {
-    const style = text(r, 'styleCode');
-    return style ? normaliseStyleCode(style) : lower(text(r, 'name'));
-  };
-  const hitOf = (r: ImportRecord) =>
-    [text(r, 'sku'), text(r, 'barcode')]
-      .filter((c): c is string => !!c)
-      .map((c) => held.get(c.trim().toLowerCase()))
-      .find((h) => !!h);
   const bad = new Map<string, HeldCode>();
   for (const r of records) {
-    const h = hitOf(r);
-    if (h) bad.set(keyOf(r), h);
+    const h = heldBy(r, held);
+    if (h) bad.set(styleKeyOf(r), h);
   }
-  const rows: ImportRecord[] = [];
-  const refused: RowOutcome[] = [];
-  for (const r of records) {
-    const h = bad.get(keyOf(r));
-    if (!h) {
-      rows.push(r);
-      continue;
-    }
-    refused.push({
-      line: r.line,
-      action: 'error',
-      label: text(r, 'name') ?? text(r, 'sku') ?? '',
-      issues: [
-        {
-          code: 'outlet_item',
-          field: 'sku',
-          params: { outlet: h.outlet, product: h.product, code: h.code },
-        },
-      ],
-    });
-  }
+  const rows = records.filter((r) => !bad.has(styleKeyOf(r)));
+  const refused = records.flatMap((r) => {
+    const h = bad.get(styleKeyOf(r));
+    return h ? [outletItemRow(r, h)] : [];
+  });
   return { rows, refused };
 }
 

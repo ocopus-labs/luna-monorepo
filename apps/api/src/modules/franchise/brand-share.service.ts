@@ -148,34 +148,28 @@ export class BrandShareService {
     private readonly events: EventEmitter2,
   ) {}
 
-  private async ownerScope(franchiseId: string, userId: string) {
+  private async ownerScope(caller: Caller) {
     await this.franchises.validateFranchiseAccess(
-      userId,
-      franchiseId,
+      caller.userId,
+      caller.franchiseId,
       FRANCHISE_ROLES.OWNER,
     );
-    return hqScope(this.prisma, franchiseId, userId, {
+    return hqScope(this.prisma, caller.franchiseId, caller.userId, {
       roles: FRANCHISE_ROLES.OWNER,
     });
   }
 
-  /** The source outlet, from the scope only (404 never confirms it exists). */
-  private sourceOf(scope: HqScope, businessId: string) {
-    const source = scope.byId.get(businessId);
-    if (!source) {
-      throw new NotFoundException('Business not found in this franchise');
-    }
-    return source;
-  }
-
   private async plan(
     db: Db,
-    scope: HqScope,
-    brand: BrandCatalogInfo | null,
-    currency: string,
+    from: PlanSource,
     decide: (w: ShareWorld) => ShareDecision,
   ): Promise<Planned> {
-    const world = await loadShareWorld(db, scope, brand, currency);
+    const world = await loadShareWorld(
+      db,
+      from.scope,
+      from.brand,
+      from.currency,
+    );
     const decision = decide(world);
     const recipes = await loadLinkRecipes(db, decision.links);
     const names = new Map(world.outlets.map((o) => [o.businessId, o.name]));
@@ -206,17 +200,18 @@ export class BrandShareService {
    * `write`), then the brand catalog (404 when the brand has none yet).
    */
   async importAccess(
-    franchiseId: string,
-    userId: string,
+    caller: Caller,
     write: boolean,
   ): Promise<BrandCatalogInfo> {
     await this.franchises.validateFranchiseAccess(
-      userId,
-      franchiseId,
+      caller.userId,
+      caller.franchiseId,
       FRANCHISE_ROLES.OWNER,
     );
-    if (write) await this.franchises.assertHqWritable(franchiseId, userId);
-    const brand = await this.brand.findBrandCatalog(franchiseId);
+    if (write) {
+      await this.franchises.assertHqWritable(caller.franchiseId, caller.userId);
+    }
+    const brand = await this.brand.findBrandCatalog(caller.franchiseId);
     if (!brand) {
       throw new NotFoundException(
         'This brand has no catalogue yet. Start it first.',
@@ -227,102 +222,97 @@ export class BrandShareService {
 
   // ── Share ─────────────────────────────────────────────────────────────
 
-  async previewShare(
-    franchiseId: string,
-    req: ShareRequest,
-    userId: string,
-  ): Promise<ShareView> {
-    const scope = await this.ownerScope(franchiseId, userId);
-    const source = this.sourceOf(scope, req.businessId);
+  async previewShare(caller: Caller, req: ShareRequest): Promise<ShareView> {
+    const scope = await this.ownerScope(caller);
+    const source = sourceOf(scope, req.businessId);
     return this.readOnly(async (tx) => {
-      const brand = await this.brand.findBrandCatalog(franchiseId, tx);
-      const planned = await this.plan(
-        tx,
-        scope,
-        brand,
-        brand?.currency ?? source.currency,
-        (w) => decideShare(w, req, { newId: randomUUID, now: nowIso() }),
+      const brand = await this.brand.findBrandCatalog(caller.franchiseId, tx);
+      const currency = brand?.currency ?? source.currency;
+      const planned = await this.plan(tx, { scope, brand, currency }, (w) =>
+        decideShare(w, req, { newId: randomUUID, now: nowIso() }),
       );
       return present(planned, 0);
     });
   }
 
   async share(
-    franchiseId: string,
+    caller: Caller,
     req: ShareRequest,
-    userId: string,
     ctx: AuditContext = {},
   ): Promise<ShareView> {
-    const scope = await this.ownerScope(franchiseId, userId);
-    const source = this.sourceOf(scope, req.businessId);
-    await this.franchises.assertHqWritable(franchiseId, userId);
+    const scope = await this.ownerScope(caller);
+    const source = sourceOf(scope, req.businessId);
+    await this.franchises.assertHqWritable(caller.franchiseId, caller.userId);
     const flags = await this.flagsOf(scope);
-    const done = await this.write(scope, async (tx) => {
-      const brand = await this.lockOrCreateBrand(
-        tx,
-        franchiseId,
-        source.currency,
-      );
+    return this.write(scope, async (tx) => {
+      const brand = await this.lockOrCreateBrand(tx, {
+        franchiseId: caller.franchiseId,
+        currency: source.currency,
+      });
       await this.lockHeads(tx, scope);
       const now = nowIso();
-      const planned = await this.plan(tx, scope, brand, brand.currency, (w) =>
-        decideShare(w, req, { newId: randomUUID, now }),
+      const planned = await this.plan(
+        tx,
+        { scope, brand, currency: brand.currency },
+        (w) => decideShare(w, req, { newId: randomUUID, now }),
       );
       refuseOn(planned.blockers);
-      return this.applyInTx(tx, brand.id, planned, planned.links, {
-        franchiseId,
-        userId,
+      return this.applyInTx(tx, {
+        ...caller,
+        brandCatalogId: brand.id,
+        planned,
+        links: planned.links,
         ctx,
         flags,
         action: 'shared',
       });
     });
-    return done;
   }
 
   // ── Match ─────────────────────────────────────────────────────────────
 
-  async previewMatch(
-    franchiseId: string,
-    req: MatchRequest,
-    userId: string,
-  ): Promise<ShareView> {
-    const scope = await this.ownerScope(franchiseId, userId);
+  async previewMatch(caller: Caller, req: MatchRequest): Promise<ShareView> {
+    const scope = await this.ownerScope(caller);
     return this.readOnly(async (tx) => {
-      const brand = await this.brand.findBrandCatalog(franchiseId, tx);
+      const brand = await this.brand.findBrandCatalog(caller.franchiseId, tx);
       if (!brand) return emptyView();
-      const planned = await this.plan(tx, scope, brand, brand.currency, (w) =>
-        decideMatch(w, req),
+      const planned = await this.plan(
+        tx,
+        { scope, brand, currency: brand.currency },
+        (w) => decideMatch(w, req),
       );
       return present(planned, 0);
     });
   }
 
   async match(
-    franchiseId: string,
+    caller: Caller,
     req: MatchRequest,
-    userId: string,
     ctx: AuditContext = {},
   ): Promise<ShareView> {
-    const scope = await this.ownerScope(franchiseId, userId);
-    await this.franchises.assertHqWritable(franchiseId, userId);
+    const scope = await this.ownerScope(caller);
+    await this.franchises.assertHqWritable(caller.franchiseId, caller.userId);
     const flags = await this.flagsOf(scope);
     return this.write(scope, async (tx) => {
-      const brand = await this.brand.findBrandCatalog(franchiseId, tx, {
+      const brand = await this.brand.findBrandCatalog(caller.franchiseId, tx, {
         lock: 'update',
       });
       if (!brand) {
         return { view: emptyView(), revisions: new Map(), stock: new Map() };
       }
       await this.lockHeads(tx, scope);
-      const planned = await this.plan(tx, scope, brand, brand.currency, (w) =>
-        decideMatch(w, req),
+      const planned = await this.plan(
+        tx,
+        { scope, brand, currency: brand.currency },
+        (w) => decideMatch(w, req),
       );
       refuseOn(planned.blockers);
       const batch = planned.links.slice(0, MATCH_BATCH);
-      return this.applyInTx(tx, brand.id, planned, batch, {
-        franchiseId,
-        userId,
+      return this.applyInTx(tx, {
+        ...caller,
+        brandCatalogId: brand.id,
+        planned,
+        links: batch,
         ctx,
         flags,
         action: 'matched',
@@ -372,17 +362,13 @@ export class BrandShareService {
   /** The brand row FOR UPDATE; created in `currency` first when the brand has none. */
   private async lockOrCreateBrand(
     tx: Db,
-    franchiseId: string,
-    currency: string,
+    want: { franchiseId: string; currency: string },
   ): Promise<BrandCatalogInfo> {
-    const found = await this.brand.findBrandCatalog(franchiseId, tx, {
-      lock: 'update',
-    });
+    const lock = { lock: 'update' } as const;
+    const found = await this.brand.findBrandCatalog(want.franchiseId, tx, lock);
     if (found) return found;
-    await this.brand.createBrandCatalogInTx(tx, franchiseId, currency);
-    const made = await this.brand.findBrandCatalog(franchiseId, tx, {
-      lock: 'update',
-    });
+    await this.brand.createBrandCatalogInTx(tx, want);
+    const made = await this.brand.findBrandCatalog(want.franchiseId, tx, lock);
     if (!made) throw new Error('brand catalog vanished under lock');
     return made;
   }
@@ -394,126 +380,193 @@ export class BrandShareService {
     }
   }
 
-  private async applyInTx(
-    tx: Db,
-    brandCatalogId: string,
-    planned: Planned,
-    links: readonly PlannedLinkWithRecipes[],
-    w: ApplyContext,
-  ): Promise<ApplyOutcome> {
-    const revisions = new Map<string, number>();
-    const bump = (b: string, r: number | undefined) => {
-      if (r !== undefined) revisions.set(b, Math.max(revisions.get(b) ?? 0, r));
-    };
-    const byOutlet = groupLinks(links);
-    // 1. Archive the linked local items (their codes are free after this).
-    for (const [businessId, own] of byOutlet) {
-      const ids = new Set(own.map((l) => l.local.id));
-      const out = await this.catalog.writeInExistingTx(tx, businessId, (d) =>
-        archiveItems(d, ids),
-      );
-      bump(businessId, out.revision);
-    }
-    // 2. The brand rows (a share), every member bumped.
-    if (planned.decision.copies.length) {
-      const add = brandAdditions(planned.decision.copies);
-      const out = await this.brand.writeBrandInExistingTx(
-        tx,
-        w.franchiseId,
-        (draft) => {
-          draft.categories.push(...add.categories);
-          draft.modifierGroups.push(...add.groups);
-          for (const item of add.items) {
-            assertStyleCodeFree(draft.items, item.id, item.styleCode);
-            draft.items.push(item);
-          }
-          return add.items.length;
-        },
-      );
-      for (const m of out.members) bump(m.businessId, m.revision);
-    }
-    // 3. Recipes, favorites, aliases; overrides keeping each outlet's prices.
-    for (const l of links) {
-      await this.adopter.moveLinkInTx(tx, {
-        businessId: l.businessId,
-        localItemId: l.local.id,
-        brandItemId: l.target.id,
-        brandCatalogId,
-        recipes: l.recipes,
-        userId: w.userId,
-      });
-      for (const o of l.overrides) {
-        bump(
-          l.businessId,
-          await this.catalog.writeOverrideInTx(tx, l.businessId, {
-            catalogId: brandCatalogId,
-            targetKind: o.targetKind,
-            targetId: o.targetId,
-            ...(o.price !== undefined && { price: o.price }),
-            ...(o.isAvailable === false && { isAvailable: false }),
-            updatedBy: w.userId,
-          }),
-        );
-      }
-    }
-    // 4. Stock states of both ids, and the audit rows.
-    const stock = new Map<string, StockChanges>();
-    for (const [businessId, own] of byOutlet) {
-      const flags = w.flags.get(businessId);
-      stock.set(
-        businessId,
-        await this.availability.recompute(
-          tx,
-          businessId,
-          { menuItemIds: own.flatMap((l) => [l.local.id, l.target.id]) },
-          flags?.settings.lowPortionThreshold ?? 0,
-        ),
-      );
-      if (!flags?.enabled) stock.set(businessId, []);
-      await tx.auditLog.create({
-        data: {
-          businessId,
-          userId: w.userId,
-          action: `catalog.brand_${w.action}`,
-          resource: 'menu',
-          resourceId: businessId,
-          details: {
-            franchiseId: w.franchiseId,
-            links: own.map((l) => ({
-              localItemId: l.local.id,
-              brandItemId: l.target.id,
-            })),
-            revision: revisions.get(businessId) ?? null,
-          } as object,
-          ipAddress: w.ctx.ipAddress,
-          userAgent: w.ctx.userAgent,
-        },
-      });
-    }
-    await recordFranchiseAudit(tx, {
-      franchiseId: w.franchiseId,
-      actorUserId: w.userId,
-      action: `franchise.brand_items_${w.action}`,
-      targetType: 'brand_catalog',
-      targetId: brandCatalogId,
-      businessId: byOutlet.size === 1 ? [...byOutlet.keys()][0] : null,
-      details: {
-        created: planned.decision.copies.map((c) => c.item.id),
-        links: links.length,
-        outlets: [...byOutlet.keys()],
-      },
+  private async applyInTx(tx: Db, w: ApplyContext): Promise<ApplyOutcome> {
+    const run = new ApplyRun(tx, w, {
+      catalog: this.catalog,
+      brand: this.brand,
+      adopter: this.adopter,
+      availability: this.availability,
     });
+    await run.archiveLinked();
+    await run.writeBrandRows();
+    for (const l of w.links) await run.link(l);
+    const stock = await run.finishOutlets();
+    await run.franchiseAudit();
     return {
-      view: present({ ...planned, links: [...links] }, w.remaining ?? 0),
-      revisions,
+      view: present({ ...w.planned, links: [...w.links] }, w.remaining ?? 0),
+      revisions: run.revisions,
       stock,
     };
   }
 }
 
-interface ApplyContext {
+/** The source outlet, from the scope only (404 never confirms it exists). */
+function sourceOf(scope: HqScope, businessId: string) {
+  const source = scope.byId.get(businessId);
+  if (!source) {
+    throw new NotFoundException('Business not found in this franchise');
+  }
+  return source;
+}
+
+interface ApplyDeps {
+  catalog: CatalogRepository;
+  brand: BrandCatalogRepository;
+  adopter: CatalogAdoptRepository;
+  availability: StockAvailabilityService;
+}
+
+/**
+ * One apply's writes, in order, inside its transaction: archive the linked
+ * local items (codes freed), write the brand rows, move each link's
+ * recipes / favorites / alias and keep its prices, then per outlet the
+ * stock states and the tenant audit row; the franchise audit row last.
+ * Tracks each outlet's newest revision for `catalog:changed`.
+ */
+class ApplyRun {
+  readonly revisions = new Map<string, number>();
+  private readonly byOutlet: Map<string, PlannedLinkWithRecipes[]>;
+
+  constructor(
+    private readonly tx: Db,
+    private readonly w: ApplyContext,
+    private readonly deps: ApplyDeps,
+  ) {
+    this.byOutlet = groupLinks(w.links);
+  }
+
+  private bump(businessId: string, revision: number | undefined) {
+    if (revision === undefined) return;
+    const now = this.revisions.get(businessId) ?? 0;
+    this.revisions.set(businessId, Math.max(now, revision));
+  }
+
+  async archiveLinked(): Promise<void> {
+    for (const [businessId, own] of this.byOutlet) {
+      const ids = new Set(own.map((l) => l.local.id));
+      const out = await this.deps.catalog.writeInExistingTx(
+        this.tx,
+        businessId,
+        (d) => archiveItems(d, ids),
+      );
+      this.bump(businessId, out.revision);
+    }
+  }
+
+  async writeBrandRows(): Promise<void> {
+    if (!this.w.planned.decision.copies.length) return;
+    const add = brandAdditions(this.w.planned.decision.copies);
+    const out = await this.deps.brand.writeBrandInExistingTx(
+      this.tx,
+      this.w.franchiseId,
+      (draft) => {
+        draft.categories.push(...add.categories);
+        draft.modifierGroups.push(...add.groups);
+        for (const item of add.items) {
+          assertStyleCodeFree(draft.items, item.id, item.styleCode);
+          draft.items.push(item);
+        }
+        return add.items.length;
+      },
+    );
+    for (const m of out.members) this.bump(m.businessId, m.revision);
+  }
+
+  async link(l: PlannedLinkWithRecipes): Promise<void> {
+    await this.deps.adopter.moveLinkInTx(this.tx, {
+      businessId: l.businessId,
+      localItemId: l.local.id,
+      brandItemId: l.target.id,
+      brandCatalogId: this.w.brandCatalogId,
+      recipes: l.recipes,
+      userId: this.w.userId,
+    });
+    for (const o of l.overrides) {
+      const revision = await this.deps.catalog.writeOverrideInTx(
+        this.tx,
+        l.businessId,
+        {
+          catalogId: this.w.brandCatalogId,
+          targetKind: o.targetKind,
+          targetId: o.targetId,
+          ...(o.price !== undefined && { price: o.price }),
+          ...(o.isAvailable === false && { isAvailable: false }),
+          updatedBy: this.w.userId,
+        },
+      );
+      this.bump(l.businessId, revision);
+    }
+  }
+
+  /** Stock states of both ids and the tenant audit row, per outlet. */
+  async finishOutlets(): Promise<Map<string, StockChanges>> {
+    const stock = new Map<string, StockChanges>();
+    for (const [businessId, own] of this.byOutlet) {
+      const flags = this.w.flags.get(businessId);
+      const changes = await this.deps.availability.recompute(
+        this.tx,
+        businessId,
+        { menuItemIds: own.flatMap((l) => [l.local.id, l.target.id]) },
+        flags?.settings.lowPortionThreshold ?? 0,
+      );
+      stock.set(businessId, flags?.enabled ? changes : []);
+      await this.tx.auditLog.create({
+        data: {
+          businessId,
+          userId: this.w.userId,
+          action: `catalog.brand_${this.w.action}`,
+          resource: 'menu',
+          resourceId: businessId,
+          details: {
+            franchiseId: this.w.franchiseId,
+            links: own.map((l) => ({
+              localItemId: l.local.id,
+              brandItemId: l.target.id,
+            })),
+            revision: this.revisions.get(businessId) ?? null,
+          } as object,
+          ipAddress: this.w.ctx.ipAddress,
+          userAgent: this.w.ctx.userAgent,
+        },
+      });
+    }
+    return stock;
+  }
+
+  async franchiseAudit(): Promise<void> {
+    const outlets = [...this.byOutlet.keys()];
+    await recordFranchiseAudit(this.tx, {
+      franchiseId: this.w.franchiseId,
+      actorUserId: this.w.userId,
+      action: `franchise.brand_items_${this.w.action}`,
+      targetType: 'brand_catalog',
+      targetId: this.w.brandCatalogId,
+      businessId: outlets.length === 1 ? outlets[0] : null,
+      details: {
+        created: this.w.planned.decision.copies.map((c) => c.item.id),
+        links: this.w.links.length,
+        outlets,
+      },
+    });
+  }
+}
+
+/** Who acts: an HQ route's franchise and the signed-in user. */
+export interface Caller {
   franchiseId: string;
   userId: string;
+}
+
+interface PlanSource {
+  scope: HqScope;
+  brand: BrandCatalogInfo | null;
+  currency: string;
+}
+
+interface ApplyContext extends Caller {
+  brandCatalogId: string;
+  planned: Planned;
+  links: readonly PlannedLinkWithRecipes[];
   ctx: AuditContext;
   flags: Map<string, InventoryFlags>;
   action: 'shared' | 'matched';

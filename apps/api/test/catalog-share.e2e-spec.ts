@@ -146,43 +146,44 @@ d('ML-5 share with all locations on pos_test', () => {
     return out.menu.items.find((i) => i.id === id);
   };
 
-  const stockItem = (
-    id: string,
-    businessId: string,
-    code: string,
-    qty: number,
-  ) =>
+  const stockItem = (it: {
+    id: string;
+    businessId: string;
+    code: string;
+    qty: number;
+  }) =>
     prisma.inventoryItem.create({
       data: {
-        id,
-        businessId,
-        name: `Kurta ${code}`,
-        sku: code,
+        id: it.id,
+        businessId: it.businessId,
+        name: `Kurta ${it.code}`,
+        sku: it.code,
         category: 'Retail',
         kind: 'retail',
-        currentStock: qty,
+        currentStock: it.qty,
         minimumStock: 0,
         unit: 'pc',
         costPerUnit: 400,
-        totalValue: qty * 400,
+        totalValue: it.qty * 400,
         baseUnit: 'pc',
         displayUnit: 'piece',
-        stockBase: qty,
+        stockBase: it.qty,
         avgCostBase: 400,
       },
     });
-  const variantRecipe = async (
-    businessId: string,
-    itemId: string,
-    variantId: string,
-    inventoryItemId: string,
-  ) => {
+  /** A variant's 1 pc stock recipe (the RX-13 link). */
+  const variantRecipe = async (link: {
+    businessId: string;
+    item: MenuItem;
+    inventoryItemId: string;
+  }) => {
+    const { businessId } = link;
     const r = await prisma.recipe.create({
       data: {
         businessId,
         ownerType: 'catalog_option',
-        menuItemId: itemId,
-        optionId: variantId,
+        menuItemId: link.item.id,
+        optionId: link.item.variants[0].id,
         mode: 'replace',
       },
     });
@@ -190,7 +191,7 @@ d('ML-5 share with all locations on pos_test', () => {
       data: {
         businessId,
         recipeId: r.id,
-        inventoryItemId,
+        inventoryItemId: link.inventoryItemId,
         qty: 1,
         unit: 'pc',
         qtyBase: 1,
@@ -353,10 +354,28 @@ d('ML-5 share with all locations on pos_test', () => {
     await localItem(storeB, { name: 'B dupatta', sku: sku('B-ONLY') });
     await localItem(gStore, { sku: sku('MF-M') });
 
-    await stockItem(stockM, storeA, sku('MF-M'), 12);
-    await stockItem(stockBM, storeB, sku('MF-M'), 4);
-    xRecipe = await variantRecipe(storeA, x.id, x.variants[0].id, stockM);
-    sRecipe = await variantRecipe(storeB, s.id, s.variants[0].id, stockBM);
+    await stockItem({
+      id: stockM,
+      businessId: storeA,
+      code: sku('MF-M'),
+      qty: 12,
+    });
+    await stockItem({
+      id: stockBM,
+      businessId: storeB,
+      code: sku('MF-M'),
+      qty: 4,
+    });
+    xRecipe = await variantRecipe({
+      businessId: storeA,
+      item: x,
+      inventoryItemId: stockM,
+    });
+    sRecipe = await variantRecipe({
+      businessId: storeB,
+      item: s,
+      inventoryItemId: stockBM,
+    });
   });
 
   afterAll(async () => {
@@ -378,30 +397,49 @@ d('ML-5 share with all locations on pos_test', () => {
   it('refuses a non-member, a viewer and another brand’s outlet before reading anything', async () => {
     const req = { businessId: storeA, itemIds: [x.id] };
     expect(
-      (await statusOf(share.previewShare(brandF, req, stranger))).status,
+      (
+        await statusOf(
+          share.previewShare({ franchiseId: brandF, userId: stranger }, req),
+        )
+      ).status,
     ).toBe(403);
-    expect((await statusOf(share.share(brandF, req, viewer))).status).toBe(403);
+    expect(
+      (
+        await statusOf(
+          share.share({ franchiseId: brandF, userId: viewer }, req),
+        )
+      ).status,
+    ).toBe(403);
     // Another owner's outlet named under our brand: not in our scope, 404.
     expect(
       (
         await statusOf(
-          share.share(brandF, { businessId: gStore, itemIds: [x.id] }, owner),
+          share.share(
+            { franchiseId: brandF, userId: owner },
+            { businessId: gStore, itemIds: [x.id] },
+          ),
         )
       ).status,
     ).toBe(404);
     // Our outlet named under someone else's brand: no access there.
-    expect((await statusOf(share.share(brandG, req, owner))).status).toBe(403);
     expect(
-      (await statusOf(share.importAccess(brandF, viewer, false))).status,
+      (await statusOf(share.share({ franchiseId: brandG, userId: owner }, req)))
+        .status,
+    ).toBe(403);
+    expect(
+      (
+        await statusOf(
+          share.importAccess({ franchiseId: brandF, userId: viewer }, false),
+        )
+      ).status,
     ).toBe(403);
   });
 
   it('previews the share and writes nothing', async () => {
     const before = await snapshot();
     const view = await share.previewShare(
-      brandF,
+      { franchiseId: brandF, userId: owner },
       { businessId: storeA, itemIds: [x.id] },
-      owner,
     );
     expect(view.ok).toBe(true);
     expect(view.brandCatalog).toEqual({ exists: false, currency: 'INR' });
@@ -435,16 +473,20 @@ d('ML-5 share with all locations on pos_test', () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it('shares: brand item made, both outlets linked with stock and prices kept, others untouched', async () => {
-    const fBefore = await ownItems(franchisee);
-    const gBefore = await ownItems(gStore);
+  let y = '';
+  let yM = '';
+  let fBefore: Array<{ id: string; archived: boolean }> = [];
+  let gBefore: Array<{ id: string; archived: boolean }> = [];
+
+  it('shares: the brand item carries codes, HSN, GST and translations', async () => {
+    fBefore = await ownItems(franchisee);
+    gBefore = await ownItems(gStore);
     const out = await share.share(
-      brandF,
+      { franchiseId: brandF, userId: owner },
       { businessId: storeA, itemIds: [x.id] },
-      owner,
     );
     expect(out.ok).toBe(true);
-    const y = out.items[0].brandItemId;
+    y = out.items[0].brandItemId;
 
     const brandRead = await brand.get(brandF, owner);
     const item = brandRead.menu.items.find((i) => i.id === y);
@@ -459,9 +501,10 @@ d('ML-5 share with all locations on pos_test', () => {
     expect(item.variants.map((v) => v.sku).sort()).toEqual(
       [sku('MF-L'), sku('MF-M')].sort(),
     );
-    const yM = item.variants.find((v) => v.sku === sku('MF-M')).id;
+    yM = item.variants.find((v) => v.sku === sku('MF-M')).id;
+  });
 
-    // Source and sibling: archived, aliased, stock recipes on the brand size.
+  it('links the source and the sibling: archived, aliased, stock recipes on the brand size', async () => {
     expect((await ownItems(storeA)).find((i) => i.id === x.id)?.archived).toBe(
       true,
     );
@@ -487,7 +530,9 @@ d('ML-5 share with all locations on pos_test', () => {
       });
       expect(r).toMatchObject({ menuItemId: y, optionId: yM });
     }
-    // Stock quantities never move.
+  });
+
+  it("never moves stock, and keeps each outlet's price", async () => {
     expect(
       Number(
         (await prisma.inventoryItem.findUnique({ where: { id: stockM } }))
@@ -507,8 +552,9 @@ d('ML-5 share with all locations on pos_test', () => {
     const aMenu = await menu.getMenu(storeA);
     expect(aMenu.items.find((i) => i.id === y)?.price).toBe(999);
     expect(aMenu.items.some((i) => i.id === x.id)).toBe(false);
+  });
 
-    // The console franchisee and the other brand's outlet are untouched.
+  it('leaves the console franchisee and the other brand alone, and audits', async () => {
     expect(await ownItems(franchisee)).toEqual(fBefore);
     expect(await ownItems(gStore)).toEqual(gBefore);
     expect(fx.id).toBeTruthy();
@@ -534,7 +580,10 @@ d('ML-5 share with all locations on pos_test', () => {
   it('refuses the same share again (already_shared) without writing', async () => {
     const before = await snapshot();
     const r = await statusOf(
-      share.share(brandF, { businessId: storeA, itemIds: [x.id] }, owner),
+      share.share(
+        { franchiseId: brandF, userId: owner },
+        { businessId: storeA, itemIds: [x.id] },
+      ),
     );
     expect(r).toMatchObject({ status: 409, code: 'CATALOG_SHARE_REFUSED' });
     expect(r.details?.blockers?.[0].code).toBe('already_shared');
@@ -553,7 +602,10 @@ d('ML-5 share with all locations on pos_test', () => {
       styleCode: `ak${run}`,
       price: 1399,
     });
-    const preview = await share.previewMatch(brandF, {}, owner);
+    const preview = await share.previewMatch(
+      { franchiseId: brandF, userId: owner },
+      {},
+    );
     expect(
       preview.links.map((l) => [
         l.businessId,
@@ -562,12 +614,15 @@ d('ML-5 share with all locations on pos_test', () => {
         l.matchedBy,
       ]),
     ).toEqual([[storeB, local.id, y2.id, 'style']]);
-    const done = await share.match(brandF, {}, owner);
+    const done = await share.match({ franchiseId: brandF, userId: owner }, {});
     expect(done).toMatchObject({ ok: true, remaining: 0, totalLinks: 1 });
     expect(
       (await ownItems(storeB)).find((i) => i.id === local.id)?.archived,
     ).toBe(true);
-    expect((await share.previewMatch(brandF, {}, owner)).totalLinks).toBe(0);
+    expect(
+      (await share.previewMatch({ franchiseId: brandF, userId: owner }, {}))
+        .totalLinks,
+    ).toBe(0);
   });
 
   it('imports a sheet at brand level, refusing a code an outlet sells as its own', async () => {

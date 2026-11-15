@@ -74,15 +74,84 @@ function scopeOf(ids: string[]) {
   };
 }
 
+/** A jest mock that logs `label(args)` into `calls`, then answers `value`. */
+function logged<A extends unknown[]>(
+  calls: string[],
+  label: (...args: A) => string,
+  value: (...args: A) => unknown,
+) {
+  return jest.fn((...args: A) => {
+    calls.push(label(...args));
+    return Promise.resolve(value(...args));
+  });
+}
+
+const BRAND_ROW = {
+  id: 'bc',
+  franchiseId: 'f1',
+  currency: 'INR',
+  pricePolicy: 'free',
+  priceBandPct: null,
+  lockedFields: [],
+};
+
+function brandMock(calls: string[]) {
+  return {
+    findBrandCatalog: logged(
+      calls,
+      () => 'lock-brand',
+      () => BRAND_ROW,
+    ),
+    createBrandCatalogInTx: jest.fn(),
+    writeBrandInExistingTx: logged(
+      calls,
+      () => 'brand-write',
+      (_tx: unknown, _f: string, mutate: (d: unknown) => unknown) => {
+        mutate({ categories: [], items: [], modifierGroups: [] });
+        return {
+          members: [
+            { businessId: 'a', revision: 9 },
+            { businessId: 'b', revision: 9 },
+          ],
+        };
+      },
+    ),
+  };
+}
+
+function catalogMock(calls: string[]) {
+  return {
+    lockHeadInTx: logged(
+      calls,
+      (_t: unknown, b: string) => `head:${b}`,
+      () => ({ revision: 1 }),
+    ),
+    writeInExistingTx: logged(
+      calls,
+      (_t: unknown, b: string) => `archive:${b}`,
+      (_t: unknown, b: string, mutate: (d: unknown) => unknown) => {
+        mutate({ items: [{ id: b === 'a' ? 'x' : 's' }], groups: [] });
+        return { revision: 5 };
+      },
+    ),
+    writeOverrideInTx: logged(
+      calls,
+      (_t: unknown, b: string) => `override:${b}`,
+      () => 10,
+    ),
+  };
+}
+
 function setup() {
   const calls: string[] = [];
   const tx = {
     $executeRaw: jest.fn(() => Promise.resolve(0)),
     auditLog: {
-      create: jest.fn(() => {
-        calls.push('audit');
-        return Promise.resolve({});
-      }),
+      create: logged(
+        calls,
+        () => 'audit',
+        () => ({}),
+      ),
     },
   };
   const prisma = {
@@ -93,58 +162,14 @@ function setup() {
     validateFranchiseAccess: jest.fn(() => Promise.resolve('franchise_owner')),
     assertHqWritable: jest.fn(() => Promise.resolve()),
   };
-  const brand = {
-    findBrandCatalog: jest.fn(() => {
-      calls.push('lock-brand');
-      return Promise.resolve({
-        id: 'bc',
-        franchiseId: 'f1',
-        currency: 'INR',
-        pricePolicy: 'free',
-        priceBandPct: null,
-        lockedFields: [],
-      });
-    }),
-    createBrandCatalogInTx: jest.fn(),
-    writeBrandInExistingTx: jest.fn(
-      (_tx: unknown, _f: string, mutate: (d: unknown) => unknown) => {
-        calls.push('brand-write');
-        const draft = { categories: [], items: [], modifierGroups: [] };
-        mutate(draft);
-        return Promise.resolve({
-          members: [
-            { businessId: 'a', revision: 9 },
-            { businessId: 'b', revision: 9 },
-          ],
-        });
-      },
-    ),
-  };
-  const catalog = {
-    lockHeadInTx: jest.fn((_t: unknown, b: string) => {
-      calls.push(`head:${b}`);
-      return Promise.resolve({ revision: 1 });
-    }),
-    writeInExistingTx: jest.fn(
-      (_t: unknown, b: string, mutate: (d: unknown) => unknown) => {
-        calls.push(`archive:${b}`);
-        mutate({
-          items: b === 'a' ? [{ id: 'x' }] : [{ id: 's' }],
-          groups: [],
-        });
-        return Promise.resolve({ revision: 5 });
-      },
-    ),
-    writeOverrideInTx: jest.fn((_t: unknown, b: string) => {
-      calls.push(`override:${b}`);
-      return Promise.resolve(10);
-    }),
-  };
+  const brand = brandMock(calls);
+  const catalog = catalogMock(calls);
   const adopter = {
-    moveLinkInTx: jest.fn((_t: unknown, l: { businessId: string }) => {
-      calls.push(`move:${l.businessId}`);
-      return Promise.resolve();
-    }),
+    moveLinkInTx: logged(
+      calls,
+      (_t: unknown, l: { businessId: string }) => `move:${l.businessId}`,
+      () => undefined,
+    ),
   };
   const availability = { recompute: jest.fn(() => Promise.resolve([])) };
   const events = {
@@ -199,13 +224,16 @@ describe('ML-5 BrandShareService isolation', () => {
       new ForbiddenException({ code: 'ROLE_REQUIRED' }),
     );
     await expect(
-      t.svc.share('f1', { businessId: 'a', itemIds: ['x'] }, 'area-mgr'),
+      t.svc.share(
+        { franchiseId: 'f1', userId: 'area-mgr' },
+        { businessId: 'a', itemIds: ['x'] },
+      ),
     ).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(t.svc.previewMatch('f1', {}, 'viewer')).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
     await expect(
-      t.svc.importAccess('f1', 'staff', true),
+      t.svc.previewMatch({ franchiseId: 'f1', userId: 'viewer' }, {}),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      t.svc.importAccess({ franchiseId: 'f1', userId: 'staff' }, true),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(t.franchises.validateFranchiseAccess).toHaveBeenCalledWith(
       'area-mgr',
@@ -220,16 +248,14 @@ describe('ML-5 BrandShareService isolation', () => {
     const t = setup();
     await expect(
       t.svc.share(
-        'f1',
+        { franchiseId: 'f1', userId: 'u1' },
         { businessId: 'other-owners-outlet', itemIds: ['x'] },
-        'u1',
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
     await expect(
       t.svc.previewShare(
-        'f1',
+        { franchiseId: 'f1', userId: 'u1' },
         { businessId: 'other-owners-outlet', itemIds: ['x'] },
-        'u1',
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(lib.hqScope).toHaveBeenCalledWith(expect.anything(), 'f1', 'u1', {
@@ -243,7 +269,10 @@ describe('ML-5 BrandShareService isolation', () => {
     worldMod.loadShareWorld.mockResolvedValue(
       worldWith([outletOf('a', [item('x')]), outletOf('b', [])]),
     );
-    await t.svc.previewShare('f1', { businessId: 'a', itemIds: ['x'] }, 'u1');
+    await t.svc.previewShare(
+      { franchiseId: 'f1', userId: 'u1' },
+      { businessId: 'a', itemIds: ['x'] },
+    );
     const [call] = worldMod.loadShareWorld.mock.calls as Array<
       [unknown, { ids: string[] }]
     >;
@@ -260,7 +289,10 @@ describe('ML-5 BrandShareService isolation', () => {
       ]),
     );
     const err = await t.svc
-      .share('f1', { businessId: 'a', itemIds: ['x'] }, 'u1')
+      .share(
+        { franchiseId: 'f1', userId: 'u1' },
+        { businessId: 'a', itemIds: ['x'] },
+      )
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ConflictException);
     expect((err as ConflictException).getResponse()).toMatchObject({
@@ -288,9 +320,8 @@ describe('ML-5 BrandShareService isolation', () => {
       ]),
     );
     const out = await t.svc.share(
-      'f1',
+      { franchiseId: 'f1', userId: 'u1' },
       { businessId: 'a', itemIds: ['x'] },
-      'u1',
     );
     expect(out.ok).toBe(true);
     expect(

@@ -175,13 +175,6 @@ export function priceAllowedBy(policy: BrandPolicy): PriceAllowed {
 const excluded = (ex: readonly ShareExclusion[], b: string, id: string) =>
   ex.some((e) => e.businessId === b && e.itemId === id);
 
-class Blockers {
-  readonly list: ShareBlocker[] = [];
-  add(b: ShareBlocker) {
-    this.list.push(b);
-  }
-}
-
 /** A local item that can't be linked at all (combos), as a blocker. */
 function linkRefusal(
   outlet: ShareOutlet,
@@ -206,28 +199,26 @@ function linkRefusal(
   return null;
 }
 
+/** A link of `match` (found at `outlet`) to `target`; `sourceMap` = the source's exact id map. */
 function plannedLink(
-  outlet: ShareOutlet,
-  match: { item: MenuItem; by: MatchedBy; codes: string[] },
+  link: {
+    outlet: ShareOutlet;
+    match: Omit<LocalMatch, 'by'> & { by: MatchedBy };
+  },
   target: MenuItem,
-  policy: BrandPolicy,
-  sourceMap?: Record<string, string>,
+  opts: { policy: BrandPolicy; sourceMap?: Record<string, string> },
 ): PlannedLink {
-  const local = match.item;
-  const vm = sourceMap
-    ? {
-        map: sourceMap,
-        unmatched: [],
-        added: [],
-      }
+  const local = link.match.item;
+  const vm = opts.sourceMap
+    ? { map: opts.sourceMap, unmatched: [], added: [] }
     : variantMapOf(local, target);
-  const keep = priceKeep(local, target, vm.map, priceAllowedBy(policy));
+  const keep = priceKeep(local, target, vm.map, priceAllowedBy(opts.policy));
   return {
-    businessId: outlet.businessId,
+    businessId: link.outlet.businessId,
     local,
     target,
-    by: match.by,
-    codes: match.codes,
+    by: link.match.by,
+    codes: link.match.codes,
     optionMap: vm.map,
     variantsAdded: vm.added.length,
     variantsDropped: vm.unmatched,
@@ -239,105 +230,109 @@ function plannedLink(
       refused: keep.refused,
     },
     taxChanges: keep.taxChanges,
-    groupsLeft: groupsHolding(outlet.menu, local.id),
+    groupsLeft: groupsHolding(link.outlet.menu, local.id),
   };
 }
 
+const heldMessage = (m: LocalMatch, outlet: ShareOutlet, why: string) =>
+  `"${m.item.name}" at ${outlet.name} has the same code (${m.codes.join(', ')}). ${why}, so it would clash with the brand item.`;
+
 /**
- * The one local item of `outlet` to link to `target`, or a blocker. An
- * excluded or untouchable item that shares a code would clash with the
- * brand item (its code is the brand's now), so it refuses the request when
- * `codesMustBeFree` (a share); a style-only match just stays as it is.
+ * Finds, for each target, the one local item per outlet that is the same
+ * product, and collects what refuses the request. `codesMustBeFree` (a
+ * share): an excluded or untouchable item sharing a code would clash with
+ * the brand item, so it is a blocker; a style-only match just stays.
  */
-function pickMatch(
-  outlet: ShareOutlet,
-  target: MenuItem,
-  ex: readonly ShareExclusion[],
-  claimed: Map<string, string>,
-  codesMustBeFree: boolean,
-  blockers: Blockers,
-): LocalMatch | null {
-  const found = matchesIn(outlet.menu, target);
-  const clash = (m: LocalMatch) => codesMustBeFree && m.by === 'code';
-  if (
-    outlet.skip ||
-    found.every((m) => excluded(ex, outlet.businessId, m.item.id))
-  ) {
-    for (const m of found.filter(clash)) {
-      blockers.add({
+class Planner {
+  readonly blockers: ShareBlocker[] = [];
+  /** `business \0 local item` → the target it is linked to. */
+  readonly claimed = new Map<string, string>();
+
+  constructor(
+    private readonly world: ShareWorld,
+    private readonly ex: readonly ShareExclusion[],
+    private readonly codesMustBeFree: boolean,
+  ) {}
+
+  private isOut(outlet: ShareOutlet, m: LocalMatch): boolean {
+    return excluded(this.ex, outlet.businessId, m.item.id);
+  }
+
+  private held(outlet: ShareOutlet, found: readonly LocalMatch[], why: string) {
+    if (!this.codesMustBeFree) return;
+    for (const m of found.filter((f) => f.by === 'code')) {
+      this.blockers.push({
         code: 'code_held_elsewhere',
-        message: `"${m.item.name}" at ${outlet.name} has the same code (${m.codes.join(', ')}). ${outlet.skip ? 'HQ can’t change that outlet’s items' : 'You left it out'}, so it would clash with the brand item.`,
+        message: heldMessage(m, outlet, why),
         businessId: outlet.businessId,
         itemId: m.item.id,
         details: { codes: m.codes },
       });
     }
-    return null;
   }
-  const usable = found.filter(
-    (m) => !excluded(ex, outlet.businessId, m.item.id),
-  );
-  for (const m of found.filter(
-    (f) => clash(f) && excluded(ex, outlet.businessId, f.item.id),
-  )) {
-    blockers.add({
-      code: 'code_held_elsewhere',
-      message: `"${m.item.name}" at ${outlet.name} has the same code (${m.codes.join(', ')}). You left it out, so it would clash with the brand item.`,
-      businessId: outlet.businessId,
-      itemId: m.item.id,
-      details: { codes: m.codes },
-    });
-  }
-  if (usable.length > 1) {
-    blockers.add({
-      code: 'ambiguous_match',
-      message: `${usable.length} items at ${outlet.name} look like "${target.name}" (${usable.map((m) => m.item.name).join(', ')}). Leave out all but one.`,
-      businessId: outlet.businessId,
-      details: { itemIds: usable.map((m) => m.item.id) },
-    });
-    return null;
-  }
-  const m = usable[0];
-  const key = `${outlet.businessId}\u0000${m.item.id}`;
-  const other = claimed.get(key);
-  if (other !== undefined && other !== target.id) {
-    blockers.add({
-      code: 'match_claimed_twice',
-      message: `"${m.item.name}" at ${outlet.name} matches more than one item. Leave it out, or share those items one at a time.`,
-      businessId: outlet.businessId,
-      itemId: m.item.id,
-    });
-    return null;
-  }
-  claimed.set(key, target.id);
-  return m;
-}
 
-/** Link `target` in every outlet but `except`; returns the links. */
-function siblingLinks(
-  world: ShareWorld,
-  target: MenuItem,
-  except: string | null,
-  ex: readonly ShareExclusion[],
-  claimed: Map<string, string>,
-  codesMustBeFree: boolean,
-  blockers: Blockers,
-): PlannedLink[] {
-  const out: PlannedLink[] = [];
-  for (const outlet of world.outlets) {
-    if (outlet.businessId === except || outlet.skip === 'other_currency') {
-      continue;
+  private claim(outlet: ShareOutlet, m: LocalMatch, target: MenuItem): boolean {
+    const key = `${outlet.businessId}\u0000${m.item.id}`;
+    const other = this.claimed.get(key);
+    if (other !== undefined && other !== target.id) {
+      this.blockers.push({
+        code: 'match_claimed_twice',
+        message: `"${m.item.name}" at ${outlet.name} matches more than one item. Leave it out, or share those items one at a time.`,
+        businessId: outlet.businessId,
+        itemId: m.item.id,
+      });
+      return false;
     }
-    const m = pickMatch(outlet, target, ex, claimed, codesMustBeFree, blockers);
-    if (!m) continue;
-    const refusal = linkRefusal(outlet, m.item);
-    if (refusal) {
-      blockers.add(refusal);
-      continue;
-    }
-    out.push(plannedLink(outlet, m, target, world.policy));
+    this.claimed.set(key, target.id);
+    return true;
   }
-  return out;
+
+  /** The one local item of `outlet` to link to `target`, or null. */
+  pick(outlet: ShareOutlet, target: MenuItem): LocalMatch | null {
+    const found = matchesIn(outlet.menu, target);
+    if (outlet.skip) {
+      this.held(outlet, found, 'HQ can’t change that outlet’s items');
+      return null;
+    }
+    this.held(
+      outlet,
+      found.filter((m) => this.isOut(outlet, m)),
+      'You left it out',
+    );
+    const usable = found.filter((m) => !this.isOut(outlet, m));
+    if (usable.length > 1) {
+      this.blockers.push({
+        code: 'ambiguous_match',
+        message: `${usable.length} items at ${outlet.name} look like "${target.name}" (${usable.map((m) => m.item.name).join(', ')}). Leave out all but one.`,
+        businessId: outlet.businessId,
+        details: { itemIds: usable.map((m) => m.item.id) },
+      });
+      return null;
+    }
+    const m = usable[0];
+    return m && this.claim(outlet, m, target) ? m : null;
+  }
+
+  /** Link `target` in every outlet but `except`. */
+  siblings(target: MenuItem, except: string | null): PlannedLink[] {
+    const out: PlannedLink[] = [];
+    for (const outlet of this.world.outlets) {
+      if (outlet.businessId === except || outlet.skip === 'other_currency') {
+        continue;
+      }
+      const m = this.pick(outlet, target);
+      const refusal = m && linkRefusal(outlet, m.item);
+      if (refusal) this.blockers.push(refusal);
+      else if (m) {
+        out.push(
+          plannedLink({ outlet, match: m }, target, {
+            policy: this.world.policy,
+          }),
+        );
+      }
+    }
+    return out;
+  }
 }
 
 // ── Share ───────────────────────────────────────────────────────────────
@@ -354,30 +349,28 @@ function brandCodeOwners(items: readonly MenuItem[]): Map<string, string> {
   return out;
 }
 
-/** Why the source item can't be copied (before any copy is made). */
-function sourceRefusal(
+function missingRefusal(source: ShareOutlet, id: string): ShareBlocker {
+  return source.aliased.has(id)
+    ? {
+        code: 'already_shared',
+        message: 'That item is already shared with all locations.',
+        businessId: source.businessId,
+        itemId: id,
+      }
+    : {
+        code: 'local_item_not_found',
+        message: `That item isn't one of ${source.name}'s own items.`,
+        businessId: source.businessId,
+        itemId: id,
+      };
+}
+
+/** A brand item already holding `x`'s codes or style code, as a blocker. */
+function brandClash(
   source: ShareOutlet,
-  x: MenuItem | undefined,
-  id: string,
+  x: MenuItem,
   brand: MenuData,
 ): ShareBlocker | null {
-  if (!x) {
-    return source.aliased.has(id)
-      ? {
-          code: 'already_shared',
-          message: 'That item is already shared with all locations.',
-          businessId: source.businessId,
-          itemId: id,
-        }
-      : {
-          code: 'local_item_not_found',
-          message: `That item isn't one of ${source.name}'s own items.`,
-          businessId: source.businessId,
-          itemId: id,
-        };
-  }
-  const combo = linkRefusal(source, x);
-  if (combo) return combo;
   const owners = brandCodeOwners(brand.items);
   const taken = [...itemCodes(x)].filter((c) => owners.has(c));
   if (taken.length) {
@@ -392,16 +385,29 @@ function sourceRefusal(
   const style = normaliseStyleCode(x.styleCode);
   const styled =
     style && brand.items.find((i) => normaliseStyleCode(i.styleCode) === style);
-  if (styled) {
-    return {
-      code: 'style_code_in_brand',
-      message: `Style code "${x.styleCode?.trim()}" is already used by the brand item "${styled.name}". Link to it with "Match outlet items", or give one of them a new style code.`,
-      businessId: source.businessId,
-      itemId: x.id,
-      details: { styleCode: x.styleCode },
-    };
-  }
-  return null;
+  if (!styled) return null;
+  return {
+    code: 'style_code_in_brand',
+    message: `Style code "${x.styleCode?.trim()}" is already used by the brand item "${styled.name}". Link to it with "Match outlet items", or give one of them a new style code.`,
+    businessId: source.businessId,
+    itemId: x.id,
+    details: { styleCode: x.styleCode },
+  };
+}
+
+function sourceGate(
+  source: ShareOutlet | undefined,
+  businessId: string,
+): ShareBlocker | null {
+  if (source && !source.skip) return null;
+  const currency = source?.skip === 'other_currency';
+  return {
+    code: currency ? 'currency_mismatch' : 'no_access',
+    message: currency
+      ? 'This outlet sells in another currency than the brand catalogue.'
+      : "HQ can't share this outlet's items.",
+    businessId,
+  };
 }
 
 /**
@@ -415,68 +421,45 @@ export function decideShare(
   req: ShareRequest,
   make: { newId: () => string; now: string },
 ): ShareDecision {
-  const blockers = new Blockers();
   const source = world.outlets.find((o) => o.businessId === req.businessId);
-  if (!source || source.skip) {
-    blockers.add({
-      code:
-        source?.skip === 'other_currency' ? 'currency_mismatch' : 'no_access',
-      message:
-        source?.skip === 'other_currency'
-          ? 'This outlet sells in another currency than the brand catalogue.'
-          : "HQ can't share this outlet's items.",
-      businessId: req.businessId,
-    });
-    return { copies: [], links: [], blockers: blockers.list };
+  const gate = sourceGate(source, req.businessId);
+  if (gate || !source) {
+    return { copies: [], links: [], blockers: gate ? [gate] : [] };
   }
-  const ex = req.exclude ?? [];
+  const planner = new Planner(world, req.exclude ?? [], true);
   // The brand as it will be: earlier copies of this request count too.
   const brand: MenuData = {
     categories: [...world.brand.categories],
     items: [...world.brand.items],
     modifierGroups: [...world.brand.modifierGroups],
   };
-  const claimed = new Map<string, string>();
   const copies: ShareDecision['copies'] = [];
   const links: PlannedLink[] = [];
   for (const id of [...new Set(req.itemIds)]) {
     const x = source.menu.items.find((i) => i.id === id);
-    const refusal = sourceRefusal(source, x, id, brand);
+    const refusal = x
+      ? (linkRefusal(source, x) ?? brandClash(source, x, brand))
+      : missingRefusal(source, id);
     if (refusal || !x) {
-      if (refusal) blockers.add(refusal);
+      if (refusal) planner.blockers.push(refusal);
       continue;
     }
-    const copy = brandCopyOf(x, {
-      source: source.menu,
-      brand,
-      newId: make.newId,
-      now: make.now,
-    });
+    const copy = brandCopyOf(x, { source: source.menu, brand, ...make });
     copies.push({ ...copy, sourceItemId: x.id });
     if (copy.createdCategory) brand.categories.push(copy.createdCategory);
     brand.modifierGroups.push(...copy.createdGroups);
     brand.items.push(copy.item);
-    claimed.set(`${source.businessId}\u0000${x.id}`, copy.item.id);
+    planner.claimed.set(`${source.businessId}\u0000${x.id}`, copy.item.id);
     links.push(
       plannedLink(
-        source,
-        { item: x, by: 'source', codes: [] },
+        { outlet: source, match: { item: x, by: 'source', codes: [] } },
         copy.item,
-        world.policy,
-        copy.idMap,
+        { policy: world.policy, sourceMap: copy.idMap },
       ),
-      ...siblingLinks(
-        world,
-        copy.item,
-        source.businessId,
-        ex,
-        claimed,
-        true,
-        blockers,
-      ),
+      ...planner.siblings(copy.item, source.businessId),
     );
   }
-  return { copies, links, blockers: blockers.list };
+  return { copies, links, blockers: planner.blockers };
 }
 
 // ── Match ───────────────────────────────────────────────────────────────
@@ -496,28 +479,14 @@ export function decideMatch(
   world: ShareWorld,
   req: MatchRequest,
 ): ShareDecision {
-  const blockers = new Blockers();
   const only = req.businessIds?.length ? new Set(req.businessIds) : null;
   const scoped: ShareWorld = {
     ...world,
     outlets: world.outlets.filter((o) => !only || only.has(o.businessId)),
   };
-  const claimed = new Map<string, string>();
-  const links: PlannedLink[] = [];
-  for (const target of world.brand.items) {
-    links.push(
-      ...siblingLinks(
-        scoped,
-        target,
-        null,
-        req.exclude ?? [],
-        claimed,
-        false,
-        blockers,
-      ),
-    );
-  }
-  return { copies: [], links, blockers: blockers.list };
+  const planner = new Planner(scoped, req.exclude ?? [], false);
+  const links = world.brand.items.flatMap((t) => planner.siblings(t, null));
+  return { copies: [], links, blockers: planner.blockers };
 }
 
 // ── Recipes ─────────────────────────────────────────────────────────────
