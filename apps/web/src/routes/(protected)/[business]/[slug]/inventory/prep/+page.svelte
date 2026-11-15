@@ -29,7 +29,7 @@
   import { inventoryPage } from '$lib/inventory/access';
   import { m } from '@ocopus/i18n/messages';
   import { stockStatus } from '$lib/inventory/format';
-  import { daysText } from '$lib/inventory/labels';
+  import { coverText } from '$lib/inventory/labels';
   import InventoryTabs from '$lib/inventory/InventoryTabs.svelte';
   import PrepRecipeDialog from '$lib/inventory/PrepRecipeDialog.svelte';
   import ProduceDialog from '$lib/inventory/ProduceDialog.svelte';
@@ -222,7 +222,7 @@
       numeric
       showZero
       value={q(r.item.stockBase, r.item.baseUnit, r.item.displayUnit)}
-      sub={r.item.daysLeft ? daysText(r.item.daysLeft) : null}
+      sub={coverText(r.item)}
     />
   {:else}
     <Cell numeric quiet value={m.inv_status_not_tracked()} />

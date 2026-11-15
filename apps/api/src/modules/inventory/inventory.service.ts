@@ -22,6 +22,9 @@ import {
   type StockMovementKind,
   type StockStatus,
   USER_ROLES,
+  COVER_WINDOW_DAYS,
+  daysOfCover,
+  observedUsageDays,
 } from '@ocopus/domain';
 import { v4 as uuidv4 } from 'uuid';
 import { PrismaService } from 'src/modules/prisma';
@@ -106,7 +109,14 @@ const MEASURING_UNITS: ReadonlySet<string> = new Set([
   'piece',
   'dozen',
 ]);
-const USAGE_DAYS = 14;
+/** "Not counted" on the Stock page: no count in this many days. */
+const NOT_COUNTED_DAYS = 14;
+
+/** Net recipe usage in the cover window, and when it was first seen. */
+export interface ItemUsage {
+  used: Decimal;
+  firstAt: Date | null;
+}
 
 /** The reason list a manual movement kind accepts. */
 const REASONS_FOR: Record<
@@ -164,11 +174,10 @@ export class InventoryService {
 
   toDto(
     item: ItemRow,
-    opts: { canSeeCost: boolean; usage?: Decimal | null },
+    opts: { canSeeCost: boolean; usage?: ItemUsage | null; now?: Date },
   ): InventoryItemDto {
     const stock = dec(item.stockBase);
-    const daily =
-      opts.usage && opts.usage.gt(0) ? opts.usage.div(USAGE_DAYS) : null;
+    const cover = InventoryService.coverOf(stock, opts.usage, opts.now);
     return {
       id: item.id,
       name: item.name,
@@ -200,12 +209,10 @@ export class InventoryService {
       expiryDate: item.expiryDate?.toISOString().slice(0, 10) ?? null,
       isActive: item.isActive,
       lastCountedAt: item.lastCountedAt?.toISOString() ?? null,
-      dailyUsageBase: daily ? roundQty(daily).toFixed(3) : null,
-      daysLeft: daily
-        ? (stock.lte(0) ? ZERO : stock.div(daily))
-            .toDecimalPlaces(1, Prisma.Decimal.ROUND_DOWN)
-            .toFixed(1)
-        : null,
+      coverState: cover.state,
+      dailyUsageBase:
+        cover.state === 'days' ? cover.dailyUsage.toFixed(3) : null,
+      daysLeft: cover.state === 'days' ? cover.days.toFixed(1) : null,
       ...(opts.canSeeCost && {
         avgCostBase: item.avgCostBase.toFixed(6),
         lastCostBase: item.lastCostBase?.toFixed(6) ?? null,
@@ -218,23 +225,41 @@ export class InventoryService {
     };
   }
 
-  /** Recipe usage per item over the last 14 days (−Σ sale rows). */
+  /**
+   * Days of cover from the usage actually observed (CE-8): the window's
+   * net usage over the days since the first sale in it, not over a fixed
+   * 14 days. Too little history is `short_history`, shown as words.
+   */
+  static coverOf(stock: Decimal, usage?: ItemUsage | null, now = new Date()) {
+    if (!usage) return daysOfCover({ stock: 0, used: 0, observedDays: 0 });
+    return daysOfCover({
+      stock: stock.toNumber(),
+      used: usage.used.toNumber(),
+      observedDays: observedUsageDays(usage.firstAt, now),
+    });
+  }
+
+  /** Recipe usage per item over the cover window (−Σ sale rows). */
   private async usageFor(
     businessId: string,
     ids: readonly string[],
-  ): Promise<Map<string, Decimal>> {
+  ): Promise<Map<string, ItemUsage>> {
     if (!ids.length) return new Map();
+    const since = new Date(Date.now() - COVER_WINDOW_DAYS * DAY_MS);
     const rows = await this.prisma.$queryRaw<
-      { id: string; used: Prisma.Decimal }[]
+      { id: string; used: Prisma.Decimal; first_at: Date | null }[]
     >`
-      SELECT "inventory_item_id" AS id, -SUM("qty_base") AS used
+      SELECT "inventory_item_id" AS id, -SUM("qty_base") AS used,
+        MIN("performed_at") AS first_at
       FROM "stock_transactions"
       WHERE "business_id" = ${businessId}
         AND "inventory_item_id" IN (${Prisma.join([...ids])})
         AND "kind" IN ('sale', 'sale_reversal')
-        AND "performed_at" >= ${new Date(Date.now() - USAGE_DAYS * DAY_MS)}
+        AND "performed_at" >= ${since}
       GROUP BY "inventory_item_id"`;
-    return new Map(rows.map((r) => [r.id, dec(r.used)]));
+    return new Map(
+      rows.map((r) => [r.id, { used: dec(r.used), firstAt: r.first_at }]),
+    );
   }
 
   // ── Reads ────────────────────────────────────────────────────────────
@@ -448,7 +473,7 @@ export class InventoryService {
     businessId: string,
     canSeeCost: boolean,
   ): Promise<InventoryStatsDto> {
-    const since = new Date(Date.now() - USAGE_DAYS * DAY_MS);
+    const since = new Date(Date.now() - NOT_COUNTED_DAYS * DAY_MS);
     const { timeZone } = await businessFinanceContext(this.prisma, businessId);
     const expiryCutoff = new Date(
       Date.parse(`${formatDateOnlyInTz(new Date(), timeZone)}T00:00:00Z`) +

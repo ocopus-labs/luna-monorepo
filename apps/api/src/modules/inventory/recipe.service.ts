@@ -238,6 +238,7 @@ export class RecipeService {
           yieldPct: y.toFixed(2),
           yieldPctOverride: l.yieldPctOverride?.toFixed(2) ?? null,
           ...(canSeeCost && {
+            avgCostBase: l.inventoryItem.avgCostBase.toFixed(6),
             lineCost: roundMoney(
               lineCost({
                 inventoryItemId: l.inventoryItemId,

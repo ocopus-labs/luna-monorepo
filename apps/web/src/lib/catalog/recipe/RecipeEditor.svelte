@@ -10,6 +10,7 @@
     saveItemRecipe,
     toPresentedError,
     type CatalogItem,
+    draftCosting,
     type ItemRecipe,
   } from '@ocopus/client-core';
   import { toSectionState } from '@ocopus/client-core';
@@ -38,9 +39,11 @@
    * the item editor, on the shared `SettingsGroup` (UI-4b) (inventory-brief §5.2, D6, D7,
    * D16), shown only with the `inventory` feature on. The base recipe, a
    * mode per size (base ×1, scaled, its own recipe), lines per add-on, and
-   * "Stop selling when out". Food cost and margin are the server's figures
-   * (`costing`, D19: managers, owners and accountants only), refreshed on
-   * save. The parent saves the item first, then calls {@link save}.
+   * "Stop selling when out". Food cost and margin (D19: managers, owners and
+   * accountants only) follow the base rows as they're typed (CE-11), from
+   * each ingredient's average cost; the server's `costing` stands when a row
+   * can't be costed here, refreshed on save. The parent saves the item
+   * first, then calls {@link save}.
    */
   interface Props {
     catalog: CatalogPage;
@@ -77,6 +80,16 @@
   );
   const d = $derived(form?.draft);
   const costing = $derived(recipe.data?.costing ?? null);
+  /** The base rows costed as they stand; null falls back to `costing`. */
+  const live = $derived(
+    seeCost && d
+      ? draftCosting(d.lines, {
+          price: costing?.price ?? item?.price,
+          targetPct: costing?.targetPct,
+        })
+      : null,
+  );
+  const shownCost = $derived(live ?? costing);
   const touch = () => form?.touch();
   const cur = $derived(catalog.currency);
 
@@ -157,28 +170,28 @@
         {#snippet data()}{/snippet}
       </SectionView>
     {:else if form && d}
-      {#if seeCost && costing && d.lines.length > 0}
+      {#if seeCost && shownCost && d.lines.length > 0}
         <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1" aria-live="polite">
           <p class="text-[0.9375rem] text-foreground tabular-nums">
             <RichText text={m.catalog_rec_food_cost({ vertical: vertical, amount: slot('amount') })}
               >{#snippet part()}<span class="font-semibold"
-                  >{formatMoney(costing.foodCost, cur)}</span
+                  >{formatMoney(shownCost.foodCost, cur)}</span
                 >{/snippet}</RichText
             >
-            {#if costing.foodCostPct}
+            {#if shownCost.foodCostPct}
               {m.catalog_rec_food_cost_pct({
-                pct: costing.foodCostPct.replace(/\.0$/, ''),
-                price: formatMoney(costing.price, cur),
+                pct: shownCost.foodCostPct.replace(/\.0$/, ''),
+                price: formatMoney(costing?.price ?? item?.price ?? '0', cur),
               })}
             {/if}
-            {#if costing.high}<Badge tone="warning" class="ml-1.5 align-middle"
+            {#if shownCost.high}<Badge tone="warning" class="ml-1.5 align-middle"
                 >{m.catalog_rec_high()}</Badge
               >{/if}
           </p>
           <p class="text-sm text-muted-foreground tabular-nums">
-            {m.catalog_rec_margin({ amount: formatMoney(costing.margin, cur) })}
+            {m.catalog_rec_margin({ amount: formatMoney(shownCost.margin, cur) })}
           </p>
-          {#if form.dirty}<p class="text-sm text-muted-foreground">
+          {#if form.dirty && !live}<p class="text-sm text-muted-foreground">
               {m.catalog_rec_save_to_update()}
             </p>{/if}
         </div>

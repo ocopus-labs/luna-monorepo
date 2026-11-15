@@ -1259,3 +1259,77 @@ export function canProducePrep(role: string | null | undefined): boolean {
 
 /** Batches one production may make at once, and the most yield one may record. */
 export const MAX_PRODUCTION_BATCHES = 100;
+
+// ── Days of cover (CQ-27, CE-8) ─────────────────────────────────────────
+
+/** The usage window stock cover looks back over. */
+export const COVER_WINDOW_DAYS = 14;
+/** Fewer days of sales than this and a cover figure would be a guess. */
+export const COVER_MIN_HISTORY_DAYS = 3;
+
+export const STOCK_COVER_STATES = ['none', 'short_history', 'days'] as const;
+/**
+ * `none`: no recipe usage in the window. `short_history`: some, but over too
+ * few days to say ("Not enough sales yet"). `days`: a figure to show.
+ */
+export type StockCoverState = (typeof STOCK_COVER_STATES)[number];
+
+export type StockCover =
+  | { readonly state: 'none' }
+  | { readonly state: 'short_history'; readonly observedDays: number }
+  | {
+      readonly state: 'days';
+      /** Average daily usage, in base units. */
+      readonly dailyUsage: number;
+      /** On hand ÷ daily usage, rounded down: 1 dp under 10 days, whole days above. */
+      readonly days: number;
+    };
+
+const COVER_DAY_MS = 86_400_000;
+
+/**
+ * Days of usage actually seen: from the first sale in the window to now,
+ * in whole days (a part day counts), at least 1 and at most the window.
+ * Dividing by a fixed 14 days instead made one sale today read as a
+ * fortnight's usage ("1852.6 days" of milk, CE-8).
+ */
+export function observedUsageDays(
+  firstUsedAt: Date | string | null | undefined,
+  now: Date = new Date(),
+  windowDays: number = COVER_WINDOW_DAYS,
+): number {
+  if (!firstUsedAt) return 0;
+  const start = typeof firstUsedAt === 'string' ? Date.parse(firstUsedAt) : firstUsedAt.getTime();
+  if (!Number.isFinite(start)) return 0;
+  const elapsed = Math.ceil((now.getTime() - start) / COVER_DAY_MS);
+  return Math.min(windowDays, Math.max(1, elapsed));
+}
+
+/** Cover rounded so it reads sensibly: 4.7 days, but 132 days, never 1852.6. */
+export function roundCoverDays(days: number): number {
+  if (!(days > 0)) return 0;
+  return days < 10 ? Math.floor(days * 10) / 10 : Math.floor(days);
+}
+
+/**
+ * How long the stock on hand lasts at the observed rate of use (CE-8).
+ * `used` is the net recipe usage over `observedDays` (sales less
+ * reversals), in base units. Out of stock (or below zero) is 0 days.
+ */
+export function daysOfCover(input: {
+  stock: number;
+  used: number;
+  observedDays: number;
+  minHistoryDays?: number;
+}): StockCover {
+  const { stock, used, observedDays } = input;
+  const min = input.minHistoryDays ?? COVER_MIN_HISTORY_DAYS;
+  if (!(used > 0) || !(observedDays > 0)) return { state: 'none' };
+  if (observedDays < min) return { state: 'short_history', observedDays };
+  const dailyUsage = used / observedDays;
+  return {
+    state: 'days',
+    dailyUsage,
+    days: stock <= 0 ? 0 : roundCoverDays(stock / dailyUsage),
+  };
+}

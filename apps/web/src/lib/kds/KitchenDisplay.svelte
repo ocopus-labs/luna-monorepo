@@ -41,6 +41,8 @@
     canMoveItem,
     canMoveOrder,
     deriveReadiness,
+    kdsBulkLineIds,
+    kdsTicketAction,
     lateByMinutes,
     localizedMenuName,
     nextItemStep,
@@ -442,13 +444,7 @@
   }
 
   async function bulk(o: OrderView, to: 'preparing' | 'ready') {
-    const ids = o.lines
-      .filter((l) =>
-        to === 'preparing'
-          ? l.status === 'pending'
-          : l.status === 'pending' || l.status === 'preparing',
-      )
-      .map((l) => l.id);
+    const ids = kdsBulkLineIds(o.lines, to);
     if (ids.length === 0) return;
     const keys = ids.map((id) => k(o.id, id));
     for (const key of keys) {
@@ -628,24 +624,25 @@
   function footerAction(
     o: OrderView,
   ): { label: string; variant: 'primary' | 'outline'; run: () => void } | null {
-    if (!access.act) return null;
     const r = deriveReadiness(o.lines);
-    if (r.pending > 0)
+    const action = kdsTicketAction(r, {
+      act: access.act,
+      station: !!station,
+      canComplete: access.complete && canMoveOrder(o.status, 'serving', o.orderType),
+    });
+    if (action === 'start')
       return {
         label: r.pending === r.total ? m.kds_start_all() : m.kds_start_more({ count: r.pending }),
         variant: 'primary',
         run: () => bulk(o, 'preparing'),
       };
-    if (station && !r.allReady)
-      return { label: m.kds_station_ready(), variant: 'outline', run: () => bulk(o, 'ready') };
-    if (
-      !station &&
-      r.allReady &&
-      access.complete &&
-      canMoveOrder(o.status, 'serving', o.orderType)
-    ) {
+    // CE-9: one tap for the whole ticket, not one per line, then Complete.
+    if (action === 'ready')
+      return station
+        ? { label: m.kds_station_ready(), variant: 'outline', run: () => bulk(o, 'ready') }
+        : { label: m.kds_all_ready(), variant: 'primary', run: () => bulk(o, 'ready') };
+    if (action === 'complete')
       return { label: m.kds_complete(), variant: 'primary', run: () => complete(o) };
-    }
     return null;
   }
 

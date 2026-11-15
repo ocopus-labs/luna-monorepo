@@ -26543,10 +26543,17 @@ export interface components {
             /** @enum {string} */
             baseUnit: "g" | "ml" | "pc";
             category: string;
+            /**
+             * @description Days-of-cover state (CE-8): `none` without recipe usage in 14 days,
+             *     `short_history` with under 3 days of it (too soon to say), `days` with
+             *     a figure in `daysLeft`.
+             * @enum {string}
+             */
+            coverState: "days" | "none" | "short_history";
             createdAt: string;
-            /** @description Average daily recipe usage over 14 days (base units), null without sales. */
+            /** @description Average daily recipe usage over the days observed (base units); null unless `coverState` is `days`. */
             dailyUsageBase: string | null;
-            /** @description On hand ÷ daily usage, 1 dp; null without sales. */
+            /** @description On hand ÷ daily usage, rounded down (1 dp under 10 days, whole days above); null unless `coverState` is `days`. */
             daysLeft: string | null;
             displayUnit: string;
             expiryDate: string | null;
@@ -31630,6 +31637,11 @@ export interface components {
         };
         RecipeLineDto: {
             archived: boolean;
+            /**
+             * @description Cost roles only: the ingredient's weighted average ₹ per base unit, so
+             *     the editor can cost an unsaved line live (CE-11).
+             */
+            avgCostBase?: string;
             baseUnit: string;
             displayUnit: string;
             /** @description Drawn from stock per portion (net ÷ yield). */

@@ -316,13 +316,47 @@ describe('InventoryService.toDto (BE-INV-10, D19)', () => {
     expect(staff).not.toHaveProperty('value');
   });
 
-  it('days left from 14-day usage', () => {
+  const now = new Date('2026-11-15T12:00:00Z');
+  const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000);
+
+  it('days left over a full 14-day window', () => {
     const d = service.toDto(row('4780') as never, {
       canSeeCost: false,
-      usage: new Prisma.Decimal(14000),
+      usage: { used: new Prisma.Decimal(14000), firstAt: daysAgo(13.5) },
+      now,
     });
+    expect(d.coverState).toBe('days');
     expect(d.dailyUsageBase).toBe('1000.000');
     expect(d.daysLeft).toBe('4.7');
+  });
+
+  it('CE-8: one sale today is "not enough history", never 1852.6 days', () => {
+    const d = service.toDto(row('19850') as never, {
+      canSeeCost: false,
+      usage: { used: new Prisma.Decimal(150), firstAt: daysAgo(0.1) },
+      now,
+    });
+    expect(d.coverState).toBe('short_history');
+    expect(d.daysLeft).toBeNull();
+    expect(d.dailyUsageBase).toBeNull();
+  });
+
+  it('CE-8: divides by the days observed, whole days above 10', () => {
+    // 4.5 L over 3 days = 1.5 L a day: 19.85 L is 13 days (14-day divisor: 61.7).
+    const d = service.toDto(row('19850') as never, {
+      canSeeCost: false,
+      usage: { used: new Prisma.Decimal(4500), firstAt: daysAgo(2.5) },
+      now,
+    });
+    expect(d.coverState).toBe('days');
+    expect(d.dailyUsageBase).toBe('1500.000');
+    expect(d.daysLeft).toBe('13.0');
+  });
+
+  it('no usage: no cover figure', () => {
+    const d = service.toDto(row('4780') as never, { canSeeCost: false });
+    expect(d.coverState).toBe('none');
+    expect(d.daysLeft).toBeNull();
   });
 });
 

@@ -43,7 +43,7 @@
     type MovementKind,
   } from './format';
   import { m } from '@ocopus/i18n/messages';
-  import { daysText, unitFamilyLabel } from './labels';
+  import { coverText, unitFamilyLabel } from './labels';
   import ItemForm from './ItemForm.svelte';
   import MovementDialog from './MovementDialog.svelte';
   import StockElsewhere from './StockElsewhere.svelte';
@@ -147,7 +147,8 @@
         label: m.inv_ui_reorder_level(),
         value: Number(it.parBase) > 0 ? q(it.parBase) : m.inv_ui_not_set(),
       });
-      if (it.daysLeft) out.push({ id: 'days', label: m.inv_ui_days_of_cover(), value: daysText(it.daysLeft) });
+      const cover = coverText(it);
+      if (cover) out.push({ id: 'days', label: m.inv_ui_days_of_cover(), value: cover });
     }
     if (access.seeCost && it.value)
       out.push({ id: 'value', label: m.inv_value_on_hand(), value: signedMoneyLabel(it.value, p.currency) });

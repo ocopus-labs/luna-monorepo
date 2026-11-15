@@ -11427,6 +11427,7 @@
       }
     }
   ],
+  "inv_cover_short_history": "Not enough sales yet",
   "inv_credit_days": "Credit days",
   "inv_credit_days_desc": "Bills fall due this many days after the bill date.",
   "inv_credit_days_n": [
@@ -13749,6 +13750,7 @@
   "kds_all_caught_up": "All caught up",
   "kds_all_day": "All day",
   "kds_all_day_counts": "All-day counts",
+  "kds_all_ready": "All ready",
   "kds_all_stations": "All stations",
   "kds_already_served": "Already served",
   "kds_back_needs_connection": "Moving a ticket back waits for the connection",

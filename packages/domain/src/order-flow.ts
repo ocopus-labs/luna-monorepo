@@ -435,6 +435,43 @@ export function deriveReadiness(items: readonly ReadinessItem[]): Readiness {
 }
 
 /**
+ * The one action at the foot of a KDS ticket (orders-kds-brief §9; CQ-27,
+ * CE-9): Start (lines still waiting), Ready (some cooking: every line not
+ * yet ready goes ready in one bulk move, the same per-line transition a
+ * tap makes; "Station ready" on a station's board, "All ready" on the whole
+ * board), then Complete (the whole board only: kitchen done, `serving`,
+ * never closed: QA P0-1, #234). Null: nothing to do, or no right to act.
+ */
+export type KdsTicketAction = 'start' | 'ready' | 'complete';
+
+export function kdsTicketAction(
+  readiness: Readiness,
+  opts: {
+    /** May bump lines. */
+    readonly act: boolean;
+    /** Showing one station's board (its lines only). */
+    readonly station: boolean;
+    /** May mark the order kitchen done, and the order may move to `serving`. */
+    readonly canComplete: boolean;
+  },
+): KdsTicketAction | null {
+  if (!opts.act || readiness.total === 0) return null;
+  if (readiness.pending > 0) return 'start';
+  if (!readiness.allReady) return 'ready';
+  if (!opts.station && opts.canComplete) return 'complete';
+  return null;
+}
+
+/** The lines a ticket's Start / Ready action moves: those not yet there. */
+export function kdsBulkLineIds(
+  lines: readonly { readonly id: string; readonly status: string }[],
+  to: 'preparing' | 'ready',
+): string[] {
+  const from: readonly string[] = to === 'preparing' ? ['pending'] : ['pending', 'preparing'];
+  return lines.filter((l) => from.includes(l.status)).map((l) => l.id);
+}
+
+/**
  * The order status the server derives after an item move, or null for no
  * change. The API's `deriveOrderStatus` calls this function, so the two can't
  * drift. An order of only ready-to-serve lines is `ready` at once; a mixed one
