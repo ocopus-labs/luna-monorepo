@@ -977,6 +977,10 @@ export class ExpenseService {
         });
       }
       this.assertExpectedVersion(expense, expectedUpdatedAt);
+      // No `assertBooksOpen` on purpose (RX-45, F-1): the payment is dated
+      // today, which is never in a closed month, and the projector books the
+      // payable → paid change on the first open day. Supplier payments and
+      // receipts are likewise checked on their payment date, not the bill's.
 
       const updated = await this.conditionalUpdate(tx, businessId, expense, {
         ...paidColumns(userId, new Date()),

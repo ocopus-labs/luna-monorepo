@@ -1,5 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { foldExpenseSummary, toMinor } from './expense-summary';
+import { bookDate } from '../ledger/journal-math';
+import { projectExpense } from '../ledger/projections/expense-projection';
 
 import {
   type Row,
@@ -869,5 +871,41 @@ describe('ExpenseService and a closed month (RX-45 hard lock)', () => {
     expect(db.expenses.find((e: any) => e.id === 'new').amount.toFixed(2)).toBe(
       '7.00',
     );
+  });
+
+  // F-1: paying is an act of today, like a supplier payment (`paidOn`) or a
+  // customer receipt (`receivedOn`), which are checked on the payment's date,
+  // not the bill's. Today is never closed (a month closes only after it
+  // ends), so the payment is not refused: the projector books the
+  // payable → cash change on the first open day and the closed month's
+  // journal stays as it was (see the projection test below).
+  it('an approved expense dated in a closed month can still be marked paid', async () => {
+    const db = closedThrough(makeDb(), '2026-09-30');
+    seed(db, { id: 'old', status: 'approved', expenseDate: D('2026-09-20') });
+    const row = await service(db).markAsPaid('r-1', 'old', 'u-owner');
+    expect(row.status).toBe('paid');
+    expect(db.expenses.find((e: any) => e.id === 'old').status).toBe('paid');
+    // The closed month's own expense fields are untouched.
+    expect(db.expenses.find((e: any) => e.id === 'old').amount.toFixed(2)).toBe(
+      '1000.00',
+    );
+  });
+
+  it('the paid posting of a closed-month expense lands on the first open day', () => {
+    const [entry] = projectExpense({
+      id: 'old',
+      categoryId: 'cat-rent',
+      categoryName: 'Rent',
+      title: 'Rent',
+      amount: dec(1000),
+      taxAmount: dec(0),
+      currency: 'INR',
+      expenseDate: D('2026-09-20'),
+      paymentMethod: 'bank_transfer',
+      status: 'paid',
+      gstRegistered: false,
+    });
+    expect(entry.documentDate).toBe('2026-09-20');
+    expect(bookDate(entry.documentDate, '2026-09-30')).toBe('2026-10-01');
   });
 });
