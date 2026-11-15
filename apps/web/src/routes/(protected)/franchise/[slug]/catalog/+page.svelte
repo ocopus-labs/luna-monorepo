@@ -170,11 +170,7 @@
         title={m.hq_cat_items_empty()}
         description={page.access.editItems ? m.hq_cat_items_empty_owner() : undefined}
         action={page.access.editItems
-          ? {
-              label: loaded?.categories.length ? m.hq_cat_new_item() : m.catalog_add_a_category(),
-              href: loaded?.categories.length ? `${host.itemsBase}/new` : `${page.base}/categories`,
-              icon: 'plus',
-            }
+          ? { label: m.hq_cat_items_empty_share(), href: `${page.base}/outlets`, icon: 'share' }
           : null}
       />
     {/snippet}

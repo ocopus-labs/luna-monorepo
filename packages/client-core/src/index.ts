@@ -227,6 +227,7 @@ export * from './brand/api';
 export * from './franchise/model';
 export * from './franchise/api';
 export * from './franchise/brand-catalog';
+export * from './franchise/brand-share';
 export * from './franchise/brand-suppliers';
 export * from './push/api';
 export * from './owner/api';

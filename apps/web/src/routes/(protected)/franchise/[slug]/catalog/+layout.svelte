@@ -53,6 +53,13 @@
     [
       { href: base, label: m.hq_cat_tab_items() },
       { href: `${base}/categories`, label: m.hq_cat_tab_categories() },
+      // ML-5: bring in what the locations already sell (owners only).
+      ...(owner
+        ? [
+            { href: `${base}/outlets`, label: m.hq_cat_tab_outlets() },
+            { href: `${base}/import`, label: m.hq_cat_tab_import() },
+          ]
+        : []),
       { href: `${base}/policy`, label: m.hq_cat_tab_policy() },
       { href: `${base}/publish`, label: m.hq_cat_tab_publish() },
     ].map((t) => ({ ...t, current: current === t.href })),
