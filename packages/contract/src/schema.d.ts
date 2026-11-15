@@ -34037,7 +34037,7 @@ export interface components {
         ShareBlockerDto: {
             businessId?: string;
             /** @enum {string} */
-            code: "no_access" | "currency_mismatch" | "local_item_not_found" | "already_shared" | "combo_item" | "local_item_in_combo" | "code_in_brand" | "style_code_in_brand" | "ambiguous_match" | "match_claimed_twice" | "code_held_elsewhere" | "option_recipe_unmapped" | "variant_unmatched" | "recipe_conflict" | "option_map_invalid";
+            code: "no_access" | "currency_mismatch" | "local_item_not_found" | "already_shared" | "combo_item" | "local_item_in_combo" | "code_in_brand" | "style_code_in_brand" | "ambiguous_match" | "match_claimed_twice" | "code_held_elsewhere" | "option_recipe_unmapped" | "variant_unmatched" | "library_option_shared" | "recipe_conflict" | "option_map_invalid";
             details?: {
                 [key: string]: unknown;
             };
@@ -34065,6 +34065,8 @@ export interface components {
             brandItemId: string;
             categoryName: string;
             codes: string[];
+            /** @description Decimal string; null = no MRP. */
+            mrp: string | null;
             name: string;
             /** @description True when the brand gets a new category for it. */
             newCategory: boolean;
@@ -34072,6 +34074,11 @@ export interface components {
             price: string;
             sourceItemId: string;
             styleCode: string | null;
+            taxCategory: string | null;
+            /** @description The GST it sells under where nothing is linked. */
+            taxCode: string | null;
+            /** @description Decimal string; null = the outlet's default rate. */
+            taxRate: string | null;
             variants: number;
         };
         ShareItemsApplyDto: {
@@ -34087,6 +34094,14 @@ export interface components {
             exclude?: components["schemas"]["ShareExclusionDto"][];
             itemIds: string[];
         };
+        ShareLibraryChangeDto: {
+            after: string;
+            availabilityChanges: boolean;
+            /** @description Decimal strings. */
+            before: string;
+            name: string;
+            optionId: string;
+        };
         ShareLinkViewDto: {
             brandItemId: string;
             brandItemName: string;
@@ -34098,12 +34113,18 @@ export interface components {
             groupsDropped: string[];
             /** @description Quick groups the outlet item leaves. */
             groupsLeft: string[];
+            /** @description Add-ons of shared modifier groups whose price or availability changes here. */
+            libraryChanges: components["schemas"]["ShareLibraryChangeDto"][];
             /** @description The outlet's add-on stock recipes copied to the brand add-ons. */
             libraryRecipesCopied: number;
+            /** @description Add-ons whose brand add-on already had its own stock recipe here (kept). */
+            libraryRecipesKept: string[];
             localItemId: string;
             localName: string;
             /** @enum {string} */
             matchedBy: "source" | "code" | "style";
+            mrpAfter: string | null;
+            mrpBefore: string | null;
             /** @description The MRP (item or a size) differs: the outlet takes the brand item's. */
             mrpChanges: boolean;
             /** @description Open orders with a line of the outlet's item (they still deduct). */
@@ -34121,6 +34142,9 @@ export interface components {
             /** @description The brand price policy refuses its price: it moves to the brand's. */
             priceRefused: boolean;
             recipesMoved: number;
+            taxAfter: string;
+            /** @description GST / HSN (`code|category|rate`) and MRP, before → after. */
+            taxBefore: string;
             /** @description HSN / GST differ: the outlet takes the brand item's. */
             taxChanges: boolean;
             /** @description Brand sizes the outlet didn't have (stock set up on first touch). */
@@ -34155,6 +34179,7 @@ export interface components {
             totalLinks: number;
         };
         ShareSummaryDto: {
+            libraryChanges: number;
             links: number;
             mrpChanges: number;
             /** @description Share: outlets where the brand items go on sale as new items. */

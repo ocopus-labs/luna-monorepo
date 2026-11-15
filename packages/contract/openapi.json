@@ -59226,6 +59226,7 @@
               "code_held_elsewhere",
               "option_recipe_unmapped",
               "variant_unmatched",
+              "library_option_shared",
               "recipe_conflict",
               "option_map_invalid"
             ],
@@ -59318,6 +59319,11 @@
             },
             "type": "array"
           },
+          "mrp": {
+            "description": "Decimal string; null = no MRP.",
+            "nullable": true,
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -59336,12 +59342,30 @@
             "nullable": true,
             "type": "string"
           },
+          "taxCategory": {
+            "nullable": true,
+            "type": "string"
+          },
+          "taxCode": {
+            "description": "The GST it sells under where nothing is linked.",
+            "nullable": true,
+            "type": "string"
+          },
+          "taxRate": {
+            "description": "Decimal string; null = the outlet's default rate.",
+            "nullable": true,
+            "type": "string"
+          },
           "variants": {
             "type": "number"
           }
         },
         "required": [
           "styleCode",
+          "taxCode",
+          "taxCategory",
+          "taxRate",
+          "mrp",
           "sourceItemId",
           "brandItemId",
           "name",
@@ -59424,6 +59448,34 @@
         ],
         "type": "object"
       },
+      "ShareLibraryChangeDto": {
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "availabilityChanges": {
+            "type": "boolean"
+          },
+          "before": {
+            "description": "Decimal strings.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "optionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "optionId",
+          "name",
+          "before",
+          "after",
+          "availabilityChanges"
+        ],
+        "type": "object"
+      },
       "ShareLinkViewDto": {
         "properties": {
           "brandItemId": {
@@ -59467,9 +59519,23 @@
             },
             "type": "array"
           },
+          "libraryChanges": {
+            "description": "Add-ons of shared modifier groups whose price or availability changes here.",
+            "items": {
+              "$ref": "#/components/schemas/ShareLibraryChangeDto"
+            },
+            "type": "array"
+          },
           "libraryRecipesCopied": {
             "description": "The outlet's add-on stock recipes copied to the brand add-ons.",
             "type": "number"
+          },
+          "libraryRecipesKept": {
+            "description": "Add-ons whose brand add-on already had its own stock recipe here (kept).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "localItemId": {
             "type": "string"
@@ -59483,6 +59549,14 @@
               "code",
               "style"
             ],
+            "type": "string"
+          },
+          "mrpAfter": {
+            "nullable": true,
+            "type": "string"
+          },
+          "mrpBefore": {
+            "nullable": true,
             "type": "string"
           },
           "mrpChanges": {
@@ -59525,6 +59599,13 @@
           "recipesMoved": {
             "type": "number"
           },
+          "taxAfter": {
+            "type": "string"
+          },
+          "taxBefore": {
+            "description": "GST / HSN (`code|category|rate`) and MRP, before → after.",
+            "type": "string"
+          },
           "taxChanges": {
             "description": "HSN / GST differ: the outlet takes the brand item's.",
             "type": "boolean"
@@ -59540,6 +59621,9 @@
         },
         "required": [
           "matchedBy",
+          "mrpBefore",
+          "mrpAfter",
+          "libraryChanges",
           "droppedVariants",
           "businessId",
           "outletName",
@@ -59554,6 +59638,9 @@
           "priceRefused",
           "taxChanges",
           "mrpChanges",
+          "taxBefore",
+          "taxAfter",
+          "libraryRecipesKept",
           "optionsKept",
           "optionsDropped",
           "recipesMoved",
@@ -59676,6 +59763,9 @@
       },
       "ShareSummaryDto": {
         "properties": {
+          "libraryChanges": {
+            "type": "number"
+          },
           "links": {
             "type": "number"
           },
@@ -59716,6 +59806,7 @@
           "taxChanges",
           "mrpChanges",
           "optionsDropped",
+          "libraryChanges",
           "variantsDropped",
           "openOrders",
           "newAt"

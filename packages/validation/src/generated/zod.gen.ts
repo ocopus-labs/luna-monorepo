@@ -15675,6 +15675,7 @@ export const zShareBlockerDto = z.object({
         'code_held_elsewhere',
         'option_recipe_unmapped',
         'variant_unmatched',
+        'library_option_shared',
         'recipe_conflict',
         'option_map_invalid'
     ]),
@@ -15714,11 +15715,15 @@ export const zShareItemViewDto = z.object({
     brandItemId: z.string(),
     categoryName: z.string(),
     codes: z.array(z.string()),
+    mrp: z.string().nullable(),
     name: z.string(),
     newCategory: z.boolean(),
     price: z.string(),
     sourceItemId: z.string(),
     styleCode: z.string().nullable(),
+    taxCategory: z.string().nullable(),
+    taxCode: z.string().nullable(),
+    taxRate: z.string().nullable(),
     variants: z.number()
 });
 
@@ -15735,6 +15740,14 @@ export const zShareItemsDto = z.object({
     itemIds: z.array(z.string().min(1).max(64)).min(1)
 });
 
+export const zShareLibraryChangeDto = z.object({
+    after: z.string(),
+    availabilityChanges: z.boolean(),
+    before: z.string(),
+    name: z.string(),
+    optionId: z.string()
+});
+
 export const zShareLinkViewDto = z.object({
     brandItemId: z.string(),
     brandItemName: z.string(),
@@ -15744,7 +15757,9 @@ export const zShareLinkViewDto = z.object({
     groupsAdded: z.array(z.string()),
     groupsDropped: z.array(z.string()),
     groupsLeft: z.array(z.string()),
+    libraryChanges: z.array(zShareLibraryChangeDto),
     libraryRecipesCopied: z.number(),
+    libraryRecipesKept: z.array(z.string()),
     localItemId: z.string(),
     localName: z.string(),
     matchedBy: z.enum([
@@ -15752,6 +15767,8 @@ export const zShareLinkViewDto = z.object({
         'code',
         'style'
     ]),
+    mrpAfter: z.string().nullable(),
+    mrpBefore: z.string().nullable(),
     mrpChanges: z.boolean(),
     openOrders: z.number(),
     optionsDropped: z.array(z.string()),
@@ -15762,6 +15779,8 @@ export const zShareLinkViewDto = z.object({
     priceKept: z.boolean(),
     priceRefused: z.boolean(),
     recipesMoved: z.number(),
+    taxAfter: z.string(),
+    taxBefore: z.string(),
     taxChanges: z.boolean(),
     variantsAdded: z.number(),
     variantsDropped: z.number()
@@ -15785,6 +15804,7 @@ export const zShareOutletViewDto = z.object({
 });
 
 export const zShareSummaryDto = z.object({
+    libraryChanges: z.number(),
     links: z.number(),
     mrpChanges: z.number(),
     newAt: z.number(),
