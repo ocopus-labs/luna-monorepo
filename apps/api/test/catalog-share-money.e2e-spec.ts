@@ -820,7 +820,7 @@ d('ML-5 share: real till, stock, offline and returns paths on pos_test', () => {
       const moves = await prisma.stockTransaction.count({
         where: {
           businessId: storeA,
-          orderLineId: String(lineRow.id),
+          orderLineId: lineRow.id as string,
           kind: 'sale',
         },
       });
