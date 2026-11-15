@@ -399,14 +399,14 @@ describe('a return_credit payment spends the credit under its lock', () => {
         { ...newOrder('o-1', 60), customerId: 'c-1' },
       ],
     });
-    const raw = jest.spyOn(db.client as any, '$queryRawUnsafe');
-    const findMany = jest.spyOn(db.client.order as any, 'findMany');
+    const raw = jest.spyOn(db.client, '$queryRawUnsafe');
+    const findMany = jest.spyOn(db.client.order, 'findMany');
     await service.createPayment('r-1', 's', creditPay('o-1', 60));
-    const creditLock = raw.mock.calls.find(([sql]) =>
-      String(sql).includes('"sales_returns"'),
+    const creditLock = raw.mock.calls.find(
+      ([sql]) => typeof sql === 'string' && sql.includes('"sales_returns"'),
     );
     expect(creditLock).toBeDefined();
-    const [sql, creditId, businessId] = creditLock as unknown[];
+    const [sql, creditId, businessId] = creditLock ?? [];
     expect(sql).toMatch(
       /LEFT JOIN "orders" o ON o\."id" = sr\."order_id" AND o\."business_id" = sr\."business_id"/,
     );
@@ -418,45 +418,34 @@ describe('a return_credit payment spends the credit under its lock', () => {
   });
 
   it('CQ-14: assertCreditPaysThisSale fails closed without the credit’s bill', () => {
-    const credit = { order_id: 'o-src', bill_id: 'o-src', bill_customer_id: 'c-1' };
-    expect(() =>
-      assertCreditPaysThisSale(credit, { id: 'o-sale', customerId: 'c-1' }),
-    ).not.toThrow();
-    const code = (fn: () => void) => {
+    const credit = {
+      order_id: 'o-src',
+      bill_id: 'o-src',
+      bill_customer_id: 'c-1',
+    };
+    const code = (fn: () => void): string => {
       try {
         fn();
         return 'ok';
-      } catch (e: any) {
-        return e?.response?.code;
+      } catch (e) {
+        return (e as { response?: { code?: string } }).response?.code ?? '';
       }
     };
-    expect(
-      code(() => assertCreditPaysThisSale(credit, { id: 'o-src', customerId: 'c-1' })),
-    ).toBe('RETURN_CREDIT_SAME_ORDER');
-    expect(
-      code(() => assertCreditPaysThisSale(credit, { id: 'o-sale', customerId: 'c-2' })),
-    ).toBe('RETURN_CREDIT_OTHER_CUSTOMER');
-    expect(
-      code(() => assertCreditPaysThisSale(credit, { id: 'o-sale', customerId: null })),
-    ).toBe('RETURN_CREDIT_OTHER_CUSTOMER');
+    const pays = (
+      c: Parameters<typeof assertCreditPaysThisSale>[0],
+      id: string,
+      customerId: string | null,
+    ) => code(() => assertCreditPaysThisSale(c, { id, customerId }));
+    expect(pays(credit, 'o-sale', 'c-1')).toBe('ok');
+    expect(pays(credit, 'o-src', 'c-1')).toBe('RETURN_CREDIT_SAME_ORDER');
+    expect(pays(credit, 'o-sale', 'c-2')).toBe('RETURN_CREDIT_OTHER_CUSTOMER');
+    expect(pays(credit, 'o-sale', null)).toBe('RETURN_CREDIT_OTHER_CUSTOMER');
     // The credit's bill can't be read: not found, never a bearer slip.
-    expect(
-      code(() =>
-        assertCreditPaysThisSale(
-          { order_id: 'o-src', bill_id: null, bill_customer_id: null },
-          { id: 'o-sale', customerId: null },
-        ),
-      ),
-    ).toBe('RETURN_CREDIT_NOT_FOUND');
+    const noBill = { order_id: 'o-src', bill_id: null, bill_customer_id: null };
+    expect(pays(noBill, 'o-sale', null)).toBe('RETURN_CREDIT_NOT_FOUND');
     // A bearer slip pays for anyone.
-    expect(
-      code(() =>
-        assertCreditPaysThisSale(
-          { order_id: 'o-src', bill_id: 'o-src', bill_customer_id: null },
-          { id: 'o-sale', customerId: 'c-9' },
-        ),
-      ),
-    ).toBe('ok');
+    const bearer = { ...credit, bill_customer_id: null };
+    expect(pays(bearer, 'o-sale', 'c-9')).toBe('ok');
   });
 
   it('CQ-14: assertCreditCustomer', () => {

@@ -412,8 +412,8 @@ export function createFakeMoneyDb(seed: {
             (o) => o.id === r.orderId && o.businessId === r.businessId,
           );
           return {
-            bill_id: bill?.id ?? null,
-            bill_customer_id: bill?.customerId ?? null,
+            bill_id: (bill?.id as string | undefined) ?? null,
+            bill_customer_id: (bill?.customerId as string | undefined) ?? null,
           };
         };
         db.locks += 1;

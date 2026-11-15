@@ -475,8 +475,20 @@ describe('ReturnsService.createReturn: credit note HSN fallback (CQ-16, F-15)', 
           ...pricedOrder().pricing,
           taxBreakdown: {
             items: [
-              { itemId: 'l-shirt', taxableValue: 2700, taxRate: 5, totalTax: 135, taxCode: '6205' },
-              { itemId: 'l-cap', taxableValue: 450, taxRate: 18, totalTax: 81, taxCode: '6505' },
+              {
+                itemId: 'l-shirt',
+                taxableValue: 2700,
+                taxRate: 5,
+                totalTax: 135,
+                taxCode: '6205',
+              },
+              {
+                itemId: 'l-cap',
+                taxableValue: 450,
+                taxRate: 18,
+                totalTax: 81,
+                taxCode: '6505',
+              },
             ],
           },
         },

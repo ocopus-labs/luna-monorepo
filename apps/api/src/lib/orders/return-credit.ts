@@ -238,7 +238,10 @@ export async function redeemReturnCreditTx(
   );
   const row = rows?.[0];
   if (!row) throw returnCreditNotFound();
-  assertCreditPaysThisSale(row, { id: p.orderId, customerId: p.saleCustomerId });
+  assertCreditPaysThisSale(row, {
+    id: p.orderId,
+    customerId: p.saleCustomerId,
+  });
   const balance = round2(Number(row.credit_balance ?? 0));
   const amount = round2(p.amount);
   assertCreditCovers(
