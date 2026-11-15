@@ -45,6 +45,11 @@ declare global {
     interface PageState {
       /** Shallow-routed overlays, so the back gesture closes them. */
       sheet?: 'more' | 'settings-sections' | 'hq-more';
+      /**
+       * F-13: what a new item's save couldn't finish, for the item's page
+       * (`$lib/catalog/editor-notices`). History state, never the URL.
+       */
+      editorNotices?: import('$lib/catalog/editor-notices').EditorNotices;
     }
     // interface Platform {}
   }
