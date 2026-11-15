@@ -6836,6 +6836,7 @@
   "err_return_credit_same_order": "A return credit pays for a new sale, not the bill it came from.",
   "err_return_credit_tender_invalid": "Return credit is taken as its own payment, with no tip or cash.",
   "err_return_exceeds_refundable": "These items are worth more than the bill’s payments still hold, because part of it was refunded already.",
+  "err_return_find_term_required": "Enter the customer’s phone number, pick the customer or scan an item’s barcode to find the bill.",
   "err_return_gateway_refund_unsupported": "Part of this bill was paid online. Give that money back in cash, or refund that payment on its own.",
   "err_return_line_invalid": "Check the items: one isn’t on the bill or has already been returned.",
   "err_return_order_not_returnable": "This bill can’t take a return. Only a paid bill that wasn’t cancelled can.",
