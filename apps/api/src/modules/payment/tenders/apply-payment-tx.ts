@@ -240,6 +240,7 @@ export async function applyPaymentTx(
     dto,
     paymentId: payment.id,
     currency: order.currency,
+    saleCustomerId: order.customerId,
     offline,
   });
   const invoiceNumber = await settleOrderForPayment(deps, tx, {

@@ -189,6 +189,17 @@ function uniqueViolation(index: string) {
   );
 }
 
+/** CQ-14: the credit's bill (its customer), as the credit lock joins it. */
+function creditBillOf(orders: Row[], credit: Row) {
+  const bill = orders.find(
+    (o) => o.id === credit.orderId && o.businessId === credit.businessId,
+  );
+  return {
+    bill_id: (bill?.id as string | undefined) ?? null,
+    bill_customer_id: (bill?.customerId as string | undefined) ?? null,
+  };
+}
+
 export function createFakeMoneyDb(seed: {
   orders?: Row[];
   payments?: Row[];
@@ -435,6 +446,8 @@ export function createFakeMoneyDb(seed: {
                   credit_amount: row.creditAmount,
                   credit_balance: row.creditBalance,
                   credit_expires_at: row.creditExpiresAt ?? null,
+                  // CQ-14: the bill's customer, joined in the same statement.
+                  ...creditBillOf(db.orders, row),
                 },
               ]
             : [],

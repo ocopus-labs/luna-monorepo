@@ -46,7 +46,7 @@ import { foldPaymentSummary } from './payment-summary';
 import {
   assertCreditCovers,
   assertCreditCustomer,
-  assertCreditPaysThisSaleTx,
+  assertCreditPaysThisSale,
   creditUsable,
 } from 'src/lib/orders/return-credit';
 import type { ReturnRefundRequest } from 'src/lib/orders/returns';
@@ -353,9 +353,11 @@ describe('a return_credit payment spends the credit under its lock', () => {
     });
     await same.service.createPayment('r-1', 's', creditPay('o-1', 60));
     expect(same.db.salesReturns[0].creditBalance).toBe(40);
-    // The sale's row is locked again after the credit's (re-entrant).
-    const after = same.db.lockLog.slice(same.db.lockLog.indexOf('sales_returns') + 1);
-    expect(after).toContain('orders');
+    // The sale's row is locked before the credit's (the payment's lock);
+    // F-15: the customer check reads under it, no second lock or read.
+    const creditAt = same.db.lockLog.indexOf('sales_returns');
+    expect(same.db.lockLog.slice(0, creditAt)).toContain('orders');
+    expect(same.db.lockLog.slice(creditAt + 1)).not.toContain('orders');
 
     const other = setup({
       orders: [
@@ -390,31 +392,60 @@ describe('a return_credit payment spends the credit under its lock', () => {
     expect(bearer.db.salesReturns[0].creditBalance).toBe(40);
   });
 
-  it('CQ-14: locks the sale row (this business) and fails closed without the credit’s bill', async () => {
-    const tx = {
-      $queryRawUnsafe: jest.fn().mockResolvedValue([{ id: 'o-sale' }]),
-      order: {
-        findMany: jest
-          .fn()
-          .mockResolvedValueOnce([
-            { id: 'o-src', customerId: 'c-1' },
-            { id: 'o-sale', customerId: 'c-1' },
-          ])
-          .mockResolvedValueOnce([{ id: 'o-sale', customerId: null }]),
-      },
-    };
-    await assertCreditPaysThisSaleTx(tx as never, 'r-1', 'o-src', 'o-sale');
-    const [sql, id, businessId] = tx.$queryRawUnsafe.mock.calls[0];
-    expect(sql).toMatch(/FROM "orders" WHERE "id" = \$1 AND "business_id" = \$2 FOR UPDATE/);
-    expect([id, businessId]).toEqual(['o-sale', 'r-1']);
-    expect(tx.order.findMany.mock.calls[0][0].where).toEqual({
-      businessId: 'r-1',
-      id: { in: ['o-src', 'o-sale'] },
+  it('CQ-14 / F-15: the credit lock reads its bill’s customer in the same statement, locking only the credit', async () => {
+    const { db, service } = setup({
+      orders: [
+        paidOrder({ customerId: 'c-1' }),
+        { ...newOrder('o-1', 60), customerId: 'c-1' },
+      ],
     });
+    const raw = jest.spyOn(db.client, '$queryRawUnsafe');
+    const findMany = jest.spyOn(db.client.order, 'findMany');
+    await service.createPayment('r-1', 's', creditPay('o-1', 60));
+    const creditLock = raw.mock.calls.find(
+      ([sql]) => typeof sql === 'string' && sql.includes('"sales_returns"'),
+    );
+    expect(creditLock).toBeDefined();
+    const [sql, creditId, businessId] = creditLock ?? [];
+    expect(sql).toMatch(
+      /LEFT JOIN "orders" o ON o\."id" = sr\."order_id" AND o\."business_id" = sr\."business_id"/,
+    );
+    expect(sql).toMatch(/sr\."business_id" = \$2/);
+    expect(sql).toMatch(/FOR UPDATE OF sr$/);
+    expect([creditId, businessId]).toEqual(['cr-1', 'r-1']);
+    // No separate read of the two bills any more.
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it('CQ-14: assertCreditPaysThisSale fails closed without the credit’s bill', () => {
+    const credit = {
+      order_id: 'o-src',
+      bill_id: 'o-src',
+      bill_customer_id: 'c-1',
+    };
+    const code = (fn: () => void): string => {
+      try {
+        fn();
+        return 'ok';
+      } catch (e) {
+        return (e as { response?: { code?: string } }).response?.code ?? '';
+      }
+    };
+    const pays = (
+      c: Parameters<typeof assertCreditPaysThisSale>[0],
+      id: string,
+      customerId: string | null,
+    ) => code(() => assertCreditPaysThisSale(c, { id, customerId }));
+    expect(pays(credit, 'o-sale', 'c-1')).toBe('ok');
+    expect(pays(credit, 'o-src', 'c-1')).toBe('RETURN_CREDIT_SAME_ORDER');
+    expect(pays(credit, 'o-sale', 'c-2')).toBe('RETURN_CREDIT_OTHER_CUSTOMER');
+    expect(pays(credit, 'o-sale', null)).toBe('RETURN_CREDIT_OTHER_CUSTOMER');
     // The credit's bill can't be read: not found, never a bearer slip.
-    await expect(
-      assertCreditPaysThisSaleTx(tx as never, 'r-1', 'o-src', 'o-sale'),
-    ).rejects.toMatchObject({ response: { code: 'RETURN_CREDIT_NOT_FOUND' } });
+    const noBill = { order_id: 'o-src', bill_id: null, bill_customer_id: null };
+    expect(pays(noBill, 'o-sale', null)).toBe('RETURN_CREDIT_NOT_FOUND');
+    // A bearer slip pays for anyone.
+    const bearer = { ...credit, bill_customer_id: null };
+    expect(pays(bearer, 'o-sale', 'c-9')).toBe('ok');
   });
 
   it('CQ-14: assertCreditCustomer', () => {

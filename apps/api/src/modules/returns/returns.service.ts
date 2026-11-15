@@ -16,6 +16,7 @@ import {
 } from '@ocopus/domain';
 import {
   lineHsnCodes,
+  linesNeedHsnFallback,
   receiptCustomerOf,
   type OrderReceiptCustomer,
 } from 'src/lib/orders/receipt-customer';
@@ -126,7 +127,6 @@ interface OrderForReturn {
   pricing: unknown;
   salesStaffId?: string | null;
   customerInfo?: unknown;
-  business?: { type: string | null } | null;
 }
 
 const ORDER_FOR_RETURN_SELECT = {
@@ -146,9 +146,10 @@ const ORDER_FOR_RETURN_SELECT = {
   salesStaffId: true,
   // RX-48: a return to the store credit wallet needs the bill's customer.
   customerId: true,
-  // CQ-16: the credit note prints the bill's customer and line HSNs.
+  // CQ-16: the credit note prints the bill's customer and line HSNs. The
+  // business type (the HSN fallback) is read only when a line needs it
+  // (F-15: `returnDocumentFor`), never as a relation load here.
   customerInfo: true,
-  business: { select: { type: true } },
 } as const;
 
 const money = (v: unknown) => Number(v ?? 0).toFixed(2);
@@ -697,11 +698,7 @@ export class ReturnsService {
             userAgent: context?.userAgent,
           },
         });
-        return {
-          row,
-          refunds,
-          doc: ReturnsService.documentOf(order),
-        };
+        return { row, refunds, bill: order };
       });
     } catch (error) {
       // A concurrent send of the same key committed first; everything this
@@ -718,18 +715,39 @@ export class ReturnsService {
       outcome.row.orderId,
       outcome.refunds,
     );
-    return ReturnsService.createdAnswer(outcome, drawerWarning);
+    const doc = await this.returnDocumentFor(businessId, outcome.bill);
+    return ReturnsService.createdAnswer(outcome, doc, drawerWarning);
+  }
+
+  /**
+   * CQ-16: the credit note's document fields from the bill read under the
+   * lock. F-15: the business type is read (after the commit) only when a
+   * line has no HSN/SAC of its own, the only use of it here.
+   */
+  private async returnDocumentFor(
+    businessId: string,
+    bill: OrderForReturn,
+  ): Promise<ReturnOrderDocument> {
+    if (!linesNeedHsnFallback(bill.pricing)) {
+      return returnOrderDocument(bill, null);
+    }
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { type: true },
+    });
+    return returnOrderDocument(bill, business?.type);
   }
 
   /** The answer to a new return: the credit note (CQ-16 with its document fields) and warnings. */
   private static createdAnswer(
     outcome: CreatedReturn,
+    doc: ReturnOrderDocument,
     drawerWarning: Awaited<ReturnType<ReturnRefunds['afterReturn']>>,
   ): CreateReturnResponseDto {
     return {
       salesReturn: ReturnsService.withDocument(
         ReturnsService.present(outcome.row, outcome.refunds.refunds),
-        outcome.doc,
+        doc,
       ),
       orderPaymentStatus: outcome.refunds.orderPaymentStatus,
       ...(outcome.refunds.drawerRecorded !== undefined && {
@@ -966,11 +984,6 @@ export class ReturnsService {
     );
   }
 
-  /** CQ-16: the credit note's document fields from the locked bill. */
-  private static documentOf(order: OrderForReturn): ReturnOrderDocument {
-    return returnOrderDocument(order, order.business?.type);
-  }
-
   /** CQ-16: the return with its bill's numbers, customer and line HSNs. */
   private static withDocument(
     dto: SalesReturnDto,
@@ -1112,11 +1125,11 @@ interface RefundRecordView {
   creditNoteFinancialYear: string | null;
 }
 
-/** A return just written, its refunds and (CQ-16) its bill's document fields. */
+/** A return just written, its refunds and (CQ-16) the bill it was read from. */
 interface CreatedReturn {
   row: PresentableReturn;
   refunds: ReturnRefundOutcome;
-  doc: ReturnOrderDocument;
+  bill: OrderForReturn;
 }
 
 /** CQ-16: what a credit note prints from its bill. */

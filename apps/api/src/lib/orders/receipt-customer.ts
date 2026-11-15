@@ -37,16 +37,28 @@ export function lineHsnCodes(
   pricing: unknown,
   fallback: string | null | undefined,
 ): Map<string, string> {
-  const items =
-    (
-      pricing as {
-        taxBreakdown?: { items?: { itemId?: string; taxCode?: string }[] };
-      } | null
-    )?.taxBreakdown?.items ?? [];
   const out = new Map<string, string>();
-  for (const t of items) {
+  for (const t of taxLinesOf(pricing)) {
     const hsn = t.taxCode?.trim() || fallback;
     if (t.itemId && hsn) out.set(t.itemId, hsn);
   }
   return out;
+}
+
+/**
+ * F-15: whether `lineHsnCodes` would use its fallback for any line (a line
+ * with no code of its own), i.e. whether the business type is needed at all.
+ */
+export function linesNeedHsnFallback(pricing: unknown): boolean {
+  return taxLinesOf(pricing).some((t) => !!t.itemId && !t.taxCode?.trim());
+}
+
+function taxLinesOf(pricing: unknown): { itemId?: string; taxCode?: string }[] {
+  return (
+    (
+      pricing as {
+        taxBreakdown?: { items?: { itemId?: string; taxCode?: string }[] };
+      } | null
+    )?.taxBreakdown?.items ?? []
+  );
 }
