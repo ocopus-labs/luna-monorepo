@@ -75,6 +75,20 @@ export class MatchOutletItemsDto {
   exclude?: ShareExclusionDto[];
 }
 
+/** `POST …/share`: the share the owner reviewed. */
+export class ShareItemsApplyDto extends ShareItemsDto {
+  @IsString()
+  @Length(64, 64)
+  planHash!: string;
+}
+
+/** `POST …/match`: the matches the owner reviewed (or the last batch's `planHash`). */
+export class MatchOutletItemsApplyDto extends MatchOutletItemsDto {
+  @IsString()
+  @Length(64, 64)
+  planHash!: string;
+}
+
 export const SHARE_BLOCKER_CODES = [
   'no_access',
   'currency_mismatch',
@@ -88,6 +102,7 @@ export const SHARE_BLOCKER_CODES = [
   'match_claimed_twice',
   'code_held_elsewhere',
   'option_recipe_unmapped',
+  'variant_unmatched',
   'recipe_conflict',
   'option_map_invalid',
 ] as const;
@@ -120,6 +135,16 @@ export class ShareItemViewDto {
   @ApiProperty({ type: String, nullable: true })
   styleCode!: string | null;
   codes!: string[];
+  /** Decimal string: what it sells at where nothing is linked. */
+  price!: string;
+  /** False when the source item was hidden (it stays hidden). */
+  available!: boolean;
+}
+
+export class ShareDroppedVariantDto {
+  label!: string;
+  /** Decimal string. */
+  price!: string;
 }
 
 export class ShareLinkViewDto {
@@ -141,20 +166,49 @@ export class ShareLinkViewDto {
   priceRefused!: boolean;
   /** HSN / GST differ: the outlet takes the brand item's. */
   taxChanges!: boolean;
+  /** The MRP (item or a size) differs: the outlet takes the brand item's. */
+  mrpChanges!: boolean;
+  /** Options (sizes, add-ons…) whose own price the outlet keeps (an override). */
+  optionsKept!: number;
+  /** The outlet's options the brand item doesn't offer (by name). */
+  optionsDropped!: string[];
   recipesMoved!: number;
+  /** The outlet's add-on stock recipes copied to the brand add-ons. */
+  libraryRecipesCopied!: number;
   /** Brand sizes the outlet didn't have (stock set up on first touch). */
   variantsAdded!: number;
   /** Outlet sizes the brand item has none of (no stock link, so dropped). */
   variantsDropped!: number;
+  @ApiProperty({ type: [ShareDroppedVariantDto] })
+  droppedVariants!: ShareDroppedVariantDto[];
   /** Quick groups the outlet item leaves. */
   groupsLeft!: string[];
+  /** Modifier groups the item leaves / gains at the outlet. */
+  groupsDropped!: string[];
+  groupsAdded!: string[];
+  /** Open orders with a line of the outlet's item (they still deduct). */
+  openOrders!: number;
+}
+
+export class ShareSummaryDto {
+  links!: number;
+  outlets!: number;
+  priceKept!: number;
+  priceRefused!: number;
+  taxChanges!: number;
+  mrpChanges!: number;
+  optionsDropped!: number;
+  variantsDropped!: number;
+  openOrders!: number;
+  /** Share: outlets where the brand items go on sale as new items. */
+  newAt!: number;
 }
 
 export class ShareOutletViewDto {
   businessId!: string;
   name!: string;
-  @ApiProperty({ enum: ['linked', 'unchanged', 'skipped'] })
-  status!: 'linked' | 'unchanged' | 'skipped';
+  @ApiProperty({ enum: ['linked', 'new_item', 'unchanged', 'skipped'] })
+  status!: 'linked' | 'new_item' | 'unchanged' | 'skipped';
   @ApiProperty({
     enum: ['console_access', 'inactive', 'other_currency'],
     nullable: true,
@@ -173,6 +227,10 @@ export class ShareResponseDto {
   links!: ShareLinkViewDto[];
   /** Every link (`links` lists at most 500). */
   totalLinks!: number;
+  /** Counts over every link. */
+  summary!: ShareSummaryDto;
+  /** Send back to apply; after a match batch, the fingerprint of what is left. */
+  planHash!: string;
   @ApiProperty({ type: [ShareOutletViewDto] })
   outlets!: ShareOutletViewDto[];
   @ApiProperty({ type: [ShareBlockerDto] })

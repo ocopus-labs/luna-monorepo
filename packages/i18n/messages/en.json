@@ -6309,6 +6309,7 @@
   "err_catalog_override_locked": "Your brand locks this setting, so this outlet can't change it.",
   "err_catalog_price_above_mrp": "This price is above the MRP. Enter the MRP or less.",
   "err_catalog_price_out_of_band": "This price is outside the range your brand allows.",
+  "err_catalog_share_plan_changed": "Something changed since you checked. Look at the changes again and confirm.",
   "err_catalog_share_refused": "These items can't be shared with all locations yet. Check the reasons shown and try again.",
   "err_catalog_style_code_taken": "Another product already has this style code. Use another one. If two products already share a code, change it on one of them the next time you edit it.",
   "err_catalog_style_code_taken_named": "{item} already has style code {code}. Use another one. If two products already share a code, change it on one of them the next time you edit it.",

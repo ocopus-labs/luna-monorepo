@@ -301,6 +301,7 @@ export const ERROR_MESSAGES = {
   CATALOG_PRICE_ABOVE_MRP: m.err_catalog_price_above_mrp,
   CATALOG_ADOPT_REFUSED: m.err_catalog_adopt_refused,
   CATALOG_SHARE_REFUSED: m.err_catalog_share_refused,
+  CATALOG_SHARE_PLAN_CHANGED: m.err_catalog_share_plan_changed,
   TABLE_PENDING_LIMIT: m.err_table_pending_limit,
   QR_DEVICE_LIMIT: m.err_qr_device_limit,
   QR_PHONE_LIMIT: m.err_qr_phone_limit,

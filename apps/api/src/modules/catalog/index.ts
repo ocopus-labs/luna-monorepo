@@ -111,6 +111,7 @@ export * from './catalog-pricing-parity';
 export * from './catalog-backfill';
 export type { RawDb } from './catalog-rows.store';
 export * from './catalog-share';
+export * from './catalog-share-keep';
 export {
   loadBrandCatalogRows,
   loadWritableCatalogRows,

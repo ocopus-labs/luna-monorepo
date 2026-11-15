@@ -6,16 +6,18 @@ import {
   groupsHolding,
   itemCodes,
   matchesIn,
+  keepPlan,
   normaliseStyleCode,
   optionRowsOf,
   planRecipeMoves,
-  priceKeep,
   recipeBlockers,
+  siblingIdMap,
   variantMapOf,
   type AdoptRecipeMove,
   type BrandCopy,
   type BrandPolicy,
-  type KeepOverride,
+  type ExistingOverride,
+  type KeepPlan,
   type LocalMatch,
   type MatchedBy,
   type PriceAllowed,
@@ -70,6 +72,7 @@ export type ShareBlockerCode =
   | 'match_claimed_twice'
   | 'code_held_elsewhere'
   | 'option_recipe_unmapped'
+  | 'variant_unmatched'
   | 'recipe_conflict'
   | 'option_map_invalid';
 
@@ -91,6 +94,10 @@ export interface ShareOutlet {
   menu: MenuData;
   /** Own item ids already adopted into the brand (archived, with an alias). */
   aliased: ReadonlySet<string>;
+  /** H1: its overrides of brand targets, by `kind:id`. */
+  overrides: ReadonlyMap<string, ExistingOverride>;
+  /** H2: open orders (not completed / cancelled / refunded) per own item id. */
+  openOrders: ReadonlyMap<string, number>;
 }
 
 export interface ShareWorld {
@@ -116,20 +123,33 @@ export interface PlannedLink {
   target: MenuItem;
   by: MatchedBy;
   codes: string[];
-  /** Local option / variant id → target id (source: exact; else by code / values). */
+  /**
+   * Local option / variant / library option / group id → the brand's
+   * (source: exact; siblings by code, values and names). Stored on the
+   * alias, so open and offline orders citing the local item still resolve.
+   */
   optionMap: Record<string, string>;
+  /** The local item's library modifier groups (its own outlet's). */
+  localGroups: ModifierGroup[];
   /** Target variants no local variant maps to (new at this outlet). */
   variantsAdded: number;
-  /** Local variants with no counterpart (dropped; refused if they had stock). */
-  variantsDropped: string[];
-  overrides: KeepOverride[];
-  price: { before: string; after: string; kept: boolean; refused: boolean };
-  taxChanges: boolean;
+  /** Prices, availability, GST / MRP and dropped options at the outlet. */
+  keep: KeepPlan;
+  /** Quick groups the local item leaves. */
   groupsLeft: string[];
+  /** H2: open orders with a line of the local item. */
+  openOrders: number;
+}
+
+/** A library option recipe of the outlet copied to the brand option (H3). */
+export interface LibraryRecipeCopy {
+  recipeId: string;
+  toOptionId: string;
 }
 
 export interface PlannedLinkWithRecipes extends PlannedLink {
   recipes: AdoptRecipeMove[];
+  libraryRecipes: LibraryRecipeCopy[];
 }
 
 export interface ShareDecision {
@@ -199,38 +219,56 @@ function linkRefusal(
   return null;
 }
 
-/** A link of `match` (found at `outlet`) to `target`; `sourceMap` = the source's exact id map. */
+/** The library groups of `item` in `menu`. */
+const groupsOf = (item: MenuItem, groups: readonly ModifierGroup[]) =>
+  (item.modifierGroupIds ?? []).flatMap((id) => {
+    const g = groups.find((x) => x.id === id);
+    return g ? [g] : [];
+  });
+
+/** What a link is planned against: the brand menu (incl. this request's copies) and the policy. */
+interface LinkContext {
+  policy: BrandPolicy;
+  brandGroups: readonly ModifierGroup[];
+  /** The source's exact id map (a share's own item); absent for siblings. */
+  sourceMap?: Record<string, string>;
+}
+
+/** A link of `match` (found at `outlet`) to `target`. */
 function plannedLink(
   link: {
     outlet: ShareOutlet;
     match: Omit<LocalMatch, 'by'> & { by: MatchedBy };
   },
   target: MenuItem,
-  opts: { policy: BrandPolicy; sourceMap?: Record<string, string> },
+  ctx: LinkContext,
 ): PlannedLink {
   const local = link.match.item;
-  const vm = opts.sourceMap
-    ? { map: opts.sourceMap, unmatched: [], added: [] }
-    : variantMapOf(local, target);
-  const keep = priceKeep(local, target, vm.map, priceAllowedBy(opts.policy));
+  const localGroups = groupsOf(local, link.outlet.menu.modifierGroups);
+  const targetGroups = groupsOf(target, ctx.brandGroups);
+  const optionMap =
+    ctx.sourceMap ?? siblingIdMap(local, localGroups, target, targetGroups);
+  const keep = keepPlan({
+    local,
+    localGroups,
+    target,
+    targetGroups,
+    idMap: optionMap,
+    existing: link.outlet.overrides,
+    allowed: priceAllowedBy(ctx.policy),
+  });
   return {
     businessId: link.outlet.businessId,
     local,
     target,
     by: link.match.by,
     codes: link.match.codes,
-    optionMap: vm.map,
-    variantsAdded: vm.added.length,
-    variantsDropped: vm.unmatched,
-    overrides: keep.overrides,
-    price: {
-      before: keep.before,
-      after: keep.after,
-      kept: keep.overrides.some((o) => o.price !== undefined),
-      refused: keep.refused,
-    },
-    taxChanges: keep.taxChanges,
+    optionMap,
+    localGroups,
+    variantsAdded: ctx.sourceMap ? 0 : variantMapOf(local, target).added.length,
+    keep,
     groupsLeft: groupsHolding(link.outlet.menu, local.id),
+    openOrders: link.outlet.openOrders.get(local.id) ?? 0,
   };
 }
 
@@ -250,16 +288,20 @@ class Planner {
 
   constructor(
     private readonly world: ShareWorld,
-    private readonly ex: readonly ShareExclusion[],
-    private readonly codesMustBeFree: boolean,
+    private readonly opts: {
+      ex: readonly ShareExclusion[];
+      codesMustBeFree: boolean;
+      /** The brand menu links are planned against (a share's copies included). */
+      brand: MenuData;
+    },
   ) {}
 
   private isOut(outlet: ShareOutlet, m: LocalMatch): boolean {
-    return excluded(this.ex, outlet.businessId, m.item.id);
+    return excluded(this.opts.ex, outlet.businessId, m.item.id);
   }
 
   private held(outlet: ShareOutlet, found: readonly LocalMatch[], why: string) {
-    if (!this.codesMustBeFree) return;
+    if (!this.opts.codesMustBeFree) return;
     for (const m of found.filter((f) => f.by === 'code')) {
       this.blockers.push({
         code: 'code_held_elsewhere',
@@ -327,6 +369,7 @@ class Planner {
         out.push(
           plannedLink({ outlet, match: m }, target, {
             policy: this.world.policy,
+            brandGroups: this.opts.brand.modifierGroups,
           }),
         );
       }
@@ -442,7 +485,11 @@ function shareOne(run: ShareRun, x: MenuItem) {
     plannedLink(
       { outlet: source, match: { item: x, by: 'source', codes: [] } },
       copy.item,
-      { policy: run.world.policy, sourceMap: copy.idMap },
+      {
+        policy: run.world.policy,
+        brandGroups: brand.modifierGroups,
+        sourceMap: copy.idMap,
+      },
     ),
     ...planner.siblings(copy.item, source.businessId),
   ];
@@ -465,15 +512,20 @@ export function decideShare(
   if (gate || !source) {
     return { copies: [], links: [], blockers: gate ? [gate] : [] };
   }
+  const brand: MenuData = {
+    categories: [...world.brand.categories],
+    items: [...world.brand.items],
+    modifierGroups: [...world.brand.modifierGroups],
+  };
   const run: ShareRun = {
     world,
     source,
-    planner: new Planner(world, req.exclude ?? [], true),
-    brand: {
-      categories: [...world.brand.categories],
-      items: [...world.brand.items],
-      modifierGroups: [...world.brand.modifierGroups],
-    },
+    planner: new Planner(world, {
+      ex: req.exclude ?? [],
+      codesMustBeFree: true,
+      brand,
+    }),
+    brand,
     make,
   };
   const out: ShareDecision = { copies: [], links: [], blockers: [] };
@@ -514,7 +566,11 @@ export function decideMatch(
     ...world,
     outlets: world.outlets.filter((o) => !only || only.has(o.businessId)),
   };
-  const planner = new Planner(scoped, req.exclude ?? [], false);
+  const planner = new Planner(scoped, {
+    ex: req.exclude ?? [],
+    codesMustBeFree: false,
+    brand: world.brand,
+  });
   const links = world.brand.items.flatMap((t) => planner.siblings(t, null));
   return { copies: [], links, blockers: planner.blockers };
 }
@@ -534,28 +590,115 @@ export function withRecipes(
 ): { links: PlannedLinkWithRecipes[]; blockers: ShareBlocker[] } {
   const blockers: ShareBlocker[] = [];
   const out: PlannedLinkWithRecipes[] = [];
+  // One copy per brand option and outlet, however many links share a group.
+  const copied = new Set<string>();
   for (const l of links) {
-    const ids = new Set([l.local.id, l.target.id]);
-    const planned = planRecipeMoves({
-      recipes: recipesOf(l.businessId).filter(
-        (r) => r.menuItemId !== null && ids.has(r.menuItemId),
-      ),
-      localItemId: l.local.id,
-      brandItemId: l.target.id,
-      xOptions: optionRowsOf(l.local),
-      yOptions: optionRowsOf(l.target),
-      optionMap: l.optionMap,
-    });
-    for (const b of recipeBlockers(planned)) {
+    const recipes = recipesOf(l.businessId);
+    const said = (code: ShareBlockerCode, message: string, details?: object) =>
       blockers.push({
-        code: b.code as ShareBlockerCode,
-        message: `"${l.local.name}" at ${outletName(l.businessId)}: ${b.message}`,
+        code,
+        message: `"${l.local.name}" at ${outletName(l.businessId)}: ${message}`,
         businessId: l.businessId,
         itemId: l.local.id,
-        ...(b.details && { details: b.details }),
+        ...(details && { details: details as Record<string, unknown> }),
       });
+    const planned = itemRecipeMoves(l, recipes);
+    for (const b of itemRecipeBlockers(l, planned)) {
+      said(b.code, b.message, b.details);
     }
-    out.push({ ...l, recipes: planned.moves });
+    const library = libraryRecipeCopies(l, recipes, copied);
+    if (library.unmapped.length) {
+      said(
+        'option_recipe_unmapped',
+        'Some add-ons of its modifier groups have stock recipes but no match on the brand item. Add them to the brand item’s group, or remove those recipes first.',
+        { options: library.unmapped },
+      );
+    }
+    out.push({ ...l, recipes: planned.moves, libraryRecipes: library.copies });
   }
   return { links: out, blockers };
+}
+
+function itemRecipeMoves(l: PlannedLink, recipes: readonly RecipeRef[]) {
+  const ids = new Set([l.local.id, l.target.id]);
+  return planRecipeMoves({
+    recipes: recipes.filter(
+      (r) => r.menuItemId !== null && ids.has(r.menuItemId),
+    ),
+    localItemId: l.local.id,
+    brandItemId: l.target.id,
+    xOptions: optionRowsOf(l.local),
+    yOptions: optionRowsOf(l.target),
+    optionMap: l.optionMap,
+  });
+}
+
+/**
+ * The recipe blockers of a link; a size with stock and no brand counterpart
+ * is `variant_unmatched` (its stock link would be lost), named by label.
+ */
+function itemRecipeBlockers(
+  l: PlannedLink,
+  planned: ReturnType<typeof planRecipeMoves>,
+): Array<{ code: ShareBlockerCode; message: string; details?: object }> {
+  const variants = new Set((l.local.variants ?? []).map((v) => v.id));
+  const sizes = planned.unmapped.filter((u) => variants.has(u.optionId));
+  const rest = {
+    ...planned,
+    unmapped: planned.unmapped.filter((u) => !variants.has(u.optionId)),
+  };
+  const out: Array<{
+    code: ShareBlockerCode;
+    message: string;
+    details?: object;
+  }> = recipeBlockers(rest).map((b) => ({
+    code: b.code as ShareBlockerCode,
+    message: b.message,
+    details: b.details,
+  }));
+  if (sizes.length) {
+    const labels = l.keep.variantsDropped.map((v) => v.label);
+    out.push({
+      code: 'variant_unmatched',
+      message: `sizes ${labels.join(', ')} have stock but the brand item has no such size. Add them to the brand item first, or leave this item out.`,
+      details: { variants: sizes.map((u) => u.optionId), labels },
+    });
+  }
+  return out;
+}
+
+/**
+ * H3: the outlet's stock recipes of the local item's library options
+ * (`menu_item_id` NULL, keyed by option id) copied to the brand options they
+ * map to (the outlet's own group stays, so they are copied, not moved). A
+ * brand option that already has a recipe at the outlet keeps it; an option
+ * with a recipe and no brand counterpart is reported.
+ */
+function libraryRecipeCopies(
+  l: PlannedLink,
+  recipes: readonly RecipeRef[],
+  copied: Set<string>,
+): { copies: LibraryRecipeCopy[]; unmapped: string[] } {
+  const options = l.localGroups.flatMap((g) => g.options);
+  const byOption = new Map(
+    recipes
+      .filter((r) => r.menuItemId === null && r.optionId)
+      .map((r) => [r.optionId as string, r]),
+  );
+  const copies: LibraryRecipeCopy[] = [];
+  const unmapped: string[] = [];
+  for (const o of options) {
+    const r = byOption.get(o.id);
+    if (!r) continue;
+    const to = l.optionMap[o.id];
+    if (!to) {
+      unmapped.push(o.name);
+      continue;
+    }
+    const key = `${l.businessId}\u0000${to}`;
+    if (byOption.has(to) || copied.has(key)) continue;
+    copied.add(key);
+    copies.push({ recipeId: r.id, toOptionId: to });
+  }
+  return { copies, unmapped };
 }

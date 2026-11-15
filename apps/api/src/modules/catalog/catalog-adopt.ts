@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import {
   ConflictException,
   ForbiddenException,
@@ -640,6 +641,61 @@ export class CatalogAdoptRepository {
     if (n !== 1) {
       throw new Error('adopt: the brand item left the outlet scope under lock');
     }
+  }
+
+  /**
+   * ML-5 (review H3): copy the outlet's library option recipes (`menu_item_id`
+   * NULL, keyed by option id) onto the brand options its item now uses, with
+   * their lines, inside the caller's transaction. The outlet's own group
+   * keeps its recipes (other own items may use it). Filtered by business id.
+   */
+  async copyOptionRecipesInTx(
+    tx: Tx,
+    businessId: string,
+    copies: ReadonlyArray<{ recipeId: string; toOptionId: string }>,
+    userId: string | null,
+  ): Promise<number> {
+    let made = 0;
+    for (const c of copies) {
+      const r = await tx.recipe.findFirst({
+        where: { businessId, id: c.recipeId, menuItemId: null },
+        include: { lines: true },
+      });
+      if (!r) continue;
+      const id = randomUUID();
+      await tx.recipe.create({
+        data: {
+          id,
+          businessId,
+          ownerType: r.ownerType,
+          menuItemId: null,
+          optionId: c.toOptionId,
+          inventoryItemId: r.inventoryItemId,
+          mode: r.mode,
+          scaleFactor: r.scaleFactor,
+          yieldBase: r.yieldBase,
+          needsReview: r.needsReview,
+          stopWhenOut: r.stopWhenOut,
+          updatedBy: userId,
+        },
+      });
+      if (r.lines.length) {
+        await tx.recipeLine.createMany({
+          data: r.lines.map((l) => ({
+            businessId,
+            recipeId: id,
+            inventoryItemId: l.inventoryItemId,
+            qty: l.qty,
+            unit: l.unit,
+            qtyBase: l.qtyBase,
+            yieldPctOverride: l.yieldPctOverride,
+            sortOrder: l.sortOrder,
+          })),
+        });
+      }
+      made++;
+    }
+    return made;
   }
 
   /** X's own option lists (inline options), through the write scope. */

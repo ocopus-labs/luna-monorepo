@@ -37,7 +37,9 @@ import {
 } from 'src/modules/bulk-import';
 import { BrandShareService } from './brand-share.service';
 import {
+  MatchOutletItemsApplyDto,
   MatchOutletItemsDto,
+  ShareItemsApplyDto,
   ShareItemsDto,
   ShareResponseDto,
 } from './dto/brand-share.dto';
@@ -88,7 +90,7 @@ export class BrandShareController {
   @ApiOkResponse({ type: ShareResponseDto })
   shareItems(
     @Param('franchiseId') franchiseId: string,
-    @Body() dto: ShareItemsDto,
+    @Body() dto: ShareItemsApplyDto,
     @Session() session: UserSession,
     @Req() req: Request,
   ) {
@@ -119,7 +121,7 @@ export class BrandShareController {
   @ApiOkResponse({ type: ShareResponseDto })
   matchItems(
     @Param('franchiseId') franchiseId: string,
-    @Body() dto: MatchOutletItemsDto,
+    @Body() dto: MatchOutletItemsApplyDto,
     @Session() session: UserSession,
     @Req() req: Request,
   ) {

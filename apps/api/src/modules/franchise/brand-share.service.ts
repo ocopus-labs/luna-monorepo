@@ -43,78 +43,21 @@ import {
   type ShareWorld,
 } from './brand-share-plan';
 import { loadLinkRecipes, loadShareWorld } from './brand-share-world';
+import {
+  emptyView,
+  present,
+  type Planned,
+  type ShareView,
+} from './brand-share-view';
 import { FranchiseService } from './franchise.service';
 
 /** One share/match locks the brand row, then every outlet head (§3.5). */
 const SHARE_TX = { timeout: 120_000, maxWait: 10_000 } as const;
 /** Links one match call writes; the rest come with the next call. */
 export const MATCH_BATCH = 100;
-/** Links a preview lists (counts are always whole). */
-const PREVIEW_ROWS = 500;
-
 type Db = Prisma.TransactionClient;
 type AuditContext = { ipAddress?: string; userAgent?: string };
 type StockChanges = Awaited<ReturnType<StockAvailabilityService['recompute']>>;
-
-export interface ShareItemView {
-  sourceItemId: string;
-  brandItemId: string;
-  name: string;
-  categoryName: string;
-  newCategory: boolean;
-  variants: number;
-  styleCode: string | null;
-  codes: string[];
-}
-
-export interface ShareLinkView {
-  businessId: string;
-  outletName: string;
-  localItemId: string;
-  localName: string;
-  brandItemId: string;
-  brandItemName: string;
-  matchedBy: 'source' | 'code' | 'style';
-  codes: string[];
-  priceBefore: string;
-  priceAfter: string;
-  priceKept: boolean;
-  priceRefused: boolean;
-  taxChanges: boolean;
-  recipesMoved: number;
-  variantsAdded: number;
-  variantsDropped: number;
-  groupsLeft: string[];
-}
-
-export interface ShareOutletView {
-  businessId: string;
-  name: string;
-  /** `linked`: items of it are linked; `unchanged`: the brand items show as new there. */
-  status: 'linked' | 'unchanged' | 'skipped';
-  reason: string | null;
-  links: number;
-}
-
-export interface ShareView {
-  ok: boolean;
-  brandCatalog: { exists: boolean; currency: string };
-  items: ShareItemView[];
-  links: ShareLinkView[];
-  /** All links (`links` lists at most 500). */
-  totalLinks: number;
-  outlets: ShareOutletView[];
-  blockers: ShareBlocker[];
-  /** Match: links left for the next call (0 when done). */
-  remaining: number;
-}
-
-interface Planned {
-  world: ShareWorld;
-  decision: ShareDecision;
-  links: PlannedLinkWithRecipes[];
-  blockers: ShareBlocker[];
-}
 
 /**
  * ML-5 "Share with all locations" (VE-1): HQ turns outlet items into brand
@@ -231,13 +174,13 @@ export class BrandShareService {
       const planned = await this.plan(tx, { scope, brand, currency }, (w) =>
         decideShare(w, req, { newId: randomUUID, now: nowIso() }),
       );
-      return present(planned, 0);
+      return present(planned, { share: true });
     });
   }
 
   async share(
     caller: Caller,
-    req: ShareRequest,
+    req: ShareRequest & Accepted,
     ctx: AuditContext = {},
   ): Promise<ShareView> {
     const scope = await this.ownerScope(caller);
@@ -249,14 +192,16 @@ export class BrandShareService {
         franchiseId: caller.franchiseId,
         currency: source.currency,
       });
-      await this.lockHeads(tx, scope);
       const now = nowIso();
-      const planned = await this.plan(
+      const planned = await this.lockedPlan(
         tx,
         { scope, brand, currency: brand.currency },
-        (w) => decideShare(w, req, { newId: randomUUID, now }),
+        {
+          decide: (w) => decideShare(w, req, { newId: randomUUID, now }),
+          share: true,
+          planHash: req.planHash,
+        },
       );
-      refuseOn(planned.blockers);
       return this.applyInTx(tx, {
         ...caller,
         brandCatalogId: brand.id,
@@ -281,13 +226,13 @@ export class BrandShareService {
         { scope, brand, currency: brand.currency },
         (w) => decideMatch(w, req),
       );
-      return present(planned, 0);
+      return present(planned, { share: false });
     });
   }
 
   async match(
     caller: Caller,
-    req: MatchRequest,
+    req: MatchRequest & Accepted,
     ctx: AuditContext = {},
   ): Promise<ShareView> {
     const scope = await this.ownerScope(caller);
@@ -300,25 +245,57 @@ export class BrandShareService {
       if (!brand) {
         return { view: emptyView(), revisions: new Map(), stock: new Map() };
       }
-      await this.lockHeads(tx, scope);
-      const planned = await this.plan(
+      const planned = await this.lockedPlan(
         tx,
         { scope, brand, currency: brand.currency },
-        (w) => decideMatch(w, req),
+        {
+          decide: (w) => decideMatch(w, req),
+          share: false,
+          planHash: req.planHash,
+        },
       );
-      refuseOn(planned.blockers);
       const batch = planned.links.slice(0, MATCH_BATCH);
       return this.applyInTx(tx, {
         ...caller,
         brandCatalogId: brand.id,
         planned,
         links: batch,
+        rest: planned.links.slice(batch.length),
         ctx,
         flags,
         action: 'matched',
-        remaining: planned.links.length - batch.length,
       });
     });
+  }
+
+  /**
+   * The plan an apply writes, tied to its preview (review H4, T-L1): made
+   * under the brand lock and checked against the preview's `planHash`;
+   * then only the outlets it writes have their heads locked (id order,
+   * §3.5) and it is made again under those locks and checked again. A
+   * changed plan is 409 `CATALOG_SHARE_PLAN_CHANGED` (look again); a
+   * blocker 409 `CATALOG_SHARE_REFUSED`. Nothing is written either way.
+   */
+  private async lockedPlan(
+    tx: Db,
+    from: PlanSource,
+    how: {
+      decide: (w: ShareWorld) => ShareDecision;
+      share: boolean;
+      planHash: string;
+    },
+  ): Promise<Planned> {
+    const first = await this.plan(tx, from, how.decide);
+    assertSamePlan(present(first, { share: how.share }).planHash, how.planHash);
+    const touched = [...new Set(first.links.map((l) => l.businessId))].sort();
+    for (const id of touched) await this.catalog.lockHeadInTx(tx, id);
+    const planned = await this.plan(tx, from, how.decide);
+    assertSamePlan(
+      present(planned, { share: how.share }).planHash,
+      how.planHash,
+    );
+    refuseOn(planned.blockers);
+    return planned;
   }
 
   // ── Writes ────────────────────────────────────────────────────────────
@@ -373,13 +350,6 @@ export class BrandShareService {
     return made;
   }
 
-  /** Every outlet head of the scope, in business-id order (§3.5). */
-  private async lockHeads(tx: Db, scope: HqScope): Promise<void> {
-    for (const id of [...scope.ids].sort()) {
-      await this.catalog.lockHeadInTx(tx, id);
-    }
-  }
-
   private async applyInTx(tx: Db, w: ApplyContext): Promise<ApplyOutcome> {
     const run = new ApplyRun(tx, w, {
       catalog: this.catalog,
@@ -393,7 +363,10 @@ export class BrandShareService {
     const stock = await run.finishOutlets();
     await run.franchiseAudit();
     return {
-      view: present({ ...w.planned, links: [...w.links] }, w.remaining ?? 0),
+      view: present(
+        { ...w.planned, links: [...w.links] },
+        { share: w.action === 'shared', rest: w.rest },
+      ),
       revisions: run.revisions,
       stock,
     };
@@ -479,9 +452,19 @@ class ApplyRun {
       brandItemId: l.target.id,
       brandCatalogId: this.w.brandCatalogId,
       recipes: l.recipes,
+      optionMap: l.optionMap,
       userId: this.w.userId,
     });
-    for (const o of l.overrides) {
+    // H3: the outlet's library add-on recipes onto the brand options.
+    await this.deps.adopter.copyOptionRecipesInTx(
+      this.tx,
+      l.businessId,
+      l.libraryRecipes,
+      this.w.userId,
+    );
+    // C1, C2, H1: the full override state that keeps what the outlet
+    // charges and shows today (price null / isAvailable null clear).
+    for (const o of l.keep.overrides) {
       const revision = await this.deps.catalog.writeOverrideInTx(
         this.tx,
         l.businessId,
@@ -489,8 +472,9 @@ class ApplyRun {
           catalogId: this.w.brandCatalogId,
           targetKind: o.targetKind,
           targetId: o.targetId,
-          ...(o.price !== undefined && { price: o.price }),
-          ...(o.isAvailable === false && { isAvailable: false }),
+          price: o.price,
+          isAvailable: o.isAvailable,
+          hidden: false,
           updatedBy: this.w.userId,
         },
       );
@@ -570,7 +554,23 @@ interface ApplyContext extends Caller {
   ctx: AuditContext;
   flags: Map<string, InventoryFlags>;
   action: 'shared' | 'matched';
-  remaining?: number;
+  /** Match: the links left for the next call. */
+  rest?: readonly PlannedLinkWithRecipes[];
+}
+
+/** The preview's fingerprint an apply sends back (review H4). */
+interface Accepted {
+  planHash: string;
+}
+
+function assertSamePlan(now: string, previewed: string): void {
+  if (now === previewed) return;
+  throw new ConflictException({
+    code: 'CATALOG_SHARE_PLAN_CHANGED',
+    message:
+      'Something changed since you checked (a price, a policy, an item). Look at the changes again and confirm.',
+    details: { planHash: now },
+  });
 }
 
 interface ApplyOutcome {
@@ -629,97 +629,4 @@ function archiveItems(
     }
   }
   return ids.size;
-}
-
-function emptyView(): ShareView {
-  return {
-    ok: true,
-    brandCatalog: { exists: false, currency: '' },
-    items: [],
-    links: [],
-    totalLinks: 0,
-    outlets: [],
-    blockers: [],
-    remaining: 0,
-  };
-}
-
-function linkView(
-  l: PlannedLinkWithRecipes,
-  outletName: string,
-): ShareLinkView {
-  return {
-    businessId: l.businessId,
-    outletName,
-    localItemId: l.local.id,
-    localName: l.local.name,
-    brandItemId: l.target.id,
-    brandItemName: l.target.name,
-    matchedBy: l.by,
-    codes: l.codes,
-    priceBefore: l.price.before,
-    priceAfter: l.price.after,
-    priceKept: l.price.kept,
-    priceRefused: l.price.refused,
-    taxChanges: l.taxChanges,
-    recipesMoved: l.recipes.length,
-    variantsAdded: l.variantsAdded,
-    variantsDropped: l.variantsDropped.length,
-    groupsLeft: l.groupsLeft,
-  };
-}
-
-/** The review / result: brand items, links, outlets, blockers. */
-export function present(p: Planned, remaining: number): ShareView {
-  const names = new Map(p.world.outlets.map((o) => [o.businessId, o.name]));
-  const categories = new Map(
-    [
-      ...p.world.brand.categories,
-      ...p.decision.copies.flatMap((c) =>
-        c.createdCategory ? [c.createdCategory] : [],
-      ),
-    ].map((c) => [c.id, c.name]),
-  );
-  const count = new Map<string, number>();
-  for (const l of p.links) {
-    count.set(l.businessId, (count.get(l.businessId) ?? 0) + 1);
-  }
-  return {
-    ok: p.blockers.length === 0,
-    brandCatalog: {
-      exists: p.world.brandCatalogId !== null,
-      currency: p.world.currency,
-    },
-    items: p.decision.copies.map((c) => ({
-      sourceItemId: c.sourceItemId,
-      brandItemId: c.item.id,
-      name: c.item.name,
-      categoryName: categories.get(c.categoryId) ?? '',
-      newCategory: c.createdCategory !== null,
-      variants: c.item.variants?.length ?? 0,
-      styleCode: c.item.styleCode ?? null,
-      codes: [
-        c.item.sku,
-        c.item.barcode,
-        ...(c.item.variants ?? []).flatMap((v) => [v.sku, v.barcode]),
-      ].filter((x): x is string => !!x),
-    })),
-    links: p.links
-      .slice(0, PREVIEW_ROWS)
-      .map((l) => linkView(l, names.get(l.businessId) ?? '')),
-    totalLinks: p.links.length,
-    outlets: p.world.outlets.map((o) => ({
-      businessId: o.businessId,
-      name: o.name,
-      status: o.skip
-        ? 'skipped'
-        : count.get(o.businessId)
-          ? 'linked'
-          : 'unchanged',
-      reason: o.skip,
-      links: count.get(o.businessId) ?? 0,
-    })),
-    blockers: p.blockers,
-    remaining,
-  };
 }
