@@ -2,6 +2,7 @@
   import { m } from '@ocopus/i18n/messages';
   import Icon from '../icons/Icon.svelte';
   import { Combobox as ComboboxPrimitive } from 'bits-ui';
+  import { untrack } from 'svelte';
   import { cn } from '../utils';
   import { inputClass } from '../input/Input.svelte';
   import { getFieldContext, mergeDescribedBy } from '../field/context';
@@ -12,6 +13,11 @@
    * Combobox; used for time zones and states). Matching is
    * case-insensitive on the label and the hint. Async search callers pass
    * `onSearch` and supply the already-filtered `options`.
+   *
+   * The input text follows `value` whenever the list is closed: the chosen
+   * option's label, or empty once the caller resets `value` to '' (an "add
+   * a line" picker that clears itself after each pick). Free text typed but
+   * not picked is dropped on close, as in a select.
    */
   interface Props {
     value?: string;
@@ -52,7 +58,29 @@
   const field = getFieldContext();
   let query = $state('');
   let open = $state(false);
-  const selected = $derived(options.find((o) => o.value === value));
+  const labelOf = (v: string) => options.find((o) => o.value === v)?.label;
+  // bits-ui takes `inputValue` one way, so this mirrors what the input shows
+  // (typed text, the picked label): a change here always reaches the input.
+  let inputValue = $state(untrack(() => labelOf(value) ?? ''));
+
+  // Tracks `value` and `open` only: the text is the user's while they type.
+  $effect(() => {
+    const v = value;
+    if (open) return;
+    untrack(() => syncInput(v));
+  });
+  function syncInput(v: string) {
+    if (!v) {
+      if (inputValue === '' && query === '') return;
+      inputValue = '';
+      query = '';
+      onSearch?.('');
+      return;
+    }
+    // An async list may not hold the value yet: keep what's shown.
+    const label = labelOf(v);
+    if (label !== undefined && inputValue !== label) inputValue = label;
+  }
 
   const filtered = $derived.by(() => {
     if (onSearch || !query.trim()) return options.slice(0, limit);
@@ -67,12 +95,14 @@
   type="single"
   bind:value
   bind:open
+  {inputValue}
   {name}
   items={options.map((o) => ({ value: o.value, label: o.label, disabled: o.disabled }))}
   disabled={disabled ?? field?.disabled}
   required={required ?? field?.required}
   onValueChange={(v) => {
     query = '';
+    inputValue = labelOf(v) ?? inputValue;
     onValueChange?.(v);
   }}
   onOpenChange={(isOpen) => {
@@ -90,9 +120,9 @@
       autocomplete="off"
       spellcheck={false}
       placeholder={placeholder ?? m.ui_combobox_placeholder()}
-      defaultValue={selected?.label ?? ''}
       oninput={(e) => {
         query = e.currentTarget.value;
+        inputValue = query;
         onSearch?.(query);
       }}
       class={cn(inputClass, 'pr-11')}
