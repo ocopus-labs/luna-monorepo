@@ -516,6 +516,28 @@ describe('withGeneratedVariants: a scanned first barcode', () => {
     expect(out.item.variants?.[1]?.barcode).toBeUndefined();
   });
 
+  it('CQ-29: a new style code another item has is refused; the item’s own passes', () => {
+    const other = item({
+      id: 'kurti',
+      name: 'Festive kurti',
+      styleCode: 'MFFK01',
+    });
+    expect(
+      caught(() =>
+        withGeneratedVariants(item(), body({ styleCode: 'mffk 01' }), ids, [
+          item(),
+          other,
+        ]),
+      ),
+    ).toMatchObject({ status: 409, code: 'CATALOG_STYLE_CODE_TAKEN' });
+    expect(() =>
+      withGeneratedVariants(item(), body({ styleCode: 'dj 24' }), ids, [
+        item(),
+        other,
+      ]),
+    ).not.toThrow();
+  });
+
   it('refuses a code another item carries: 409 CATALOG_CODE_TAKEN naming it', () => {
     const other = item({ id: 'tee', name: 'Plain tee', barcode: 'TAG-0042' });
     const err = caught(() =>

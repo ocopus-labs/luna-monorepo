@@ -140,6 +140,35 @@ describe('applyItemRows (RX-16)', () => {
     expect(JSON.stringify(menu)).toBe(before);
   });
 
+  it('CQ-29: a style code the catalog has (any case or spacing) updates that item, never a second one', () => {
+    const menu = emptyMenu();
+    menu.categories.push({
+      id: 'cat-j',
+      name: 'Jackets',
+      sortOrder: 1,
+      isActive: true,
+    } as MenuData['categories'][number]);
+    menu.items.push({
+      id: 'old',
+      name: 'Denim jacket',
+      price: 2499,
+      categoryId: 'cat-j',
+      isAvailable: true,
+      sortOrder: 1,
+      styleCode: ' dj-24',
+      createdAt: '',
+      updatedAt: '',
+    } as MenuItem);
+    // The jacket's two sizes, the second row spelled 'dj -24'.
+    const rows = JACKET.slice(0, 2).map((r, i) =>
+      i === 1 ? ['dj -24', ...r.slice(1)] : r,
+    );
+    const out = applyItemRows(menu, recs(rows), opts());
+    expect(out.touchedItemIds).toEqual(['old']);
+    expect(menu.items.map((i) => i.id)).toEqual(['old']);
+    expect(menu.items[0].variants).toHaveLength(2);
+  });
+
   it('updates a changed price and adds a new size to an existing style', () => {
     const menu = emptyMenu();
     applyItemRows(menu, recs(JACKET), opts());

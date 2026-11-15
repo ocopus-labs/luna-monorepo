@@ -7,10 +7,12 @@
     type BrandSummary,
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
+  import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { menuItemDraftSchema, type MenuItemDraft } from '@ocopus/validation';
   import { ErrorState, FormSkeleton, PageEmpty, PageHeader } from '@ocopus/ui';
   import { DraftForm } from '$lib/catalog/form.svelte';
+  import { editorNotices } from '$lib/catalog/editor-notices';
   import { brandCatalogHost } from '$lib/catalog/host';
   import ItemEditor from '$lib/catalog/ItemEditor.svelte';
   import { publicEnv } from '$lib/env';
@@ -48,14 +50,17 @@
   );
   const host = $derived(
     loaded
-      ? brandCatalogHost(client, queryClient, {
-          id: brand.id,
-          slug: brand.slug,
-          currency: loaded.catalog.currency,
-        })
+      ? brandCatalogHost(
+          client,
+          queryClient,
+          { id: brand.id, slug: brand.slug, currency: loaded.catalog.currency },
+          () => loaded?.items ?? [],
+        )
       : null,
   );
   const item = $derived(itemId ? (loaded?.items.find((i) => i.id === itemId) ?? null) : null);
+  // CQ-29: what a new item's save couldn't finish (ItemEditor moves here with it).
+  const notices = $derived(editorNotices(page.url.searchParams));
   const listHref = $derived(`/franchise/${encodeURIComponent(brand.slug)}/catalog`);
   const missing = $derived(!!itemId && !!loaded && !item);
 
@@ -125,6 +130,8 @@
         modifierGroups={null}
         defaultTaxRate={null}
         pricesIncludeTax={loaded.pricesIncludeTax}
+        dropped={notices.dropped}
+        variantsUnsaved={notices.variantsUnsaved}
       />
     {/key}
   {:else}

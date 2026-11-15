@@ -11,7 +11,15 @@
   import { browserStaffClient } from '$lib/session/staff';
   import type { CatalogPage } from './access';
   import { businessCatalogHost, type CatalogHost } from './host';
-  import { axisKey, comboCount, previewSku, splitValues } from './variant-matrix';
+  import {
+    axisKey,
+    codesOf,
+    comboCount,
+    previewSku,
+    skuClashes,
+    splitValues,
+    type SkuClash,
+  } from './variant-matrix';
   import { catalogVertical } from './vertical';
 
   /**
@@ -141,7 +149,32 @@
     oncount?.(deferred ? toMake : 0);
   });
   const example = $derived(previewSku(effectivePattern, styleCode, ready));
-  const tokens = $derived(['{style}', ...ready.map((a) => `{${a.key}}`)].join(', '));
+  /**
+   * CQ-29: every axis with a name gives a token, values typed or not, so the
+   * hint lists `{colour}` and `{size}` before any value is in (it used to
+   * list only `{style}` until then).
+   */
+  const labelled = $derived(
+    axes
+      .map((a) => ({ key: a.fixed ? a.key : axisKey(a.label), label: a.label.trim() }))
+      .filter((a) => a.key && a.label),
+  );
+  const tokens = $derived(['{style}', ...labelled.map((a) => `{${a.key}}`)].join(', '));
+  const examplePattern = $derived(['{style}', ...labelled.map((a) => `{${a.key}}`)].join('-'));
+  const exampleAxes = $derived(labelled.map((a) => a.label).join(' × '));
+  /** CQ-29: codes the preview checks against: this item's, and the catalog's when the host holds it. */
+  const taken = $derived.by(() => {
+    const others = (h.knownItems?.() ?? []).filter((i) => i.id !== item?.id);
+    const codes = codesOf(others);
+    if (item)
+      for (const [code, name] of codesOf([item])) if (!codes.has(code)) codes.set(code, name);
+    return codes;
+  });
+  const clashes = $derived(skuClashes(effectivePattern, styleCode, ready, base, taken));
+  const clashText = (c: SkuClash): string =>
+    c.kind === 'twins'
+      ? m.catalog_gen_sku_clash_twins({ sku: c.sku, first: c.first, second: c.second })
+      : m.catalog_gen_sku_clash_taken({ sku: c.sku, item: c.item });
 
   /** QA CAT-3: the example under an axis's values fits the axis. */
   function valuesHint(axis: AxisDraft): string {
@@ -297,6 +330,20 @@
           {m.catalog_gen_sku_example({ sku: example })}</span
         >{/if}
     </Field.Description>
+    {#if labelled.length}
+      <Field.Description>
+        <span data-sku-pattern-example
+          >{m.catalog_gen_sku_pattern_example({ pattern: examplePattern, axes: exampleAxes })}</span
+        >
+      </Field.Description>
+    {/if}
+    {#if clashes.length}
+      <ul class="flex flex-col gap-1 text-sm text-warning-soft-foreground" data-sku-clashes>
+        {#each clashes.slice(0, 3) as clash (clash.sku)}
+          <li>{clashText(clash)}</li>
+        {/each}
+      </ul>
+    {/if}
   </Field.Root>
 
   <Field.Root>

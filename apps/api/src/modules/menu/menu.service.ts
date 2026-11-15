@@ -62,7 +62,9 @@ import {
 } from '@ocopus/domain';
 import { emitCatalogChanged } from 'src/lib/events/catalog.events';
 import {
+  assertStyleCodeFree,
   BrandCatalogRepository,
+  oneItemScopeUnlessStyle,
   CatalogReader,
   CatalogRepository,
   isBrandOwner,
@@ -834,6 +836,19 @@ export class MenuService {
       if (clash) throw codeTakenBy('sku', item.sku, clash.name);
     }
 
+    // CQ-29: one style code per product of the catalog (no case or spaces),
+    // checked when the body sets or changes it, so a duplicate already in
+    // the data doesn't block unrelated edits. An update that sets one plans
+    // from the whole catalog (`updateItem`), so `menu.items` has them all.
+    if (dto.styleCode) {
+      assertStyleCodeFree(
+        menu.items,
+        item.id,
+        item.styleCode,
+        menu.previous?.styleCode,
+      );
+    }
+
     return { ingredients };
   }
 
@@ -1035,11 +1050,7 @@ export class MenuService {
         draft.items[index] = updated;
       },
       expect,
-      // Option lists and combos are checked against every item: those
-      // edits plan from the whole catalog.
-      dto.modifiers === undefined && dto.comboComponents === undefined
-        ? { items: [itemId] }
-        : undefined,
+      itemEditScope(itemId, dto),
     );
 
     await this.audit(
@@ -2214,6 +2225,21 @@ function itemsPageFilters(
   return Object.fromEntries(
     Object.entries(filters).filter(([, v]) => v !== undefined),
   );
+}
+
+/**
+ * The write scope of an item edit: option lists, combos and (CQ-29) a style
+ * code are checked against every item, so those edits plan from the whole
+ * catalog; anything else from this item's rows.
+ */
+function itemEditScope(
+  itemId: string,
+  dto: UpdateMenuItemDto,
+): CatalogWriteScope | undefined {
+  if (dto.modifiers !== undefined || dto.comboComponents !== undefined) {
+    return undefined;
+  }
+  return oneItemScopeUnlessStyle(itemId, dto);
 }
 
 /** The other live item whose barcode or SKU, or one of whose variants', is `code`. */

@@ -416,6 +416,48 @@ describe('MenuService items: every field round-trips (BE-18)', () => {
     ).resolves.toMatchObject({ barcode: '890001' });
   });
 
+  it('CQ-29: a style code another live item has is a 409; own, unchanged and archived ones pass', async () => {
+    const { service, catalog } = makeService();
+    await service.updateItem(BIZ, 'item-1', { styleCode: 'MFFK01' }, 'u-1');
+    const write = jest.spyOn(catalog, 'write');
+    // Another item, any case or spacing: refused, nothing written.
+    await expect(
+      service.updateItem(BIZ, 'item-2', { styleCode: ' mffk 01 ' }, 'u-1'),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'CATALOG_STYLE_CODE_TAKEN',
+        details: { field: 'styleCode', item: 'Burger' },
+      },
+    });
+    // A style code edit plans from the whole catalog (no narrowed scope).
+    expect(write.mock.calls.at(-1)?.[2]).not.toHaveProperty('scope');
+    await expect(
+      service.createItem(
+        BIZ,
+        { name: 'Kurti', price: 10, categoryId: 'cat-1', styleCode: 'MFFK01' },
+        'u-1',
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'CATALOG_STYLE_CODE_TAKEN' },
+    });
+    // The same item re-saving its code, and an edit without one, pass.
+    await expect(
+      service.updateItem(BIZ, 'item-1', { styleCode: 'MFFK01' }, 'u-1'),
+    ).resolves.toMatchObject({ styleCode: 'MFFK01' });
+    await expect(
+      service.updateItem(BIZ, 'item-2', { price: 60 }, 'u-1'),
+    ).resolves.toMatchObject({ price: 60 });
+    // An archived item's code is free again.
+    await service.deleteItem(BIZ, 'item-1', 'u-1');
+    await expect(
+      service.createItem(
+        BIZ,
+        { name: 'Kurti', price: 10, categoryId: 'cat-1', styleCode: 'mffk01' },
+        'u-1',
+      ),
+    ).resolves.toMatchObject({ styleCode: 'mffk01' });
+  });
+
   it('staff and resource ids must belong to this business', async () => {
     const { service, prisma } = makeService();
     await expect(

@@ -89,6 +89,85 @@ export function previewSku(
   return ok && !/[{}]/.test(sku) ? sku.trim() : null;
 }
 
+/** CQ-29: why a SKU the pattern would make can't be saved. */
+export type SkuClash =
+  | {
+      readonly kind: 'twins';
+      readonly sku: string;
+      readonly first: string;
+      readonly second: string;
+    }
+  | { readonly kind: 'taken'; readonly sku: string; readonly item: string };
+
+const SKU_TOKEN = /\{([a-z][a-z0-9_]{0,31})\}/g;
+
+/**
+ * CQ-29: the SKUs the pattern would give the combinations the item lacks,
+ * checked before a round trip: two combinations with one SKU (an axis left
+ * out of the pattern) and SKUs already in `taken` (code → product). Empty
+ * when the pattern can't render (an unknown token, no style code): the
+ * server says why. A preview only; the server checks the whole catalog.
+ */
+export function skuClashes(
+  pattern: string,
+  style: string,
+  axes: readonly ReadyAxis[],
+  item: Pick<CatalogItem, 'variants'>,
+  taken: ReadonlyMap<string, string> = new Map(),
+): SkuClash[] {
+  if (!pattern.trim() || !axes.length) return [];
+  const keys = axes.map((a) => a.key);
+  let combos: Record<string, string>[] = [{}];
+  for (const a of axes) combos = combos.flatMap((c) => a.values.map((v) => ({ ...c, [a.key]: v })));
+  const have = new Set(item.variants.map((v) => comboKey(keys, v.values)));
+  const seen = new Map<string, string>();
+  const out: SkuClash[] = [];
+  for (const combo of combos.filter((c) => !have.has(comboKey(keys, c)))) {
+    let ok = true;
+    const sku = pattern
+      .replace(SKU_TOKEN, (_, key: string) => {
+        if (key === 'style') {
+          if (!style.trim()) ok = false;
+          return skuToken(style);
+        }
+        if (combo[key] === undefined) ok = false;
+        return skuToken(combo[key] ?? '');
+      })
+      .trim();
+    if (!ok || !sku || /[{}]/.test(sku)) return [];
+    const label = keys.map((k) => combo[k]).join(' / ');
+    const twin = seen.get(sku);
+    if (twin !== undefined) {
+      if (!out.some((c) => c.sku === sku))
+        out.push({ kind: 'twins', sku, first: twin, second: label });
+      continue;
+    }
+    seen.set(sku, label);
+    const holder = taken.get(sku);
+    if (holder !== undefined) out.push({ kind: 'taken', sku, item: holder });
+  }
+  return out;
+}
+
+/** CQ-29: every code `items` carry (item and variant barcodes and SKUs) → its product. */
+export function codesOf(
+  items: readonly Pick<CatalogItem, 'id' | 'name' | 'sku' | 'barcode' | 'variants'>[],
+): Map<string, string> {
+  const out = new Map<string, string>();
+  const put = (code: string | null | undefined, name: string) => {
+    if (code && !out.has(code)) out.set(code, name);
+  };
+  for (const i of items) {
+    put(i.sku, i.name);
+    put(i.barcode, i.name);
+    for (const v of i.variants) {
+      put(v.sku, i.name);
+      put(v.barcode, i.name);
+    }
+  }
+  return out;
+}
+
 /** One editable variant on the grid. Money as decimal strings ('' = the item's). */
 export interface MatrixCell {
   key: string;

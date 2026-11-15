@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import { assertStyleCodeFree } from 'src/modules/catalog';
 import type { MenuItem, MenuItemVariant } from './interfaces';
 import {
   VARIANT_LIMITS,
@@ -250,6 +251,11 @@ export function withGeneratedVariants(
     dto.styleCode !== undefined && dto.styleCode !== null
       ? dto.styleCode.trim() || undefined
       : item.styleCode;
+  // CQ-29: a new style code is the catalog's only (callers plan from the
+  // whole catalog when the body sets one).
+  if (dto.styleCode?.trim()) {
+    assertStyleCodeFree(menuItems, item.id, style, item.styleCode);
+  }
   const pattern =
     dto.skuPattern === null
       ? null

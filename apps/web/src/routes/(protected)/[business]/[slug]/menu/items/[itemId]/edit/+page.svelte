@@ -28,6 +28,7 @@
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
   import { businessVertical } from '$lib/i18n/vertical';
+  import { editorNotices } from '$lib/catalog/editor-notices';
 
   /**
    * Edit one item (PRD 08 §5.3). UI-4b: the product page (`../`) is
@@ -93,9 +94,10 @@
       ? new DraftForm<MenuItemDraft>(itemDraft(item.data), menuItemDraftSchema({ itemId }))
       : null,
   );
-  const dropped = $derived((page.url.searchParams.get('dropped') ?? '').split(',').filter(Boolean));
-  const recipeUnsaved = $derived(page.url.searchParams.get('recipe'));
-  const variantsUnsaved = $derived(page.url.searchParams.get('variants'));
+  const notices = $derived(editorNotices(page.url.searchParams));
+  const dropped = $derived(notices.dropped);
+  const recipeUnsaved = $derived(notices.recipeUnsaved);
+  const variantsUnsaved = $derived(notices.variantsUnsaved);
   const detailHref = $derived(`${catalog.base}/items/${encodeURIComponent(itemId)}`);
 </script>
 

@@ -1518,6 +1518,12 @@ export const ERROR_CODES = {
     description:
       "A barcode or SKU in this write is already carried by another live item or variant of the catalog (codes are unique per catalog: `catalog_codes` and the partial UNIQUE indexes), or, for an outlet, by an item of its brand menu. Nothing was written. `details` (when the write knows them) = `{ codes }`; an item save also names the field and the item that has it: `{ field: 'barcode' | 'sku', code, item }`.",
   },
+  CATALOG_STYLE_CODE_TAKEN: {
+    httpStatus: 409,
+    area: "catalog",
+    description:
+      "CQ-29: the write gives an item a style code another live item of the same catalog (the outlet's own, or the brand's) already has, compared without case or spaces (`MFFK 01` = `mffk01`). Checked only when the write sets or changes the item's style code, so two items that already share one (there is no unique index) don't block unrelated edits; the owner gives one of them a new code on its next edit. Nothing was written. `details` = `{ field: 'styleCode', code, item }`.",
+  },
   CATALOG_ID_COLLISION: {
     httpStatus: 409,
     area: "catalog",

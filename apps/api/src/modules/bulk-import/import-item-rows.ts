@@ -1,5 +1,6 @@
 import { IMPORT_LIMITS, splitImageUrls } from '@ocopus/domain';
 import { parseImageUrl } from 'src/lib/net';
+import { normaliseStyleCode } from 'src/modules/catalog';
 import {
   CATALOG_MAX_PRICE,
   VARIANT_LIMITS,
@@ -70,7 +71,9 @@ export function codeIndex(items: readonly MenuItem[]): Map<string, CodeHolder> {
 export function groupStyles(records: readonly ImportRecord[]): StyleGroup[] {
   const groups = new Map<string, StyleGroup>();
   for (const r of records) {
-    const key = lower(text(r, 'styleCode') ?? text(r, 'name'));
+    // CQ-29: style codes compare without case or spaces, as the catalog's.
+    const style = text(r, 'styleCode');
+    const key = style ? normaliseStyleCode(style) : lower(text(r, 'name'));
     if (!key) continue;
     const g = groups.get(key) ?? { key, rows: [] };
     g.rows.push(r);

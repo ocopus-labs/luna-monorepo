@@ -6,6 +6,7 @@ import {
   type MenuItem,
   type MenuItemVariant,
 } from 'src/modules/menu';
+import { normaliseStyleCode } from 'src/modules/catalog';
 import {
   ABOVE_MRP,
   AXES,
@@ -158,7 +159,7 @@ class VariantSet {
 
 /** A code holder counts for this style (any item when the file has no style codes). */
 const ofStyle = (h: CodeHolder, style: string) =>
-  !style || lower(h.item.styleCode) === style;
+  !style || normaliseStyleCode(h.item.styleCode) === style;
 
 const plainAction = (
   found: MenuItem | null,
@@ -288,12 +289,14 @@ class StyleApplier {
 
   /** The existing item a style names, or a reason it can't be one. */
   private findItem(g: StyleGroup): MenuItem | RowIssue | null {
-    const style = lower(text(g.rows[0], 'styleCode'));
+    // CQ-29: an existing style is found without case or spaces, so the file
+    // updates it instead of adding a second item with the same code.
+    const style = normaliseStyleCode(text(g.rows[0], 'styleCode'));
     const holders = this.holders(g, style);
     if (holders.size > 1) return { code: 'codes_split' };
     if (holders.size === 1) return [...holders][0];
     const match = style
-      ? (i: MenuItem) => lower(i.styleCode) === style
+      ? (i: MenuItem) => normaliseStyleCode(i.styleCode) === style
       : (i: MenuItem) => lower(i.name) === lower(text(g.rows[0], 'name'));
     return this.menu.items.find(match) ?? null;
   }

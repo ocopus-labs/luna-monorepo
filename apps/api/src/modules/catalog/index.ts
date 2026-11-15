@@ -96,6 +96,7 @@ export { changedItemIds } from './catalog-delta';
 export { seedCatalogMenu, type CatalogSeedOutcome } from './catalog-seed';
 export * from './catalog-shape';
 export * from './catalog-normalise';
+export * from './catalog-style-code';
 export * from './catalog-pricing-parity';
 export * from './catalog-backfill';
 export type { RawDb } from './catalog-rows.store';
