@@ -157,7 +157,8 @@ export function draftLineCost(l: RecipeLineDraft): number | null {
 function netBaseOf(l: RecipeLineDraft): number | null {
   const qty = toMilli(l.qty);
   const factor = unitFactorMilli(l.unit, l.baseUnit, l.units);
-  if (qty === null || factor === null || qty < 0n) return null;
+  if (qty === null || qty < 0n) return null;
+  if (factor === null) return null;
   return (Number(qty) / 1000) * (Number(factor) / 1000);
 }
 
