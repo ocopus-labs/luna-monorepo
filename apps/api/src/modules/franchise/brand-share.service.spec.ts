@@ -1,0 +1,193 @@
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import type { MenuItem } from 'src/modules/menu';
+import { BrandShareService } from './brand-share.service';
+import type { ShareWorld } from './brand-share-plan';
+
+jest.mock('src/lib/franchise', () => ({
+  ...jest.requireActual('src/lib/franchise'),
+  hqScope: jest.fn(),
+  recordFranchiseAudit: jest.fn(() => Promise.resolve()),
+}));
+jest.mock('./brand-share-world', () => ({
+  loadShareWorld: jest.fn(),
+  loadLinkRecipes: jest.fn(() => Promise.resolve(new Map())),
+}));
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const lib = require('src/lib/franchise') as { hqScope: jest.Mock; recordFranchiseAudit: jest.Mock };
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const worldMod = require('./brand-share-world') as { loadShareWorld: jest.Mock };
+
+const NOW = '2026-11-15T10:00:00.000Z';
+const item = (id: string, over: Partial<MenuItem> = {}): MenuItem => ({
+  id,
+  name: 'Cotton kurta',
+  categoryId: 'c1',
+  price: 999,
+  isAvailable: true,
+  sortOrder: 1,
+  sku: 'MFFK01',
+  createdAt: NOW,
+  updatedAt: NOW,
+  ...over,
+});
+const menu = (items: MenuItem[]) => ({
+  categories: [{ id: 'c1', name: 'Kurtas', sortOrder: 1, isActive: true, createdAt: NOW, updatedAt: NOW }],
+  items,
+  modifierGroups: [],
+});
+
+function scopeOf(ids: string[]) {
+  const outlets = ids.map((id) => ({ businessId: id, name: id, currency: 'INR', status: 'active', relation: 'company', hqAccess: 'manager' }));
+  return { franchiseId: 'f1', userId: 'u1', role: 'franchise_owner', outlets, ids, byId: new Map(outlets.map((o) => [o.businessId, o])) };
+}
+
+function setup() {
+  const calls: string[] = [];
+  const tx = {
+    $executeRaw: jest.fn(() => Promise.resolve(0)),
+    auditLog: { create: jest.fn(() => { calls.push('audit'); return Promise.resolve({}); }) },
+  };
+  const prisma = {
+    $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+    business: { findMany: jest.fn(() => Promise.resolve([])) },
+  };
+  const franchises = {
+    validateFranchiseAccess: jest.fn(() => Promise.resolve('franchise_owner')),
+    assertHqWritable: jest.fn(() => Promise.resolve()),
+  };
+  const brand = {
+    findBrandCatalog: jest.fn(() => {
+      calls.push('lock-brand');
+      return Promise.resolve({ id: 'bc', franchiseId: 'f1', currency: 'INR', pricePolicy: 'free', priceBandPct: null, lockedFields: [] });
+    }),
+    createBrandCatalogInTx: jest.fn(),
+    writeBrandInExistingTx: jest.fn((_tx: unknown, _f: string, mutate: (d: unknown) => unknown) => {
+      calls.push('brand-write');
+      const draft = { categories: [], items: [], modifierGroups: [] };
+      mutate(draft);
+      return Promise.resolve({ members: [{ businessId: 'a', revision: 9 }, { businessId: 'b', revision: 9 }] });
+    }),
+  };
+  const catalog = {
+    lockHeadInTx: jest.fn((_t: unknown, b: string) => { calls.push(`head:${b}`); return Promise.resolve({ revision: 1 }); }),
+    writeInExistingTx: jest.fn((_t: unknown, b: string, mutate: (d: unknown) => unknown) => {
+      calls.push(`archive:${b}`);
+      mutate({ items: b === 'a' ? [{ id: 'x' }] : [{ id: 's' }], groups: [] });
+      return Promise.resolve({ revision: 5 });
+    }),
+    writeOverrideInTx: jest.fn((_t: unknown, b: string) => { calls.push(`override:${b}`); return Promise.resolve(10); }),
+  };
+  const adopter = { moveLinkInTx: jest.fn((_t: unknown, l: { businessId: string }) => { calls.push(`move:${l.businessId}`); return Promise.resolve(); }) };
+  const availability = { recompute: jest.fn(() => Promise.resolve([])) };
+  const events = { emit: jest.fn(() => { calls.push('event'); return true; }) };
+  const svc = new BrandShareService(
+    franchises as never,
+    prisma as never,
+    brand as never,
+    catalog as never,
+    adopter as never,
+    availability as never,
+    events as never,
+  );
+  return { svc, calls, prisma, franchises, catalog, brand, adopter, events };
+}
+
+function worldWith(outlets: ShareWorld['outlets']): ShareWorld {
+  return {
+    brandCatalogId: 'bc',
+    currency: 'INR',
+    policy: { pricePolicy: 'free', priceBandPct: null, lockedFields: [] },
+    brand: { categories: [], items: [], modifierGroups: [] },
+    outlets,
+  };
+}
+
+const outletOf = (id: string, items: MenuItem[], skip: ShareWorld['outlets'][number]['skip'] = null) => ({
+  businessId: id,
+  name: id,
+  skip,
+  menu: menu(items),
+  aliased: new Set<string>(),
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  lib.hqScope.mockResolvedValue(scopeOf(['a', 'b']));
+});
+
+describe('ML-5 BrandShareService isolation', () => {
+  it('refuses anyone but a franchise owner before reading any outlet', async () => {
+    const t = setup();
+    t.franchises.validateFranchiseAccess.mockRejectedValue(
+      new ForbiddenException({ code: 'ROLE_REQUIRED' }),
+    );
+    await expect(t.svc.share('f1', { businessId: 'a', itemIds: ['x'] }, 'area-mgr')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(t.svc.previewMatch('f1', {}, 'viewer')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(t.svc.importAccess('f1', 'staff', true)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(t.franchises.validateFranchiseAccess).toHaveBeenCalledWith('area-mgr', 'f1', ['franchise_owner']);
+    expect(lib.hqScope).not.toHaveBeenCalled();
+    expect(t.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('asks hqScope for owner roles only, and 404s a source outside the scope (another brand, another owner)', async () => {
+    const t = setup();
+    await expect(
+      t.svc.share('f1', { businessId: 'other-owners-outlet', itemIds: ['x'] }, 'u1'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      t.svc.previewShare('f1', { businessId: 'other-owners-outlet', itemIds: ['x'] }, 'u1'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(lib.hqScope).toHaveBeenCalledWith(expect.anything(), 'f1', 'u1', { roles: ['franchise_owner'] });
+    expect(t.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('plans only over the outlets of the caller’s scope', async () => {
+    const t = setup();
+    worldMod.loadShareWorld.mockResolvedValue(worldWith([outletOf('a', [item('x')]), outletOf('b', [])]));
+    await t.svc.previewShare('f1', { businessId: 'a', itemIds: ['x'] }, 'u1');
+    const scope = worldMod.loadShareWorld.mock.calls[0][1] as { ids: string[] };
+    expect(scope.ids).toEqual(['a', 'b']);
+  });
+
+  it('writes nothing when a blocker refuses the share (409 CATALOG_SHARE_REFUSED)', async () => {
+    const t = setup();
+    worldMod.loadShareWorld.mockResolvedValue(
+      worldWith([outletOf('a', [item('x')]), outletOf('f', [item('fx')], 'console_access')]),
+    );
+    const err = await t.svc.share('f1', { businessId: 'a', itemIds: ['x'] }, 'u1').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect((err as ConflictException).getResponse()).toMatchObject({
+      code: 'CATALOG_SHARE_REFUSED',
+      details: { blockers: [expect.objectContaining({ code: 'code_held_elsewhere', businessId: 'f' })] },
+    });
+    expect(t.catalog.writeInExistingTx).not.toHaveBeenCalled();
+    expect(t.brand.writeBrandInExistingTx).not.toHaveBeenCalled();
+    expect(t.events.emit).not.toHaveBeenCalled();
+  });
+
+  it('locks brand then heads in id order, archives before the brand write, then links; events after', async () => {
+    const t = setup();
+    worldMod.loadShareWorld.mockResolvedValue(
+      worldWith([outletOf('a', [item('x')]), outletOf('b', [item('s', { price: 949 })])]),
+    );
+    const out = await t.svc.share('f1', { businessId: 'a', itemIds: ['x'] }, 'u1');
+    expect(out.ok).toBe(true);
+    expect(out.links.map((l) => [l.businessId, l.matchedBy, l.priceKept])).toEqual([
+      ['a', 'source', false],
+      ['b', 'code', true],
+    ]);
+    expect(t.calls.slice(0, 4)).toEqual(['lock-brand', 'head:a', 'head:b', 'archive:a']);
+    const at = (c: string) => t.calls.indexOf(c);
+    expect(at('archive:b')).toBeLessThan(at('brand-write'));
+    expect(at('brand-write')).toBeLessThan(at('move:a'));
+    expect(at('move:b')).toBeLessThan(at('override:b'));
+    expect(t.calls.filter((c) => c.startsWith('override'))).toEqual(['override:b']);
+    expect(at('event')).toBeGreaterThan(at('audit'));
+    expect(t.franchises.assertHqWritable).toHaveBeenCalledWith('f1', 'u1');
+    expect(lib.recordFranchiseAudit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ franchiseId: 'f1', action: 'franchise.brand_items_shared' }),
+    );
+  });
+});
