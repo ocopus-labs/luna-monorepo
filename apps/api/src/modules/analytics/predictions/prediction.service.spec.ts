@@ -1,7 +1,8 @@
 // Reorder suggestions from recipe usage (BE-INV-30): the dishes come from
 // recipe_lines and are named from the menu blob (never "Unknown"), usage is
 // the ledger's sale + sale_reversal rows over 14 days, and every quantity is
-// in the item's display unit.
+// in the item's display unit. F-12: the rate is over the days actually
+// observed (the stock screens' rule), never a fixed 14.
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
@@ -10,6 +11,7 @@ jest.mock('src/lib/locks', () => ({
 }));
 
 import { Prisma } from '@prisma/client';
+import { daysOfCover } from '@ocopus/domain';
 import { isCatalogScoped } from 'src/modules/catalog';
 import { PredictionService } from './prediction.service';
 import {
@@ -32,6 +34,14 @@ const item = (
   displayUnit,
   stockBase: D(stockBase),
   parBase: D(parBase),
+});
+
+const DAY = 86_400_000;
+/** Net ledger usage, first sale `daysAgo` days before NOW (default: the whole window). */
+const usage = (inventoryItemId: string, qtyBase: string, daysAgo = 14) => ({
+  inventoryItemId,
+  _sum: { qtyBase: D(qtyBase) },
+  _min: { performedAt: new Date(NOW.getTime() - daysAgo * DAY) },
 });
 
 function setup() {
@@ -89,9 +99,9 @@ function setup() {
     stockTransaction: {
       groupBy: jest.fn().mockResolvedValue([
         // −15 kg sold, +1 kg returned → 14 kg used over 14 days.
-        { inventoryItemId: 'flour', _sum: { qtyBase: D('-14000') } },
-        { inventoryItemId: 'cans', _sum: { qtyBase: D('-28') } },
-        { inventoryItemId: 'milk', _sum: { qtyBase: D('-14000') } },
+        usage('flour', '-14000'),
+        usage('cans', '-28'),
+        usage('milk', '-14000'),
       ]),
     },
     catalogHead: {
@@ -146,6 +156,7 @@ describe('PredictionService.getReorderSuggestions (BE-INV-30)', () => {
           performedAt: { gte: new Date('2026-09-25T10:00:00Z') },
         },
         _sum: { qtyBase: true },
+        _min: { performedAt: true },
       }),
     );
     expect(prisma.inventoryItem.findMany).toHaveBeenCalledWith(
@@ -178,6 +189,7 @@ describe('PredictionService.getReorderSuggestions (BE-INV-30)', () => {
       unit: 'kg',
       currentStock: 5,
       minimumStock: 2,
+      basis: 'days',
       avgDailyConsumption: 1,
       estimatedDaysRemaining: 5,
       // 14 days above par: 2 + 14 − 5 = 11 kg.
@@ -214,8 +226,8 @@ describe('PredictionService.getReorderSuggestions (BE-INV-30)', () => {
   it('net returns ≥ sales (usage ≤ 0) is no usage', async () => {
     const { service, prisma } = setup();
     prisma.stockTransaction.groupBy.mockResolvedValue([
-      { inventoryItemId: 'flour', _sum: { qtyBase: D('500') } },
-      { inventoryItemId: 'cans', _sum: { qtyBase: D('0') } },
+      usage('flour', '500'),
+      usage('cans', '0'),
     ]);
     await expect(service.getReorderSuggestions('r-1')).resolves.toEqual([]);
   });
@@ -225,5 +237,84 @@ describe('PredictionService.getReorderSuggestions (BE-INV-30)', () => {
     prisma.recipeLine.findMany.mockResolvedValue([]);
     await expect(service.getReorderSuggestions('r-1')).resolves.toEqual([]);
     expect(prisma.stockTransaction.groupBy).not.toHaveBeenCalled();
+  });
+
+  describe('observed days, as the stock screens (F-12)', () => {
+    function withStock(
+      rows: ReturnType<typeof item>[],
+      used: ReturnType<typeof usage>[],
+    ) {
+      const ctx = setup();
+      ctx.prisma.inventoryItem.findMany.mockResolvedValue(rows);
+      ctx.prisma.stockTransaction.groupBy.mockResolvedValue(used);
+      return ctx;
+    }
+
+    it('a new item: 4 kg over its first 5 days is 0.8 kg/day (not 4 ÷ 14), so 3 kg on hand is 3.7 days and it is suggested', async () => {
+      const { service } = withStock(
+        [item('paneer', 'kg', '3000', '1000')],
+        [usage('paneer', '-4000', 5)],
+      );
+      const [paneer] = await service.getReorderSuggestions('r-1');
+      expect(paneer).toMatchObject({
+        inventoryItemId: 'paneer',
+        basis: 'days',
+        avgDailyConsumption: 0.8,
+        estimatedDaysRemaining: 3.7,
+        // 1 + 0.8 × 14 − 3 = 9.2 kg, rounded up.
+        suggestedOrderQuantity: 10,
+      });
+      // The same figure the stock screens show.
+      expect(paneer.estimatedDaysRemaining).toBe(
+        (
+          daysOfCover({ stock: 3000, used: 4000, observedDays: 5 }) as {
+            days: number;
+          }
+        ).days,
+      );
+    });
+
+    it('under 3 days of sales: no rate; a below-par item is topped up to par only', async () => {
+      const { service } = withStock(
+        [item('cream', 'L', '500', '1000')],
+        [usage('cream', '-2000', 1)],
+      );
+      expect(await service.getReorderSuggestions('r-1')).toEqual([
+        {
+          inventoryItemId: 'cream',
+          name: 'Cream',
+          sku: 'SKU-cream',
+          unit: 'L',
+          currentStock: 0.5,
+          minimumStock: 1,
+          basis: 'short_history',
+          avgDailyConsumption: null,
+          estimatedDaysRemaining: null,
+          // Par 1 L − 0.5 L, rounded up; no made-up 14 days of use on top.
+          suggestedOrderQuantity: 1,
+          linkedMenuItems: [],
+        },
+      ]);
+    });
+
+    it('under 3 days of sales and above par: nothing to suggest yet', async () => {
+      const { service } = withStock(
+        [item('ghee', 'kg', '1500', '1000')],
+        [usage('ghee', '-3000', 2)],
+      );
+      await expect(service.getReorderSuggestions('r-1')).resolves.toEqual([]);
+    });
+
+    it('a short-history top-up comes after every item with a days figure', async () => {
+      const { service } = withStock(
+        [item('cream', 'L', '0', '1000'), item('paneer', 'kg', '3000', '1000')],
+        [usage('cream', '-2000', 1), usage('paneer', '-4000', 5)],
+      );
+      const out = await service.getReorderSuggestions('r-1');
+      expect(out.map((s) => [s.inventoryItemId, s.basis])).toEqual([
+        ['paneer', 'days'],
+        ['cream', 'short_history'],
+      ]);
+    });
   });
 });
