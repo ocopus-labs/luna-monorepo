@@ -48,7 +48,7 @@
   import { page } from '$app/state';
   import { inventoryPage } from '$lib/inventory/access';
   import { categoryLabel, categoryOptions, kindLabel, stockStatus } from '$lib/inventory/format';
-  import { daysText } from '$lib/inventory/labels';
+  import { coverText } from '$lib/inventory/labels';
   import InventoryGate from '$lib/inventory/InventoryGate.svelte';
   import InventoryTabs from '$lib/inventory/InventoryTabs.svelte';
   import StockSheet from '$lib/inventory/StockSheet.svelte';
@@ -410,7 +410,7 @@
       showZero
       value={qty(row, row.stockBase)}
       tone={Number(row.stockBase) < 0 ? 'destructive' : 'default'}
-      sub={row.daysLeft ? daysText(row.daysLeft) : null}
+      sub={coverText(row)}
     />
   {:else}
     <Cell numeric quiet value={m.inv_status_not_tracked()} />

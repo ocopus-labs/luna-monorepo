@@ -207,6 +207,19 @@ export function daysLeftText(daysLeft: string | null | undefined): string {
   return m.inv_days_left_raw({ label: '—' });
 }
 
+/**
+ * The days-of-cover line under an item's on-hand (CE-8): "13 days", or "Not
+ * enough sales yet" while there are too few days of sales to say; null with
+ * no recent usage (nothing is shown).
+ */
+export function coverText(item: {
+  coverState?: string | null;
+  daysLeft: string | null;
+}): string | null {
+  if (item.coverState === 'short_history') return m.inv_cover_short_history();
+  return item.daysLeft ? daysText(item.daysLeft) : null;
+}
+
 /** "3 days", "Under a day", "—": client-core's days-of-cover figure, in words. */
 export function daysText(daysLeft: string | null | undefined): string {
   const p = daysLeftParts(daysLeft);

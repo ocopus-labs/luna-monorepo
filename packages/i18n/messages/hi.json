@@ -11427,6 +11427,7 @@
       }
     }
   ],
+  "inv_cover_short_history": "अभी पर्याप्त बिक्री नहीं",
   "inv_credit_days": "उधार के दिन",
   "inv_credit_days_desc": "बिल की तारीख से इतने दिन बाद बिल चुकाना होता है।",
   "inv_credit_days_n": [
@@ -13749,6 +13750,7 @@
   "kds_all_caught_up": "सब हो गया",
   "kds_all_day": "दिन भर",
   "kds_all_day_counts": "दिन भर की गिनती",
+  "kds_all_ready": "सब तैयार",
   "kds_all_stations": "सभी स्टेशन",
   "kds_already_served": "पहले ही सर्व हो चुका",
   "kds_back_needs_connection": "टिकट वापस करना कनेक्शन आने पर होगा",

@@ -9,6 +9,7 @@ import type {
   BaseUnit,
   InventoryKind,
   StockMovementKind,
+  StockCoverState,
   StockStatus,
 } from '@ocopus/domain';
 
@@ -47,9 +48,15 @@ export class InventoryItemDto {
   expiryDate: string | null;
   isActive: boolean;
   lastCountedAt: string | null;
-  /** Average daily recipe usage over 14 days (base units), null without sales. */
+  /**
+   * Days-of-cover state (CE-8): `none` without recipe usage in 14 days,
+   * `short_history` with under 3 days of it (too soon to say), `days` with
+   * a figure in `daysLeft`.
+   */
+  coverState: StockCoverState;
+  /** Average daily recipe usage over the days observed (base units); null unless `coverState` is `days`. */
   dailyUsageBase: string | null;
-  /** On hand ÷ daily usage, 1 dp; null without sales. */
+  /** On hand ÷ daily usage, rounded down (1 dp under 10 days, whole days above); null unless `coverState` is `days`. */
   daysLeft: string | null;
   /** Cost roles only: ₹ per base unit (weighted average). */
   avgCostBase?: string;
@@ -259,6 +266,11 @@ export class RecipeLineDto {
   yieldPct: string;
   yieldPctOverride: string | null;
   /** Cost roles only, per portion. */
+  /**
+   * Cost roles only: the ingredient's weighted average ₹ per base unit, so
+   * the editor can cost an unsaved line live (CE-11).
+   */
+  avgCostBase?: string;
   lineCost?: string;
 }
 
