@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { v4 as uuidv4 } from 'uuid';
 import {
@@ -250,28 +250,8 @@ export class BrandItemsImportService {
     const started = Date.now();
     const { table, records } = await this.records(file, mapping);
     const batch = records.slice(from, from + IMPORT_LIMITS.batchRows);
-    let outcomes: RowOutcome[] = [];
-    let created = 0;
-    const out = await TenantContext.runCrossTenant(() =>
-      this.prisma.$transaction(async (tx) => {
-        // L3 / L-b: the brand row first (as the write takes it), then the
-        // codes outlets hold. Outlet writes don't take the brand row, so a
-        // code an outlet adds after this read still refuses the brand write
-        // (409): the batch's rows come back as rows to fix and the run goes
-        // on (`writeBatch`); importing the file again picks them up.
-        await this.brand.findBrandCatalog(franchiseId, tx, { lock: 'update' });
-        const held = await this.heldCodes(tx, franchiseId);
-        return this.brand.writeBrandInExistingTx(tx, franchiseId, (draft) => {
-          const planned = this.plan(draft, batch, held);
-          outcomes = planned.outcomes;
-          created = planned.result.categoriesCreated;
-          return touched(planned.result) ? planned.result : NO_CATALOG_CHANGE;
-        });
-      }, BRAND_IMPORT_TX),
-    ).catch((e: unknown) => {
-      throw catalogWriteError(e);
-    });
-    if (out.written) {
+    const out = await this.writeBatch(franchiseId, batch);
+    if (out.members.length) {
       const scopes = catalogScopesForSections(['categories', 'items']);
       for (const m of out.members) {
         emitCatalogChanged(this.events, m.businessId, m.revision, scopes);
@@ -282,13 +262,70 @@ export class BrandItemsImportService {
       nextRow,
       totalRows: table.rows.length,
       done: nextRow >= records.length,
-      counts: countOutcomes(outcomes),
-      errors: errorRows(outcomes, table, IMPORT_LIMITS.batchRows),
-      categoriesCreated: created,
+      counts: countOutcomes(out.outcomes),
+      errors: errorRows(out.outcomes, table, IMPORT_LIMITS.batchRows),
+      categoriesCreated: out.categoriesCreated,
       outletsUpdated: out.members.length,
       tookMs: Date.now() - started,
     };
   }
+
+  /**
+   * One batch in one brand write. L3: the brand row first (as the write
+   * takes it), then the codes outlets hold. Outlet writes don't take the
+   * brand row, so a code an outlet adds after that read can still refuse
+   * the brand write (409). Review R2-5: such a refusal makes every row of
+   * the batch a row to fix (`code_conflict`), nothing written, and the run
+   * goes on; importing the file again picks them up.
+   */
+  private async writeBatch(
+    franchiseId: string,
+    batch: readonly ImportRecord[],
+  ): Promise<{
+    outcomes: RowOutcome[];
+    categoriesCreated: number;
+    members: Array<{ businessId: string; revision: number }>;
+  }> {
+    let outcomes: RowOutcome[] = [];
+    let categoriesCreated = 0;
+    try {
+      const out = await TenantContext.runCrossTenant(() =>
+        this.prisma.$transaction(async (tx) => {
+          await this.brand.findBrandCatalog(franchiseId, tx, {
+            lock: 'update',
+          });
+          const held = await this.heldCodes(tx, franchiseId);
+          return this.brand.writeBrandInExistingTx(tx, franchiseId, (draft) => {
+            const planned = this.plan(draft, batch, held);
+            outcomes = planned.outcomes;
+            categoriesCreated = planned.result.categoriesCreated;
+            return touched(planned.result) ? planned.result : NO_CATALOG_CHANGE;
+          });
+        }, BRAND_IMPORT_TX),
+      );
+      return {
+        outcomes,
+        categoriesCreated,
+        members: out.written ? out.members : [],
+      };
+    } catch (e) {
+      const mapped = catalogWriteError(e);
+      if (!(mapped instanceof ConflictException)) throw mapped;
+      return {
+        outcomes: batch.map((r) => conflictRow(r)),
+        categoriesCreated: 0,
+        members: [],
+      };
+    }
+  }
 }
+
+/** A row of a batch the brand write refused (a code taken meanwhile). */
+const conflictRow = (r: ImportRecord): RowOutcome => ({
+  line: r.line,
+  action: 'error',
+  label: text(r, 'name') ?? text(r, 'sku') ?? '',
+  issues: [{ code: 'code_conflict' }],
+});
 
 const touched = (r: ApplyItemsResult) => r.touchedItemIds.length > 0;

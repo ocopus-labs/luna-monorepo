@@ -1,4 +1,9 @@
-import { splitHeld, type HeldCode } from './brand-items.import';
+import { ConflictException } from '@nestjs/common';
+import {
+  BrandItemsImportService,
+  splitHeld,
+  type HeldCode,
+} from './brand-items.import';
 import type { ImportRecord } from './import-records';
 
 const row = (line: number, v: Record<string, string | null>): ImportRecord => ({
@@ -55,5 +60,49 @@ describe('ML-5 brand import: codes an outlet already sells', () => {
       rows: records,
       refused: [],
     });
+  });
+});
+
+describe('ML-5 brand import: a code taken by an outlet mid-batch (R2-5)', () => {
+  it('turns the refused brand write into rows to fix and moves on', async () => {
+    const prisma = {
+      $transaction: jest.fn(() =>
+        Promise.reject(
+          new ConflictException({
+            code: 'CATALOG_ID_COLLISION',
+            message: 'taken',
+          }),
+        ),
+      ),
+    };
+    const events = { emit: jest.fn() };
+    const svc = new BrandItemsImportService(
+      prisma as never,
+      {} as never,
+      events as never,
+    );
+    const file = {
+      buffer: Buffer.from(
+        'Name,Category,SKU,Price\r\nStole,Acc,ST-1,499\r\nShawl,Acc,SH-1,899\r\n',
+      ),
+      originalname: 'brand.csv',
+    };
+    const out = await svc.applyBatch(
+      'f1',
+      file,
+      JSON.stringify({ name: 0, category: 1, sku: 2, price: 3 }),
+      0,
+    );
+    expect(out).toMatchObject({
+      done: true,
+      nextRow: 2,
+      counts: { create: 0, error: 2 },
+      outletsUpdated: 0,
+    });
+    expect(out.errors.map((e) => e.issues[0].code)).toEqual([
+      'code_conflict',
+      'code_conflict',
+    ]);
+    expect(events.emit).not.toHaveBeenCalled();
   });
 });
