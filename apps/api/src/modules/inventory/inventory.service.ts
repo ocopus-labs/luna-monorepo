@@ -28,6 +28,8 @@ import { PrismaService } from 'src/modules/prisma';
 import { AuditLogService } from 'src/lib/common';
 import {
   dec,
+  EVER_STOCKED_SQL,
+  EVER_STOCKED_WHERE,
   roundCost,
   roundMoney,
   roundQty,
@@ -367,7 +369,9 @@ export class InventoryService {
    * QA-F3 DSH-2: the home's reorder line, on the Stock page's own buckets
    * (`getInventoryStats`): `low` = tracked, active, 0 < stock ≤ par (the
    * Low tab, `status=low_stock`), `out` = stock exactly 0 (the Out tab,
-   * `out_of_stock`). Negative stock is the separate "Count needed" bucket and
+   * `out_of_stock`) but only items that were ever stocked (CQ-21 V-35:
+   * a size never received isn't "out", `EVER_STOCKED_*`). Negative stock is
+   * the separate "Count needed" bucket and
    * isn't here. Counts are uncapped (one aggregate); `items` are the
    * `take` lowest of those, names and stock only (no cost for any role).
    */
@@ -388,7 +392,7 @@ export class InventoryService {
       this.prisma.$queryRaw<{ low: number; out: number }[]>`
         SELECT
           count(*) FILTER (WHERE "stock_base" > 0 AND "stock_base" <= "par_base")::int AS low,
-          count(*) FILTER (WHERE "stock_base" = 0)::int AS out
+          count(*) FILTER (WHERE "stock_base" = 0 AND ${EVER_STOCKED_SQL})::int AS out
         FROM "inventory_items"
         WHERE "business_id" = ${businessId} AND "is_active" AND "track_stock"`,
       this.prisma.inventoryItem.findMany({
@@ -397,6 +401,7 @@ export class InventoryService {
           isActive: true,
           trackStock: true,
           stockBase: { gte: 0, lte: this.prisma.inventoryItem.fields.parBase },
+          ...EVER_STOCKED_WHERE,
         },
         select: { id: true, name: true, stockBase: true, displayUnit: true },
         orderBy: [{ stockBase: 'asc' }, { name: 'asc' }],

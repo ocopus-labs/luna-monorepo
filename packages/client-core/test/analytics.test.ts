@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   ANALYTICS_PRESETS,
+  REPORTS_DEFAULT_PRESET,
   analyticsPeriodFromParams,
+  dateKey,
   analyticsPresetPeriod,
   bucketLabel,
   bucketLongLabel,
@@ -140,11 +142,11 @@ describe('analytics page range and compare (an09, an19)', () => {
   const today = '2026-10-10';
   const params = (q: string) => new URLSearchParams(q);
 
-  it('opens on the last 30 days; rolling presets are listed and labelled as such', () => {
+  it('opens on the last 7 days (CQ-21); rolling presets are listed and labelled as such', () => {
     expect(analyticsPeriodFromParams(params(''), today)).toEqual({
-      from: '2026-09-11',
+      from: '2026-10-04',
       to: '2026-10-10',
-      preset: 'last_30_days',
+      preset: 'last_7_days',
     });
     expect(ANALYTICS_PRESETS.map((p) => p.label)).toEqual([
       'Today',
@@ -159,16 +161,41 @@ describe('analytics page range and compare (an09, an19)', () => {
   });
 
   it('a URL range reads back as its preset; an invalid one falls back', () => {
-    expect(
-      analyticsPeriodFromParams(params('from=2026-10-04&to=2026-10-10'), today).preset,
-    ).toBe('last_7_days');
+    expect(analyticsPeriodFromParams(params('from=2026-10-04&to=2026-10-10'), today).preset).toBe(
+      'last_7_days',
+    );
     expect(analyticsPeriodFromParams(params('from=2026-10-10&to=2026-10-01'), today).preset).toBe(
-      'last_30_days',
+      'last_7_days',
     );
     // More than 366 days is not a range the API accepts.
     expect(analyticsPeriodFromParams(params('from=2025-01-01&to=2026-10-10'), today).preset).toBe(
-      'last_30_days',
+      'last_7_days',
     );
+  });
+
+  it('CQ-21: Reports open on today, the business day on the business clock', () => {
+    // 01:30 on 15 Nov in India is still 14 Nov in UTC and 14 Nov in New York.
+    const now = Date.parse('2026-11-14T20:00:00Z');
+    const kolkata = dateKey(now, { timeZone: 'Asia/Kolkata' });
+    expect(kolkata).toBe('2026-11-15');
+    expect(analyticsPeriodFromParams(params(''), kolkata, REPORTS_DEFAULT_PRESET)).toEqual({
+      from: '2026-11-15',
+      to: '2026-11-15',
+      preset: 'today',
+    });
+    const ny = dateKey(now, { timeZone: 'America/New_York' });
+    expect(analyticsPeriodFromParams(params(''), ny, REPORTS_DEFAULT_PRESET)).toMatchObject({
+      from: '2026-11-14',
+      to: '2026-11-14',
+    });
+    // A range in the URL still wins over the page default.
+    expect(
+      analyticsPeriodFromParams(
+        params('from=2026-11-03&to=2026-11-09'),
+        kolkata,
+        REPORTS_DEFAULT_PRESET,
+      ),
+    ).toMatchObject({ from: '2026-11-03', to: '2026-11-09' });
   });
 
   it('rolling ranges step by their length and never past today', () => {
@@ -194,13 +221,28 @@ describe('analytics page range and compare (an09, an19)', () => {
 
   it('comparison words for week and open ranges', () => {
     expect(
-      comparisonLabel({ mode: 'previous_week', from: '2026-09-27', to: '2026-10-03', cutoff: '14:05' }),
+      comparisonLabel({
+        mode: 'previous_week',
+        from: '2026-09-27',
+        to: '2026-10-03',
+        cutoff: '14:05',
+      }),
     ).toBe('vs the same days last week, up to 14:05');
     expect(
-      comparisonLabel({ mode: 'previous_period', from: '2026-10-09', to: '2026-10-09', cutoff: '14:05' }),
+      comparisonLabel({
+        mode: 'previous_period',
+        from: '2026-10-09',
+        to: '2026-10-09',
+        cutoff: '14:05',
+      }),
     ).toBe('vs Fri, 9 Oct by 14:05');
     expect(
-      comparisonLabel({ mode: 'previous_period', from: '2026-08-12', to: '2026-09-10', cutoff: null }),
+      comparisonLabel({
+        mode: 'previous_period',
+        from: '2026-08-12',
+        to: '2026-09-10',
+        cutoff: null,
+      }),
     ).toBe('vs previous 30 days');
   });
 

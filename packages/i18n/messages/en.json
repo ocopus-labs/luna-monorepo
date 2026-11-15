@@ -2575,6 +2575,7 @@
   "catalog_grp_summary_up_to": "Guests may pick up to {max}.",
   "catalog_gst_rate": "GST rate (%)",
   "catalog_gst_rate_hint": "Leave empty to use the business rate.",
+  "catalog_gst_rate_retired": "{rate}% is no longer a GST rate (removed 22 Sep 2025). Sales still use {rate}% until you change it. Review and save a current rate.",
   "catalog_has_recipe": "Has recipe",
   "catalog_head": [
     {
@@ -4420,7 +4421,7 @@
   "dash_an_no_customer": "{bills}: no customer was added to a bill in this period",
   "dash_an_no_payments": "No payments in this period.",
   "dash_an_nothing_sold": "Nothing sold in this period.",
-  "dash_an_of_net_sales": "of net sales before tax",
+  "dash_an_of_net_sales": "of sales before tax",
   "dash_an_of_total": "{value} of {total}",
   "dash_an_payments": "Payments",
   "dash_an_percent": "{value}%",
@@ -4428,7 +4429,7 @@
   "dash_an_preset_range": "{preset}, {range}",
   "dash_an_profit": "Profit",
   "dash_an_profit_before_stock": "Profit before stock cost",
-  "dash_an_profit_on": "on {amount} net sales before tax",
+  "dash_an_profit_on": "on {amount} sales before tax",
   "dash_an_quantity": "Quantity",
   "dash_an_range_cmp": "{range} · {comparison}",
   "dash_an_rank_by": "Rank by",
@@ -4813,6 +4814,81 @@
   ],
   "dash_day_empty_body": "The store was closed or nothing was billed in this period.",
   "dash_day_empty_title": "No {noun} on {day}",
+  "dash_dc_balanced": "Balanced",
+  "dash_dc_drawer_closed": "Closed {time}",
+  "dash_dc_drawer_closed_by": "Closed {time} by {name}",
+  "dash_dc_drawer_sub": "Expected {expected} · counted {counted}",
+  "dash_dc_drawer_total": "Difference, all drawers",
+  "dash_dc_drawers": "Cash drawers",
+  "dash_dc_drawers_none": "No drawer was closed this day.",
+  "dash_dc_drawers_open": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} drawer is still open. Close it to count its cash into the day.",
+        "countPlural=other": "{count} drawers are still open. Close them to count their cash into the day."
+      }
+    }
+  ],
+  "dash_dc_drawers_sub": "Drawers closed this day: counted cash against expected",
+  "dash_dc_footer": "Read at {time} · times in {zone}",
+  "dash_dc_forbidden_body": "Ask a manager or the owner to print it.",
+  "dash_dc_forbidden_title": "The day close is for managers and owners",
+  "dash_dc_lead": "{business}, {day}: sales, money taken, drawers and tax on one page, ready to print.",
+  "dash_dc_money_taken": "Money taken",
+  "dash_dc_noun": "the day close",
+  "dash_dc_open": "Day close",
+  "dash_dc_other_currency": "{count} bills or credit notes in another currency ({currencies}) are not in these figures.",
+  "dash_dc_print": "Print",
+  "dash_dc_sales": "Sales",
+  "dash_dc_tax": "Tax by rate",
+  "dash_dc_tax_head": "GST on this day's bills, before credit notes",
+  "dash_dc_tax_none": "No taxed bills this day.",
+  "dash_dc_tax_rate": "{rate}% GST",
+  "dash_dc_tax_sub": "On {taxable} · CGST {cgst} · SGST {sgst}",
+  "dash_dc_tax_sub_igst": "On {taxable} · IGST {igst}",
+  "dash_dc_tender_sub": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{shown} payment",
+        "countPlural=other": "{shown} payments"
+      }
+    }
+  ],
+  "dash_dc_tender_sub_refunds": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "input refunds",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{shown} payment · {refunds} refunded",
+        "countPlural=other": "{shown} payments · {refunds} refunded"
+      }
+    }
+  ],
+  "dash_dc_tenders": "Money taken by tender",
+  "dash_dc_tenders_sub": "Payments taken this day, less refunds paid out this day",
+  "dash_dc_title": "Day close",
   "dash_excluded_sales": [
     {
       "declarations": [
@@ -4870,7 +4946,7 @@
   "dash_need_open": "Open",
   "dash_need_review": "Review",
   "dash_need_some_failed": "Some of these didn’t load.",
-  "dash_net_sales": "Net sales",
+  "dash_net_sales": "Net sales (incl. tax)",
   "dash_new_noun": "New {noun}",
   "dash_no_noun_period": "No {noun} in this period.",
   "dash_nothing_sold": "Nothing sold in this period yet.",
@@ -5111,7 +5187,9 @@
   "dash_rep_ask_about": "Reports, {range}",
   "dash_rep_ask_label": "Ask about this",
   "dash_rep_ask_placeholder": "Ask about these reports",
+  "dash_rep_avg_before_refunds": "Average bill (before refunds)",
   "dash_rep_avg_hint": "Gross sales ÷ bills",
+  "dash_rep_billed_by": "Billed by",
   "dash_rep_bridge_delivery": "Delivery fees",
   "dash_rep_bridge_discounts": "Bill discounts",
   "dash_rep_bridge_items": "Item sales, before discounts",
@@ -5139,7 +5217,6 @@
   "dash_rep_discounts": "Discounts",
   "dash_rep_download": "Download",
   "dash_rep_download_csv": "Download CSV",
-  "dash_rep_equals_gst": "Equals the GST return",
   "dash_rep_every_bill": "Every bill and credit note, {range}.",
   "dash_rep_excluded": [
     {
@@ -5182,7 +5259,8 @@
   "dash_rep_methods": "Payment methods",
   "dash_rep_methods_sub": "Money taken: payments in this period minus refunds made in it",
   "dash_rep_net": "Net",
-  "dash_rep_net_before_tax": "Net sales before tax",
+  "dash_rep_net_before_tax": "Sales before tax, after refunds",
+  "dash_rep_net_lead_sub": "{amount} before tax · equals the GST return",
   "dash_rep_new_report": "New report",
   "dash_rep_no_accounting": "No accounting files yet",
   "dash_rep_no_accounting_body": "Generate a Tally file on the Exports page and it appears here.",
@@ -5220,7 +5298,7 @@
   "dash_rep_sources": "Sources",
   "dash_rep_sources_caption": "Net sales by source, {range}",
   "dash_rep_sources_sub": "Net sales by where the order came from; adds up to net sales",
-  "dash_rep_staff_sub": "Bills by the staff member who took them; refunds follow the bill",
+  "dash_rep_staff_sub": "Bills by the person who rang them up, not the salesperson (see Salespeople); refunds follow the bill",
   "dash_rep_summary": "Sales summary",
   "dash_rep_summary_sub": "Bills settled in this period, minus refunds made in it. Net sales matches the GST page for the same dates.",
   "dash_rep_taken": "Taken",
@@ -11938,6 +12016,25 @@
   "inv_po_status_received": "Received",
   "inv_po_status_sent": "Sent",
   "inv_po_stock_item": "Stock item: {name}",
+  "inv_po_style_count": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{shown} size or colour",
+        "countPlural=other": "{shown} sizes and colours"
+      }
+    }
+  ],
+  "inv_po_style_hide": "Hide sizes",
+  "inv_po_style_show": "Show sizes ({count})",
+  "inv_po_style_tax_hint": "For every size and colour of this style.",
   "inv_po_supplier_help": "Needed to send. A draft can wait for one.",
   "inv_po_tab_drafts": "Drafts",
   "inv_po_tab_open": "Open",
@@ -20434,6 +20531,8 @@
   "settings_tax_rate_in_effect": "Rate in effect:",
   "settings_tax_rate_none": "No tax charged",
   "settings_tax_rate_regime": "{name}: default {rate} (items with their own rate keep it)",
+  "settings_tax_rate_retired": "Your default rate, {rate}%, is no longer a GST rate (removed 22 Sep 2025). Bills still use it until you pick a current rate.",
+  "settings_tax_rate_retired_option": "{rate}% (no longer a GST rate)",
   "settings_tax_regime_gst_india": "GST India",
   "settings_tax_regime_sales_tax_us": "US sales tax",
   "settings_tax_regime_vat_eu": "EU VAT",
@@ -24581,8 +24680,5 @@
   "ui_ticket_priority_urgent": "urgent",
   "ui_ticket_round": "Round {round}",
   "ui_toast_dismiss": "Dismiss",
-  "ui_toaster_label": "Notifications",
-  "catalog_gst_rate_retired": "{rate}% is no longer a GST rate (removed 22 Sep 2025). Sales still use {rate}% until you change it. Review and save a current rate.",
-  "settings_tax_rate_retired_option": "{rate}% (no longer a GST rate)",
-  "settings_tax_rate_retired": "Your default rate, {rate}%, is no longer a GST rate (removed 22 Sep 2025). Bills still use it until you pick a current rate."
+  "ui_toaster_label": "Notifications"
 }

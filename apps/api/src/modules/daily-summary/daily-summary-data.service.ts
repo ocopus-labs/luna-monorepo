@@ -21,6 +21,7 @@ import {
   rolledSalesFigures,
 } from 'src/lib/reporting';
 import { resolveEntitlement } from 'src/lib/billing';
+import { EVER_STOCKED_WHERE } from 'src/lib/inventory';
 import type { DailySummaryFigures } from './daily-summary.builder';
 
 /** `2026-10-11` shifted by whole days (calendar arithmetic, no zone). */
@@ -111,11 +112,7 @@ export class DailySummaryDataService {
       },
     });
     if (!row) return null;
-    const entitlement = await resolveEntitlement(
-      this.prisma,
-      businessId,
-      now,
-    );
+    const entitlement = await resolveEntitlement(this.prisma, businessId, now);
     return {
       id: row.id,
       name: row.name,
@@ -289,6 +286,8 @@ export class DailySummaryDataService {
       isActive: true,
       trackStock: true,
       stockBase: { lte: this.prisma.inventoryItem.fields.parBase },
+      // CQ-21 V-35: a size never received isn't running low.
+      ...EVER_STOCKED_WHERE,
     };
     const [rows, total] = await Promise.all([
       this.prisma.inventoryItem.findMany({

@@ -1273,6 +1273,7 @@
       "owner": false,
       "full": true,
       "exportCsv": true,
+      "dayClose": true,
       "builder": true,
       "saved": true,
       "deleteSaved": true,

@@ -66,7 +66,7 @@
 
   const params = $derived(page.url.searchParams);
   const today = $derived(business ? dateKey(Date.now(), { timeZone: tz }) : '');
-  const period = $derived(analyticsPeriodFromParams(params, today));
+  const period = $derived(analyticsPeriodFromParams(params, today, 'last_30_days'));
   const rangeLabel = $derived(today ? periodLabel(period, today) : '');
   /** `''` = everyone, `none` = lines with no salesperson, else a user id. */
   const person = $derived(params.get('person') ?? '');

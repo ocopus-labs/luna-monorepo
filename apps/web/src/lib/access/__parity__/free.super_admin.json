@@ -1017,6 +1017,7 @@
       "owner": true,
       "full": true,
       "exportCsv": false,
+      "dayClose": true,
       "builder": false,
       "saved": false,
       "deleteSaved": false,

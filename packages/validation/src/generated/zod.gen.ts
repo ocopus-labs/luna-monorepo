@@ -3952,6 +3952,34 @@ export const zDataExportStatusResponseDto = z.object({
     job: zDataExportJobDto.nullable()
 });
 
+export const zDayCloseDrawerDto = z.object({
+    closedAt: z.string(),
+    closedBy: z.string().nullable(),
+    countedAmount: z.number().nullable(),
+    difference: z.number().nullable(),
+    expectedAmount: z.number().nullable(),
+    id: z.string(),
+    openedAt: z.string(),
+    openingAmount: z.number()
+});
+
+export const zDayCloseDrawersDto = z.object({
+    difference: z.number(),
+    sessions: z.array(zDayCloseDrawerDto),
+    stillOpen: z.number()
+});
+
+export const zDayCloseTaxRateDto = z.object({
+    cgst: z.number(),
+    igst: z.number(),
+    invoiceCount: z.number(),
+    otherTax: z.number(),
+    rate: z.number(),
+    sgst: z.number(),
+    taxableValue: z.number(),
+    totalTax: z.number()
+});
+
 export const zDeleteSavedReportResponseDto = z.object({
     message: z.string()
 });
@@ -14022,6 +14050,18 @@ export const zReportSummaryDto = z.object({
     taxableValue: z.number()
 });
 
+export const zDayCloseResponseDto = z.object({
+    asOf: z.string(),
+    businessName: z.string(),
+    currency: z.string(),
+    drawers: zDayCloseDrawersDto.nullable(),
+    excluded: zAnalyticsExcludedDto,
+    payments: zReportPaymentsDto,
+    range: zAnalyticsRangeDto,
+    summary: zReportSummaryDto,
+    taxByRate: z.array(zDayCloseTaxRateDto).nullable()
+});
+
 export const zReportTotalsDto = z.object({
     count: z.number(),
     quantity: z.number(),
@@ -21069,6 +21109,16 @@ export const zAnalyticsControllerGetChannelsQuery = z.object({
 });
 
 export const zAnalyticsControllerGetChannelsResponse = zAnalyticsChannelsResponseDto;
+
+export const zAnalyticsControllerGetDayClosePath = z.object({
+    businessId: z.string()
+});
+
+export const zAnalyticsControllerGetDayCloseQuery = z.object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+});
+
+export const zAnalyticsControllerGetDayCloseResponse = zDayCloseResponseDto;
 
 export const zAnalyticsControllerGetHeatmapPath = z.object({
     businessId: z.string()

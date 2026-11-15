@@ -2575,6 +2575,7 @@
   "catalog_grp_summary_up_to": "ग्राहक जास्तीत जास्त {max} निवडू शकतात.",
   "catalog_gst_rate": "GST दर (%)",
   "catalog_gst_rate_hint": "बिझनेसचा दर वापरण्यासाठी रिकामे ठेवा.",
+  "catalog_gst_rate_retired": "{rate}% हा आता GST दर नाही (22 सप्टें. 2025 पासून काढला). तुम्ही बदलेपर्यंत विक्री {rate}% वरच होईल. तपासा आणि सध्याचा दर सेव्ह करा.",
   "catalog_has_recipe": "रेसिपी आहे",
   "catalog_head": [
     {
@@ -4420,7 +4421,7 @@
   "dash_an_no_customer": "{bills}: या कालावधीत कोणत्याही बिलाला ग्राहक जोडला नाही",
   "dash_an_no_payments": "या कालावधीत पेमेंट नाहीत.",
   "dash_an_nothing_sold": "या कालावधीत काही विकले नाही.",
-  "dash_an_of_net_sales": "करापूर्वीच्या निव्वळ विक्रीचा",
+  "dash_an_of_net_sales": "करापूर्वीच्या विक्रीचा",
   "dash_an_of_total": "{total} पैकी {value}",
   "dash_an_payments": "पेमेंट",
   "dash_an_percent": "{value}%",
@@ -4428,7 +4429,7 @@
   "dash_an_preset_range": "{preset}, {range}",
   "dash_an_profit": "नफा",
   "dash_an_profit_before_stock": "स्टॉक खर्चापूर्वीचा नफा",
-  "dash_an_profit_on": "करापूर्वीच्या {amount} निव्वळ विक्रीवर",
+  "dash_an_profit_on": "करापूर्वीच्या {amount} विक्रीवर",
   "dash_an_quantity": "प्रमाण",
   "dash_an_range_cmp": "{range} · {comparison}",
   "dash_an_rank_by": "कशानुसार क्रम",
@@ -4813,6 +4814,81 @@
   ],
   "dash_day_empty_body": "दुकान बंद होते किंवा या कालावधीत एकही बिल झाले नाही.",
   "dash_day_empty_title": "{day} ला कोणतेही {noun} नाही",
+  "dash_dc_balanced": "जुळले",
+  "dash_dc_drawer_closed": "{time} वाजता बंद",
+  "dash_dc_drawer_closed_by": "{time} वाजता {name} यांनी बंद केला",
+  "dash_dc_drawer_sub": "अपेक्षित {expected} · मोजले {counted}",
+  "dash_dc_drawer_total": "फरक, सर्व ड्रॉवर",
+  "dash_dc_drawers": "कॅश ड्रॉवर",
+  "dash_dc_drawers_none": "या दिवशी एकही ड्रॉवर बंद झाला नाही.",
+  "dash_dc_drawers_open": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} ड्रॉवर अजून उघडा आहे. त्याची रोकड दिवसात मोजण्यासाठी तो बंद करा.",
+        "countPlural=other": "{count} ड्रॉवर अजून उघडे आहेत. त्यांची रोकड दिवसात मोजण्यासाठी ते बंद करा."
+      }
+    }
+  ],
+  "dash_dc_drawers_sub": "या दिवशी बंद झालेले ड्रॉवर: मोजलेली रोकड विरुद्ध अपेक्षित",
+  "dash_dc_footer": "{time} वाजता वाचले · वेळ {zone} मध्ये",
+  "dash_dc_forbidden_body": "ते प्रिंट करण्यासाठी मॅनेजर किंवा मालकांना सांगा.",
+  "dash_dc_forbidden_title": "दिवस बंद मॅनेजर आणि मालकांसाठी आहे",
+  "dash_dc_lead": "{business}, {day}: विक्री, घेतलेली रक्कम, ड्रॉवर आणि कर एका पानावर, प्रिंटसाठी तयार.",
+  "dash_dc_money_taken": "घेतलेली रक्कम",
+  "dash_dc_noun": "दिवस बंद",
+  "dash_dc_open": "दिवस बंद",
+  "dash_dc_other_currency": "दुसऱ्या चलनातील ({currencies}) {count} बिले किंवा क्रेडिट नोट या आकड्यांत नाहीत.",
+  "dash_dc_print": "प्रिंट करा",
+  "dash_dc_sales": "विक्री",
+  "dash_dc_tax": "दरानुसार कर",
+  "dash_dc_tax_head": "या दिवसाच्या बिलांवरील GST, क्रेडिट नोटपूर्वी",
+  "dash_dc_tax_none": "या दिवशी करपात्र बिले नाहीत.",
+  "dash_dc_tax_rate": "{rate}% GST",
+  "dash_dc_tax_sub": "{taxable} वर · CGST {cgst} · SGST {sgst}",
+  "dash_dc_tax_sub_igst": "{taxable} वर · IGST {igst}",
+  "dash_dc_tender_sub": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{shown} पेमेंट",
+        "countPlural=other": "{shown} पेमेंट"
+      }
+    }
+  ],
+  "dash_dc_tender_sub_refunds": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "input refunds",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{shown} पेमेंट · {refunds} रिफंड",
+        "countPlural=other": "{shown} पेमेंट · {refunds} रिफंड"
+      }
+    }
+  ],
+  "dash_dc_tenders": "पेमेंट पद्धतीनुसार घेतलेली रक्कम",
+  "dash_dc_tenders_sub": "या दिवशी घेतलेली पेमेंट, या दिवशी परत केलेले रिफंड वजा करून",
+  "dash_dc_title": "दिवस बंद",
   "dash_excluded_sales": [
     {
       "declarations": [
@@ -4870,7 +4946,7 @@
   "dash_need_open": "उघडा",
   "dash_need_review": "पाहा",
   "dash_need_some_failed": "यापैकी काही लोड झाले नाहीत.",
-  "dash_net_sales": "निव्वळ विक्री",
+  "dash_net_sales": "निव्वळ विक्री (करासह)",
   "dash_new_noun": "नवीन {noun}",
   "dash_no_noun_period": "या कालावधीत {noun} नाहीत.",
   "dash_nothing_sold": "या कालावधीत अजून काही विकले नाही.",
@@ -5111,7 +5187,9 @@
   "dash_rep_ask_about": "रिपोर्ट, {range}",
   "dash_rep_ask_label": "याबद्दल विचारा",
   "dash_rep_ask_placeholder": "या रिपोर्टबद्दल विचारा",
+  "dash_rep_avg_before_refunds": "सरासरी बिल (रिफंडपूर्वी)",
   "dash_rep_avg_hint": "एकूण विक्री ÷ बिले",
+  "dash_rep_billed_by": "बिल करणारे",
   "dash_rep_bridge_delivery": "डिलिव्हरी शुल्क",
   "dash_rep_bridge_discounts": "बिल सूट",
   "dash_rep_bridge_items": "आयटम विक्री, सूटपूर्वी",
@@ -5139,7 +5217,6 @@
   "dash_rep_discounts": "सूट",
   "dash_rep_download": "डाउनलोड",
   "dash_rep_download_csv": "CSV डाउनलोड करा",
-  "dash_rep_equals_gst": "GST रिटर्नइतके",
   "dash_rep_every_bill": "प्रत्येक बिल आणि क्रेडिट नोट, {range}.",
   "dash_rep_excluded": [
     {
@@ -5182,7 +5259,8 @@
   "dash_rep_methods": "पेमेंट पद्धती",
   "dash_rep_methods_sub": "मिळालेली रक्कम: या कालावधीतील पेमेंट वजा याच कालावधीतील रिफंड",
   "dash_rep_net": "निव्वळ",
-  "dash_rep_net_before_tax": "करापूर्वीची निव्वळ विक्री",
+  "dash_rep_net_before_tax": "करापूर्वीची विक्री, रिफंडनंतर",
+  "dash_rep_net_lead_sub": "करापूर्वी {amount} · GST रिटर्नइतके",
   "dash_rep_new_report": "नवीन रिपोर्ट",
   "dash_rep_no_accounting": "अजून अकाउंटिंग फाइल्स नाहीत",
   "dash_rep_no_accounting_body": "एक्सपोर्ट पानावर Tally फाइल बनवा, ती इथे दिसेल.",
@@ -5220,7 +5298,7 @@
   "dash_rep_sources": "स्रोत",
   "dash_rep_sources_caption": "स्रोतानुसार निव्वळ विक्री, {range}",
   "dash_rep_sources_sub": "ऑर्डर कुठून आली त्यानुसार निव्वळ विक्री; एकूण निव्वळ विक्रीइतकी",
-  "dash_rep_staff_sub": "बिले ती घेणाऱ्या स्टाफच्या नावे; रिफंड बिलासोबत जातात",
+  "dash_rep_staff_sub": "बिले ती करणाऱ्याच्या नावे, सेल्सपर्सनच्या नाही (सेल्सपर्सन पाहा); रिफंड बिलासोबत जातात",
   "dash_rep_summary": "विक्री सारांश",
   "dash_rep_summary_sub": "या कालावधीत सेटल झालेली बिले, वजा याच कालावधीतील रिफंड. निव्वळ विक्री त्याच तारखांच्या GST पानाशी जुळते.",
   "dash_rep_taken": "मिळाले",
@@ -11938,6 +12016,25 @@
   "inv_po_status_received": "मिळाले",
   "inv_po_status_sent": "पाठवले",
   "inv_po_stock_item": "स्टॉक आयटम: {name}",
+  "inv_po_style_count": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{shown} साइज किंवा रंग",
+        "countPlural=other": "{shown} साइज आणि रंग"
+      }
+    }
+  ],
+  "inv_po_style_hide": "साइज लपवा",
+  "inv_po_style_show": "साइज दाखवा ({count})",
+  "inv_po_style_tax_hint": "या स्टाइलच्या प्रत्येक साइज आणि रंगासाठी.",
   "inv_po_supplier_help": "पाठवण्यासाठी आवश्यक. ड्राफ्टमध्ये नंतरही निवडता येईल.",
   "inv_po_tab_drafts": "ड्राफ्ट",
   "inv_po_tab_open": "उघडे",
@@ -20392,6 +20489,8 @@
   "settings_tax_rate_in_effect": "लागू दर:",
   "settings_tax_rate_none": "कर लागत नाही",
   "settings_tax_rate_regime": "{name}: डिफॉल्ट {rate} (ज्या आयटमचा स्वतःचा दर आहे, तो तसाच राहतो)",
+  "settings_tax_rate_retired": "तुमचा डिफॉल्ट दर {rate}% आता GST दर नाही (22 सप्टें. 2025 पासून काढला). सध्याचा दर निवडेपर्यंत बिले याच दराने होतील.",
+  "settings_tax_rate_retired_option": "{rate}% (आता GST दर नाही)",
   "settings_tax_regime_gst_india": "GST इंडिया",
   "settings_tax_regime_sales_tax_us": "US विक्री कर",
   "settings_tax_regime_vat_eu": "EU VAT",
@@ -24483,8 +24582,5 @@
   "ui_ticket_priority_urgent": "तातडीचे",
   "ui_ticket_round": "फेरी {round}",
   "ui_toast_dismiss": "बंद करा",
-  "ui_toaster_label": "सूचना",
-  "catalog_gst_rate_retired": "{rate}% हा आता GST दर नाही (22 सप्टें. 2025 पासून काढला). तुम्ही बदलेपर्यंत विक्री {rate}% वरच होईल. तपासा आणि सध्याचा दर सेव्ह करा.",
-  "settings_tax_rate_retired_option": "{rate}% (आता GST दर नाही)",
-  "settings_tax_rate_retired": "तुमचा डिफॉल्ट दर {rate}% आता GST दर नाही (22 सप्टें. 2025 पासून काढला). सध्याचा दर निवडेपर्यंत बिले याच दराने होतील."
+  "ui_toaster_label": "सूचना"
 }

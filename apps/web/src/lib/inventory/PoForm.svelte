@@ -1,5 +1,6 @@
 <script lang="ts">
   import { businessVertical } from '$lib/i18n/vertical';
+  import { groupPoLines, taxShared, type PoStyleEntry } from './po-groups';
   import {
     ApiError,
     createPurchaseOrder,
@@ -404,6 +405,22 @@
     dirty = true;
     gridOpen = false;
   }
+  // CQ-21 (V-33): sizes and colours of one style fold into one block,
+  // closed by default; a block with a problem opens so it can be fixed.
+  let openStyles = $state<Record<string, boolean>>({});
+  function styleOpen(style: PoStyleEntry<Line>): boolean {
+    const asked = openStyles[style.key];
+    if (asked !== undefined) return asked;
+    return style.items.some(
+      (x) =>
+        !!lineErrors[x.index] ||
+        (touched && (!!qtyProblem(x.line) || !!priceProblem(x.line) || !!hsnProblem(x.line))),
+    );
+  }
+  function setStyleTax(style: PoStyleEntry<Line>, field: 'hsn' | 'gst', value: string) {
+    for (const x of style.items) x.line[field] = value;
+    touch();
+  }
   function remove(key: string) {
     lines = lines.filter((l) => l.key !== key);
     lineErrors = {};
@@ -585,6 +602,104 @@
   const touch = () => (dirty = true);
 </script>
 
+{#snippet lineRow(line: Line, i: number, inGroup: string | null, groupTax: boolean)}
+  {@const qErr = touched ? qtyProblem(line) : null}
+  {@const errs = lineErrors[i]}
+  <li
+    class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 py-4 @md:grid-cols-[minmax(0,1fr)_7rem_7.5rem_auto] @xl:grid-cols-[minmax(0,1fr)_7rem_7.5rem_9rem_auto]"
+  >
+    <div class="flex min-w-0 flex-col gap-0.5 pt-2.5 @max-md:col-start-1">
+      <span class="truncate text-[0.9375rem] font-medium text-foreground"
+        >{inGroup ?? line.variant?.label ?? line.item.name}</span
+      >
+      <span class="text-xs text-muted-foreground tabular-nums"
+        >{line.variant
+          ? m.inv_po_stock_item({ name: line.item.name })
+          : m.inv_on_hand_qty({
+              qty: formatQuantity(line.item.stockBase, line.item.baseUnit, line.item.displayUnit),
+            })}</span
+      >
+      {#if errs?.item}<span class="text-xs text-destructive">{errs.item}</span>{/if}
+      {#if !line.showTax && !groupTax}
+        <Button
+          variant="link"
+          class="h-auto min-h-11 self-start px-0 text-xs"
+          onclick={() => (line.showTax = true)}>{m.inv_po_add_tax()}</Button
+        >
+      {/if}
+    </div>
+    <Field.Root invalid={!!qErr} class="@max-md:col-span-2 @max-md:row-start-2">
+      <Field.Label class="sr-only">{m.inv_po_qty_of({ name: line.item.name })}</Field.Label>
+      <Input
+        bind:value={line.qty}
+        inputmode="decimal"
+        autocomplete="off"
+        placeholder={m.inv_qty_placeholder()}
+        class="text-right tabular-nums"
+      />
+      <Field.Error message={qErr ?? undefined} />
+    </Field.Root>
+    <Field.Root invalid={!!errs?.unit} class="@max-md:row-start-2">
+      <Field.Label class="sr-only">{m.inv_count_unit_for({ name: line.item.name })}</Field.Label>
+      {#if line.variant}
+        <span class="flex h-11 items-center text-sm text-muted-foreground">{line.unit}</span>
+      {:else}
+        <Select
+          bind:value={() => line.unit, (v) => ((line.unit = v), touch())}
+          options={unitsOf(line.item)}
+        />
+      {/if}
+      <Field.Error message={errs?.unit} />
+    </Field.Root>
+    {#if access.seeCost}
+      {@const pErr = touched ? priceProblem(line) : null}
+      <Field.Root invalid={!!pErr} class="@max-xl:col-span-2 @max-xl:row-start-3 @xl:col-auto">
+        <Field.Label class="sr-only"
+          >{m.inv_po_price_per({ unit: line.unit, name: line.item.name })}</Field.Label
+        >
+        <MoneyInput
+          bind:value={line.price}
+          currency={p.currency}
+          placeholder={m.inv_avg_cost_placeholder()}
+          decimals={4}
+          class="text-right"
+        />
+        <Field.Error message={pErr ?? undefined} />
+      </Field.Root>
+    {/if}
+    <IconButton
+      icon="trash"
+      label={m.inv_remove_name({ name: line.variant?.label ?? line.item.name })}
+      variant="ghost"
+      class="col-start-2 row-start-1 @md:col-start-auto @md:row-start-auto"
+      onclick={() => remove(line.key)}
+    />
+    {#if line.showTax && !groupTax}
+      {@const hErr = hsnProblem(line) ?? errs?.tax}
+      <div class="col-span-full grid max-w-md grid-cols-2 gap-3">
+        <Field.Root invalid={!!hErr}>
+          <Field.Label>{m.inv_po_hsn()}</Field.Label>
+          <Input
+            bind:value={line.hsn}
+            inputmode="numeric"
+            maxlength={8}
+            autocomplete="off"
+            placeholder={m.inv_po_hsn_placeholder()}
+          />
+          <Field.Error message={hErr ?? undefined} />
+        </Field.Root>
+        <Field.Root>
+          <Field.Label>{m.inv_po_gst_rate()}</Field.Label>
+          <Select
+            bind:value={() => line.gst, (v) => ((line.gst = v), touch())}
+            options={gstOptions}
+          />
+        </Field.Root>
+      </div>
+    {/if}
+  </li>
+{/snippet}
+
 <form
   class="flex flex-col gap-10"
   novalidate
@@ -655,115 +770,75 @@
           >{/if}
         {#if lines.length}
           <ul class="@container divide-y border-y" aria-label={m.inv_lines()}>
-            {#each lines as line, i (line.key)}
-              {@const qErr = touched ? qtyProblem(line) : null}
-              {@const errs = lineErrors[i]}
-              <li
-                class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 py-4 @md:grid-cols-[minmax(0,1fr)_7rem_7.5rem_auto] @xl:grid-cols-[minmax(0,1fr)_7rem_7.5rem_9rem_auto]"
-              >
-                <div class="flex min-w-0 flex-col gap-0.5 pt-2.5 @max-md:col-start-1">
-                  <span class="truncate text-[0.9375rem] font-medium text-foreground"
-                    >{line.variant?.label ?? line.item.name}</span
-                  >
-                  <span class="text-xs text-muted-foreground tabular-nums"
-                    >{line.variant
-                      ? m.inv_po_stock_item({ name: line.item.name })
-                      : m.inv_on_hand_qty({
-                          qty: formatQuantity(
-                            line.item.stockBase,
-                            line.item.baseUnit,
-                            line.item.displayUnit,
-                          ),
+            {#each groupPoLines(lines) as entry (entry.key)}
+              {#if entry.kind === 'line'}
+                {@render lineRow(entry.line, entry.index, null, false)}
+              {:else}
+                {@const open = styleOpen(entry)}
+                {@const shared = taxShared(entry)}
+                <li class="flex flex-col gap-3 py-4" data-po-style={entry.catalogItemId}>
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span class="truncate text-[0.9375rem] font-medium text-foreground"
+                        >{entry.name}</span
+                      >
+                      <span class="text-xs text-muted-foreground"
+                        >{m.inv_po_style_count({
+                          count: entry.items.length,
+                          shown: String(entry.items.length),
                         })}</span
-                  >
-                  {#if errs?.item}<span class="text-xs text-destructive">{errs.item}</span>{/if}
-                  {#if !line.showTax}
+                      >
+                    </div>
                     <Button
-                      variant="link"
-                      class="h-auto min-h-11 self-start px-0 text-xs"
-                      onclick={() => (line.showTax = true)}>{m.inv_po_add_tax()}</Button
+                      variant="ghost"
+                      size="sm"
+                      aria-expanded={open}
+                      aria-controls="po-style-{entry.catalogItemId}"
+                      onclick={() => (openStyles[entry.key] = !open)}
                     >
-                  {/if}
-                </div>
-                <Field.Root invalid={!!qErr} class="@max-md:col-span-2 @max-md:row-start-2">
-                  <Field.Label class="sr-only"
-                    >{m.inv_po_qty_of({ name: line.item.name })}</Field.Label
-                  >
-                  <Input
-                    bind:value={line.qty}
-                    inputmode="decimal"
-                    autocomplete="off"
-                    placeholder={m.inv_qty_placeholder()}
-                    class="text-right tabular-nums"
-                  />
-                  <Field.Error message={qErr ?? undefined} />
-                </Field.Root>
-                <Field.Root invalid={!!errs?.unit} class="@max-md:row-start-2">
-                  <Field.Label class="sr-only"
-                    >{m.inv_count_unit_for({ name: line.item.name })}</Field.Label
-                  >
-                  {#if line.variant}
-                    <span class="flex h-11 items-center text-sm text-muted-foreground"
-                      >{line.unit}</span
-                    >
-                  {:else}
-                    <Select
-                      bind:value={() => line.unit, (v) => ((line.unit = v), touch())}
-                      options={unitsOf(line.item)}
-                    />
-                  {/if}
-                  <Field.Error message={errs?.unit} />
-                </Field.Root>
-                {#if access.seeCost}
-                  {@const pErr = touched ? priceProblem(line) : null}
-                  <Field.Root
-                    invalid={!!pErr}
-                    class="@max-xl:col-span-2 @max-xl:row-start-3 @xl:col-auto"
-                  >
-                    <Field.Label class="sr-only"
-                      >{m.inv_po_price_per({ unit: line.unit, name: line.item.name })}</Field.Label
-                    >
-                    <MoneyInput
-                      bind:value={line.price}
-                      currency={p.currency}
-                      placeholder={m.inv_avg_cost_placeholder()}
-                      decimals={4}
-                      class="text-right"
-                    />
-                    <Field.Error message={pErr ?? undefined} />
-                  </Field.Root>
-                {/if}
-                <IconButton
-                  icon="trash"
-                  label={m.inv_remove_name({ name: line.variant?.label ?? line.item.name })}
-                  variant="ghost"
-                  class="col-start-2 row-start-1 @md:col-start-auto @md:row-start-auto"
-                  onclick={() => remove(line.key)}
-                />
-                {#if line.showTax}
-                  {@const hErr = hsnProblem(line) ?? errs?.tax}
-                  <div class="col-span-full grid max-w-md grid-cols-2 gap-3">
-                    <Field.Root invalid={!!hErr}>
-                      <Field.Label>{m.inv_po_hsn()}</Field.Label>
-                      <Input
-                        bind:value={line.hsn}
-                        inputmode="numeric"
-                        maxlength={8}
-                        autocomplete="off"
-                        placeholder={m.inv_po_hsn_placeholder()}
-                      />
-                      <Field.Error message={hErr ?? undefined} />
-                    </Field.Root>
-                    <Field.Root>
-                      <Field.Label>{m.inv_po_gst_rate()}</Field.Label>
-                      <Select
-                        bind:value={() => line.gst, (v) => ((line.gst = v), touch())}
-                        options={gstOptions}
-                      />
-                    </Field.Root>
+                      <Icon name="chevron-down" size={16} class={open ? 'rotate-180' : ''} />{open
+                        ? m.inv_po_style_hide()
+                        : m.inv_po_style_show({ count: entry.items.length })}
+                    </Button>
                   </div>
-                {/if}
-              </li>
+                  {#if shared}
+                    {@const first = entry.items[0]!.line}
+                    {@const hErr = hsnProblem(first) ?? lineErrors[entry.items[0]!.index]?.tax}
+                    <div class="grid max-w-md grid-cols-2 gap-3">
+                      <Field.Root invalid={!!hErr}>
+                        <Field.Label>{m.inv_po_hsn()}</Field.Label>
+                        <Input
+                          bind:value={() => first.hsn, (v) => setStyleTax(entry, 'hsn', v)}
+                          inputmode="numeric"
+                          maxlength={8}
+                          autocomplete="off"
+                          placeholder={m.inv_po_hsn_placeholder()}
+                        />
+                        <Field.Description>{m.inv_po_style_tax_hint()}</Field.Description>
+                        <Field.Error message={hErr ?? undefined} />
+                      </Field.Root>
+                      <Field.Root>
+                        <Field.Label>{m.inv_po_gst_rate()}</Field.Label>
+                        <Select
+                          bind:value={() => first.gst, (v) => setStyleTax(entry, 'gst', v)}
+                          options={gstOptions}
+                        />
+                      </Field.Root>
+                    </div>
+                  {/if}
+                  {#if open}
+                    <ul
+                      id="po-style-{entry.catalogItemId}"
+                      class="divide-y border-t"
+                      aria-label={entry.name}
+                    >
+                      {#each entry.items as it (it.line.key)}
+                        {@render lineRow(it.line, it.index, it.variantLabel, shared)}
+                      {/each}
+                    </ul>
+                  {/if}
+                </li>
+              {/if}
             {/each}
           </ul>
         {/if}

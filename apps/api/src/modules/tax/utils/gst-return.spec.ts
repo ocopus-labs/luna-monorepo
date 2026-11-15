@@ -2,6 +2,7 @@ import { priceOrder, withTaxRules } from './order-pricing';
 import {
   buildGstReturn,
   hsnDescription,
+  lineBaseNames,
   type InvoiceForReturn,
 } from './gst-return';
 import { orderTaxableValue } from './tax-value';
@@ -329,6 +330,82 @@ describe('QA P1-9: HSN summary grouped by HSN/SAC', () => {
     expect(hsnDescription('996331', new Set(['Anything']))).toBe(
       'Restaurant, cafe and takeaway food services',
     );
+  });
+});
+
+describe('CQ-21 V-17: one HSN row per code and rate, described by item not variant', () => {
+  // Repro on pos_test (retail, 2026-11-15): order lines are named
+  // "Anarkali kurti · S / Maroon" with `variant.label` "S / Maroon", and the
+  // tax line carries the same name under HSN 620442 at 5 %.
+  const lines = [
+    {
+      id: 'l1',
+      name: 'Anarkali kurti · S / Maroon',
+      amount: 2000,
+      taxRate: 5,
+      taxCode: '620442',
+    },
+    {
+      id: 'l2',
+      name: 'Anarkali kurti · M / Maroon',
+      amount: 2000,
+      taxRate: 5,
+      taxCode: '620442',
+    },
+    {
+      id: 'l3',
+      name: 'Cotton kurta · M / White',
+      amount: 1000,
+      taxRate: 5,
+      taxCode: '620442',
+    },
+  ];
+  const pricing = priceOrder({ lines, tax: GST_INTRA });
+  const items = [
+    {
+      id: 'l1',
+      name: lines[0].name,
+      quantity: 1,
+      variant: { label: 'S / Maroon' },
+    },
+    {
+      id: 'l2',
+      name: lines[1].name,
+      quantity: 2,
+      variant: { label: 'M / Maroon' },
+    },
+    {
+      id: 'l3',
+      name: lines[2].name,
+      quantity: 1,
+      variant: { label: 'M / White' },
+    },
+  ];
+
+  it('aggregates every size and colour into the one HSN + rate row', () => {
+    const ret = build([invoice(pricing, { items })]);
+    expect(ret.hsnSummary).toHaveLength(1);
+    expect(ret.hsnSummary[0]).toMatchObject({
+      hsnCode: '620442',
+      rate: 5,
+      quantity: 4,
+      description: 'Anarkali kurti, Cotton kurta',
+    });
+  });
+
+  it('strips only a trailing variant label; other names pass through', () => {
+    const names = lineBaseNames([
+      { id: 'a', name: 'Kurta · L / Blue', variant: { label: 'L / Blue' } },
+      { id: 'b', name: 'Kurta · special', variant: { label: 'M / Red' } },
+      { id: 'c', name: 'Masala chai' },
+      { id: 'd', name: 'Kurta', variant: null },
+    ]);
+    expect([...names.values()]).toEqual([
+      'Kurta',
+      'Kurta · special',
+      'Masala chai',
+      'Kurta',
+    ]);
   });
 });
 

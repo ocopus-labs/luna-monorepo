@@ -39,7 +39,6 @@
     Textarea,
     createDataTable,
     moneyColumn,
-    moneyText,
     textColumn,
     toast,
     type ColumnDef,
@@ -62,6 +61,7 @@
     poUnit,
     receiveReasonLabel,
     receivedProgress,
+    poMoneyFacts,
     taxedAsUnregistered,
     trimQty,
     verdictLabel,
@@ -219,10 +219,6 @@
 
   // ── UI-4c: facts, the lines table and the overflow menu ──
   const today = $derived(p ? dateKey(Date.now(), { timeZone: p.timezone }) : '');
-  const short = (v: string | null | undefined) =>
-    v ? (moneyText(v, p!.currency)?.short ?? '') : '';
-  const exactOf = (v: string | null | undefined) =>
-    v ? moneyText(v, p!.currency)?.exact : undefined;
   function facts(d: PurchaseOrder): Fact[] {
     const late = receivable(d) && !!d.expectedDate && d.expectedDate < today;
     const out: Fact[] = [
@@ -236,28 +232,8 @@
       },
     ];
     if (access?.seeCost) {
-      out.push({
-        id: 'total',
-        label: m.inv_order_total(),
-        value: short(d.totalAmount) || '—',
-        exact: exactOf(d.totalAmount),
-        sub:
-          d.supplyType && !unregistered(d)
-            ? m.inv_u4_po_tax_sub({
-                taxable: short(d.taxableAmount),
-                kind: d.supplyType === 'inter' ? m.inv_po_inter_state() : m.inv_po_intra_state(),
-              })
-            : unregistered(d)
-              ? m.inv_po_no_gst_unregistered()
-              : null,
-      });
-      if (d.receipts.length)
-        out.push({
-          id: 'received',
-          label: m.inv_received_value(),
-          value: short(d.receivedValue),
-          exact: exactOf(d.receivedValue),
-        });
+      // CQ-21 (V-32): the total once, to the paisa.
+      out.push(...poMoneyFacts(d, p!.currency));
     } else {
       out.push({ id: 'lines', label: m.inv_lines(), value: String(d.lineCount) });
     }

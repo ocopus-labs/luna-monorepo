@@ -7,6 +7,7 @@
   import {
     ANALYTICS_PRESETS,
     analyticsKeys,
+    ANALYTICS_DEFAULT_PRESET,
     analyticsPeriodFromParams,
     analyticsPresetPeriod,
     bucketLabel,
@@ -132,7 +133,7 @@
       ? m.dash_an_preset_range({ preset: presetName ?? '', range: rangeWords })
       : rangeWords,
   );
-  const isDefaultRange = $derived(period.preset === 'last_30_days');
+  const isDefaultRange = $derived(period.preset === ANALYTICS_DEFAULT_PRESET);
 
   function setParams(next: Record<string, string | null>) {
     const url = new URL(page.url);
@@ -148,7 +149,7 @@
   }
   function setPeriod(from: string, to: string) {
     const keepWeek = compare === 'week' && canCompareWeek({ from, to });
-    const def = analyticsPresetPeriod('last_30_days', today);
+    const def = analyticsPresetPeriod(ANALYTICS_DEFAULT_PRESET, today);
     setParams({
       from: from === def.from && to === def.to ? null : from,
       to: from === def.from && to === def.to ? null : to,

@@ -26,7 +26,12 @@ import { resolveClientIp } from 'src/lib/common/utils/client-ip.util';
 import { recordExportAudit } from 'src/lib/common/utils/export-audit.util';
 import { PrismaService } from 'src/modules/prisma';
 import { ReportsService } from './reports/reports.service';
-import { ReportHubResponseDto } from './dto/reports.dto';
+import {
+  DayCloseQueryDto,
+  DayCloseResponseDto,
+  ReportHubResponseDto,
+} from './dto/reports.dto';
+import { DayCloseService } from './reports/day-close.service';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { AnalyticsService } from './analytics.service';
 import { AnalyticsChannelsService } from './channels.service';
@@ -122,6 +127,7 @@ export class AnalyticsController {
     private readonly prisma: PrismaService,
     private readonly channels: AnalyticsChannelsService,
     private readonly salespeople: SalespeopleService,
+    private readonly dayClose: DayCloseService,
   ) {}
 
   /** The home's money (an01). Uncached: a refund shows on the next read. */
@@ -283,6 +289,24 @@ export class AnalyticsController {
     @Req() req: AnalyticsRequest,
   ): Promise<ReportHubResponseDto> {
     return this.reports.getReport(businessId, query, roleOf(req));
+  }
+
+  /**
+   * CQ-21 (R-19): the printable day close ("Z report") for one business day
+   * (`date`, default today on the business clock): sales, tenders, drawers
+   * and tax by rate, all existing aggregates. MANAGER and above only: STAFF
+   * never see totals and ACCOUNTANT has the reports summary instead. Core
+   * `analytics`, so every plan can close its day. Uncached.
+   */
+  @Get('day-close')
+  @BusinessRoles(...ANALYTICS_ROLES)
+  @ApiOkResponse({ type: DayCloseResponseDto })
+  getDayClose(
+    @Param('businessId') businessId: string,
+    @Query() query: DayCloseQueryDto,
+    @Req() req: AnalyticsRequest,
+  ): Promise<DayCloseResponseDto> {
+    return this.dayClose.getDayClose(businessId, query.date, roleOf(req));
   }
 
   /**

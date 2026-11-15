@@ -946,6 +946,7 @@
       "owner": false,
       "full": false,
       "exportCsv": true,
+      "dayClose": false,
       "builder": false,
       "saved": false,
       "deleteSaved": false,

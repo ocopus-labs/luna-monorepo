@@ -261,6 +261,50 @@ const componentsOfLine = (
   return { map, total };
 };
 
+/**
+ * CQ-21 (V-17): the item each line is a size or colour of. A variant line's
+ * name is the base item's with its label after ` · ` ("Anarkali kurti ·
+ * M / Maroon"); the HSN summary describes the goods (GSTR-1 Table 12), so
+ * it names the item once, not every size and colour sold.
+ */
+export function lineBaseNames(items: unknown): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!Array.isArray(items)) return out;
+  for (const raw of items as RawLine[]) {
+    if (typeof raw?.id === 'string' && typeof raw.name === 'string')
+      out.set(raw.id, baseNameOf(raw.name, raw.variant?.label));
+  }
+  return out;
+}
+
+type RawLine = {
+  id?: unknown;
+  name?: unknown;
+  variant?: { label?: unknown } | null;
+};
+
+/** The name without a trailing ` · <variant label>`, else as it is. */
+function baseNameOf(name: string, label: unknown): string {
+  if (typeof label !== 'string' || !label) return name;
+  const suffix = ` · ${label}`;
+  return name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
+}
+
+/** Each line's quantity and the item it is a size or colour of. */
+function lineFacts(items: unknown) {
+  return { qty: lineQuantities(items), baseNames: lineBaseNames(items) };
+}
+
+/** The HSN row's item names: the base item's, else the tax line's own. */
+function addLineName(
+  names: Set<string>,
+  baseNames: Map<string, string>,
+  line: { itemId: string; itemName?: string | null },
+): void {
+  const name = baseNames.get(line.itemId) ?? line.itemName;
+  if (name) names.add(name);
+}
+
 function lineQuantities(items: unknown): Map<string, number> {
   const out = new Map<string, number>();
   if (!Array.isArray(items)) return out;
@@ -367,7 +411,7 @@ export function buildGstReturn(input: GstReturnInput): GstReturn {
       slabs.set(key, slab);
       continue;
     }
-    const qty = lineQuantities(inv.items);
+    const { qty, baseNames } = lineFacts(inv.items);
     for (const line of items) {
       const rate = Number(line.taxRate) || 0;
       const lineTaxable = dec(line.taxableValue);
@@ -392,7 +436,7 @@ export function buildGstReturn(input: GstReturnInput): GstReturn {
         qty: 0,
         acc: new Acc(),
       };
-      if (line.itemName) row.names.add(line.itemName);
+      addLineName(row.names, baseNames, line);
       // CX5: the taxed delivery fee shares the principal supply's code but
       // isn't a unit sold.
       row.qty +=

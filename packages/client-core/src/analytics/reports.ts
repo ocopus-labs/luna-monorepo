@@ -31,6 +31,8 @@ export const REPORT_MAX_DIMENSIONS = 2;
 export const reportKeys = {
   hub: (businessId: string, from: string, to: string) =>
     ['biz', businessId, 'analytics', 'report', from, to] as const,
+  dayClose: (businessId: string, date: string) =>
+    ['biz', businessId, 'analytics', 'day-close', date] as const,
   dimensions: (businessId: string) =>
     ['biz', businessId, 'analytics', 'reports', 'dimensions'] as const,
   saved: (businessId: string) => ['biz', businessId, 'analytics', 'reports', 'saved'] as const,

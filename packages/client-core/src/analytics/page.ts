@@ -55,8 +55,14 @@ export const ANALYTICS_PRESETS: readonly {
   ...PERIOD_PRESETS.slice(2), // This week, This month, Last month
 ];
 
-/** The page opens on the last 30 days: a trend needs more than one day. */
-export const ANALYTICS_DEFAULT_PRESET = 'last_30_days' as const;
+/**
+ * CQ-21 (R-19): Analytics (trends) opens on the last 7 days: a trend needs
+ * more than one day, and a week is what an owner compares first.
+ */
+export const ANALYTICS_DEFAULT_PRESET = 'last_7_days' as const;
+
+/** CQ-21 (R-19): Reports open on today, the day being closed. */
+export const REPORTS_DEFAULT_PRESET = 'today' as const;
 
 export function analyticsPresetPeriod(
   preset: Exclude<AnalyticsPreset, 'custom'>,
@@ -76,17 +82,23 @@ export function classifyAnalyticsPeriod(from: string, to: string, today: string)
   return 'custom';
 }
 
-/** The range in a URL, or the last 30 days when it is missing or invalid. */
+/**
+ * The range in a URL, or the page's default (`fallback`, Analytics' last 7
+ * days unless given) when it is missing or invalid. `today` is the business
+ * day on the business clock (`dateKey(now, { timeZone })`), so the default
+ * follows the outlet's zone, not the device's.
+ */
 export function analyticsPeriodFromParams(
   params: { get(name: string): string | null },
   today: string,
+  fallback: Exclude<AnalyticsPreset, 'custom'> = ANALYTICS_DEFAULT_PRESET,
 ): AnalyticsPeriod {
   const from = params.get('from');
   const to = params.get('to');
   if (from && to && isValidPeriod(from, to, today)) {
     return { from, to, preset: classifyAnalyticsPeriod(from, to, today) };
   }
-  return analyticsPresetPeriod(ANALYTICS_DEFAULT_PRESET, today);
+  return analyticsPresetPeriod(fallback, today);
 }
 
 /** One period earlier or later, keeping its shape; rolling ranges step by their length. */
@@ -191,9 +203,11 @@ export function heatmapView(data: Pick<HeatmapData, 'cells'>): HeatmapView {
 /** "8 Oct" or "1 – 7 Oct" for a trend bucket (a day or a week run). */
 export function bucketLabel(b: { from: string; to: string }): string {
   const day = (k: string) =>
-    new Intl.DateTimeFormat(uiDateLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
-      new Date(`${k}T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(uiDateLocale(), {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    }).format(new Date(`${k}T00:00:00Z`));
   if (b.from === b.to) return day(b.from);
   return b.from.slice(0, 7) === b.to.slice(0, 7)
     ? `${Number(b.from.slice(8))} – ${day(b.to)}`

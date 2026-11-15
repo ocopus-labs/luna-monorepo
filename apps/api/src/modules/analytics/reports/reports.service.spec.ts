@@ -122,6 +122,7 @@ beforeAll(async () => {
       staff_id text, sales_staff_id text, customer_id text, customer_info jsonb NOT NULL DEFAULT '{}',
       pricing jsonb NOT NULL, items jsonb NOT NULL DEFAULT '[]');
     CREATE TABLE payments (id text PRIMARY KEY, business_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
+    CREATE TABLE users (id text PRIMARY KEY, name text NOT NULL);
     CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL, credit_note_number text, credit_note_taxable numeric(10,2), credit_note_tax numeric(10,2));
   `);
@@ -377,7 +378,7 @@ describe('reports hub figures', () => {
         expect(csv.headers).toEqual(['Section', 'Metric', 'Value', 'Currency']);
         expect(csv.rows).toContainEqual([
           'Summary',
-          'Net sales',
+          'Net sales (incl. tax)',
           '1312.50',
           'INR',
         ]);
@@ -439,6 +440,26 @@ describe('sales register (orders/export, BE-ANA-16)', () => {
     );
     await db.query(`DELETE FROM payments WHERE order_id = 'walk'`);
     await db.query(`DELETE FROM orders WHERE id = 'walk'`);
+  });
+
+  it('CQ-21 V-16: each row names who billed it and the bill salesperson', async () => {
+    await db.query(
+      `INSERT INTO users (id, name) VALUES ('u-vik', 'Vikram'), ('u-ravi', ' Ravi ')`,
+    );
+    await order('sp', '2026-10-16 12:00', { total: 100 });
+    await db.query(
+      `UPDATE orders SET staff_id = 'u-vik', sales_staff_id = 'u-ravi' WHERE id = 'sp'`,
+    );
+    const rows = await salesRegister(prisma, R, oct(), 100);
+    const sp = rows.find((r) => r.orderNumber === 'ORD-sp');
+    expect(sp).toMatchObject({ billedBy: 'Vikram', salesperson: 'Ravi' });
+    // No staff or salesperson on the bill: empty, never another person's.
+    for (const r of rows.filter((x) => x.orderNumber !== 'ORD-sp')) {
+      expect(r).toMatchObject({ billedBy: '', salesperson: '' });
+    }
+    await db.query(`DELETE FROM payments WHERE order_id = 'sp'`);
+    await db.query(`DELETE FROM orders WHERE id = 'sp'`);
+    await db.query(`DELETE FROM users`);
   });
 
   it('an unreadable (encrypted, no key) snapshot never prints ciphertext or "Walk-in"', () => {
