@@ -553,7 +553,10 @@ function groupLinks(
 
 /** The CAT-3 draft with `ids` gone (archived) and out of quick groups. */
 function archiveItems(
-  draft: { items: Array<{ id: string }>; groups?: Array<{ itemIds?: string[]; updatedAt: string }> },
+  draft: {
+    items: Array<{ id: string }>;
+    groups?: Array<{ itemIds?: string[]; updatedAt: string }>;
+  },
   ids: ReadonlySet<string>,
 ): number {
   const before = draft.items.length;
@@ -655,7 +658,11 @@ export function present(p: Planned, remaining: number): ShareView {
     outlets: p.world.outlets.map((o) => ({
       businessId: o.businessId,
       name: o.name,
-      status: o.skip ? 'skipped' : count.get(o.businessId) ? 'linked' : 'unchanged',
+      status: o.skip
+        ? 'skipped'
+        : count.get(o.businessId)
+          ? 'linked'
+          : 'unchanged',
       reason: o.skip,
       links: count.get(o.businessId) ?? 0,
     })),

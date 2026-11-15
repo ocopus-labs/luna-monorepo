@@ -85,7 +85,11 @@ d('ML-5 share with all locations on pos_test', () => {
 
   const business = (
     id: string,
-    o: { franchiseId: string; relation?: 'company' | 'franchisee'; ownerId?: string },
+    o: {
+      franchiseId: string;
+      relation?: 'company' | 'franchisee';
+      ownerId?: string;
+    },
   ) =>
     prisma.business.create({
       data: {
@@ -116,7 +120,14 @@ d('ML-5 share with all locations on pos_test', () => {
     const out = await repo.write(businessId, (draft: MenuData) => {
       let cat = draft.categories.find((c) => c.name === 'Kurtas');
       if (!cat) {
-        cat = { id: randomUUID(), name: 'Kurtas', sortOrder: 1, isActive: true, createdAt: now, updatedAt: now };
+        cat = {
+          id: randomUUID(),
+          name: 'Kurtas',
+          sortOrder: 1,
+          isActive: true,
+          createdAt: now,
+          updatedAt: now,
+        };
         draft.categories.push(cat);
       }
       draft.items.push({
@@ -129,13 +140,18 @@ d('ML-5 share with all locations on pos_test', () => {
         createdAt: now,
         updatedAt: now,
         ...over,
-      } as MenuItem);
+      });
       return id;
     });
-    return out.menu.items.find((i) => i.id === id) as MenuItem;
+    return out.menu.items.find((i) => i.id === id);
   };
 
-  const stockItem = (id: string, businessId: string, code: string, qty: number) =>
+  const stockItem = (
+    id: string,
+    businessId: string,
+    code: string,
+    qty: number,
+  ) =>
     prisma.inventoryItem.create({
       data: {
         id,
@@ -162,10 +178,23 @@ d('ML-5 share with all locations on pos_test', () => {
     inventoryItemId: string,
   ) => {
     const r = await prisma.recipe.create({
-      data: { businessId, ownerType: 'catalog_option', menuItemId: itemId, optionId: variantId, mode: 'replace' },
+      data: {
+        businessId,
+        ownerType: 'catalog_option',
+        menuItemId: itemId,
+        optionId: variantId,
+        mode: 'replace',
+      },
     });
     await prisma.recipeLine.create({
-      data: { businessId, recipeId: r.id, inventoryItemId, qty: 1, unit: 'pc', qtyBase: 1 },
+      data: {
+        businessId,
+        recipeId: r.id,
+        inventoryItemId,
+        qty: 1,
+        unit: 'pc',
+        qtyBase: 1,
+      },
     });
     return r.id;
   };
@@ -181,7 +210,9 @@ d('ML-5 share with all locations on pos_test', () => {
        WHERE c.franchise_id = ${brandF}`,
     a: await ownItems(storeA),
     b: await ownItems(storeB),
-    aliases: await prisma.catalogItemAlias.count({ where: { businessId: { in: businesses } } }),
+    aliases: await prisma.catalogItemAlias.count({
+      where: { businessId: { in: businesses } },
+    }),
     recipes: await prisma.recipe.findMany({
       where: { businessId: { in: businesses } },
       orderBy: { id: 'asc' },
@@ -204,7 +235,9 @@ d('ML-5 share with all locations on pos_test', () => {
     const brandRepo = new BrandCatalogRepository(prisma, repo);
     menu = new MenuService(
       prisma,
-      { uploadImage: () => Promise.resolve({ url: 'https://cdn/x.webp' }) } as never,
+      {
+        uploadImage: () => Promise.resolve({ url: 'https://cdn/x.webp' }),
+      } as never,
       {
         saveLegacyIngredients: () => Promise.resolve(undefined),
         deleteForMenuItem: () => Promise.resolve(undefined),
@@ -219,13 +252,22 @@ d('ML-5 share with all locations on pos_test', () => {
     const franchises = new FranchiseService(
       prisma,
       {} as never,
-      { checkMultiLocationAccess: () => Promise.resolve({ allowed: true }) } as never,
+      {
+        checkMultiLocationAccess: () => Promise.resolve({ allowed: true }),
+      } as never,
       {} as never,
       undefined,
       emitter as never,
       repo,
     );
-    brand = new BrandCatalogService(franchises, brandRepo, menu, emitter as never, prisma, repo);
+    brand = new BrandCatalogService(
+      franchises,
+      brandRepo,
+      menu,
+      emitter as never,
+      prisma,
+      repo,
+    );
     const availability = new StockAvailabilityService(prisma);
     share = new BrandShareService(
       franchises,
@@ -252,7 +294,12 @@ d('ML-5 share with all locations on pos_test', () => {
       [brandG, stranger],
     ]) {
       await prisma.franchise.create({
-        data: { id, name: `Brand ${run}`, slug: `ml5-${id.slice(0, 8)}-${run}`, ownerId: by },
+        data: {
+          id,
+          name: `Brand ${run}`,
+          slug: `ml5-${id.slice(0, 8)}-${run}`,
+          ownerId: by,
+        },
       });
       await prisma.franchiseUser.create({
         data: { franchiseId: id, userId: by, role: 'franchise_owner' },
@@ -274,14 +321,33 @@ d('ML-5 share with all locations on pos_test', () => {
       translations: { hi: { name: 'सूती कुर्ता' } },
       variantAxes: [{ key: 'size', label: 'Size' }],
       variants: [
-        { id: randomUUID(), values: { size: 'M' }, sku: sku('MF-M'), barcode: undefined, sortOrder: 0 },
-        { id: randomUUID(), values: { size: 'L' }, sku: sku('MF-L'), price: 1099, sortOrder: 1 },
+        {
+          id: randomUUID(),
+          values: { size: 'M' },
+          sku: sku('MF-M'),
+          barcode: undefined,
+          sortOrder: 0,
+        },
+        {
+          id: randomUUID(),
+          values: { size: 'L' },
+          sku: sku('MF-L'),
+          price: 1099,
+          sortOrder: 1,
+        },
       ],
     });
     s = await localItem(storeB, {
       price: 949,
       variantAxes: [{ key: 'size', label: 'Size' }],
-      variants: [{ id: randomUUID(), values: { size: 'M' }, sku: sku('MF-M'), sortOrder: 0 }],
+      variants: [
+        {
+          id: randomUUID(),
+          values: { size: 'M' },
+          sku: sku('MF-M'),
+          sortOrder: 0,
+        },
+      ],
     });
     fx = await localItem(franchisee, { sku: sku('FR-ONLY') });
     await localItem(storeB, { name: 'B dupatta', sku: sku('B-ONLY') });
@@ -289,49 +355,82 @@ d('ML-5 share with all locations on pos_test', () => {
 
     await stockItem(stockM, storeA, sku('MF-M'), 12);
     await stockItem(stockBM, storeB, sku('MF-M'), 4);
-    xRecipe = await variantRecipe(storeA, x.id, x.variants![0].id, stockM);
-    sRecipe = await variantRecipe(storeB, s.id, s.variants![0].id, stockBM);
+    xRecipe = await variantRecipe(storeA, x.id, x.variants[0].id, stockM);
+    sRecipe = await variantRecipe(storeB, s.id, s.variants[0].id, stockBM);
   });
 
   afterAll(async () => {
     if (!prisma) return;
     await deleteTestFranchiseAuditRows(prisma, [brandF, brandG]);
     await purgeBusinesses(prisma, businesses);
-    await prisma.catalog.deleteMany({ where: { franchiseId: { in: [brandF, brandG] } } });
-    await prisma.franchise.deleteMany({ where: { id: { in: [brandF, brandG] } } });
-    await prisma.user.deleteMany({ where: { id: { in: [owner, stranger, viewer] } } });
+    await prisma.catalog.deleteMany({
+      where: { franchiseId: { in: [brandF, brandG] } },
+    });
+    await prisma.franchise.deleteMany({
+      where: { id: { in: [brandF, brandG] } },
+    });
+    await prisma.user.deleteMany({
+      where: { id: { in: [owner, stranger, viewer] } },
+    });
     await prisma.$disconnect();
   });
 
   it('refuses a non-member, a viewer and another brand’s outlet before reading anything', async () => {
     const req = { businessId: storeA, itemIds: [x.id] };
-    expect((await statusOf(share.previewShare(brandF, req, stranger))).status).toBe(403);
+    expect(
+      (await statusOf(share.previewShare(brandF, req, stranger))).status,
+    ).toBe(403);
     expect((await statusOf(share.share(brandF, req, viewer))).status).toBe(403);
     // Another owner's outlet named under our brand: not in our scope, 404.
     expect(
-      (await statusOf(share.share(brandF, { businessId: gStore, itemIds: [x.id] }, owner))).status,
+      (
+        await statusOf(
+          share.share(brandF, { businessId: gStore, itemIds: [x.id] }, owner),
+        )
+      ).status,
     ).toBe(404);
     // Our outlet named under someone else's brand: no access there.
     expect((await statusOf(share.share(brandG, req, owner))).status).toBe(403);
-    expect((await statusOf(share.importAccess(brandF, viewer, false))).status).toBe(403);
+    expect(
+      (await statusOf(share.importAccess(brandF, viewer, false))).status,
+    ).toBe(403);
   });
 
   it('previews the share and writes nothing', async () => {
     const before = await snapshot();
-    const view = await share.previewShare(brandF, { businessId: storeA, itemIds: [x.id] }, owner);
+    const view = await share.previewShare(
+      brandF,
+      { businessId: storeA, itemIds: [x.id] },
+      owner,
+    );
     expect(view.ok).toBe(true);
     expect(view.brandCatalog).toEqual({ exists: false, currency: 'INR' });
     expect(view.items).toEqual([
-      expect.objectContaining({ sourceItemId: x.id, name: 'Cotton kurta', variants: 2, newCategory: true }),
+      expect.objectContaining({
+        sourceItemId: x.id,
+        name: 'Cotton kurta',
+        variants: 2,
+        newCategory: true,
+      }),
     ]);
     // The source first, then each sibling.
-    expect(view.links.map((l) => [l.businessId, l.localItemId, l.matchedBy])).toEqual([
+    expect(
+      view.links.map((l) => [l.businessId, l.localItemId, l.matchedBy]),
+    ).toEqual([
       [storeA, x.id, 'source'],
       [storeB, s.id, 'code'],
     ]);
-    const sib = view.links.find((l) => l.businessId === storeB)!;
-    expect(sib).toMatchObject({ priceBefore: '949', priceAfter: '949', priceKept: true, recipesMoved: 1, variantsAdded: 1 });
-    expect(view.outlets.find((o) => o.businessId === franchisee)).toMatchObject({ status: 'skipped', reason: 'console_access' });
+    const sib = view.links.find((l) => l.businessId === storeB);
+    expect(sib).toMatchObject({
+      priceBefore: '949',
+      priceAfter: '949',
+      priceKept: true,
+      recipesMoved: 1,
+      variantsAdded: 1,
+    });
+    expect(view.outlets.find((o) => o.businessId === franchisee)).toMatchObject(
+      { status: 'skipped', reason: 'console_access' },
+    );
     expect(view.outlets.some((o) => o.businessId === gStore)).toBe(false);
     expect(await snapshot()).toEqual(before);
   });
@@ -339,36 +438,68 @@ d('ML-5 share with all locations on pos_test', () => {
   it('shares: brand item made, both outlets linked with stock and prices kept, others untouched', async () => {
     const fBefore = await ownItems(franchisee);
     const gBefore = await ownItems(gStore);
-    const out = await share.share(brandF, { businessId: storeA, itemIds: [x.id] }, owner);
+    const out = await share.share(
+      brandF,
+      { businessId: storeA, itemIds: [x.id] },
+      owner,
+    );
     expect(out.ok).toBe(true);
     const y = out.items[0].brandItemId;
 
     const brandRead = await brand.get(brandF, owner);
-    const item = brandRead.menu!.items.find((i) => i.id === y)!;
-    expect(item).toMatchObject({ name: 'Cotton kurta', styleCode: `MF${run}`, taxCode: '6211', price: 999 });
+    const item = brandRead.menu.items.find((i) => i.id === y);
+    expect(item).toMatchObject({
+      name: 'Cotton kurta',
+      styleCode: `MF${run}`,
+      taxCode: '6211',
+      price: 999,
+    });
     expect(Number(item.customTaxRate)).toBe(5);
     expect(item.translations).toMatchObject({ hi: { name: 'सूती कुर्ता' } });
-    expect(item.variants!.map((v) => v.sku).sort()).toEqual([sku('MF-L'), sku('MF-M')].sort());
-    const yM = item.variants!.find((v) => v.sku === sku('MF-M'))!.id;
+    expect(item.variants.map((v) => v.sku).sort()).toEqual(
+      [sku('MF-L'), sku('MF-M')].sort(),
+    );
+    const yM = item.variants.find((v) => v.sku === sku('MF-M')).id;
 
     // Source and sibling: archived, aliased, stock recipes on the brand size.
-    expect((await ownItems(storeA)).find((i) => i.id === x.id)?.archived).toBe(true);
-    expect((await ownItems(storeB)).find((i) => i.id === s.id)?.archived).toBe(true);
+    expect((await ownItems(storeA)).find((i) => i.id === x.id)?.archived).toBe(
+      true,
+    );
+    expect((await ownItems(storeB)).find((i) => i.id === s.id)?.archived).toBe(
+      true,
+    );
     const aliases = await prisma.catalogItemAlias.findMany({
       where: { businessId: { in: [storeA, storeB] } },
       orderBy: { businessId: 'asc' },
     });
-    expect(aliases.map((a) => [a.aliasId, a.itemId]).sort()).toEqual([[x.id, y], [s.id, y]].sort());
+    expect(aliases.map((a) => [a.aliasId, a.itemId]).sort()).toEqual(
+      [
+        [x.id, y],
+        [s.id, y],
+      ].sort(),
+    );
     for (const [id, biz] of [
       [xRecipe, storeA],
       [sRecipe, storeB],
     ]) {
-      const r = await prisma.recipe.findFirst({ where: { id, businessId: biz } });
+      const r = await prisma.recipe.findFirst({
+        where: { id, businessId: biz },
+      });
       expect(r).toMatchObject({ menuItemId: y, optionId: yM });
     }
     // Stock quantities never move.
-    expect(Number((await prisma.inventoryItem.findUnique({ where: { id: stockM } }))!.stockBase)).toBe(12);
-    expect(Number((await prisma.inventoryItem.findUnique({ where: { id: stockBM } }))!.stockBase)).toBe(4);
+    expect(
+      Number(
+        (await prisma.inventoryItem.findUnique({ where: { id: stockM } }))
+          .stockBase,
+      ),
+    ).toBe(12);
+    expect(
+      Number(
+        (await prisma.inventoryItem.findUnique({ where: { id: stockBM } }))
+          .stockBase,
+      ),
+    ).toBe(4);
 
     // Store B keeps what its guests pay (an override), store A sells the brand price.
     const bMenu = await menu.getMenu(storeB);
@@ -382,30 +513,60 @@ d('ML-5 share with all locations on pos_test', () => {
     expect(await ownItems(gStore)).toEqual(gBefore);
     expect(fx.id).toBeTruthy();
     // Audit rows on both outlets, one franchise row; events after commit.
-    expect(await prisma.auditLog.count({ where: { businessId: { in: [storeA, storeB] }, action: 'catalog.brand_shared' } })).toBe(2);
-    expect(await prisma.franchiseAuditLog.count({ where: { franchiseId: brandF, action: 'franchise.brand_items_shared' } })).toBe(1);
-    expect(events.some(([n]) => n === 'catalog.changed' || n.startsWith('catalog'))).toBe(true);
+    expect(
+      await prisma.auditLog.count({
+        where: {
+          businessId: { in: [storeA, storeB] },
+          action: 'catalog.brand_shared',
+        },
+      }),
+    ).toBe(2);
+    expect(
+      await prisma.franchiseAuditLog.count({
+        where: { franchiseId: brandF, action: 'franchise.brand_items_shared' },
+      }),
+    ).toBe(1);
+    expect(
+      events.some(([n]) => n === 'catalog.changed' || n.startsWith('catalog')),
+    ).toBe(true);
   });
 
   it('refuses the same share again (already_shared) without writing', async () => {
     const before = await snapshot();
-    const r = await statusOf(share.share(brandF, { businessId: storeA, itemIds: [x.id] }, owner));
+    const r = await statusOf(
+      share.share(brandF, { businessId: storeA, itemIds: [x.id] }, owner),
+    );
     expect(r).toMatchObject({ status: 409, code: 'CATALOG_SHARE_REFUSED' });
     expect(r.details?.blockers?.[0].code).toBe('already_shared');
     expect(await snapshot()).toEqual(before);
   });
 
   it('matches an outlet item to an existing brand item by style code', async () => {
-    const cat = (await brand.get(brandF, owner)).menu!.categories[0].id;
-    const y2 = await brand.createItem(brandF, { name: 'Anarkali', price: 1499, categoryId: cat, styleCode: `AK${run}` }, owner);
-    const local = await localItem(storeB, { name: 'Anarkali kurti', styleCode: `ak${run}`, price: 1399 });
+    const cat = (await brand.get(brandF, owner)).menu.categories[0].id;
+    const y2 = await brand.createItem(
+      brandF,
+      { name: 'Anarkali', price: 1499, categoryId: cat, styleCode: `AK${run}` },
+      owner,
+    );
+    const local = await localItem(storeB, {
+      name: 'Anarkali kurti',
+      styleCode: `ak${run}`,
+      price: 1399,
+    });
     const preview = await share.previewMatch(brandF, {}, owner);
-    expect(preview.links.map((l) => [l.businessId, l.localItemId, l.brandItemId, l.matchedBy])).toEqual([
-      [storeB, local.id, y2.id, 'style'],
-    ]);
+    expect(
+      preview.links.map((l) => [
+        l.businessId,
+        l.localItemId,
+        l.brandItemId,
+        l.matchedBy,
+      ]),
+    ).toEqual([[storeB, local.id, y2.id, 'style']]);
     const done = await share.match(brandF, {}, owner);
     expect(done).toMatchObject({ ok: true, remaining: 0, totalLinks: 1 });
-    expect((await ownItems(storeB)).find((i) => i.id === local.id)?.archived).toBe(true);
+    expect(
+      (await ownItems(storeB)).find((i) => i.id === local.id)?.archived,
+    ).toBe(true);
     expect((await share.previewMatch(brandF, {}, owner)).totalLinks).toBe(0);
   });
 
@@ -416,14 +577,28 @@ d('ML-5 share with all locations on pos_test', () => {
       ),
       originalname: 'brand.csv',
     };
-    const mapping = JSON.stringify({ name: 0, category: 1, sku: 2, price: 3, hsn: 4 });
+    const mapping = JSON.stringify({
+      name: 0,
+      category: 1,
+      sku: 2,
+      price: 3,
+      hsn: 4,
+    });
     const dry = await imports.dryRun(brandF, file, mapping, 'INR');
     expect(dry.counts).toMatchObject({ create: 1, error: 1 });
-    expect(dry.rows.find((r) => r.action === 'error')?.issues[0]).toMatchObject({ code: 'outlet_item' });
+    expect(dry.rows.find((r) => r.action === 'error')?.issues[0]).toMatchObject(
+      { code: 'outlet_item' },
+    );
     const batch = await imports.applyBatch(brandF, file, mapping, 0);
-    expect(batch).toMatchObject({ done: true, counts: { create: 1, error: 1 } });
-    const items = (await brand.get(brandF, owner)).menu!.items;
-    expect(items.find((i) => i.sku === sku('IMP-1'))).toMatchObject({ name: 'New stole', taxCode: '6214' });
+    expect(batch).toMatchObject({
+      done: true,
+      counts: { create: 1, error: 1 },
+    });
+    const items = (await brand.get(brandF, owner)).menu.items;
+    expect(items.find((i) => i.sku === sku('IMP-1'))).toMatchObject({
+      name: 'New stole',
+      taxCode: '6214',
+    });
     expect(items.some((i) => i.sku === sku('B-ONLY'))).toBe(false);
     // The same file again changes nothing.
     const again = await imports.applyBatch(brandF, file, mapping, 0);

@@ -132,7 +132,11 @@ export class BrandItemsImportService {
     currency: string,
   ): Promise<ImportInspectResponseDto> {
     const { table } = await readImportTable(this.cache, file, 'items');
-    const mapping = guessImportMapping('items', table.headers, preset ?? 'luna');
+    const mapping = guessImportMapping(
+      'items',
+      table.headers,
+      preset ?? 'luna',
+    );
     return {
       entity: 'items',
       headers: table.headers,
@@ -182,7 +186,11 @@ export class BrandItemsImportService {
     return new Map(rows.map((r) => [r.code, r]));
   }
 
-  private plan(menu: MenuData, records: readonly ImportRecord[], held: Map<string, HeldCode>) {
+  private plan(
+    menu: MenuData,
+    records: readonly ImportRecord[],
+    held: Map<string, HeldCode>,
+  ) {
     const split = splitHeld(records, held);
     const result = applyItemRows(menu, split.rows, {
       newId: uuidv4,
@@ -213,7 +221,11 @@ export class BrandItemsImportService {
       ),
       held: await this.heldCodes(this.prisma, franchiseId),
     }));
-    const { result, outcomes } = this.plan(structuredClone(menu), records, held);
+    const { result, outcomes } = this.plan(
+      structuredClone(menu),
+      records,
+      held,
+    );
     return {
       entity: 'items',
       totalRows: table.rows.length,

@@ -31,17 +31,38 @@ function item(id: string, over: Partial<MenuItem> = {}): MenuItem {
 
 const menu = (items: MenuItem[]): MenuData => ({
   categories: [
-    { id: 'c1', name: 'Kurtas', sortOrder: 1, isActive: true, createdAt: NOW, updatedAt: NOW },
+    {
+      id: 'c1',
+      name: 'Kurtas',
+      sortOrder: 1,
+      isActive: true,
+      createdAt: NOW,
+      updatedAt: NOW,
+    },
   ],
   items,
   modifierGroups: [],
 });
 
-function outlet(id: string, items: MenuItem[], over: Partial<ShareOutlet> = {}): ShareOutlet {
-  return { businessId: id, name: `Store ${id}`, skip: null, menu: menu(items), aliased: new Set(), ...over };
+function outlet(
+  id: string,
+  items: MenuItem[],
+  over: Partial<ShareOutlet> = {},
+): ShareOutlet {
+  return {
+    businessId: id,
+    name: `Store ${id}`,
+    skip: null,
+    menu: menu(items),
+    aliased: new Set(),
+    ...over,
+  };
 }
 
-function world(outlets: ShareOutlet[], brandItems: MenuItem[] = []): ShareWorld {
+function world(
+  outlets: ShareOutlet[],
+  brandItems: MenuItem[] = [],
+): ShareWorld {
   return {
     brandCatalogId: 'brand-cat',
     currency: 'INR',
@@ -58,20 +79,36 @@ describe('ML-5 decideShare', () => {
   it('copies the item, links the source exactly and the sibling by SKU, keeping its price', () => {
     const w = world([
       outlet('a', [item('x')]),
-      outlet('b', [item('s', { price: 949, styleCode: 'OLD', variants: [{ id: 's-m', values: { size: 'M' }, sku: 'mffk01-m', sortOrder: 0 }] })]),
-      outlet('c', [item('z', { styleCode: 'NOPE', variants: [], name: 'Cotton kurta' })]),
+      outlet('b', [
+        item('s', {
+          price: 949,
+          styleCode: 'OLD',
+          variants: [
+            { id: 's-m', values: { size: 'M' }, sku: 'mffk01-m', sortOrder: 0 },
+          ],
+        }),
+      ]),
+      outlet('c', [
+        item('z', { styleCode: 'NOPE', variants: [], name: 'Cotton kurta' }),
+      ]),
     ]);
     const d = decideShare(w, { businessId: 'a', itemIds: ['x'] }, make);
     expect(d.blockers).toEqual([]);
     expect(d.copies).toHaveLength(1);
     const y = d.copies[0].item;
-    expect(d.links.map((l) => [l.businessId, l.local.id, l.target.id, l.by])).toEqual([
+    expect(
+      d.links.map((l) => [l.businessId, l.local.id, l.target.id, l.by]),
+    ).toEqual([
       ['a', 'x', y.id, 'source'],
       ['b', 's', y.id, 'code'],
     ]);
     // Name-only lookalike at c is never linked.
     const sibling = d.links[1];
-    expect(sibling.price).toMatchObject({ before: '949', after: '949', kept: true });
+    expect(sibling.price).toMatchObject({
+      before: '949',
+      after: '949',
+      kept: true,
+    });
     expect(sibling.variantsAdded).toBe(1);
     expect(d.links[0].optionMap['x-m']).toBe(y.variants?.[0].id);
   });
@@ -83,11 +120,16 @@ describe('ML-5 decideShare', () => {
     ]);
     const d = decideShare(w, { businessId: 'a', itemIds: ['x'] }, make);
     expect(d.links.map((l) => l.businessId)).toEqual(['a']);
-    expect(d.blockers.map((b) => [b.code, b.businessId])).toEqual([['code_held_elsewhere', 'f']]);
+    expect(d.blockers.map((b) => [b.code, b.businessId])).toEqual([
+      ['code_held_elsewhere', 'f'],
+    ]);
   });
 
   it('ignores other-currency outlets (they never read the brand)', () => {
-    const w = world([outlet('a', [item('x')]), outlet('u', [item('ux')], { skip: 'other_currency' })]);
+    const w = world([
+      outlet('a', [item('x')]),
+      outlet('u', [item('ux')], { skip: 'other_currency' }),
+    ]);
     const d = decideShare(w, { businessId: 'a', itemIds: ['x'] }, make);
     expect(d.blockers).toEqual([]);
     expect(d.links.map((l) => l.businessId)).toEqual(['a']);
@@ -95,12 +137,23 @@ describe('ML-5 decideShare', () => {
 
   it('refuses a source HQ may not write, or one outside the brand currency', () => {
     expect(
-      decideShare(world([outlet('a', [item('x')], { skip: 'console_access' })]), { businessId: 'a', itemIds: ['x'] }, make).blockers[0].code,
+      decideShare(
+        world([outlet('a', [item('x')], { skip: 'console_access' })]),
+        { businessId: 'a', itemIds: ['x'] },
+        make,
+      ).blockers[0].code,
     ).toBe('no_access');
     expect(
-      decideShare(world([outlet('a', [item('x')], { skip: 'other_currency' })]), { businessId: 'a', itemIds: ['x'] }, make).blockers[0].code,
+      decideShare(
+        world([outlet('a', [item('x')], { skip: 'other_currency' })]),
+        { businessId: 'a', itemIds: ['x'] },
+        make,
+      ).blockers[0].code,
     ).toBe('currency_mismatch');
-    expect(decideShare(world([]), { businessId: 'zz', itemIds: ['x'] }, make).blockers[0].code).toBe('no_access');
+    expect(
+      decideShare(world([]), { businessId: 'zz', itemIds: ['x'] }, make)
+        .blockers[0].code,
+    ).toBe('no_access');
   });
 
   it('refuses an excluded sibling that shares a code, but leaves an excluded style-only match alone', () => {
@@ -111,27 +164,54 @@ describe('ML-5 decideShare', () => {
     ]);
     const d = decideShare(
       w,
-      { businessId: 'a', itemIds: ['x'], exclude: [{ businessId: 'b', itemId: 's' }, { businessId: 'c', itemId: 't' }] },
+      {
+        businessId: 'a',
+        itemIds: ['x'],
+        exclude: [
+          { businessId: 'b', itemId: 's' },
+          { businessId: 'c', itemId: 't' },
+        ],
+      },
       make,
     );
-    expect(d.blockers.map((b) => [b.code, b.businessId])).toEqual([['code_held_elsewhere', 'b']]);
+    expect(d.blockers.map((b) => [b.code, b.businessId])).toEqual([
+      ['code_held_elsewhere', 'b'],
+    ]);
   });
 
   it('refuses two lookalikes at one outlet, a code the brand has, a style code the brand has, a shared item and a combo', () => {
     const amb = decideShare(
-      world([outlet('a', [item('x')]), outlet('b', [item('s1', { variants: [] }), item('s2', { variants: [] })])]),
+      world([
+        outlet('a', [item('x')]),
+        outlet('b', [
+          item('s1', { variants: [] }),
+          item('s2', { variants: [] }),
+        ]),
+      ]),
       { businessId: 'a', itemIds: ['x'] },
       make,
     );
     expect(amb.blockers.map((b) => b.code)).toEqual(['ambiguous_match']);
 
-    const inBrand = decideShare(world([outlet('a', [item('x')])], [item('y', { styleCode: 'B' })]), { businessId: 'a', itemIds: ['x'] }, make);
+    const inBrand = decideShare(
+      world([outlet('a', [item('x')])], [item('y', { styleCode: 'B' })]),
+      { businessId: 'a', itemIds: ['x'] },
+      make,
+    );
     expect(inBrand.blockers.map((b) => b.code)).toEqual(['code_in_brand']);
 
-    const style = decideShare(world([outlet('a', [item('x')])], [item('y', { variants: [] })]), { businessId: 'a', itemIds: ['x'] }, make);
+    const style = decideShare(
+      world([outlet('a', [item('x')])], [item('y', { variants: [] })]),
+      { businessId: 'a', itemIds: ['x'] },
+      make,
+    );
     expect(style.blockers.map((b) => b.code)).toEqual(['style_code_in_brand']);
 
-    const shared = decideShare(world([outlet('a', [], { aliased: new Set(['x']) })]), { businessId: 'a', itemIds: ['x'] }, make);
+    const shared = decideShare(
+      world([outlet('a', [], { aliased: new Set(['x']) })]),
+      { businessId: 'a', itemIds: ['x'] },
+      make,
+    );
     expect(shared.blockers.map((b) => b.code)).toEqual(['already_shared']);
 
     const combo = decideShare(
@@ -145,19 +225,30 @@ describe('ML-5 decideShare', () => {
 
   it('two items with the same style code in one request: the second is refused', () => {
     const d = decideShare(
-      world([outlet('a', [item('x'), item('x2', { variants: [], sku: 'OTHER' })])]),
+      world([
+        outlet('a', [item('x'), item('x2', { variants: [], sku: 'OTHER' })]),
+      ]),
       { businessId: 'a', itemIds: ['x', 'x2'] },
       make,
     );
     expect(d.copies).toHaveLength(1);
-    expect(d.blockers.map((b) => [b.code, b.itemId])).toEqual([['style_code_in_brand', 'x2']]);
+    expect(d.blockers.map((b) => [b.code, b.itemId])).toEqual([
+      ['style_code_in_brand', 'x2'],
+    ]);
   });
 });
 
 describe('ML-5 decideMatch', () => {
   it('links outlets to existing brand items, only within the outlets asked for', () => {
     const brandY = item('y');
-    const w = world([outlet('a', [item('a1')]), outlet('b', [item('b1')]), outlet('c', [item('c1')], { skip: 'inactive' })], [brandY]);
+    const w = world(
+      [
+        outlet('a', [item('a1')]),
+        outlet('b', [item('b1')]),
+        outlet('c', [item('c1')], { skip: 'inactive' }),
+      ],
+      [brandY],
+    );
     const all = decideMatch(w, {});
     expect(all.links.map((l) => [l.businessId, l.local.id])).toEqual([
       ['a', 'a1'],
@@ -171,22 +262,69 @@ describe('ML-5 decideMatch', () => {
 
 describe('ML-5 withRecipes', () => {
   it('moves a variant stock link to the mapped brand variant and refuses one with no counterpart', () => {
-    const w = world([outlet('a', [item('x')]), outlet('b', [item('s', { variants: [
-      { id: 's-m', values: { size: 'M' }, sku: 'MFFK01-M', sortOrder: 0 },
-      { id: 's-xl', values: { size: 'XL' }, sku: 'MFFK01-XL', sortOrder: 1 },
-    ] })])]);
+    const w = world([
+      outlet('a', [item('x')]),
+      outlet('b', [
+        item('s', {
+          variants: [
+            { id: 's-m', values: { size: 'M' }, sku: 'MFFK01-M', sortOrder: 0 },
+            {
+              id: 's-xl',
+              values: { size: 'XL' },
+              sku: 'MFFK01-XL',
+              sortOrder: 1,
+            },
+          ],
+        }),
+      ]),
+    ]);
     const d = decideShare(w, { businessId: 'a', itemIds: ['x'] }, make);
     const recipes = {
-      a: [{ id: 'ra', ownerType: 'catalog_option', menuItemId: 'x', optionId: 'x-m' }],
-      b: [
-        { id: 'rb1', ownerType: 'catalog_option', menuItemId: 's', optionId: 's-m' },
-        { id: 'rb2', ownerType: 'catalog_option', menuItemId: 's', optionId: 's-xl' },
+      a: [
+        {
+          id: 'ra',
+          ownerType: 'catalog_option',
+          menuItemId: 'x',
+          optionId: 'x-m',
+        },
       ],
-    } as Record<string, Array<{ id: string; ownerType: string; menuItemId: string; optionId: string }>>;
-    const out = withRecipes(d.links, (b) => recipes[b] ?? [], (b) => b);
+      b: [
+        {
+          id: 'rb1',
+          ownerType: 'catalog_option',
+          menuItemId: 's',
+          optionId: 's-m',
+        },
+        {
+          id: 'rb2',
+          ownerType: 'catalog_option',
+          menuItemId: 's',
+          optionId: 's-xl',
+        },
+      ],
+    } as Record<
+      string,
+      Array<{
+        id: string;
+        ownerType: string;
+        menuItemId: string;
+        optionId: string;
+      }>
+    >;
+    const out = withRecipes(
+      d.links,
+      (b) => recipes[b] ?? [],
+      (b) => b,
+    );
     const y = d.copies[0].item;
-    expect(out.links[0].recipes.map((r) => r.toOptionId)).toEqual([y.variants?.[0].id]);
-    expect(out.links[1].recipes.map((r) => r.toOptionId)).toEqual([y.variants?.[0].id]);
-    expect(out.blockers.map((b) => [b.code, b.businessId])).toEqual([['option_recipe_unmapped', 'b']]);
+    expect(out.links[0].recipes.map((r) => r.toOptionId)).toEqual([
+      y.variants?.[0].id,
+    ]);
+    expect(out.links[1].recipes.map((r) => r.toOptionId)).toEqual([
+      y.variants?.[0].id,
+    ]);
+    expect(out.blockers.map((b) => [b.code, b.businessId])).toEqual([
+      ['option_recipe_unmapped', 'b'],
+    ]);
   });
 });

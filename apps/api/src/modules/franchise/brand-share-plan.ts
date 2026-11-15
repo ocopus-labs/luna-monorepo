@@ -259,7 +259,10 @@ function pickMatch(
 ): LocalMatch | null {
   const found = matchesIn(outlet.menu, target);
   const clash = (m: LocalMatch) => codesMustBeFree && m.by === 'code';
-  if (outlet.skip || found.every((m) => excluded(ex, outlet.businessId, m.item.id))) {
+  if (
+    outlet.skip ||
+    found.every((m) => excluded(ex, outlet.businessId, m.item.id))
+  ) {
     for (const m of found.filter(clash)) {
       blockers.add({
         code: 'code_held_elsewhere',
@@ -388,8 +391,7 @@ function sourceRefusal(
   }
   const style = normaliseStyleCode(x.styleCode);
   const styled =
-    style &&
-    brand.items.find((i) => normaliseStyleCode(i.styleCode) === style);
+    style && brand.items.find((i) => normaliseStyleCode(i.styleCode) === style);
   if (styled) {
     return {
       code: 'style_code_in_brand',
@@ -417,7 +419,8 @@ export function decideShare(
   const source = world.outlets.find((o) => o.businessId === req.businessId);
   if (!source || source.skip) {
     blockers.add({
-      code: source?.skip === 'other_currency' ? 'currency_mismatch' : 'no_access',
+      code:
+        source?.skip === 'other_currency' ? 'currency_mismatch' : 'no_access',
       message:
         source?.skip === 'other_currency'
           ? 'This outlet sells in another currency than the brand catalogue.'
