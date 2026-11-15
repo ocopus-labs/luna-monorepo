@@ -252,6 +252,21 @@ export class BrandCatalogRepository {
     }
   }
 
+  /**
+   * ML-5: `writeBrand` inside the caller's transaction (share: the outlets'
+   * items are archived first in the same transaction, so their codes are
+   * free when the brand rows take them). The caller locked the brand row
+   * first (§3.5), maps errors with `catalogWriteError` and emits
+   * `catalog:changed` for `members` after commit.
+   */
+  async writeBrandInExistingTx<T>(
+    tx: Prisma.TransactionClient,
+    franchiseId: string,
+    mutate: CatalogMutation<T>,
+  ): Promise<BrandWriteResult<T>> {
+    return this.writeBrandInTx(tx, franchiseId, mutate, {});
+  }
+
   private async writeBrandInTx<T>(
     tx: Prisma.TransactionClient,
     franchiseId: string,
