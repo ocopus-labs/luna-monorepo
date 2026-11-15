@@ -420,9 +420,9 @@
     "mr": "ज्या युनिटमध्ये तुम्ही खरेदी करता त्यातच: पोती, पेट्या, kg. रिकाम्या किंमतीवर आयटमची सरासरी किंमत लागेल."
   },
   "inv_receive_lead": {
-    "en": "{supplier} · Enter what the scale says. Within ±{pct} % closes the line.",
-    "hi": "{supplier} · कांटे पर जो दिखे, वह दर्ज करें। ±{pct} % के अंदर होने पर लाइन बंद होगी।",
-    "mr": "{supplier} · काट्यावर जे दिसते ते भरा. ±{pct} % आत असल्यास ओळ बंद होईल."
+    "en": "{supplier} · Enter what the scale says. Weighed or measured lines close within ±{pct} %; counted ones when all of them are in.",
+    "hi": "{supplier} · तराज़ू पर जो दिखे वह दर्ज करें। तौली या नापी गई लाइनें ±{pct} % के अंदर बंद होती हैं; गिनी गई लाइनें तब जब पूरा माल आ जाए।",
+    "mr": "{supplier} · वजनकाट्यावर जे दिसते ते नोंदवा. वजन किंवा माप केलेल्या ओळी ±{pct} % च्या आत बंद होतात; मोजलेल्या ओळी सगळा माल आल्यावर."
   },
   "inv_receive_err_scale": {
     "en": "Enter what the scale says.",
