@@ -168,7 +168,7 @@ export class OrderConsumptionService {
    * names, mapped to its brand item and options; the brand items are added
    * to `menuItems` (one read, only when there is such a line).
    */
-  private async targetsFor(
+  private async aliased(
     tx: Prisma.TransactionClient,
     businessId: string,
     lines: readonly ConsumableLine[],
@@ -258,12 +258,7 @@ export class OrderConsumptionService {
           toPin.map((l) => l.menuItemId),
           knownMenuItems,
         );
-        const targetOf = await this.targetsFor(
-          tx,
-          businessId,
-          toPin,
-          menuItems,
-        );
+        const targetOf = await this.aliased(tx, businessId, toPin, menuItems);
         // Combo components are recipe owners too.
         const ids = new Set<string>();
         const collect = (id: string, depth: number) => {
