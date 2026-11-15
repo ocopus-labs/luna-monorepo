@@ -26934,6 +26934,8 @@ export interface components {
              */
             categoryId?: string | null;
             id: string;
+            /** @description CQ-20: the dish's veg (`true`) / non-veg (`false`) mark as sold; absent = not marked. */
+            isVegetarian?: boolean;
             menuItemId: string;
             /** @description Options as stored on the order line. */
             modifiers?: {
