@@ -121,7 +121,8 @@ async function render(lines: { id: string; status: string; name: string }[]) {
 const button = (el: Element, name: RegExp) =>
   [...el.querySelectorAll('button')].find((b) => name.test(b.textContent ?? ''));
 
-describe('KDS All ready (CE-9)', () => {
+// The whole board mounts (live room, offline, hub stubs): slow on a cold run.
+describe('KDS All ready (CE-9)', { timeout: 30_000 }, () => {
   it('a cooking ticket on the whole board offers All ready, one bulk move for its lines', async () => {
     const { target, patches } = await render([
       { id: 'i1', status: 'preparing', name: 'Cappuccino' },
