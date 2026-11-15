@@ -157,15 +157,19 @@ export function groupWord(label: string): string {
   return english() || !words ? label : words();
 }
 
-/** A permission's short name ("Create"), from its key; `label` is the server's. */
+/**
+ * A permission's short name ("Create"), from its key; `label` is the server's.
+ * CQ-22 (R-9): English uses the catalogue too, in plain words ("View",
+ * "Record waste"), not the server's raw verbs ("Read", "Waste").
+ */
 export function actionWord(key: string, label: string): string {
   const words = ACTIONS[key.slice(key.indexOf(':') + 1)];
-  return english() || !words ? label : words();
+  return words ? words() : label;
 }
 
 /** "Orders: cancel" for errors and screen readers; `group` and `label` are the server's. */
 export function fullWord(key: string, group: string, label: string): string {
-  if (english()) return `${group}: ${label.toLowerCase()}`;
+  if (english()) return `${group}: ${actionWord(key, label).toLowerCase()}`;
   return m.team_perm_full({ group: groupWord(group), action: actionWord(key, label) });
 }
 
@@ -174,9 +178,13 @@ export function fullWord(key: string, group: string, label: string): string {
  * said in the business's words; `group` is the server's group name.
  */
 export function descriptionWord(key: string, group: string, englishText: string): string {
-  if (english()) return englishText;
   const withResource = RESOURCE_DESCRIPTIONS[key];
-  if (withResource) return withResource({ resource: groupWord(group) });
+  // CQ-22 (R-9): in English too, so "Tables: View" says "View tables", not
+  // the server's generic "View schedules".
+  if (withResource) {
+    return withResource({ resource: english() ? group.toLowerCase() : groupWord(group) });
+  }
+  if (english()) return englishText;
   if (key === 'staff:assign_to_operation') {
     return m.team_perm_desc_staff_assign({ resource: m.team_perm_group_operations() });
   }

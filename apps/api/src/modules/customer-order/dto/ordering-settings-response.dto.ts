@@ -50,4 +50,6 @@ export class OrderingSettingsViewDto {
 
 export class OrderingSettingsResponseDto {
   settings: OrderingSettingsViewDto;
+  /** CQ-22: table QR codes created by this save (QR ordering turned on). */
+  qrCodesCreated?: number;
 }

@@ -284,6 +284,15 @@ export class UpdateBusinessSettingsDto {
   paymentMethods?: PaymentTender[];
 
   /**
+   * CQ-22 (V-26): the till asks a member who uses the time clock to clock in
+   * before their first sale. Off unless set. Saved with the `defaults`
+   * section (Settings › General).
+   */
+  @IsOptional()
+  @IsBoolean()
+  clockInBeforeSale?: boolean;
+
+  /**
    * CQ-3 (PD-20): cash taken at the till needs an open cash drawer. Unset =
    * required (the default); `false` = the owner's opt-out (cash may be taken
    * with no drawer open and is then in no drawer's count). Owners only (403

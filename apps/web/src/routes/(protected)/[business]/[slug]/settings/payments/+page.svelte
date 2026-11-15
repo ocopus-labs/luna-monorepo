@@ -22,6 +22,7 @@
     SettingRow,
     SettingsGroup,
     Switch,
+    toast,
   } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
   import { businessVertical } from '$lib/i18n/vertical';
@@ -140,6 +141,9 @@
           expectedVersion: qrQuery.data?.version ?? 0,
         });
         ws.queryClient.setQueryData(settingsKeys.qrOrdering(ws.businessId), saved);
+        if (saved.qrCodesCreated > 0) {
+          toast.success(m.settings_qr_codes_created({ count: String(saved.qrCodesCreated) }));
+        }
         return {
           selfOrderEnabled: saved.selfOrderEnabled,
           qrRequireSeated: saved.qrRequireSeated,

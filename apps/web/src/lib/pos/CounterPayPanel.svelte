@@ -799,6 +799,8 @@
                     disabled={locked}
                     class="h-12"
                   />
+                  <!-- CQ-22 (A-18): what a UTR is. -->
+                  <Field.Description>{m.pay_utr_hint()}</Field.Description>
                 </Field.Root>
               {:else}
                 <Field.Root class="w-full max-w-xs">

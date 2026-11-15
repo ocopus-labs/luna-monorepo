@@ -250,15 +250,19 @@ export async function saveQrOrdering(
   client: PolicyClient,
   businessId: string,
   patch: QrOrderingPatch,
-): Promise<QrOrderingSettings> {
-  return parseQrOrderingSettings(
-    await unwrap(
-      client.api.PUT('/api/v1/business/{businessId}/ordering/settings', {
-        ...biz(businessId),
-        body: patch,
-      }),
-    ),
+): Promise<QrOrderingSettings & { readonly qrCodesCreated: number }> {
+  const raw = await unwrap(
+    client.api.PUT('/api/v1/business/{businessId}/ordering/settings', {
+      ...biz(businessId),
+      body: patch,
+    }),
   );
+  // CQ-22 (R-17): saving with QR ordering on creates the tables' missing codes.
+  const created = (raw as { qrCodesCreated?: unknown }).qrCodesCreated;
+  return {
+    ...parseQrOrderingSettings(raw),
+    qrCodesCreated: typeof created === 'number' && created > 0 ? created : 0,
+  };
 }
 
 // ── Online store ────────────────────────────────────────────────────────

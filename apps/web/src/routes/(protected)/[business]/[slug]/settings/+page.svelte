@@ -42,6 +42,7 @@
     Select,
     SettingRow,
     SettingsGroup,
+    Switch,
     Textarea,
     toast,
   } from '@ocopus/ui';
@@ -98,6 +99,8 @@
     language: LunaLocale;
     /** QA P1-8: the till's starting order type; 'auto' = by business type (stored as null). */
     orderType: 'auto' | PosDefaultOrderType;
+    /** CQ-22 (V-26): the till asks to clock in before the first sale. */
+    clockIn: boolean;
   }
   /** RX-19: how much STAFF may give back on one bill (earlier returns on it included); '' or '0' = none (stored as null). */
   interface Returns {
@@ -125,6 +128,7 @@
     taxRate: b.taxRate,
     language: b.staffLanguage ?? 'en',
     orderType: b.defaultOrderType ?? 'auto',
+    clockIn: b.clockInBeforeSale,
   });
   const orderTypeOptions = $derived([
     {
@@ -247,6 +251,7 @@
           ...(d.orderType !== (base.defaultOrderType ?? 'auto')
             ? { defaultOrderType: d.orderType === 'auto' ? null : d.orderType }
             : {}),
+          ...(d.clockIn !== base.clockInBeforeSale ? { clockInBeforeSale: d.clockIn } : {}),
         };
         const saved = await saveBusinessSettings(ws.client, ws.businessId, {
           ...changed,
@@ -655,6 +660,19 @@
               {/snippet}
             </SettingRow>
           {/if}
+          <SettingRow
+            label={m.settings_general_clock_in_label()}
+            description={m.settings_general_clock_in_hint()}
+          >
+            {#snippet control()}
+              <Switch
+                disabled={!defaults.editable}
+                data-testid="clock-in-before-sale"
+                aria-label={m.settings_general_clock_in_label()}
+                bind:checked={defaults.draft!.clockIn}
+              />
+            {/snippet}
+          </SettingRow>
           {#snippet footnote()}
             <div class="flex flex-col gap-2">
               <RateInEffect

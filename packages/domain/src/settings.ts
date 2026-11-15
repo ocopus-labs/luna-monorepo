@@ -65,6 +65,7 @@ export const BUSINESS_SETTINGS_FIELD_SECTIONS = {
   language: "defaults",
   defaultOrderType: "defaults",
   staffReturnLimit: "defaults",
+  clockInBeforeSale: "defaults",
   businessHours: "hours",
   paymentMethods: "paymentMethods",
   cashDrawerRequired: "paymentMethods",
@@ -168,6 +169,18 @@ export function cashDrawerRequired(settings: unknown): boolean {
   const v = (settings as { cashDrawerRequired?: unknown } | null | undefined)
     ?.cashDrawerRequired;
   return v !== false;
+}
+
+/**
+ * CQ-22 (V-26): the till asks a member who uses the time clock to clock in
+ * before their first sale (`settings.clockInBeforeSale`). Off unless the
+ * owner turned it on: many businesses don't track hours at the till.
+ */
+export function clockInBeforeSaleOf(settings: unknown): boolean {
+  return (
+    (settings as { clockInBeforeSale?: unknown } | null | undefined)
+      ?.clockInBeforeSale === true
+  );
 }
 
 /** `settings.versions`: missing or malformed = 0 (never saved through a versioned write). */

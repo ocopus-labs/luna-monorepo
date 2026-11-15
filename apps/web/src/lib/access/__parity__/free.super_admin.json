@@ -793,6 +793,11 @@
         "reason": "feature_disabled",
         "write": false
       },
+      "printers": {
+        "read": true,
+        "reason": null,
+        "write": false
+      },
       "order-board": {
         "read": true,
         "reason": null,

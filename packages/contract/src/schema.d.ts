@@ -14488,6 +14488,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/invitations/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** CQ-22 (V-25): open invitations for this account's verified email. Before `:token`. */
+        get: operations["InvitationController_mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/mine/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** CQ-22 (V-25): accept one of those from the account home. */
+        post: operations["InvitationController_acceptMine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invitations/{token}": {
         parameters: {
             query?: never;
@@ -19179,6 +19213,8 @@ export interface components {
              *     `false` = the owner opted out.
              */
             cashDrawerRequired?: boolean;
+            /** @description CQ-22: the till asks to clock in before the first sale. Absent = off. */
+            clockInBeforeSale?: boolean;
             currency?: string;
             /**
              * @description QA P1-8: the till's starting order type (`dine_in`, `takeaway`); absent
@@ -20494,7 +20530,7 @@ export interface components {
              * @description A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.
              * @enum {string|null}
              */
-            color?: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "chart-8" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | null;
+            color?: "info" | "muted" | "border" | "success" | "warning" | "chart-8" | "destructive" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | null;
             height?: number;
             /** @enum {string} */
             kind: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
@@ -20612,7 +20648,7 @@ export interface components {
             /** @enum {string} */
             channel: "phone" | "email" | "admin" | "self_service" | "web_form" | "in_person";
             /** @enum {string} */
-            kind: "access" | "correction" | "erasure" | "grievance" | "nomination";
+            kind: "erasure" | "access" | "correction" | "grievance" | "nomination";
             /** @description When it arrived; default now. The deadline runs from here. */
             receivedAt?: string;
             /** @enum {string} */
@@ -20996,7 +21032,7 @@ export interface components {
             /** @description They are in the EU or UK: GDPR's one month applies instead of DPDP's 90 days. */
             inEuOrUk?: boolean;
             /** @enum {string} */
-            kind: "access" | "correction" | "erasure" | "grievance" | "nomination";
+            kind: "erasure" | "access" | "correction" | "grievance" | "nomination";
             /** @description What they want; sealed at rest, shown only to whoever handles it. */
             message: string;
             name?: string;
@@ -21690,7 +21726,8 @@ export interface components {
             status: string;
         };
         CustomerLookupResponseDto: {
-            customer: components["schemas"]["CustomerLookupDto"];
+            /** @description CQ-22: null when no live customer of this business has the number. */
+            customer: components["schemas"]["CustomerLookupDto"] | null;
         };
         CustomerLoyaltySummaryDto: {
             lifetimePoints: number;
@@ -23911,7 +23948,7 @@ export interface components {
              * @description Semantic token key; null = the kind's default.
              * @enum {string|null}
              */
-            color: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "chart-8" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | null;
+            color: "info" | "muted" | "border" | "success" | "warning" | "chart-8" | "destructive" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | null;
             /** Format: date-time */
             createdAt: string;
             height: number;
@@ -23933,7 +23970,7 @@ export interface components {
         };
         FloorLayoutFixtureDto: {
             /** @enum {string|null} */
-            color?: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "chart-8" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | null;
+            color?: "info" | "muted" | "border" | "success" | "warning" | "chart-8" | "destructive" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | null;
             height: number;
             id?: string;
             /** @enum {string} */
@@ -25141,6 +25178,15 @@ export interface components {
             requests: components["schemas"]["GuestServiceRequestDto"][];
             /** @description ISO time on the server, for the strip's timer. */
             serverTime: string;
+            yourOrder: components["schemas"]["GuestYourOrderDto"] | null;
+        };
+        GuestYourOrderDto: {
+            /** @description Staff haven't accepted it yet. */
+            awaitingApproval: boolean;
+            /** @description What is still due on the order, in the business currency. */
+            balanceDue: number;
+            currency: string;
+            trackingToken: string;
         };
         HeatCellDto: {
             /** @description 0–23 on the business clock. */
@@ -27892,6 +27938,18 @@ export interface components {
             /** @description Upcoming soonest first, then past newest first. */
             bookings: components["schemas"]["MyBookingRowDto"][];
         };
+        MyInvitationDto: {
+            business: components["schemas"]["InvitationBusinessDto"];
+            /** Format: date-time */
+            expiresAt: string;
+            id: string;
+            inviterName: string | null;
+            role: string;
+            roleLabel: string;
+        };
+        MyInvitationsResponseDto: {
+            invitations: components["schemas"]["MyInvitationDto"][];
+        };
         MyReviewBusinessDto: {
             id: string;
             logo: string | null;
@@ -29074,6 +29132,8 @@ export interface components {
             totalTax: number;
         };
         OrderingSettingsResponseDto: {
+            /** @description CQ-22: table QR codes created by this save (QR ordering turned on). */
+            qrCodesCreated?: number;
             settings: components["schemas"]["OrderingSettingsViewDto"];
         };
         OrderingSettingsViewDto: {
@@ -35894,6 +35954,12 @@ export interface components {
              *     ROLE_REQUIRED for a manager). Saved with the `paymentMethods` section.
              */
             cashDrawerRequired?: boolean;
+            /**
+             * @description CQ-22 (V-26): the till asks a member who uses the time clock to clock in
+             *     before their first sale. Off unless set. Saved with the `defaults`
+             *     section (Settings › General).
+             */
+            clockInBeforeSale?: boolean;
             /** @description ISO 4217, upper case (`INR`). */
             currency?: string;
             /**
@@ -36161,7 +36227,7 @@ export interface components {
              * @description A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.
              * @enum {string|null}
              */
-            color?: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "chart-8" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | null;
+            color?: "info" | "muted" | "border" | "success" | "warning" | "chart-8" | "destructive" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | null;
             height?: number;
             /** @enum {string} */
             kind?: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
@@ -36649,7 +36715,7 @@ export interface components {
              */
             resolution?: "duplicate" | "exempt" | "withdrawn" | "fulfilled" | "partially_fulfilled" | "identity_not_verified" | "no_data" | "passed_to_restaurant";
             /** @enum {string} */
-            status?: "completed" | "rejected" | "in_progress" | "withdrawn";
+            status?: "completed" | "rejected" | "withdrawn" | "in_progress";
         };
         UpdatePromotionDto: {
             active?: boolean;
@@ -39591,10 +39657,10 @@ export interface operations {
             query?: {
                 businessId?: string;
                 sortBy?: "createdAt" | "receivedAt" | "dueAt";
-                status?: "completed" | "open" | "rejected" | "pending_verification" | "in_progress" | "withdrawn";
+                status?: "completed" | "open" | "rejected" | "pending_verification" | "withdrawn" | "in_progress";
                 /** @description `active`: open or in progress (the default view of a queue). */
                 state?: "active" | "closed";
-                kind?: "access" | "correction" | "erasure" | "grievance" | "nomination";
+                kind?: "erasure" | "access" | "correction" | "grievance" | "nomination";
                 subjectKind?: "unknown" | "staff" | "end_customer" | "guest";
                 channel?: "phone" | "email" | "admin" | "self_service" | "web_form" | "in_person";
                 regime?: "dpdp" | "gdpr";
@@ -53431,10 +53497,10 @@ export interface operations {
         parameters: {
             query?: {
                 sortBy?: "createdAt" | "receivedAt" | "dueAt";
-                status?: "completed" | "open" | "rejected" | "pending_verification" | "in_progress" | "withdrawn";
+                status?: "completed" | "open" | "rejected" | "pending_verification" | "withdrawn" | "in_progress";
                 /** @description `active`: open or in progress (the default view of a queue). */
                 state?: "active" | "closed";
-                kind?: "access" | "correction" | "erasure" | "grievance" | "nomination";
+                kind?: "erasure" | "access" | "correction" | "grievance" | "nomination";
                 subjectKind?: "unknown" | "staff" | "end_customer" | "guest";
                 channel?: "phone" | "email" | "admin" | "self_service" | "web_form" | "in_person";
                 regime?: "dpdp" | "gdpr";
@@ -62257,6 +62323,46 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    InvitationController_mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyInvitationsResponseDto"];
+                };
+            };
+        };
+    };
+    InvitationController_acceptMine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationAcceptResponseDto"];
+                };
             };
         };
     };

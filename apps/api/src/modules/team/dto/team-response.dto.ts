@@ -177,6 +177,21 @@ export class InvitationPreviewResponseDto {
   invitation: InvitationPreviewDto;
 }
 
+/** CQ-22 (V-25): an invitation open for the signed-in account's email. */
+export class MyInvitationDto {
+  id: string;
+  role: string;
+  roleLabel: string;
+  business: InvitationBusinessDto;
+  inviterName: string | null;
+  expiresAt: Date;
+}
+
+export class MyInvitationsResponseDto {
+  @ApiProperty({ type: [MyInvitationDto] })
+  invitations: MyInvitationDto[];
+}
+
 export class InvitationAcceptedBusinessDto {
   id: string;
   name: string;

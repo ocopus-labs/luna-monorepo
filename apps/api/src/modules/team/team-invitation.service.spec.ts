@@ -592,3 +592,96 @@ describe('TeamInvitationService — resend, cancel, preview, list', () => {
     expect(preview.email).toBeUndefined();
   });
 });
+
+describe('TeamInvitationService — my invitations (CQ-22, V-25)', () => {
+  async function invited(verified = true) {
+    const ctx = setup({
+      users: [{ id: 'u-p', email: 'priya@x.test', emailVerified: verified }],
+    });
+    await ctx.service.create(
+      'b-1',
+      { email: 'priya@x.test', role: 'staff' },
+      OWNER,
+    );
+    // The by-id read carries the business, as the real include does.
+    const plain = ctx.prisma.teamInvitation.findFirst.getMockImplementation()!;
+    ctx.prisma.teamInvitation.findFirst.mockImplementation(
+      async (args: any) => {
+        const r = await plain(args);
+        return r && args.include
+          ? {
+              ...r,
+              business: {
+                id: 'b-1',
+                name: 'Acme <Cafe>',
+                slug: 'acme',
+                type: 'restaurant',
+                status: 'active',
+                logo: null,
+              },
+              invitedBy: null,
+            }
+          : r;
+      },
+    );
+    ctx.prisma.teamInvitation.findMany.mockImplementation(async () =>
+      ctx.invitations.map((r) => ({
+        ...r,
+        business: { name: 'Acme <Cafe>', type: 'restaurant', logo: null },
+        invitedBy: { name: 'Asha' },
+      })),
+    );
+    return ctx;
+  }
+
+  it('lists open invitations for the verified email only, by that email', async () => {
+    const { service, prisma } = await invited();
+    const list = await service.listMine('u-p');
+    expect(list).toEqual([
+      expect.objectContaining({
+        role: 'staff',
+        inviterName: 'Asha',
+        business: { name: 'Acme <Cafe>', type: 'restaurant', logo: null },
+      }),
+    ]);
+    const where = prisma.teamInvitation.findMany.mock.calls.at(-1)[0].where;
+    expect(where).toMatchObject({
+      email: 'priya@x.test',
+      status: 'pending',
+      business: { status: 'active' },
+    });
+    expect(where.expiresAt.gt).toBeInstanceOf(Date);
+    expect(JSON.stringify(list)).not.toMatch(/token/i);
+  });
+
+  it('an unverified email sees none', async () => {
+    const { service, prisma } = await invited(false);
+    prisma.teamInvitation.findMany.mockClear();
+    expect(await service.listMine('u-p')).toEqual([]);
+    expect(prisma.teamInvitation.findMany).not.toHaveBeenCalled();
+  });
+
+  it('accepts by id for the invited account, the same as the link', async () => {
+    const { service, invitations, members } = await invited();
+    const res = await service.acceptMine(invitations[0].id, 'u-p');
+    expect(res.business.slug).toBe('acme');
+    expect(members[0]).toMatchObject({
+      userId: 'u-p',
+      role: 'staff',
+      status: 'active',
+    });
+    expect(invitations[0]).toMatchObject({
+      status: 'accepted',
+      acceptedByUserId: 'u-p',
+    });
+  });
+
+  it("someone else's invitation id is a 404", async () => {
+    const ctx = await invited();
+    ctx.prisma.user.findUnique.mockResolvedValueOnce({ email: 'other@x.test' });
+    await expect(
+      ctx.service.acceptMine(ctx.invitations[0].id, 'u-z'),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(ctx.invitations[0].status).toBe('pending');
+  });
+});

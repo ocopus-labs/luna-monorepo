@@ -15,6 +15,7 @@ import {
   readStored,
   acknowledgeNotice,
   removeStored,
+  writeStored,
   returnToFromUrl,
   stopImpersonation,
   type PolicyClient,
@@ -85,12 +86,18 @@ export const CONSENT_VERSION = CONSENT_POLICY_VERSION;
  */
 export async function afterSignIn(user: { id: string }): Promise<void> {
   const areas = browserStorage();
+  // CQ-22 (A-27): read the sign-up choices first. They are cleared with the
+  // previous user's leftovers just below (`clearOn: 'logout'`), so on a
+  // device someone else used before, the choice made on the sign-up form was
+  // lost and the notice screen asked about marketing a second time.
+  const pending = readStored<PendingSignupConsent>(areas, STORAGE_KEYS.pendingSignupConsent);
   const previous = readStored<string>(areas, STORAGE_KEYS.lastUser);
   // Another user's device cache goes with their storage keys (§9.2).
   if (previous && previous !== user.id) await wipeAllUsersLocal();
   adoptUser(areas, user.id);
-  const pending = readStored<PendingSignupConsent>(areas, STORAGE_KEYS.pendingSignupConsent);
   if (!pending) return;
+  // Kept for the interstitial until it is recorded (the wipe removed it).
+  writeStored<PendingSignupConsent>(areas, STORAGE_KEYS.pendingSignupConsent, pending);
   try {
     // The sign-up form showed the notice: record the acknowledgement of
     // this version, plus the optional marketing choice (compliance PR-5).

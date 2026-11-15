@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1138,
+  "routeCount": 1140,
   "routes": [
     {
       "method": "GET",
@@ -27036,6 +27036,62 @@
       "routePath": "/invitations/:token/accept",
       "controller": "InvitationController",
       "handler": "accept",
+      "file": "src/modules/team/invitation.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 1000,
+          "limit": 2
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 10
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/invitations/mine",
+      "routePath": "/invitations/mine",
+      "controller": "InvitationController",
+      "handler": "mine",
+      "file": "src/modules/team/invitation.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "medium": {
+          "ttl": 60000,
+          "limit": 30
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/invitations/mine/:id/accept",
+      "routePath": "/invitations/mine/:id/accept",
+      "controller": "InvitationController",
+      "handler": "acceptMine",
       "file": "src/modules/team/invitation.controller.ts",
       "mounted": true,
       "public": false,

@@ -188,6 +188,7 @@
   import { deferUpdatesWhile } from '$lib/pwa/update-guard.svelte';
   import { usePosStock } from './stock.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
+  import ClockInPrompt from './ClockInPrompt.svelte';
   import SuccessPanel from './SuccessPanel.svelte';
   import TablesPanel from './TablesPanel.svelte';
   import { tenderOptions, type TenderChoice } from './tenders';
@@ -1039,6 +1040,9 @@
       tender = (tenderTiles[0]?.value ?? 'cash') as TenderChoice;
   });
 
+  // CQ-22 (V-26): the owner's optional "clock in before the first sale".
+  let clockPrompt = $state<ReturnType<typeof ClockInPrompt> | null>(null);
+
   let creating = $state(false);
   let createError = $state<string | null>(null);
   let paying = $state.raw<PosOrder | null>(null);
@@ -1479,6 +1483,7 @@
   async function send() {
     // A sale already captured or paid (its stored copy is gone) is never sent again.
     if (!menu || !ready() || payingLocal || register.consumed) return;
+    if (clockPrompt?.gate(() => void send())) return;
     if (mode === 'round') return void sendRound();
     if (sellOffline) return void offlineSend();
     if (dineInNeedsTable) {
@@ -1599,6 +1604,7 @@
   /** Charge: create (or reuse the order this cart already made), then pay in place. */
   async function charge() {
     if (!menu || !ready() || paying || payingLocal || register.consumed) return;
+    if (clockPrompt?.gate(() => void charge())) return;
     if (dineInNeedsTable) {
       openPanel('tables');
       return;
@@ -4100,6 +4106,12 @@
       printElement(kotElement);
     }}
     onClose={() => (offlineOpen = null)}
+  />
+  <ClockInPrompt
+    bind:this={clockPrompt}
+    businessId={page.businessId}
+    timezone={page.timezone}
+    enabled={!!page.clockInBeforeSale && !!clock?.enabled && !readOnly}
   />
   <ConfirmDialog
     bind:open={roundConfirmOpen}

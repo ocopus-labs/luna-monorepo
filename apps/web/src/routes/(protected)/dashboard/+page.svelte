@@ -23,6 +23,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { publicEnv } from '$lib/env';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
+  import PendingInvitations from '$lib/account/PendingInvitations.svelte';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
   import { tenantBase } from '$lib/tenant/paths';
@@ -233,6 +234,8 @@
       {/if}
     {/snippet}
   </PageHeader>
+
+  <PendingInvitations />
 
   {#if isEmpty}
     <section

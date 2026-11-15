@@ -23,6 +23,7 @@ export type SettingsSectionId =
   | 'guest-pages'
   | 'online-apps'
   | 'kitchen-stations'
+  | 'printers'
   | 'order-board'
   | 'price-tags'
   | 'loyalty'
@@ -311,6 +312,18 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         icon: 'kitchen',
         get description() {
           return m.settings_rail_kitchen_stations_desc();
+        },
+      },
+      {
+        // CQ-22 (R-15): where printers are set up (on the device).
+        id: 'printers',
+        get label() {
+          return m.settings_rail_printers();
+        },
+        path: '/printers',
+        icon: 'printer',
+        get description() {
+          return m.settings_rail_printers_desc();
         },
       },
       {

@@ -233,6 +233,7 @@ export * from './owner/api';
 export * from './push/native-registration';
 export * from './push/native-store';
 export * from './team/api';
+export * from './team/my-invitations';
 export * from './team/logic';
 export * from './schedule/api';
 export * from './schedule/logic';

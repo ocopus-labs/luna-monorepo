@@ -921,6 +921,8 @@
                   inputmode="numeric"
                   class="h-12"
                 />
+                <!-- CQ-22 (A-18): what a UTR is. -->
+                <Field.Description>{m.pay_utr_hint()}</Field.Description>
               </Field.Root>
             </div>
           {:else if method === 'card'}

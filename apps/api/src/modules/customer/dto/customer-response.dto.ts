@@ -373,5 +373,7 @@ export class CustomerLookupDto {
 }
 
 export class CustomerLookupResponseDto {
-  customer: CustomerLookupDto;
+  /** CQ-22: null when no live customer of this business has the number. */
+  @ApiProperty({ type: CustomerLookupDto, nullable: true })
+  customer: CustomerLookupDto | null;
 }

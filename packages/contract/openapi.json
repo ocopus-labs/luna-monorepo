@@ -9928,6 +9928,10 @@
             "description": "CQ-3: cash needs an open cash drawer. Absent = required (the default);\n`false` = the owner opted out.",
             "type": "boolean"
           },
+          "clockInBeforeSale": {
+            "description": "CQ-22: the till asks to clock in before the first sale. Absent = off.",
+            "type": "boolean"
+          },
           "currency": {
             "type": "string"
           },
@@ -14057,8 +14061,8 @@
               "border",
               "success",
               "warning",
-              "destructive",
               "chart-8",
+              "destructive",
               "foreground",
               "primary",
               "chart-1",
@@ -14457,9 +14461,9 @@
           },
           "kind": {
             "enum": [
+              "erasure",
               "access",
               "correction",
-              "erasure",
               "grievance",
               "nomination"
             ],
@@ -15310,9 +15314,9 @@
           },
           "kind": {
             "enum": [
+              "erasure",
               "access",
               "correction",
-              "erasure",
               "grievance",
               "nomination"
             ],
@@ -17418,7 +17422,14 @@
       "CustomerLookupResponseDto": {
         "properties": {
           "customer": {
-            "$ref": "#/components/schemas/CustomerLookupDto"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerLookupDto"
+              }
+            ],
+            "description": "CQ-22: null when no live customer of this business has the number.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "required": [
@@ -25239,8 +25250,8 @@
               "border",
               "success",
               "warning",
-              "destructive",
               "chart-8",
+              "destructive",
               "foreground",
               "primary",
               "chart-1",
@@ -25341,8 +25352,8 @@
               "border",
               "success",
               "warning",
-              "destructive",
               "chart-8",
+              "destructive",
               "foreground",
               "primary",
               "chart-1",
@@ -29639,15 +29650,50 @@
           "serverTime": {
             "description": "ISO time on the server, for the strip's timer.",
             "type": "string"
+          },
+          "yourOrder": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuestYourOrderDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
           }
         },
         "required": [
           "requests",
           "bill",
+          "yourOrder",
           "enabled",
           "muted",
           "serverTime",
           "pollMs"
+        ],
+        "type": "object"
+      },
+      "GuestYourOrderDto": {
+        "properties": {
+          "awaitingApproval": {
+            "description": "Staff haven't accepted it yet.",
+            "type": "boolean"
+          },
+          "balanceDue": {
+            "description": "What is still due on the order, in the business currency.",
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "trackingToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "trackingToken",
+          "balanceDue",
+          "currency",
+          "awaitingApproval"
         ],
         "type": "object"
       },
@@ -39154,6 +39200,53 @@
         ],
         "type": "object"
       },
+      "MyInvitationDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/InvitationBusinessDto"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inviterName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "roleLabel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "roleLabel",
+          "business",
+          "inviterName",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "MyInvitationsResponseDto": {
+        "properties": {
+          "invitations": {
+            "items": {
+              "$ref": "#/components/schemas/MyInvitationDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "invitations"
+        ],
+        "type": "object"
+      },
       "MyReviewBusinessDto": {
         "properties": {
           "id": {
@@ -42618,6 +42711,10 @@
       },
       "OrderingSettingsResponseDto": {
         "properties": {
+          "qrCodesCreated": {
+            "description": "CQ-22: table QR codes created by this save (QR ordering turned on).",
+            "type": "number"
+          },
           "settings": {
             "$ref": "#/components/schemas/OrderingSettingsViewDto"
           }
@@ -66179,6 +66276,10 @@
             "description": "CQ-3 (PD-20): cash taken at the till needs an open cash drawer. Unset =\nrequired (the default); `false` = the owner's opt-out (cash may be taken\nwith no drawer open and is then in no drawer's count). Owners only (403\nROLE_REQUIRED for a manager). Saved with the `paymentMethods` section.",
             "type": "boolean"
           },
+          "clockInBeforeSale": {
+            "description": "CQ-22 (V-26): the till asks a member who uses the time clock to clock in\nbefore their first sale. Off unless set. Saved with the `defaults`\nsection (Settings › General).",
+            "type": "boolean"
+          },
           "currency": {
             "description": "ISO 4217, upper case (`INR`).",
             "type": "string"
@@ -66933,8 +67034,8 @@
               "border",
               "success",
               "warning",
-              "destructive",
               "chart-8",
+              "destructive",
               "foreground",
               "primary",
               "chart-1",
@@ -68203,8 +68304,8 @@
             "enum": [
               "completed",
               "rejected",
-              "in_progress",
-              "withdrawn"
+              "withdrawn",
+              "in_progress"
             ],
             "type": "string"
           }
@@ -75109,8 +75210,8 @@
                 "open",
                 "rejected",
                 "pending_verification",
-                "in_progress",
-                "withdrawn"
+                "withdrawn",
+                "in_progress"
               ],
               "type": "string"
             }
@@ -75134,9 +75235,9 @@
             "required": false,
             "schema": {
               "enum": [
+                "erasure",
                 "access",
                 "correction",
-                "erasure",
                 "grievance",
                 "nomination"
               ],
@@ -100693,8 +100794,8 @@
                 "open",
                 "rejected",
                 "pending_verification",
-                "in_progress",
-                "withdrawn"
+                "withdrawn",
+                "in_progress"
               ],
               "type": "string"
             }
@@ -100718,9 +100819,9 @@
             "required": false,
             "schema": {
               "enum": [
+                "erasure",
                 "access",
                 "correction",
-                "erasure",
                 "grievance",
                 "nomination"
               ],
@@ -116169,6 +116270,59 @@
         "summary": "409 FEATURE_UNAVAILABLE until the central menu (F7, B3).",
         "tags": [
           "Franchise"
+        ]
+      }
+    },
+    "/api/v1/invitations/mine": {
+      "get": {
+        "operationId": "InvitationController_mine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyInvitationsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "CQ-22 (V-25): open invitations for this account's verified email. Before `:token`.",
+        "tags": [
+          "Invitation"
+        ]
+      }
+    },
+    "/api/v1/invitations/mine/{id}/accept": {
+      "post": {
+        "operationId": "InvitationController_acceptMine",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationAcceptResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "CQ-22 (V-25): accept one of those from the account home.",
+        "tags": [
+          "Invitation"
         ]
       }
     },

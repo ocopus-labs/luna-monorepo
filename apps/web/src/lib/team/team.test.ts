@@ -140,6 +140,30 @@ describe('permission groups in the business words (TEAM-FR-27)', () => {
     expect(groups[1]?.rows[0]?.description).toBe('View menu');
   });
 
+  it('CQ-22 (R-9): plain words, and descriptions in the business words', () => {
+    const plain = {
+      ...tree,
+      categories: [
+        {
+          category: 'SCHEDULING',
+          label: 'Scheduling',
+          businessLabel: 'Tables',
+          permissions: [{ key: 'scheduling:read', label: 'Read', description: 'View schedules' }],
+        },
+        {
+          category: 'INVENTORY',
+          label: 'Inventory',
+          businessLabel: 'Ingredients',
+          permissions: [{ key: 'inventory:waste', label: 'Waste', description: 'Record waste' }],
+        },
+      ],
+      roleDefaults: { staff: ['scheduling:read', 'inventory:waste'] },
+    } as unknown as PermissionTree;
+    const [tables, ingredients] = permissionGroups(plain, 'staff');
+    expect(tables?.rows[0]).toMatchObject({ label: 'View', fullLabel: 'Tables: view', description: 'View tables' });
+    expect(ingredients?.rows[0]?.label).toBe('Record waste');
+  });
+
   it('turns keys into labels for errors', () => {
     expect(permissionLabeller(tree)('operations:cancel')).toBe('Orders: cancel');
     expect(permissionLabeller(tree)('unknown:key')).toBe('unknown:key');

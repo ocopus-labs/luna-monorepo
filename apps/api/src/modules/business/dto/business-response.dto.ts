@@ -61,6 +61,8 @@ export class BusinessSettingsDto {
    * `false` = the owner opted out.
    */
   cashDrawerRequired?: boolean;
+  /** CQ-22: the till asks to clock in before the first sale. Absent = off. */
+  clockInBeforeSale?: boolean;
   /** Weekly hours keyed `Monday`…`Sunday`. */
   businessHours?: Record<
     string,
