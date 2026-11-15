@@ -149,13 +149,22 @@ export function recipeDraftFrom(
 export function draftLineCost(l: RecipeLineDraft): number | null {
   if (l.avgCostBase === null) return null;
   if (l.qty.trim() === '') return 0;
+  const net = netBaseOf(l);
+  return net === null ? null : grossFor(net, l) * Number(l.avgCostBase);
+}
+
+/** The typed quantity in base units, or null if it can't be read. */
+function netBaseOf(l: RecipeLineDraft): number | null {
   const qty = toMilli(l.qty);
   const factor = unitFactorMilli(l.unit, l.baseUnit, l.units);
-  if (qty === null || qty < 0n || factor === null) return null;
-  const net = (Number(qty) / 1000) * (Number(factor) / 1000);
+  if (qty === null || factor === null || qty < 0n) return null;
+  return (Number(qty) / 1000) * (Number(factor) / 1000);
+}
+
+/** Net grossed up for the yield, as the server's `grossForYield`. */
+function grossFor(net: number, l: RecipeLineDraft): number {
   const y = l.fullYield ? 100 : Number(l.yieldPct);
-  const gross = y > 0 && y < 100 ? (net * 100) / y : net;
-  return gross * Number(l.avgCostBase);
+  return y > 0 && y < 100 ? (net * 100) / y : net;
 }
 
 /** ₹ to the paisa, as the server's decimal strings. */
