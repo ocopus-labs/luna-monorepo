@@ -42,6 +42,33 @@ import { DAY_MS } from 'src/lib/billing';
 
 const NOW = new Date('2026-10-25T06:30:00Z');
 const days = (n: number) => new Date(NOW.getTime() + n * DAY_MS);
+
+// The fixtures are dated around NOW (Bandra's grace ends 5 days after it), and
+// some service paths read the clock themselves (`getBusinesses`, the write
+// gate inside `update`), so the whole file runs at NOW. Only `Date` is faked:
+// timers and microtasks stay real.
+beforeAll(() => {
+  jest.useFakeTimers({
+    now: NOW,
+    doNotFake: [
+      'hrtime',
+      'nextTick',
+      'performance',
+      'queueMicrotask',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'requestIdleCallback',
+      'cancelIdleCallback',
+      'setImmediate',
+      'clearImmediate',
+      'setInterval',
+      'clearInterval',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  });
+});
+afterAll(() => jest.useRealTimers());
 const FOUNDER = 'u-founder';
 const VIEWER = 'u-viewer';
 const F = 'f-1';

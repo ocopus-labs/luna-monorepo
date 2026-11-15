@@ -15,9 +15,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # prisma7.config.ts reads DATABASE_URL through env(), which throws when it
-      # is unset, so `prisma generate` (turbo's db:generate) needs a value even
-      # though nothing connects. Same placeholder as apps/api/Dockerfile.
+      # A placeholder: nothing in this job connects. `prisma generate` no longer
+      # needs it (prisma7.config.ts reads the URL lazily); kept for any check
+      # that validates the env. Same placeholder as apps/api/Dockerfile.
       DATABASE_URL: postgresql://build:build@localhost:5432/build
       # No API in this job: the marketing build renders the 'Prices are
       # temporarily unavailable' state on purpose instead of failing.

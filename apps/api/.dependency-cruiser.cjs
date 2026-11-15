@@ -92,6 +92,7 @@ const LAYERS = {
     'promotion', // RX-21: schemes (outlet + brand HQ)
     'payment',
     'payment-credentials',
+    'product-suggestion', // scan a barcode, get product details for the catalog (Open Food Facts)
     'purchase-order',
     'receipt',
     'receivables', // RX-31: customer credit, receipts, ageing

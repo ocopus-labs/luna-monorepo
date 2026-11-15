@@ -426,6 +426,7 @@ export const ERROR_MESSAGES = {
   RETURN_CREDIT_ID_REQUIRED: m.err_return_credit_id_required,
   RETURN_CREDIT_TENDER_INVALID: m.err_return_credit_tender_invalid,
   RETURN_CREDIT_REFUND_AS_CREDIT: m.err_return_credit_refund_as_credit,
+  RETURN_FIND_TERM_REQUIRED: m.err_return_find_term_required,
   OFFLINE_RETURN_CREDIT_NOT_ALLOWED: m.err_offline_return_credit_not_allowed,
   DRAWER_COUNT_MISMATCH: m.err_drawer_count_mismatch,
   DRAWER_NOTE_REQUIRED: m.err_drawer_note_required,

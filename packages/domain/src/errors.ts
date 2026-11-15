@@ -64,7 +64,8 @@ export const ERROR_CODES = {
   INVALID_DATE_RANGE: {
     httpStatus: 400,
     area: "request",
-    description: "A list date range starts after it ends.",
+    description:
+      "A list date range starts after it ends, or covers more days than the read allows (`details` = {maxDays}, platform admin daily charts).",
   },
   INVALID_SORT: {
     httpStatus: 400,

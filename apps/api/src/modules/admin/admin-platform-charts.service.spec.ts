@@ -181,6 +181,29 @@ describe('dailyRange', () => {
   });
 });
 
+describe('range error codes (registered in ERROR_CODES)', () => {
+  const codeOf = (fn: () => unknown): unknown => {
+    try {
+      fn();
+    } catch (e) {
+      return ((e as BadRequestException).getResponse() as { code?: string })
+        .code;
+    }
+    return null;
+  };
+  it('a bad day is INVALID_DATE; reversed or too long is INVALID_DATE_RANGE', () => {
+    expect(codeOf(() => dailyRange({ to: '2026-02-30' }, NOW))).toBe(
+      'INVALID_DATE',
+    );
+    expect(
+      codeOf(() => dailyRange({ from: '2026-11-03', to: '2026-11-01' }, NOW)),
+    ).toBe('INVALID_DATE_RANGE');
+    expect(
+      codeOf(() => dailyRange({ from: '2024-01-01', to: '2026-11-03' }, NOW)),
+    ).toBe('INVALID_DATE_RANGE');
+  });
+});
+
 describe('impossible days', () => {
   it('are a 400 before any SQL runs', () => {
     expect(() => dailyRange({ from: '2026-13-01' }, NOW)).toThrow(
