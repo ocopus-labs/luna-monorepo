@@ -59334,9 +59334,23 @@
             "description": "True when the brand gets a new category for it.",
             "type": "boolean"
           },
+          "optionPrices": {
+            "description": "The copy's own options (size, spice, add-ons) and their prices.",
+            "items": {
+              "$ref": "#/components/schemas/SharePriceViewDto"
+            },
+            "type": "array"
+          },
           "price": {
             "description": "Decimal string: what it sells at where nothing is linked.",
             "type": "string"
+          },
+          "sizePrices": {
+            "description": "What each size sells at where nothing is linked.",
+            "items": {
+              "$ref": "#/components/schemas/SharePriceViewDto"
+            },
+            "type": "array"
           },
           "sourceItemId": {
             "type": "string"
@@ -59369,6 +59383,8 @@
           "taxCategory",
           "taxRate",
           "mrp",
+          "sizePrices",
+          "optionPrices",
           "sourceItemId",
           "brandItemId",
           "name",
@@ -59693,6 +59709,22 @@
           "businessId",
           "name",
           "links"
+        ],
+        "type": "object"
+      },
+      "SharePriceViewDto": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "price": {
+            "description": "Decimal string.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "price"
         ],
         "type": "object"
       },

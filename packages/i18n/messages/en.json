@@ -3510,6 +3510,8 @@
   "catalog_share_new_at": "Goes on sale as a new item at",
   "catalog_share_new_at_hidden": "{name}, hidden (it is hidden at the source)",
   "catalog_share_new_at_item": "{name} at {price}, {tax}, MRP {mrp}",
+  "catalog_share_new_at_options": "Options: {list}",
+  "catalog_share_new_at_sizes": "Sizes: {list}",
   "catalog_share_new_category": "{name} (new category)",
   "catalog_share_new_items": "New brand items",
   "catalog_share_no_mrp": "no MRP",

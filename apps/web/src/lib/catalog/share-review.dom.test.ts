@@ -79,6 +79,11 @@ const VIEW: ShareView = {
       taxCategory: null,
       taxRate: '5',
       mrp: '1299',
+      sizePrices: [
+        { label: 'M', price: '999' },
+        { label: 'L', price: '1100' },
+      ],
+      optionPrices: [{ label: 'Gift wrap', price: '50' }],
     },
   ],
   links: [
@@ -190,6 +195,9 @@ describe('ShareReview', () => {
     expect(text).toContain('Goes on sale as a new item at');
     expect(text).toContain('Mehta Thane');
     expect(text).toMatch(/Cotton kurta at .*999.00, HSN 6211, 5%, MRP .*1,299/);
+    // R3-2: the copy's sizes and options at their prices.
+    expect(text).toMatch(/Sizes: M .*999.00 · L .*1,100.00/);
+    expect(text).toMatch(/Options: Gift wrap .*50.00/);
     // The source item can't be left out; the sibling can.
     expect(root.querySelectorAll('[role="checkbox"]')).toHaveLength(1);
     await noAxeViolations(root);

@@ -383,6 +383,43 @@ describe('ML-5 BrandShareService isolation', () => {
     expect(t.brand.writeBrandInExistingTx).not.toHaveBeenCalled();
   });
 
+  it('R3-2: the preview shows the copy’s size and option prices, and the hash binds them', async () => {
+    const t = setup();
+    const sized = (large: number) =>
+      worldWith([
+        outletOf('a', [
+          item('x', {
+            variantAxes: [{ key: 'size', label: 'Size' }],
+            variants: [
+              { id: 'x-m', values: { size: 'M' } },
+              { id: 'x-l', values: { size: 'L' }, price: large },
+            ],
+            modifiers: {
+              addOns: [{ id: 'x-gift', name: 'Gift wrap', price: 50 }],
+            },
+          } as Partial<MenuItem>),
+        ]),
+        outletOf('b', []),
+      ]);
+    worldMod.loadShareWorld.mockResolvedValue(sized(1100));
+    const preview = await t.svc.previewShare(OWNER, SHARE_X);
+    expect(preview.items[0]).toMatchObject({
+      sizePrices: [
+        { label: 'M', price: '999' },
+        { label: 'L', price: '1100' },
+      ],
+      optionPrices: [{ label: 'Gift wrap', price: '50' }],
+    });
+    // The source's L moved after the preview.
+    worldMod.loadShareWorld.mockResolvedValue(sized(1150));
+    const err = await t.svc
+      .share(OWNER, { ...SHARE_X, planHash: preview.planHash })
+      .catch((e: unknown) => e);
+    expect((err as ConflictException).getResponse()).toMatchObject({
+      code: 'CATALOG_SHARE_PLAN_CHANGED',
+    });
+  });
+
   it('R2-1: a share whose sibling sells a shared add-on at another price previews and applies (stable planHash)', async () => {
     const t = setup();
     worldMod.loadShareWorld.mockResolvedValue(

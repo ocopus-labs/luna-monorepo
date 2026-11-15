@@ -94,6 +94,26 @@ export function taxText(key: string): string {
   return parts.length ? parts.join(', ') : m.catalog_share_tax_default();
 }
 
+/**
+ * R3-2: a new brand item's sizes and own options with their prices, one
+ * line each ("Sizes: M ₹999 · L ₹1,100"); none when it has neither.
+ */
+export function copyPriceLines(
+  item: Pick<ShareView['items'][number], 'sizePrices' | 'optionPrices'>,
+  currency: string,
+): string[] {
+  const list = (ps: readonly { label: string; price: string }[]) =>
+    ps.map((p) => `${p.label} ${formatMoney(p.price, currency)}`).join(' · ');
+  return [
+    item.sizePrices.length
+      ? m.catalog_share_new_at_sizes({ list: list(item.sizePrices) })
+      : '',
+    item.optionPrices.length
+      ? m.catalog_share_new_at_options({ list: list(item.optionPrices) })
+      : '',
+  ].filter(Boolean);
+}
+
 function mrpText(v: string | null, currency: string): string {
   return v ? formatMoney(v, currency) : m.catalog_share_no_mrp();
 }

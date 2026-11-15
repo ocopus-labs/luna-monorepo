@@ -3,6 +3,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { Alert, Badge, Checkbox, Section } from '@ocopus/ui';
   import {
+    copyPriceLines,
     isExcluded,
     linkNotes,
     matchedByText,
@@ -142,6 +143,9 @@
                   mrp: item.mrp ? formatMoney(item.mrp, currency) : m.catalog_share_no_mrp(),
                 })
               : m.catalog_share_new_at_hidden({ name: item.name })}
+            {#each copyPriceLines(item, currency) as line, i (i)}
+              <span class="block text-xs">{line}</span>
+            {/each}
           </li>
         {/each}
       </ul>

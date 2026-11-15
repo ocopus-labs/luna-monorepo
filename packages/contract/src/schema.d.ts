@@ -34070,8 +34070,12 @@ export interface components {
             name: string;
             /** @description True when the brand gets a new category for it. */
             newCategory: boolean;
+            /** @description The copy's own options (size, spice, add-ons) and their prices. */
+            optionPrices: components["schemas"]["SharePriceViewDto"][];
             /** @description Decimal string: what it sells at where nothing is linked. */
             price: string;
+            /** @description What each size sells at where nothing is linked. */
+            sizePrices: components["schemas"]["SharePriceViewDto"][];
             sourceItemId: string;
             styleCode: string | null;
             taxCategory: string | null;
@@ -34160,6 +34164,11 @@ export interface components {
             reason: "console_access" | "inactive" | "other_currency" | null;
             /** @enum {string} */
             status: "linked" | "new_item" | "unchanged" | "skipped";
+        };
+        SharePriceViewDto: {
+            label: string;
+            /** @description Decimal string. */
+            price: string;
         };
         ShareResponseDto: {
             blockers: components["schemas"]["ShareBlockerDto"][];

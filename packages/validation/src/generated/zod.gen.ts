@@ -15713,23 +15713,6 @@ export const zMatchOutletItemsDto = z.object({
     exclude: z.array(zShareExclusionDto).max(2000).optional()
 });
 
-export const zShareItemViewDto = z.object({
-    available: z.boolean(),
-    brandItemId: z.string(),
-    categoryName: z.string(),
-    codes: z.array(z.string()),
-    mrp: z.string().nullable(),
-    name: z.string(),
-    newCategory: z.boolean(),
-    price: z.string(),
-    sourceItemId: z.string(),
-    styleCode: z.string().nullable(),
-    taxCategory: z.string().nullable(),
-    taxCode: z.string().nullable(),
-    taxRate: z.string().nullable(),
-    variants: z.number()
-});
-
 export const zShareItemsApplyDto = z.object({
     businessId: z.string().min(1).max(64),
     exclude: z.array(zShareExclusionDto).max(500).optional(),
@@ -15804,6 +15787,30 @@ export const zShareOutletViewDto = z.object({
         'unchanged',
         'skipped'
     ])
+});
+
+export const zSharePriceViewDto = z.object({
+    label: z.string(),
+    price: z.string()
+});
+
+export const zShareItemViewDto = z.object({
+    available: z.boolean(),
+    brandItemId: z.string(),
+    categoryName: z.string(),
+    codes: z.array(z.string()),
+    mrp: z.string().nullable(),
+    name: z.string(),
+    newCategory: z.boolean(),
+    optionPrices: z.array(zSharePriceViewDto),
+    price: z.string(),
+    sizePrices: z.array(zSharePriceViewDto),
+    sourceItemId: z.string(),
+    styleCode: z.string().nullable(),
+    taxCategory: z.string().nullable(),
+    taxCode: z.string().nullable(),
+    taxRate: z.string().nullable(),
+    variants: z.number()
 });
 
 export const zShareSummaryDto = z.object({

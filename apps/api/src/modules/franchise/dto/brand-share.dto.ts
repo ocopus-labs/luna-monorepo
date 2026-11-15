@@ -151,6 +151,19 @@ export class ShareItemViewDto {
   /** Decimal string; null = no MRP. */
   @ApiProperty({ type: String, nullable: true })
   mrp!: string | null;
+  /** What each size sells at where nothing is linked. */
+  @ApiProperty({ type: () => [SharePriceViewDto] })
+  sizePrices!: SharePriceViewDto[];
+  /** The copy's own options (size, spice, add-ons) and their prices. */
+  @ApiProperty({ type: () => [SharePriceViewDto] })
+  optionPrices!: SharePriceViewDto[];
+}
+
+/** A labelled price on a shared item's copy. */
+export class SharePriceViewDto {
+  label!: string;
+  /** Decimal string. */
+  price!: string;
 }
 
 /** A shared-group add-on that sells at the outlet unlike before (never overridden). */

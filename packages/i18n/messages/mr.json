@@ -3510,6 +3510,8 @@
   "catalog_share_new_at": "इथे नवीन आयटम म्हणून विक्रीला येईल",
   "catalog_share_new_at_hidden": "{name}, लपवलेले (मूळ लोकेशनवर लपवलेले आहे)",
   "catalog_share_new_at_item": "{name}, {price} ला, {tax}, MRP {mrp}",
+  "catalog_share_new_at_options": "पर्याय: {list}",
+  "catalog_share_new_at_sizes": "साइझ: {list}",
   "catalog_share_new_category": "{name} (नवीन कॅटेगरी)",
   "catalog_share_new_items": "नवीन ब्रँड आयटम",
   "catalog_share_no_mrp": "MRP नाही",

@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
+import { variantLabel } from '@ocopus/domain';
 import type {
   DroppedVariant,
   KeepOverride,
@@ -44,6 +45,16 @@ export interface ShareItemView {
   taxRate: string | null;
   /** Decimal string; null = no MRP. */
   mrp: string | null;
+  /** R3-2: what each size sells at where nothing is linked. */
+  sizePrices: SharePriceView[];
+  /** R3-2: the copy's own options (size, spice, add-ons) and their prices. */
+  optionPrices: SharePriceView[];
+}
+
+export interface SharePriceView {
+  label: string;
+  /** Decimal string. */
+  price: string;
 }
 
 export interface ShareLinkView {
@@ -214,6 +225,32 @@ function itemViews(p: Planned): ShareItemView[] {
     taxCategory: c.item.taxCategory ?? null,
     taxRate: c.item.customTaxRate == null ? null : String(c.item.customTaxRate),
     mrp: c.item.mrp ? String(c.item.mrp) : null,
+    sizePrices: sizePricesOf(c.item),
+    optionPrices: optionPricesOf(c.item),
+  }));
+}
+
+type CopiedItem = Planned['decision']['copies'][number]['item'];
+
+function sizePricesOf(item: CopiedItem): SharePriceView[] {
+  return (item.variants ?? []).map((v) => ({
+    label: variantLabel(
+      { variantAxes: item.variantAxes ?? [] },
+      { id: v.id, values: v.values },
+    ),
+    price: new Prisma.Decimal(v.price ?? item.price ?? 0).toString(),
+  }));
+}
+
+function optionPricesOf(item: CopiedItem): SharePriceView[] {
+  const m = item.modifiers;
+  return [
+    ...(m?.sizes ?? []),
+    ...(m?.spiceLevels ?? []),
+    ...(m?.addOns ?? []),
+  ].map((o) => ({
+    label: o.name,
+    price: new Prisma.Decimal(o.price ?? 0).toString(),
   }));
 }
 
