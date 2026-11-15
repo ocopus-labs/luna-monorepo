@@ -40,7 +40,7 @@ const rows: readonly ItemRow[] = [
   ['men-kurta', 'men', 'Kurta', 'कुर्ता', 'कुर्ता', '621132', 5, 'pc', 'apparel', wear(ADULT)],
   ['men-hoodie', 'men', 'Hoodie', 'हुडी', 'हुडी', '611020', 5, 'pc', 'apparel', wear(ADULT)],
   ['men-sweater', 'men', 'Sweater', 'स्वेटर', 'स्वेटर', '611030', 5, 'pc', 'apparel', wear(ADULT)],
-  ['men-jacket', 'men', 'Jacket', 'जैकेट', 'जॅकेट', '6201', 5, 'pc', 'apparel', wear(ADULT)],
+  ['men-jacket', 'men', 'Jacket', 'जैकेट', 'जॅकेट', '620130', 5, 'pc', 'apparel', wear(ADULT)],
   ['men-blazer', 'men', 'Blazer', 'ब्लेज़र', 'ब्लेझर', '620333', 5, 'pc', 'apparel', wear(ADULT)],
 
   // Women.
@@ -50,14 +50,14 @@ const rows: readonly ItemRow[] = [
   ['women-top', 'women', 'Top', 'टॉप', 'टॉप', '620630', 5, 'pc', 'apparel', wear(ADULT)],
   ['women-dress', 'women', 'Dress', 'ड्रेस', 'ड्रेस', '620442', 5, 'pc', 'apparel', wear(ADULT)],
   ['women-jeans', 'women', 'Women’s jeans', 'महिलाओं की जींस', 'महिलांची जीन्स', '620462', 5, 'pc', 'apparel', wear(WAIST)],
-  ['women-lehenga', 'women', 'Lehenga choli', 'लहंगा चोली', 'लेहेंगा चोळी', '6204', 5, 'set', 'apparel', wear(ADULT)],
+  ['women-lehenga', 'women', 'Lehenga choli', 'लहंगा चोली', 'लेहेंगा चोळी', '620423', 5, 'set', 'apparel', wear(ADULT)],
   ['women-nightgown', 'women', 'Nightgown', 'नाइटी', 'गाऊन', '610831', 5, 'pc', 'apparel', wear(ADULT)],
   ['women-dupatta', 'women', 'Dupatta', 'दुपट्टा', 'ओढणी', '621490', 5, 'pc', 'apparel', wear()],
   ['women-stole', 'women', 'Stole', 'स्टोल', 'स्टोल', '621440', 5, 'pc', 'apparel', wear()],
-  ['saree-cotton', 'women', 'Cotton saree', 'सूती साड़ी', 'सुती साडी', '5208', 5, 'pc', 'fabric'],
-  ['saree-silk', 'women', 'Silk saree', 'सिल्क साड़ी', 'रेशमी साडी', '5007', 5, 'pc', 'fabric'],
-  ['saree-synthetic', 'women', 'Synthetic saree', 'सिंथेटिक साड़ी', 'सिंथेटिक साडी', '5407', 5, 'pc', 'fabric'],
-  ['blouse-fabric', 'women', 'Blouse piece (fabric)', 'ब्लाउज़ पीस (कपड़ा)', 'ब्लाउज पीस (कापड)', '5208', 5, 'pc', 'fabric'],
+  ['saree-cotton', 'women', 'Cotton saree', 'सूती साड़ी', 'सुती साडी', '520852', 5, 'pc', 'fabric'],
+  ['saree-silk', 'women', 'Silk saree', 'सिल्क साड़ी', 'रेशमी साडी', '500720', 5, 'pc', 'fabric'],
+  ['saree-synthetic', 'women', 'Synthetic saree', 'सिंथेटिक साड़ी', 'सिंथेटिक साडी', '540754', 5, 'pc', 'fabric'],
+  ['blouse-fabric', 'women', 'Blouse piece (fabric)', 'ब्लाउज़ पीस (कपड़ा)', 'ब्लाउज पीस (कापड)', '520832', 5, 'pc', 'fabric'],
 
   // Kids.
   ['kids-tshirt', 'kids', 'Kids’ T-shirt', 'बच्चों की टी-शर्ट', 'मुलांचा टी-शर्ट', '610910', 5, 'pc', 'apparel', wear(KIDS)],

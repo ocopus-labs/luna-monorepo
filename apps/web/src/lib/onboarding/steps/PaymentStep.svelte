@@ -8,6 +8,8 @@
     UPI_VPA_PATTERN,
     findIndianState,
     suggestedGstRate,
+    gstIndiaRateChoices,
+    needsGstRateReview,
     suggestedRegimeFor,
     type PaymentTender,
   } from '@ocopus/domain/browser';
@@ -92,7 +94,7 @@
   const suggested = suggestedRegimeFor(business.address.country || LAUNCH_CONFIG.defaultCountry);
   let regimes = $state<TaxRegimeInfo[]>([]);
   let collectTax = $state(true);
-  let rate = $state(String(suggestedGstRate(business.type)));
+  let rate = $state(String(suggestedGstRate(business.type, business.subType)));
   const gstin = new FormField('', (v) => {
     const t = v.trim().toUpperCase();
     return !t || GSTIN_PATTERN.test(t) ? null : m.onboarding_pay_gstin_rule();
@@ -119,11 +121,16 @@
   );
   const regime = $derived(offered.find((r) => r.id === suggested) ?? offered[0] ?? null);
   const rateOptions = $derived(
-    (regime?.standardRates ?? [0, 5, 12, 18, 28]).map((r) => ({
-      value: String(r),
-      label: `${r}%`,
-      ...rateHint(r),
-    })),
+    // CQ-18: GST 2.0 rates; a saved retired rate (12%, 28%) stays selectable.
+    gstIndiaRateChoices(needsGstRateReview(rate) ? Number(rate) : null)
+      .filter(
+        (c) => c.retired || !regime?.standardRates.length || regime.standardRates.includes(c.rate),
+      )
+      .map(({ rate: r, retired }) => ({
+        value: String(r),
+        label: retired ? m.settings_tax_rate_retired_option({ rate: r }) : `${r}%`,
+        ...(retired ? {} : rateHint(r)),
+      })),
   );
   const stateOptions = $derived(
     INDIAN_STATES.map((s) => ({

@@ -1,4 +1,5 @@
 import type { RegimeConfig, TaxRegime } from '../interfaces';
+import { GST_INDIA_RATES } from '@ocopus/domain';
 
 const INDIAN_STATES: Record<string, string> = {
   '01': 'Jammu & Kashmir',
@@ -130,16 +131,31 @@ export const REGIME_CONFIGS: Record<TaxRegime, RegimeConfig> = {
     registrationPattern:
       '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$',
     componentNames: ['CGST', 'SGST', 'IGST'],
-    standardRates: [0, 5, 12, 18, 28],
+    // CQ-18: the rates in force from 22 Sep 2025 (GST 2.0, Notification
+    // 9/2025-CT(Rate)); 12% and 28% were removed. Items and orders saved at a
+    // retired rate keep it; the UI flags them for review (`needsGstRateReview`).
+    standardRates: [...GST_INDIA_RATES],
     taxCodeLabel: 'HSN/SAC Code',
     taxCodePattern: '^[0-9]{4,8}$',
     regions: INDIAN_STATES,
     categories: [
-      { id: 'exempt', label: 'Exempt (0%)', rate: 0 },
-      { id: 'food_5', label: 'Food - Non-AC (5%)', rate: 5 },
-      { id: 'standard_12', label: 'Standard (12%)', rate: 12 },
-      { id: 'food_18', label: 'Food - AC/Takeaway (18%)', rate: 18 },
-      { id: 'luxury_28', label: 'Luxury/Alcohol (28%)', rate: 28 },
+      { id: 'exempt', label: 'Exempt / Nil (0%)', rate: 0 },
+      {
+        id: 'special_0_25',
+        label: 'Rough diamonds and precious stones (0.25%)',
+        rate: 0.25,
+      },
+      { id: 'special_1_5', label: 'Special rate (1.5%)', rate: 1.5 },
+      { id: 'special_3', label: 'Gold, silver and jewellery (3%)', rate: 3 },
+      { id: 'merit_5', label: 'Merit rate (5%)', rate: 5 },
+      { id: 'food_5', label: 'Restaurant service, no ITC (5%)', rate: 5 },
+      { id: 'standard_18', label: 'Standard rate (18%)', rate: 18 },
+      {
+        id: 'food_18',
+        label: 'Restaurant in a hotel with rooms above ₹7,500 (18%)',
+        rate: 18,
+      },
+      { id: 'demerit_40', label: 'Demerit rate (40%)', rate: 40 },
       { id: 'custom', label: 'Custom Rate', rate: -1 },
     ],
   },

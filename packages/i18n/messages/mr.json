@@ -24481,5 +24481,8 @@
   "ui_ticket_priority_urgent": "तातडीचे",
   "ui_ticket_round": "फेरी {round}",
   "ui_toast_dismiss": "बंद करा",
-  "ui_toaster_label": "सूचना"
+  "ui_toaster_label": "सूचना",
+  "catalog_gst_rate_retired": "{rate}% हा आता GST दर नाही (22 सप्टें. 2025 पासून काढला). तुम्ही बदलेपर्यंत विक्री {rate}% वरच होईल. तपासा आणि सध्याचा दर सेव्ह करा.",
+  "settings_tax_rate_retired_option": "{rate}% (आता GST दर नाही)",
+  "settings_tax_rate_retired": "तुमचा डिफॉल्ट दर {rate}% आता GST दर नाही (22 सप्टें. 2025 पासून काढला). सध्याचा दर निवडेपर्यंत बिले याच दराने होतील."
 }

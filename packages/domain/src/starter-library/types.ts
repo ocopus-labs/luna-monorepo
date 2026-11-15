@@ -5,13 +5,11 @@
  */
 
 /**
- * Every GST rate in force in India from 22 Sep 2025 (GST 2.0): Nil, the
- * special rates (0.25% rough stones, 1.5% cut diamonds, 3% gold and silver),
- * the two standard slabs (5%, 18%) and the demerit rate (40%). The library
- * itself only uses 0, 5, 18 and 40.
+ * Every GST rate in force in India (CQ-18: the list lives in
+ * `../gst-india-rates`). The library itself only uses 0, 5, 18 and 40.
  */
-export const GST_INDIA_RATES = [0, 0.25, 1.5, 3, 5, 18, 40] as const;
-export type GstIndiaRate = (typeof GST_INDIA_RATES)[number];
+import { GST_INDIA_RATES, type GstIndiaRate } from '../gst-india-rates';
+export { GST_INDIA_RATES, type GstIndiaRate };
 
 /**
  * How an item is sold. `weight` and `volume` items are priced per `unit`

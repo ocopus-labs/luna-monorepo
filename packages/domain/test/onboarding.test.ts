@@ -8,6 +8,9 @@ import {
   menuTemplatesFor,
   setupCapabilities,
   suggestedGstRate,
+  GST_INDIA_RATES,
+  IMPORT_TEMPLATE_EXAMPLE,
+  isCurrentGstIndiaRate,
   defaultPricesIncludeTax,
   suggestedRegimeFor,
   INDIA_TIME_ZONE,
@@ -130,6 +133,31 @@ describe('onboarding vocabularies (PRD 02 §6)', () => {
   it('suggests 5% GST for food service', () => {
     expect(suggestedGstRate('food_truck')).toBe(5);
     expect(suggestedGstRate('retail')).toBe(18);
+  });
+
+  it('suggests a GST 2.0 default by type and retail subtype, never a blanket 18% (CQ-18)', () => {
+    for (const t of ['restaurant', 'cafe', 'bar', 'food_truck']) expect(suggestedGstRate(t)).toBe(5);
+    expect(suggestedGstRate('retail', 'clothing')).toBe(5);
+    expect(suggestedGstRate('retail', 'grocery')).toBe(5);
+    expect(suggestedGstRate('retail', 'electronics')).toBe(18);
+    expect(suggestedGstRate('retail', 'general')).toBe(18);
+    expect(suggestedGstRate('retail', null)).toBe(18);
+    expect(suggestedGstRate('salon')).toBe(5);
+    expect(suggestedGstRate('spa')).toBe(5);
+    expect(suggestedGstRate('gym')).toBe(5);
+    expect(suggestedGstRate('clinic')).toBe(0);
+    expect(suggestedGstRate('other')).toBe(18);
+    for (const t of ['restaurant', 'retail', 'salon', 'clinic', 'other']) {
+      for (const sub of ['clothing', 'grocery', 'electronics', null]) {
+        expect(GST_INDIA_RATES as readonly number[]).toContain(suggestedGstRate(t, sub));
+      }
+    }
+  });
+
+  it('the item import template example uses a current GST rate and a 6-digit HSN (CQ-18)', () => {
+    expect(IMPORT_TEMPLATE_EXAMPLE.items.gstRate).toBe('5');
+    expect(IMPORT_TEMPLATE_EXAMPLE.items.hsn).toMatch(/^\d{6}$/);
+    expect(isCurrentGstIndiaRate(Number(IMPORT_TEMPLATE_EXAMPLE.items.gstRate))).toBe(true);
   });
 
   it('starts retail with MRP (tax-inclusive) prices, food service without (QA ONB-4)', () => {
