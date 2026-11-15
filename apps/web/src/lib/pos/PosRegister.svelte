@@ -186,7 +186,7 @@
   import { markBoot } from '$lib/local/telemetry';
   import { useFullscreenAvailable } from '$lib/pwa/fullscreen.svelte';
   import { deferUpdatesWhile } from '$lib/pwa/update-guard.svelte';
-  import { usePosStock } from './stock.svelte';
+  import { usePickerVariantStock, usePosStock } from './stock.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import ClockInPrompt from './ClockInPrompt.svelte';
   import SuccessPanel from './SuccessPanel.svelte';
@@ -2347,6 +2347,12 @@
     /** CAT-9: the starting picks of a new line (a scanned variant). */
     choices?: LineChoices;
   } | null>(null);
+  // CQ-20 (V-29): "2 left" on each size / colour in the picker.
+  const pickerStock = usePickerVariantStock(
+    () => businessId,
+    () => picking?.item.id ?? null,
+    () => stockOn && !netOffline && (picking?.item.variants?.length ?? 0) > 0,
+  );
 
   function takeQty(): number {
     const q = pendingQty ?? 1;
@@ -3221,6 +3227,7 @@
         onSubmit={submitChoices}
         onBack={closePicker}
         optionOut={(id) => optionStock(stock.states, picking!.item.id, id)?.state === 'out'}
+        variantLeft={(id) => pickerStock.left(id)}
       />
     {/key}
   {:else if panel === 'payment' && paying}

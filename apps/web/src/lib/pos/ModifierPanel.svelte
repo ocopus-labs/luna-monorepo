@@ -22,13 +22,14 @@
     OptionGroup,
     QuantityStepper,
     Textarea,
+    VegMark,
     cn,
   } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import { cloudImage } from '$lib/media/image';
   import { onMount, tick } from 'svelte';
-  import { VegMark } from '@ocopus/ui';
   import { money } from './money';
+  import { variantPickDetail } from './variant-stock';
   import { businessVertical } from '$lib/i18n/vertical';
 
   /**
@@ -51,6 +52,8 @@
     onBack: () => void;
     /** Stock says this option is out (still pickable: the till confirms, D5). */
     optionOut?: (optionId: string) => boolean;
+    /** CQ-20 (V-29): pieces on hand of a size / colour; null = not known. */
+    variantLeft?: (variantId: string) => number | null;
   }
 
   let {
@@ -63,6 +66,7 @@
     onSubmit,
     onBack,
     optionOut = () => false,
+    variantLeft = () => null,
   }: Props = $props();
   const vertical = $derived(businessVertical());
 
@@ -98,18 +102,20 @@
 
   const variants = $derived(item.variants ?? []);
   const variantOptions = $derived(
-    variants.map((v) => ({
-      value: v.id,
-      label: v.label,
-      detail: !v.isAvailable
-        ? m.pos_mod_not_today()
-        : optionOut(v.id)
-          ? m.pos_mod_out_price({ price: fm(v.priceMinor) })
-          : fm(v.priceMinor),
-      disabled: !v.isAvailable,
-      // QA CAT-5: out of stock still sells (the till confirms) but must look it.
-      ...(v.isAvailable && optionOut(v.id) && { tone: 'warning' as const }),
-    })),
+    variants.map((v) => {
+      const pick = variantPickDetail(v, fm(v.priceMinor), {
+        out: optionOut(v.id),
+        left: variantLeft(v.id),
+      });
+      return {
+        value: v.id,
+        label: v.label,
+        detail: pick.detail,
+        disabled: !v.isAvailable,
+        // QA CAT-5: out of stock still sells (the till confirms) but must look it.
+        ...(pick.out && { tone: 'warning' as const }),
+      };
+    }),
   );
 
   interface Section {

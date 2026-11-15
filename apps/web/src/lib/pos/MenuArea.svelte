@@ -9,7 +9,7 @@
     needsChoices,
     posTabs,
     searchPosItems,
-    tabGlyph,
+    categoryGlyph,
     type PosItem,
     type PosMenu,
   } from '@ocopus/client-core';
@@ -119,7 +119,7 @@
   function chipIcon(key: string, label: string): IconName {
     if (key === 'all') return 'columns';
     if (key === 'favorites') return 'favourite';
-    return tabGlyph(label) as IconName;
+    return categoryGlyph(label) as IconName;
   }
 
   /** Each category gets a steady tone (by its position) for photo-less items. */
@@ -131,7 +131,7 @@
   );
 
   /** The glyph for an item without a photo: its category's. */
-  const itemGlyph = (item: PosItem) => tabGlyph(categoryName[item.categoryId] ?? '') as IconName;
+  const itemGlyph = (item: PosItem) => categoryGlyph(categoryName[item.categoryId] ?? '') as IconName;
 
   function qualifier(item: PosItem): { text: string | null; icon: IconName | null } {
     if (item.isCombo) return { text: m.pos_menu_combo(), icon: null };

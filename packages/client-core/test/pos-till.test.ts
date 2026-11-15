@@ -9,7 +9,7 @@ import {
   quickCashAmounts,
   readTileDensity,
   shortOrderNumber,
-  tabGlyph,
+  categoryGlyph,
   tileDensity,
   writeTileDensity,
   type StorageAreas,
@@ -125,10 +125,21 @@ describe('order numbers, keypad, quick cash, glyphs', () => {
   });
 
   it('picks a default glyph for a tab from its name', () => {
-    expect(tabGlyph('Hot drinks')).toBe('cup');
-    expect(tabGlyph('Chai')).toBe('tea');
-    expect(tabGlyph('Desserts')).toBe('dessert');
-    expect(tabGlyph('Mains')).toBe('dish');
+    expect(categoryGlyph('Hot drinks')).toBe('cup');
+    expect(categoryGlyph('Chai')).toBe('tea');
+    expect(categoryGlyph('Desserts')).toBe('dessert');
+    expect(categoryGlyph('Mains')).toBe('dish');
+  });
+
+  it('CQ-20 (CE-15): one glyph table for till tabs and guest chips', () => {
+    expect(categoryGlyph('Hot drinks')).toBe('cup'); // was a bottle on the guest page
+    expect(categoryGlyph('Cold drinks')).toBe('cup');
+    expect(categoryGlyph('Coffee')).toBe('cup');
+    expect(categoryGlyph('Mocktails')).toBe('cup');
+    expect(categoryGlyph('Cocktails')).toBe('bottle');
+    expect(categoryGlyph('Bottled water')).toBe('bottle');
+    expect(categoryGlyph('Salads')).toBe('leaf');
+    expect(categoryGlyph('Non-veg starters')).toBe('dish');
   });
 });
 

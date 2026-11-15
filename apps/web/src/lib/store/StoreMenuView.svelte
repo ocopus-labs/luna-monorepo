@@ -14,6 +14,7 @@
   } from '@ocopus/ui';
   import { cloudImage } from '$lib/media/image';
   import {
+    categoryGlyph,
     itemCount,
     type GuestDayHours,
     type MenuItem,
@@ -231,15 +232,8 @@
     infoOpen = true;
   }
 
-  function categoryIcon(label: string): IconName {
-    const n = label.toLowerCase();
-    if (/coffee|espresso|latte/.test(n)) return 'cup';
-    if (/tea|chai/.test(n)) return 'tea';
-    if (/dessert|sweet|cake|ice/.test(n)) return 'dessert';
-    if (/drink|beverage|juice|shake|soda|bar|mocktail|cocktail/.test(n)) return 'bottle';
-    if (/veg|salad|green/.test(n)) return 'leaf';
-    return 'dish';
-  }
+  /** CQ-20 (CE-15): the till's glyph for the category, so both surfaces agree. */
+  const categoryIcon = (label: string): IconName => categoryGlyph(label) as IconName;
 
   function open(item: MenuItem) {
     if (!item.isAvailable) return;
