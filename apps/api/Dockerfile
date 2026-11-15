@@ -47,8 +47,8 @@ COPY --from=prune /repo/out/full/ .
 RUN pnpm --filter "api^..." run build
 
 WORKDIR /repo/apps/api
-# prisma7.config.ts reads DATABASE_URL through env(), which throws when unset.
-# Generating the client never connects, so a placeholder is enough.
+# Generating the client never connects and no longer needs a URL (the Prisma
+# config reads it lazily); the placeholder is kept and harmless.
 ENV DATABASE_URL=postgresql://build:build@localhost:5432/build
 # .swcrc is part of out/full (D4): it carries the `src/*` path rewrite, without
 # which dist/ keeps 587 unresolvable `src/...` requires.

@@ -15,7 +15,7 @@
     "db:check-drift": "node scripts/check-migration-drift.mjs",
     "boundaries": "node scripts/boundaries.mjs",
     "boundaries:ratchet": "node scripts/boundaries.mjs --ratchet",
-    "typecheck": "node --max-old-space-size=4096 node_modules/typescript/bin/tsc --noEmit -p tsconfig.json && node --max-old-space-size=4096 node_modules/typescript/bin/tsc -p tsconfig.outbox.json",
+    "typecheck": "node --max-old-space-size=8192 node_modules/typescript/bin/tsc --noEmit -p tsconfig.json && node --max-old-space-size=4096 node_modules/typescript/bin/tsc -p tsconfig.outbox.json",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "dev": "nest start --watch",
     "start": "nest start",
