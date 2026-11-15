@@ -13585,6 +13585,73 @@ export interface paths {
         patch: operations["BrandCatalogController_updateGroup"];
         trace?: never;
     };
+    "/api/v1/franchise/{franchiseId}/catalog/import/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Write the next batch (500 rows) to the brand catalog. */
+        post: operations["BrandShareController_apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/import/dry-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Plan every row against the brand catalog. Writes nothing. */
+        post: operations["BrandShareController_dryRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/import/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read the file's headers and guess the mapping (nothing written). */
+        post: operations["BrandShareController_inspect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BrandShareController_template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/franchise/{franchiseId}/catalog/items": {
         parameters: {
             query?: never;
@@ -13688,6 +13755,40 @@ export interface paths {
         patch: operations["BrandCatalogController_updateVariant"];
         trace?: never;
     };
+    "/api/v1/franchise/{franchiseId}/catalog/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link them (100 per call; `remaining` says how many are left). */
+        post: operations["BrandShareController_matchItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/match/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Which outlet items are the same product as a brand item (nothing written). */
+        post: operations["BrandShareController_previewMatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/franchise/{franchiseId}/catalog/modifier-groups": {
         parameters: {
             query?: never;
@@ -13753,6 +13854,40 @@ export interface paths {
          *     write gate.
          */
         post: operations["BrandCatalogController_publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Share: brand copies made, every outlet's same product linked, one transaction. */
+        post: operations["BrandShareController_shareItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/share/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What sharing these items would create and link (nothing written). */
+        post: operations["BrandShareController_previewShare"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18686,6 +18821,52 @@ export interface components {
             pricesIncludeTax: boolean | null;
             /** @description False until HQ starts the brand catalog (then `catalog` and `menu` are null). */
             started: boolean;
+        };
+        BrandImportApplyFormDto: {
+            /** Format: binary */
+            file: string;
+            /**
+             * @description The first data row (0-based) of this batch: the last batch's `nextRow`.
+             * @default 0
+             */
+            from: number;
+            /**
+             * @description JSON object: field key → column index (0-based).
+             * @example {"name":1,"price":6}
+             */
+            mapping: string;
+            /** @enum {string} */
+            preset?: "luna" | "vasy";
+        };
+        BrandImportBatchResponseDto: {
+            categoriesCreated: number;
+            counts: components["schemas"]["ImportCountsDto"];
+            done: boolean;
+            /** @description This batch's rows to fix, with their cells. */
+            errors: components["schemas"]["ImportErrorRowDto"][];
+            /** @description Where the next batch starts. */
+            nextRow: number;
+            /** @description Member outlets whose menu this batch moved. */
+            outletsUpdated: number;
+            tookMs: number;
+            totalRows: number;
+        };
+        BrandImportInspectFormDto: {
+            /** Format: binary */
+            file: string;
+            /** @enum {string} */
+            preset?: "luna" | "vasy";
+        };
+        BrandImportRunFormDto: {
+            /** Format: binary */
+            file: string;
+            /**
+             * @description JSON object: field key → column index (0-based).
+             * @example {"name":1,"price":6}
+             */
+            mapping: string;
+            /** @enum {string} */
+            preset?: "luna" | "vasy";
         };
         BrandLinkOutletDto: {
             businessId: string;
@@ -27493,6 +27674,15 @@ export interface components {
             expectedUpdatedAt?: string;
             notes?: string;
         };
+        MatchOutletItemsApplyDto: {
+            businessIds?: string[];
+            exclude?: components["schemas"]["ShareExclusionDto"][];
+            planHash: string;
+        };
+        MatchOutletItemsDto: {
+            businessIds?: string[];
+            exclude?: components["schemas"]["ShareExclusionDto"][];
+        };
         MemberInviteAcceptedDto: {
             franchiseId: string;
             role: string;
@@ -32372,13 +32562,13 @@ export interface components {
         };
         ResolveSyncReviewDto: {
             /** @description The flags the manager looked at. Only flags the order carries count; a flag a later command adds re-opens the order. */
-            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused")[];
+            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused" | "item_shared")[];
         };
         ResolveSyncReviewResponseDto: {
-            openFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused")[];
+            openFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused" | "item_shared")[];
             orderId: string;
             reviewedAt: string;
-            reviewedFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused")[];
+            reviewedFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused" | "item_shared")[];
         };
         RestockPartDto: {
             /** @enum {string} */
@@ -33844,6 +34034,173 @@ export interface components {
             seedCatalog: boolean;
             toggleFeatures: boolean;
         };
+        ShareBlockerDto: {
+            businessId?: string;
+            /** @enum {string} */
+            code: "no_access" | "currency_mismatch" | "local_item_not_found" | "already_shared" | "combo_item" | "local_item_in_combo" | "code_in_brand" | "style_code_in_brand" | "ambiguous_match" | "match_claimed_twice" | "code_held_elsewhere" | "option_recipe_unmapped" | "variant_unmatched" | "library_option_shared" | "recipe_conflict" | "option_map_invalid";
+            details?: {
+                [key: string]: unknown;
+            };
+            itemId?: string;
+            message: string;
+        };
+        ShareBrandCatalogDto: {
+            currency: string;
+            /** @description False when the share would start the brand catalog. */
+            exists: boolean;
+        };
+        ShareDroppedVariantDto: {
+            label: string;
+            /** @description Decimal string. */
+            price: string;
+        };
+        ShareExclusionDto: {
+            businessId: string;
+            itemId: string;
+        };
+        ShareItemViewDto: {
+            /** @description False when the source item was hidden (it stays hidden). */
+            available: boolean;
+            /** @description The brand item's id (in a preview: provisional, minted again on apply). */
+            brandItemId: string;
+            categoryName: string;
+            codes: string[];
+            /** @description Decimal string; null = no MRP. */
+            mrp: string | null;
+            name: string;
+            /** @description True when the brand gets a new category for it. */
+            newCategory: boolean;
+            /** @description The copy's own options (size, spice, add-ons) and their prices. */
+            optionPrices: components["schemas"]["SharePriceViewDto"][];
+            /** @description Decimal string: what it sells at where nothing is linked. */
+            price: string;
+            /** @description What each size sells at where nothing is linked. */
+            sizePrices: components["schemas"]["SharePriceViewDto"][];
+            sourceItemId: string;
+            styleCode: string | null;
+            taxCategory: string | null;
+            /** @description The GST it sells under where nothing is linked. */
+            taxCode: string | null;
+            /** @description Decimal string; null = the outlet's default rate. */
+            taxRate: string | null;
+            variants: number;
+        };
+        ShareItemsApplyDto: {
+            businessId: string;
+            /** @description Outlet items found as the same product that stay as they are. */
+            exclude?: components["schemas"]["ShareExclusionDto"][];
+            itemIds: string[];
+            planHash: string;
+        };
+        ShareItemsDto: {
+            businessId: string;
+            /** @description Outlet items found as the same product that stay as they are. */
+            exclude?: components["schemas"]["ShareExclusionDto"][];
+            itemIds: string[];
+        };
+        ShareLibraryChangeDto: {
+            after: string;
+            availabilityChanges: boolean;
+            /** @description Decimal strings. */
+            before: string;
+            name: string;
+            optionId: string;
+        };
+        ShareLinkViewDto: {
+            brandItemId: string;
+            brandItemName: string;
+            businessId: string;
+            codes: string[];
+            droppedVariants: components["schemas"]["ShareDroppedVariantDto"][];
+            groupsAdded: string[];
+            /** @description Modifier groups the item leaves / gains at the outlet. */
+            groupsDropped: string[];
+            /** @description Quick groups the outlet item leaves. */
+            groupsLeft: string[];
+            /** @description Add-ons of shared modifier groups whose price or availability changes here. */
+            libraryChanges: components["schemas"]["ShareLibraryChangeDto"][];
+            /** @description The outlet's add-on stock recipes copied to the brand add-ons. */
+            libraryRecipesCopied: number;
+            /** @description Add-ons whose brand add-on already had its own stock recipe here (kept). */
+            libraryRecipesKept: string[];
+            localItemId: string;
+            localName: string;
+            /** @enum {string} */
+            matchedBy: "source" | "code" | "style";
+            mrpAfter: string | null;
+            mrpBefore: string | null;
+            /** @description The MRP (item or a size) differs: the outlet takes the brand item's. */
+            mrpChanges: boolean;
+            /** @description Open orders with a line of the outlet's item (they still deduct). */
+            openOrders: number;
+            /** @description The outlet's options the brand item doesn't offer (by name). */
+            optionsDropped: string[];
+            /** @description Options (sizes, add-ons…) whose own price the outlet keeps (an override). */
+            optionsKept: number;
+            outletName: string;
+            priceAfter: string;
+            /** @description Decimal strings: what the outlet charges now and after. */
+            priceBefore: string;
+            /** @description An outlet override keeps its own price. */
+            priceKept: boolean;
+            /** @description The brand price policy refuses its price: it moves to the brand's. */
+            priceRefused: boolean;
+            recipesMoved: number;
+            taxAfter: string;
+            /** @description GST / HSN (`code|category|rate`) and MRP, before → after. */
+            taxBefore: string;
+            /** @description HSN / GST differ: the outlet takes the brand item's. */
+            taxChanges: boolean;
+            /** @description Brand sizes the outlet didn't have (stock set up on first touch). */
+            variantsAdded: number;
+            /** @description Outlet sizes the brand item has none of (no stock link, so dropped). */
+            variantsDropped: number;
+        };
+        ShareOutletViewDto: {
+            businessId: string;
+            links: number;
+            name: string;
+            /** @enum {string|null} */
+            reason: "console_access" | "inactive" | "other_currency" | null;
+            /** @enum {string} */
+            status: "linked" | "new_item" | "unchanged" | "skipped";
+        };
+        SharePriceViewDto: {
+            label: string;
+            /** @description Decimal string. */
+            price: string;
+        };
+        ShareResponseDto: {
+            blockers: components["schemas"]["ShareBlockerDto"][];
+            brandCatalog: components["schemas"]["ShareBrandCatalogDto"];
+            items: components["schemas"]["ShareItemViewDto"][];
+            links: components["schemas"]["ShareLinkViewDto"][];
+            /** @description True when nothing refuses it. */
+            ok: boolean;
+            outlets: components["schemas"]["ShareOutletViewDto"][];
+            /** @description Send back to apply; after a match batch, the fingerprint of what is left. */
+            planHash: string;
+            /** @description Match: links left for the next call (0 when done). */
+            remaining: number;
+            /** @description Counts over every link. */
+            summary: components["schemas"]["ShareSummaryDto"];
+            /** @description Every link (`links` lists at most 500). */
+            totalLinks: number;
+        };
+        ShareSummaryDto: {
+            libraryChanges: number;
+            links: number;
+            mrpChanges: number;
+            /** @description Share: outlets where the brand items go on sale as new items. */
+            newAt: number;
+            openOrders: number;
+            optionsDropped: number;
+            outlets: number;
+            priceKept: number;
+            priceRefused: number;
+            taxChanges: number;
+            variantsDropped: number;
+        };
         ShiftConflictDto: {
             /** @description Date key of the clashing shift. */
             date: string;
@@ -34829,7 +35186,7 @@ export interface components {
             attempts?: number;
             /** @description From ERROR_CODES. */
             code?: string;
-            flags?: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused")[];
+            flags?: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused" | "item_shared")[];
             id: string;
             message?: string;
             /** @enum {string} */
@@ -34880,7 +35237,7 @@ export interface components {
             figures?: {
                 [key: string]: number;
             };
-            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused")[];
+            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused" | "item_shared")[];
             /** @description Command kind (`order.create`, `payment.record`, …). */
             kind: string;
         };
@@ -34908,11 +35265,11 @@ export interface components {
             details: components["schemas"]["SyncReviewDetailDto"][];
             deviceId?: string | null;
             deviceName?: string | null;
-            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused")[];
+            flags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused" | "item_shared")[];
             /** @description `A1-0042` */
             offlineRef?: string | null;
             /** @description Flags not yet acknowledged (empty when resolved). */
-            openFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused")[];
+            openFlags: ("repriced" | "priced_from_offline_menu" | "oversold" | "sold_while_unavailable" | "item_deleted" | "table_unseatable" | "redirected_to_merged_order" | "discount_over_offline_cap" | "cash_over_offline_cap" | "overpaid_offline" | "plan_limit_exceeded" | "late_cash" | "upi_unverified" | "chain_broken" | "clock_suspect" | "upi_over_offline_cap" | "upi_disputed" | "offline_price_adjustment" | "offline_approval_refused" | "item_shared")[];
             orderId: string;
             orderNumber: string;
             paymentStatus: string;
@@ -60628,6 +60985,123 @@ export interface operations {
             };
         };
     };
+    BrandShareController_apply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["BrandImportApplyFormDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandImportBatchResponseDto"];
+                };
+            };
+            /** @description IMPORT_TOO_LARGE */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BrandShareController_dryRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["BrandImportRunFormDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportDryRunResponseDto"];
+                };
+            };
+            /** @description IMPORT_TOO_LARGE */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BrandShareController_inspect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["BrandImportInspectFormDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportInspectResponseDto"];
+                };
+            };
+            /** @description IMPORT_TOO_LARGE */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BrandShareController_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
     BrandCatalogController_createItem: {
         parameters: {
             query?: never;
@@ -60828,6 +61302,56 @@ export interface operations {
             };
         };
     };
+    BrandShareController_matchItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchOutletItemsApplyDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareResponseDto"];
+                };
+            };
+        };
+    };
+    BrandShareController_previewMatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchOutletItemsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareResponseDto"];
+                };
+            };
+        };
+    };
     BrandCatalogController_createModifierGroup: {
         parameters: {
             query?: never;
@@ -60968,6 +61492,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BrandPublishResponseDto"];
+                };
+            };
+        };
+    };
+    BrandShareController_shareItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareItemsApplyDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareResponseDto"];
+                };
+            };
+        };
+    };
+    BrandShareController_previewShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareItemsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareResponseDto"];
                 };
             };
         };

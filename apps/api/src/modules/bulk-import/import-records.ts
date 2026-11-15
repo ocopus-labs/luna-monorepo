@@ -44,6 +44,8 @@ export type RowIssueCode =
   | 'codes_split'
   | 'combo_item'
   | 'brand_item'
+  /** ML-5 brand import: an outlet sells this code as its own item. */
+  | 'outlet_item'
   | 'phone_invalid'
   | 'email_invalid'
   | 'gstin_invalid'

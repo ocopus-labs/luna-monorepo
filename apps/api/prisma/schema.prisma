@@ -1002,6 +1002,10 @@ model CatalogItemAlias {
   aliasId    String   @map("alias_id")
   catalogId  String   @map("catalog_id")
   itemId     String   @map("item_id")
+  /// ML-5: the old item's option / variant ids → the brand item's
+  /// (`{ "<old id>": "<new id>" }`): open and offline orders citing the old
+  /// item still price and deduct, returns still find its bills.
+  optionMap  Json     @default("{}") @map("option_map")
   createdAt  DateTime @default(now()) @map("created_at")
   createdBy  String?  @map("created_by")
 

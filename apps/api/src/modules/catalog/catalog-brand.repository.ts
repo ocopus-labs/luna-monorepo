@@ -189,15 +189,30 @@ export class BrandCatalogRepository {
         'currency must be a 3-letter ISO 4217 code',
       );
     }
-    const n = await this.prisma.$executeRaw`
-      INSERT INTO catalogs (id, franchise_id, currency, price_policy, locked_fields, updated_at)
-      VALUES (${randomUUID()}, ${franchiseId}, ${cur}, 'free',
-              ${[...DEFAULT_LOCKED_FIELDS]}::text[], (now() AT TIME ZONE 'UTC'))
-      ON CONFLICT (franchise_id) DO NOTHING`;
+    const n = await this.createBrandCatalogInTx(this.prisma, {
+      franchiseId,
+      currency: cur,
+    });
     if (n !== 1) {
       throw new ConflictException('This brand already has a menu.');
     }
     return this.findBrandCatalog(franchiseId);
+  }
+
+  /**
+   * The brand catalog row in `currency` (default policy), inside the
+   * caller's transaction; 0 when the brand already has one. ML-5: a first
+   * share starts the brand catalog in the source outlet's currency.
+   */
+  async createBrandCatalogInTx(
+    db: RawDb,
+    brand: { franchiseId: string; currency: string },
+  ): Promise<number> {
+    return db.$executeRaw`
+      INSERT INTO catalogs (id, franchise_id, currency, price_policy, locked_fields, updated_at)
+      VALUES (${randomUUID()}, ${brand.franchiseId}, ${brand.currency.toUpperCase()}, 'free',
+              ${[...DEFAULT_LOCKED_FIELDS]}::text[], (now() AT TIME ZONE 'UTC'))
+      ON CONFLICT (franchise_id) DO NOTHING`;
   }
 
   /** The brand catalog and its menu (rows with versions), for HQ. */
@@ -250,6 +265,21 @@ export class BrandCatalogRepository {
       if (isUniqueViolation(e)) throw catalogCodeTaken();
       throw e;
     }
+  }
+
+  /**
+   * ML-5: `writeBrand` inside the caller's transaction (share: the outlets'
+   * items are archived first in the same transaction, so their codes are
+   * free when the brand rows take them). The caller locked the brand row
+   * first (§3.5), maps errors with `catalogWriteError` and emits
+   * `catalog:changed` for `members` after commit.
+   */
+  async writeBrandInExistingTx<T>(
+    tx: Prisma.TransactionClient,
+    franchiseId: string,
+    mutate: CatalogMutation<T>,
+  ): Promise<BrandWriteResult<T>> {
+    return this.writeBrandInTx(tx, franchiseId, mutate, {});
   }
 
   private async writeBrandInTx<T>(

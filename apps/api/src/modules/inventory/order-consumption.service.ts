@@ -7,7 +7,6 @@ import {
   roundCost,
   ZERO,
   type Decimal,
-  optionIdsOf,
   planReconcile,
   snapshotOf,
   type ConsumptionMenuItem,
@@ -20,6 +19,11 @@ import { loadInventoryFlags, type InventoryFlags } from './inventory-flags';
 import { loadStockRecipes, recipeBookOf } from './recipe-book';
 import { postMovements } from './stock-ledger';
 import { ensureBrandVariantStockInTx } from './variant-stock-link';
+import {
+  aliasesForMissing,
+  consumptionTargetOf,
+  type ConsumptionTarget,
+} from './consumption-aliases';
 import {
   StockAvailabilityService,
   type KnownRecipes,
@@ -160,6 +164,36 @@ export class OrderConsumptionService {
   }
 
   /**
+   * ML-5: each line whose item today's menu no longer has but an alias
+   * names, mapped to its brand item and options; the brand items are added
+   * to `menuItems` (one read, only when there is such a line).
+   */
+  private async aliased(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    lines: readonly ConsumableLine[],
+    menuItems: Map<string, ConsumptionMenuItem>,
+  ): Promise<(l: ConsumableLine) => ConsumptionTarget> {
+    const aliases = await aliasesForMissing(
+      tx,
+      businessId,
+      lines.map((l) => l.menuItemId ?? ''),
+      menuItems,
+    );
+    if (aliases.size) {
+      const brandIds = [...new Set([...aliases.values()].map((a) => a.itemId))];
+      const more = await OrderConsumptionService.menuItemsFor(
+        tx,
+        businessId,
+        brandIds,
+      );
+      for (const [id, mi] of more)
+        if (!menuItems.has(id)) menuItems.set(id, mi);
+    }
+    return (l) => consumptionTargetOf(l, aliases);
+  }
+
+  /**
    * `removed`: lines deleted from the order by this write (their consumption
    * is reversed, or turned into waste when they had been started).
    */
@@ -224,6 +258,7 @@ export class OrderConsumptionService {
           toPin.map((l) => l.menuItemId),
           knownMenuItems,
         );
+        const targetOf = await this.aliased(tx, businessId, toPin, menuItems);
         // Combo components are recipe owners too.
         const ids = new Set<string>();
         const collect = (id: string, depth: number) => {
@@ -234,9 +269,9 @@ export class OrderConsumptionService {
         };
         const optionIds = new Set<string>();
         for (const l of toPin) {
-          collect(l.menuItemId!, 0);
-          for (const o of optionIdsOf(l.modifiers, l.variantId))
-            optionIds.add(o);
+          const t = targetOf(l);
+          collect(t.menuItemId, 0);
+          for (const o of t.optionIds) optionIds.add(o);
         }
         const scope = { menuItemIds: [...ids], optionIds: [...optionIds] };
         pinned = {
@@ -248,17 +283,19 @@ export class OrderConsumptionService {
         // deducts. Only variant lines without a recipe are looked at (one
         // statement; none when every sold variant is linked).
         const loaded = pinned.recipes;
-        const unlinked = toPin.flatMap((l) =>
-          l.variantId &&
-          !loaded.some(
-            (r) =>
-              r.ownerType === 'catalog_option' &&
-              r.menuItemId === l.menuItemId &&
-              r.optionId === l.variantId,
-          )
-            ? [{ itemId: l.menuItemId, variantId: l.variantId }]
-            : [],
-        );
+        const unlinked = toPin
+          .map(targetOf)
+          .flatMap((t) =>
+            t.variantId &&
+            !loaded.some(
+              (r) =>
+                r.ownerType === 'catalog_option' &&
+                r.menuItemId === t.menuItemId &&
+                r.optionId === t.variantId,
+            )
+              ? [{ itemId: t.menuItemId, variantId: t.variantId }]
+              : [],
+          );
         if (unlinked.length) {
           const made = await ensureBrandVariantStockInTx(
             tx,
@@ -274,14 +311,7 @@ export class OrderConsumptionService {
         const now = new Date();
         for (const l of toPin) {
           l.stock = snapshotOf(
-            consumptionPerUnit(
-              {
-                menuItemId: l.menuItemId,
-                optionIds: optionIdsOf(l.modifiers, l.variantId),
-              },
-              menuItems,
-              book,
-            ),
+            consumptionPerUnit(targetOf(l), menuItems, book),
             now,
           );
           snapshotted++;

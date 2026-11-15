@@ -8288,6 +8288,128 @@
         ],
         "type": "object"
       },
+      "BrandImportApplyFormDto": {
+        "properties": {
+          "file": {
+            "format": "binary",
+            "type": "string"
+          },
+          "from": {
+            "default": 0,
+            "description": "The first data row (0-based) of this batch: the last batch's `nextRow`.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "mapping": {
+            "description": "JSON object: field key → column index (0-based).",
+            "example": "{\"name\":1,\"price\":6}",
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "preset": {
+            "enum": [
+              "luna",
+              "vasy"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "mapping"
+        ],
+        "type": "object"
+      },
+      "BrandImportBatchResponseDto": {
+        "properties": {
+          "categoriesCreated": {
+            "type": "number"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ImportCountsDto"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "errors": {
+            "description": "This batch's rows to fix, with their cells.",
+            "items": {
+              "$ref": "#/components/schemas/ImportErrorRowDto"
+            },
+            "type": "array"
+          },
+          "nextRow": {
+            "description": "Where the next batch starts.",
+            "type": "number"
+          },
+          "outletsUpdated": {
+            "description": "Member outlets whose menu this batch moved.",
+            "type": "number"
+          },
+          "tookMs": {
+            "type": "number"
+          },
+          "totalRows": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "counts",
+          "errors",
+          "nextRow",
+          "totalRows",
+          "done",
+          "categoriesCreated",
+          "outletsUpdated",
+          "tookMs"
+        ],
+        "type": "object"
+      },
+      "BrandImportInspectFormDto": {
+        "properties": {
+          "file": {
+            "format": "binary",
+            "type": "string"
+          },
+          "preset": {
+            "enum": [
+              "luna",
+              "vasy"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "type": "object"
+      },
+      "BrandImportRunFormDto": {
+        "properties": {
+          "file": {
+            "format": "binary",
+            "type": "string"
+          },
+          "mapping": {
+            "description": "JSON object: field key → column index (0-based).",
+            "example": "{\"name\":1,\"price\":6}",
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "preset": {
+            "enum": [
+              "luna",
+              "vasy"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "mapping"
+        ],
+        "type": "object"
+      },
       "BrandLinkOutletDto": {
         "properties": {
           "businessId": {
@@ -37623,6 +37745,60 @@
         },
         "type": "object"
       },
+      "MatchOutletItemsApplyDto": {
+        "properties": {
+          "businessIds": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "exclude": {
+            "items": {
+              "$ref": "#/components/schemas/ShareExclusionDto"
+            },
+            "maxItems": 2000,
+            "type": "array"
+          },
+          "planHash": {
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "planHash"
+        ],
+        "type": "object"
+      },
+      "MatchOutletItemsDto": {
+        "properties": {
+          "businessIds": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "exclude": {
+            "items": {
+              "$ref": "#/components/schemas/ShareExclusionDto"
+            },
+            "maxItems": 2000,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "MemberInviteAcceptedDto": {
         "properties": {
           "franchiseId": {
@@ -53915,7 +54091,8 @@
                 "upi_over_offline_cap",
                 "upi_disputed",
                 "offline_price_adjustment",
-                "offline_approval_refused"
+                "offline_approval_refused",
+                "item_shared"
               ],
               "type": "string"
             },
@@ -53951,7 +54128,8 @@
                 "upi_over_offline_cap",
                 "upi_disputed",
                 "offline_price_adjustment",
-                "offline_approval_refused"
+                "offline_approval_refused",
+                "item_shared"
               ],
               "type": "string"
             },
@@ -53984,7 +54162,8 @@
                 "upi_over_offline_cap",
                 "upi_disputed",
                 "offline_price_adjustment",
-                "offline_approval_refused"
+                "offline_approval_refused",
+                "item_shared"
               ],
               "type": "string"
             },
@@ -59030,6 +59209,645 @@
         ],
         "type": "object"
       },
+      "ShareBlockerDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "code": {
+            "enum": [
+              "no_access",
+              "currency_mismatch",
+              "local_item_not_found",
+              "already_shared",
+              "combo_item",
+              "local_item_in_combo",
+              "code_in_brand",
+              "style_code_in_brand",
+              "ambiguous_match",
+              "match_claimed_twice",
+              "code_held_elsewhere",
+              "option_recipe_unmapped",
+              "variant_unmatched",
+              "library_option_shared",
+              "recipe_conflict",
+              "option_map_invalid"
+            ],
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "ShareBrandCatalogDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "exists": {
+            "description": "False when the share would start the brand catalog.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "exists",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "ShareDroppedVariantDto": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "price": {
+            "description": "Decimal string.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "price"
+        ],
+        "type": "object"
+      },
+      "ShareExclusionDto": {
+        "properties": {
+          "businessId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "itemId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "itemId"
+        ],
+        "type": "object"
+      },
+      "ShareItemViewDto": {
+        "properties": {
+          "available": {
+            "description": "False when the source item was hidden (it stays hidden).",
+            "type": "boolean"
+          },
+          "brandItemId": {
+            "description": "The brand item's id (in a preview: provisional, minted again on apply).",
+            "type": "string"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mrp": {
+            "description": "Decimal string; null = no MRP.",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "newCategory": {
+            "description": "True when the brand gets a new category for it.",
+            "type": "boolean"
+          },
+          "optionPrices": {
+            "description": "The copy's own options (size, spice, add-ons) and their prices.",
+            "items": {
+              "$ref": "#/components/schemas/SharePriceViewDto"
+            },
+            "type": "array"
+          },
+          "price": {
+            "description": "Decimal string: what it sells at where nothing is linked.",
+            "type": "string"
+          },
+          "sizePrices": {
+            "description": "What each size sells at where nothing is linked.",
+            "items": {
+              "$ref": "#/components/schemas/SharePriceViewDto"
+            },
+            "type": "array"
+          },
+          "sourceItemId": {
+            "type": "string"
+          },
+          "styleCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "taxCategory": {
+            "nullable": true,
+            "type": "string"
+          },
+          "taxCode": {
+            "description": "The GST it sells under where nothing is linked.",
+            "nullable": true,
+            "type": "string"
+          },
+          "taxRate": {
+            "description": "Decimal string; null = the outlet's default rate.",
+            "nullable": true,
+            "type": "string"
+          },
+          "variants": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "styleCode",
+          "taxCode",
+          "taxCategory",
+          "taxRate",
+          "mrp",
+          "sizePrices",
+          "optionPrices",
+          "sourceItemId",
+          "brandItemId",
+          "name",
+          "categoryName",
+          "newCategory",
+          "variants",
+          "codes",
+          "price",
+          "available"
+        ],
+        "type": "object"
+      },
+      "ShareItemsApplyDto": {
+        "properties": {
+          "businessId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "exclude": {
+            "description": "Outlet items found as the same product that stay as they are.",
+            "items": {
+              "$ref": "#/components/schemas/ShareExclusionDto"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "itemIds": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "planHash": {
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "itemIds",
+          "planHash"
+        ],
+        "type": "object"
+      },
+      "ShareItemsDto": {
+        "properties": {
+          "businessId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "exclude": {
+            "description": "Outlet items found as the same product that stay as they are.",
+            "items": {
+              "$ref": "#/components/schemas/ShareExclusionDto"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "itemIds": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "businessId",
+          "itemIds"
+        ],
+        "type": "object"
+      },
+      "ShareLibraryChangeDto": {
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "availabilityChanges": {
+            "type": "boolean"
+          },
+          "before": {
+            "description": "Decimal strings.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "optionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "optionId",
+          "name",
+          "before",
+          "after",
+          "availabilityChanges"
+        ],
+        "type": "object"
+      },
+      "ShareLinkViewDto": {
+        "properties": {
+          "brandItemId": {
+            "type": "string"
+          },
+          "brandItemName": {
+            "type": "string"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "droppedVariants": {
+            "items": {
+              "$ref": "#/components/schemas/ShareDroppedVariantDto"
+            },
+            "type": "array"
+          },
+          "groupsAdded": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "groupsDropped": {
+            "description": "Modifier groups the item leaves / gains at the outlet.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "groupsLeft": {
+            "description": "Quick groups the outlet item leaves.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "libraryChanges": {
+            "description": "Add-ons of shared modifier groups whose price or availability changes here.",
+            "items": {
+              "$ref": "#/components/schemas/ShareLibraryChangeDto"
+            },
+            "type": "array"
+          },
+          "libraryRecipesCopied": {
+            "description": "The outlet's add-on stock recipes copied to the brand add-ons.",
+            "type": "number"
+          },
+          "libraryRecipesKept": {
+            "description": "Add-ons whose brand add-on already had its own stock recipe here (kept).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "localItemId": {
+            "type": "string"
+          },
+          "localName": {
+            "type": "string"
+          },
+          "matchedBy": {
+            "enum": [
+              "source",
+              "code",
+              "style"
+            ],
+            "type": "string"
+          },
+          "mrpAfter": {
+            "nullable": true,
+            "type": "string"
+          },
+          "mrpBefore": {
+            "nullable": true,
+            "type": "string"
+          },
+          "mrpChanges": {
+            "description": "The MRP (item or a size) differs: the outlet takes the brand item's.",
+            "type": "boolean"
+          },
+          "openOrders": {
+            "description": "Open orders with a line of the outlet's item (they still deduct).",
+            "type": "number"
+          },
+          "optionsDropped": {
+            "description": "The outlet's options the brand item doesn't offer (by name).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "optionsKept": {
+            "description": "Options (sizes, add-ons…) whose own price the outlet keeps (an override).",
+            "type": "number"
+          },
+          "outletName": {
+            "type": "string"
+          },
+          "priceAfter": {
+            "type": "string"
+          },
+          "priceBefore": {
+            "description": "Decimal strings: what the outlet charges now and after.",
+            "type": "string"
+          },
+          "priceKept": {
+            "description": "An outlet override keeps its own price.",
+            "type": "boolean"
+          },
+          "priceRefused": {
+            "description": "The brand price policy refuses its price: it moves to the brand's.",
+            "type": "boolean"
+          },
+          "recipesMoved": {
+            "type": "number"
+          },
+          "taxAfter": {
+            "type": "string"
+          },
+          "taxBefore": {
+            "description": "GST / HSN (`code|category|rate`) and MRP, before → after.",
+            "type": "string"
+          },
+          "taxChanges": {
+            "description": "HSN / GST differ: the outlet takes the brand item's.",
+            "type": "boolean"
+          },
+          "variantsAdded": {
+            "description": "Brand sizes the outlet didn't have (stock set up on first touch).",
+            "type": "number"
+          },
+          "variantsDropped": {
+            "description": "Outlet sizes the brand item has none of (no stock link, so dropped).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "matchedBy",
+          "mrpBefore",
+          "mrpAfter",
+          "libraryChanges",
+          "droppedVariants",
+          "businessId",
+          "outletName",
+          "localItemId",
+          "localName",
+          "brandItemId",
+          "brandItemName",
+          "codes",
+          "priceBefore",
+          "priceAfter",
+          "priceKept",
+          "priceRefused",
+          "taxChanges",
+          "mrpChanges",
+          "taxBefore",
+          "taxAfter",
+          "libraryRecipesKept",
+          "optionsKept",
+          "optionsDropped",
+          "recipesMoved",
+          "libraryRecipesCopied",
+          "variantsAdded",
+          "variantsDropped",
+          "groupsLeft",
+          "groupsDropped",
+          "groupsAdded",
+          "openOrders"
+        ],
+        "type": "object"
+      },
+      "ShareOutletViewDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "links": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "console_access",
+              "inactive",
+              "other_currency"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "linked",
+              "new_item",
+              "unchanged",
+              "skipped"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "reason",
+          "businessId",
+          "name",
+          "links"
+        ],
+        "type": "object"
+      },
+      "SharePriceViewDto": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "price": {
+            "description": "Decimal string.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "price"
+        ],
+        "type": "object"
+      },
+      "ShareResponseDto": {
+        "properties": {
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/ShareBlockerDto"
+            },
+            "type": "array"
+          },
+          "brandCatalog": {
+            "$ref": "#/components/schemas/ShareBrandCatalogDto"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ShareItemViewDto"
+            },
+            "type": "array"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/ShareLinkViewDto"
+            },
+            "type": "array"
+          },
+          "ok": {
+            "description": "True when nothing refuses it.",
+            "type": "boolean"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/ShareOutletViewDto"
+            },
+            "type": "array"
+          },
+          "planHash": {
+            "description": "Send back to apply; after a match batch, the fingerprint of what is left.",
+            "type": "string"
+          },
+          "remaining": {
+            "description": "Match: links left for the next call (0 when done).",
+            "type": "number"
+          },
+          "summary": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShareSummaryDto"
+              }
+            ],
+            "description": "Counts over every link."
+          },
+          "totalLinks": {
+            "description": "Every link (`links` lists at most 500).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "links",
+          "outlets",
+          "blockers",
+          "ok",
+          "brandCatalog",
+          "totalLinks",
+          "summary",
+          "planHash",
+          "remaining"
+        ],
+        "type": "object"
+      },
+      "ShareSummaryDto": {
+        "properties": {
+          "libraryChanges": {
+            "type": "number"
+          },
+          "links": {
+            "type": "number"
+          },
+          "mrpChanges": {
+            "type": "number"
+          },
+          "newAt": {
+            "description": "Share: outlets where the brand items go on sale as new items.",
+            "type": "number"
+          },
+          "openOrders": {
+            "type": "number"
+          },
+          "optionsDropped": {
+            "type": "number"
+          },
+          "outlets": {
+            "type": "number"
+          },
+          "priceKept": {
+            "type": "number"
+          },
+          "priceRefused": {
+            "type": "number"
+          },
+          "taxChanges": {
+            "type": "number"
+          },
+          "variantsDropped": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "links",
+          "outlets",
+          "priceKept",
+          "priceRefused",
+          "taxChanges",
+          "mrpChanges",
+          "optionsDropped",
+          "libraryChanges",
+          "variantsDropped",
+          "openOrders",
+          "newAt"
+        ],
+        "type": "object"
+      },
       "ShiftConflictDto": {
         "properties": {
           "date": {
@@ -62348,7 +63166,8 @@
                 "upi_over_offline_cap",
                 "upi_disputed",
                 "offline_price_adjustment",
-                "offline_approval_refused"
+                "offline_approval_refused",
+                "item_shared"
               ],
               "type": "string"
             },
@@ -62523,7 +63342,8 @@
                 "upi_over_offline_cap",
                 "upi_disputed",
                 "offline_price_adjustment",
-                "offline_approval_refused"
+                "offline_approval_refused",
+                "item_shared"
               ],
               "type": "string"
             },
@@ -62637,7 +63457,8 @@
                 "upi_over_offline_cap",
                 "upi_disputed",
                 "offline_price_adjustment",
-                "offline_approval_refused"
+                "offline_approval_refused",
+                "item_shared"
               ],
               "type": "string"
             },
@@ -62670,7 +63491,8 @@
                 "upi_over_offline_cap",
                 "upi_disputed",
                 "offline_price_adjustment",
-                "offline_approval_refused"
+                "offline_approval_refused",
+                "item_shared"
               ],
               "type": "string"
             },
@@ -113111,6 +113933,169 @@
         ]
       }
     },
+    "/api/v1/franchise/{franchiseId}/catalog/import/apply": {
+      "post": {
+        "operationId": "BrandShareController_apply",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandImportApplyFormDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandImportBatchResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "413": {
+            "description": "IMPORT_TOO_LARGE"
+          }
+        },
+        "summary": "Write the next batch (500 rows) to the brand catalog.",
+        "tags": [
+          "BrandShare"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/import/dry-run": {
+      "post": {
+        "operationId": "BrandShareController_dryRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandImportRunFormDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportDryRunResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "413": {
+            "description": "IMPORT_TOO_LARGE"
+          }
+        },
+        "summary": "Plan every row against the brand catalog. Writes nothing.",
+        "tags": [
+          "BrandShare"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/import/inspect": {
+      "post": {
+        "operationId": "BrandShareController_inspect",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandImportInspectFormDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportInspectResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "413": {
+            "description": "IMPORT_TOO_LARGE"
+          }
+        },
+        "summary": "Read the file's headers and guess the mapping (nothing written).",
+        "tags": [
+          "BrandShare"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/import/template": {
+      "get": {
+        "operationId": "BrandShareController_template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandShare"
+        ]
+      }
+    },
     "/api/v1/franchise/{franchiseId}/catalog/items": {
       "post": {
         "operationId": "BrandCatalogController_createItem",
@@ -113474,6 +114459,88 @@
         ]
       }
     },
+    "/api/v1/franchise/{franchiseId}/catalog/match": {
+      "post": {
+        "operationId": "BrandShareController_matchItems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchOutletItemsApplyDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Link them (100 per call; `remaining` says how many are left).",
+        "tags": [
+          "BrandShare"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/match/preview": {
+      "post": {
+        "operationId": "BrandShareController_previewMatch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchOutletItemsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Which outlet items are the same product as a brand item (nothing written).",
+        "tags": [
+          "BrandShare"
+        ]
+      }
+    },
     "/api/v1/franchise/{franchiseId}/catalog/modifier-groups": {
       "post": {
         "operationId": "BrandCatalogController_createModifierGroup",
@@ -113704,6 +114771,88 @@
         "summary": "Publish to outlets (all in scope, or `businessIds`; the web sends one at\na time for its progress list): each outlet's revision moves and, at a\nretail outlet with Inventory, brand sizes get their stock item. One\ntransaction per outlet, audited; idempotent. Franchise owner, RX-36\nwrite gate.",
         "tags": [
           "BrandCatalog"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/share": {
+      "post": {
+        "operationId": "BrandShareController_shareItems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareItemsApplyDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Share: brand copies made, every outlet's same product linked, one transaction.",
+        "tags": [
+          "BrandShare"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/catalog/share/preview": {
+      "post": {
+        "operationId": "BrandShareController_previewShare",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareItemsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "What sharing these items would create and link (nothing written).",
+        "tags": [
+          "BrandShare"
         ]
       }
     },

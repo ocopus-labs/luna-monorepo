@@ -104,11 +104,12 @@ const ISSUE_TEXT: Record<string, IssueWords> = {
   axis_missing: (field) => m.import_issue_axis_missing({ field: field.toLowerCase() }),
   axis_mismatch: () => m.import_issue_axis_mismatch(),
   variant_limit: (_, i) => m.import_issue_variant_limit({ max: param(i, 'max') }),
-  code_taken: (field, i) =>
-    m.import_issue_code_taken({ field, product: param(i, 'product') }),
+  code_taken: (field, i) => m.import_issue_code_taken({ field, product: param(i, 'product') }),
   codes_split: () => m.import_issue_codes_split(),
   combo_item: () => m.import_issue_combo_item(),
   brand_item: () => m.import_issue_brand_item(),
+  outlet_item: (_, i) =>
+    m.import_issue_outlet_item({ product: param(i, 'product'), outlet: param(i, 'outlet') }),
   phone_invalid: () => m.import_issue_phone_invalid(),
   email_invalid: () => m.import_issue_email_invalid(),
   gstin_invalid: () => m.import_issue_gstin_invalid(),

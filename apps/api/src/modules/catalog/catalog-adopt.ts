@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import {
   ConflictException,
   ForbiddenException,
@@ -98,6 +99,12 @@ export interface AdoptItemPricing {
 
 export interface AdoptPlan {
   businessId: string;
+  /**
+   * ML-5: X's option / variant id → Y's, for every option that has a
+   * counterpart (stored on the alias, so open and offline orders citing X
+   * still price and deduct).
+   */
+  optionMap: Record<string, string>;
   franchiseId: string;
   localItem: ({ id: string; name: string } & AdoptItemPricing) | null;
   brandItem:
@@ -127,11 +134,128 @@ export interface AdoptResult {
 }
 
 type Tx = Prisma.TransactionClient;
-type Slot = 'sizes' | 'spiceLevels' | 'addOns';
-interface OptionRow {
-  slot: Slot;
+/**
+ * An option list slot, or ML-5 `variant`: a variant is matched like an
+ * option, by id or by its axis values (`name` = `size=m|colour=navy`).
+ */
+export type OptionSlot = 'sizes' | 'spiceLevels' | 'addOns' | 'variant';
+export interface OptionRow {
+  slot: OptionSlot;
   id: string;
   name: string;
+}
+
+/**
+ * ML-5: a variant's axis values as one comparable name (axis keys in order,
+ * values lower case): two variants with the same values are the same SKU
+ * slot, whatever their ids. `vv`/`v` aliases as in the option reads.
+ */
+const VARIANT_KEY_SQL = Prisma.sql`COALESCE((SELECT string_agg(vv.axis_key || '=' || lower(btrim(vv.value)), '|' ORDER BY vv.axis_key)
+             FROM catalog_variant_values vv
+            WHERE vv.catalog_id = v.catalog_id AND vv.variant_id = v.id), '')`;
+
+/** The same key from a wire variant's values (as `VARIANT_KEY_SQL`). */
+export function variantKey(values: Record<string, string>): string {
+  return Object.keys(values)
+    .sort()
+    .map((k) => `${k}=${(values[k] ?? '').trim().toLowerCase()}`)
+    .join('|');
+}
+
+export interface RecipeRef {
+  id: string;
+  ownerType: string;
+  menuItemId: string | null;
+  optionId: string | null;
+}
+
+export interface RecipeMovePlan {
+  moves: AdoptRecipeMove[];
+  unmapped: Array<{ optionId: string; name: string | null }>;
+  conflicts: Array<{ recipeId: string; optionId: string | null }>;
+  invalidMap: string[];
+}
+
+/**
+ * Where each recipe of X goes on Y (pure; adopt and ML-5 share/match): the
+ * base recipe as is, an option or variant recipe to its `mapOption` match.
+ * `recipes` are the outlet's recipes of X and Y; one Y already has for the
+ * same slot is a conflict, an option with no match is unmapped.
+ */
+export function planRecipeMoves(p: {
+  recipes: readonly RecipeRef[];
+  localItemId: string;
+  brandItemId: string;
+  xOptions: readonly OptionRow[];
+  yOptions: readonly OptionRow[];
+  optionMap?: Record<string, string>;
+}): RecipeMovePlan {
+  const ofY = p.recipes.filter((r) => r.menuItemId === p.brandItemId);
+  const ofX = p.recipes.filter((r) => r.menuItemId === p.localItemId);
+  const out: RecipeMovePlan = {
+    moves: [],
+    unmapped: [],
+    conflicts: [],
+    invalidMap: [],
+  };
+  const taken = new Set(ofY.map((r) => `${r.ownerType}|${r.optionId ?? ''}`));
+  const nameOf = (rows: readonly OptionRow[], id: string | null) =>
+    id === null ? null : (rows.find((o) => o.id === id)?.name ?? null);
+  for (const r of ofX) {
+    let to: string | null = null;
+    if (r.optionId !== null) {
+      const from = p.xOptions.find((o) => o.id === r.optionId);
+      to = mapOption(r.optionId, from, p.yOptions, p.optionMap, out.invalidMap);
+      if (to === null) {
+        out.unmapped.push({ optionId: r.optionId, name: from?.name ?? null });
+        continue;
+      }
+    }
+    const key = `${r.ownerType}|${to ?? ''}`;
+    if (taken.has(key)) {
+      out.conflicts.push({ recipeId: r.id, optionId: to });
+      continue;
+    }
+    taken.add(key);
+    out.moves.push({
+      recipeId: r.id,
+      ownerType: r.ownerType,
+      fromOptionId: r.optionId,
+      toOptionId: to,
+      fromOptionName: nameOf(p.xOptions, r.optionId),
+      toOptionName: nameOf(p.yOptions, to),
+    });
+  }
+  return out;
+}
+
+/** The blockers a recipe plan raises (adopt's wording). */
+export function recipeBlockers(plan: RecipeMovePlan): AdoptBlocker[] {
+  const out: AdoptBlocker[] = [];
+  if (plan.invalidMap.length) {
+    out.push({
+      code: 'option_map_invalid',
+      message: "Some options in the mapping aren't options of the brand item.",
+      details: { optionIds: [...new Set(plan.invalidMap)] },
+    });
+  }
+  if (plan.unmapped.length) {
+    out.push({
+      code: 'option_recipe_unmapped',
+      message:
+        'Some option recipes have no matching option on the brand item. Map them (optionMap) or remove those recipes first.',
+      details: { options: plan.unmapped },
+    });
+  }
+  if (plan.conflicts.length) {
+    out.push({
+      code: 'recipe_conflict',
+      message:
+        'The brand item already has a recipe at this outlet for the same thing. Remove one of them first.',
+      details: { recipes: plan.conflicts },
+    });
+  }
+  return out;
 }
 
 /** As `menu-option-ids` compares names: trimmed, inner spaces collapsed, lower case. */
@@ -336,67 +460,18 @@ export class CatalogAdoptRepository {
       select: { id: true, ownerType: true, menuItemId: true, optionId: true },
       orderBy: { id: 'asc' },
     });
-    const ofY = recipes.filter((r) => r.menuItemId === Y);
-    const moves: AdoptRecipeMove[] = [];
-    const unmapped: Array<{ optionId: string; name: string | null }> = [];
-    const conflicts: Array<{ recipeId: string; optionId: string | null }> = [];
-    const invalidMap: string[] = [];
-    const taken = new Set(ofY.map((r) => `${r.ownerType}|${r.optionId ?? ''}`));
     // Without a brand item there is nothing to map onto (its own blocker
     // says why); the recipe report would only repeat it.
-    const ofX = brandItem ? recipes.filter((r) => r.menuItemId === X) : [];
-    for (const r of ofX) {
-      let to: string | null = null;
-      if (r.optionId !== null) {
-        const from = xOptions.find((o) => o.id === r.optionId);
-        to = mapOption(r.optionId, from, yOptions, input.optionMap, invalidMap);
-        if (to === null) {
-          unmapped.push({ optionId: r.optionId, name: from?.name ?? null });
-          continue;
-        }
-      }
-      const key = `${r.ownerType}|${to ?? ''}`;
-      if (taken.has(key)) {
-        conflicts.push({ recipeId: r.id, optionId: to });
-        continue;
-      }
-      taken.add(key);
-      moves.push({
-        recipeId: r.id,
-        ownerType: r.ownerType,
-        fromOptionId: r.optionId,
-        toOptionId: to,
-        fromOptionName:
-          r.optionId === null
-            ? null
-            : (xOptions.find((o) => o.id === r.optionId)?.name ?? null),
-        toOptionName:
-          to === null
-            ? null
-            : (yOptions.find((o) => o.id === to)?.name ?? null),
-      });
-    }
-    if (invalidMap.length) {
-      block(
-        'option_map_invalid',
-        "Some options in the mapping aren't options of the brand item.",
-        { optionIds: [...new Set(invalidMap)] },
-      );
-    }
-    if (unmapped.length) {
-      block(
-        'option_recipe_unmapped',
-        'Some option recipes have no matching option on the brand item. Map them (optionMap) or remove those recipes first.',
-        { options: unmapped },
-      );
-    }
-    if (conflicts.length) {
-      block(
-        'recipe_conflict',
-        'The brand item already has a recipe at this outlet for the same thing. Remove one of them first.',
-        { recipes: conflicts },
-      );
-    }
+    const planned = planRecipeMoves({
+      recipes: brandItem ? recipes : recipes.filter((r) => r.menuItemId !== X),
+      localItemId: X,
+      brandItemId: Y,
+      xOptions,
+      yOptions,
+      optionMap: input.optionMap,
+    });
+    const moves = planned.moves;
+    for (const bl of recipeBlockers(planned)) blockers.push(bl);
 
     const [fav] = await db.$queryRaw<Array<{ moved: number; merged: number }>>`
       SELECT count(*) FILTER (WHERE NOT dup)::int AS moved,
@@ -425,6 +500,7 @@ export class CatalogAdoptRepository {
       brandItem,
       blockers,
       recipes: moves,
+      optionMap: fullOptionMap(xOptions, yOptions, input.optionMap),
       favorites: { moved: fav?.moved ?? 0, merged: fav?.merged ?? 0 },
       groups,
       stockStateItemIds: [X, Y],
@@ -474,42 +550,72 @@ export class CatalogAdoptRepository {
       );
     });
 
-    // 3. Recipes: X → Y (conflicts were refused by the plan; the unique
-    //    owner key would roll everything back anyway).
-    for (const m of plan.recipes) {
+    // 3–5. Recipes, favorites and the alias.
+    await this.moveLinkInTx(tx, {
+      businessId: b,
+      localItemId: X,
+      brandItemId: Y,
+      brandCatalogId: plan.brandItem.catalogId,
+      recipes: plan.recipes,
+      optionMap: plan.optionMap,
+      userId: input.userId ?? null,
+    });
+    return { plan, revision: write.revision };
+  }
+
+  /**
+   * CAT-8b / ML-5: what linking an archived local item X to brand item Y
+   * moves, inside the caller's transaction (head locked, X already archived
+   * by the CAT-3 writer, Y live in the outlet's read scope): X's recipes to
+   * Y (each to its planned option or variant), X's staff favorites to Y (one
+   * per person), and the alias `(business, X) → (brand catalog, Y)`. A
+   * recipe of X that changed meanwhile, or one left behind, refuses the
+   * whole transaction (409 `CATALOG_ADOPT_REFUSED`), never an orphan.
+   * Every statement is filtered by the business id.
+   */
+  async moveLinkInTx(
+    tx: Tx,
+    link: {
+      businessId: string;
+      localItemId: string;
+      brandItemId: string;
+      brandCatalogId: string;
+      recipes: readonly AdoptRecipeMove[];
+      /** X's option / variant ids → Y's (stored on the alias). */
+      optionMap: Readonly<Record<string, string>>;
+      userId: string | null;
+    },
+  ): Promise<void> {
+    const { businessId: b, localItemId: X, brandItemId: Y } = link;
+    const changed = () =>
+      new ConflictException({
+        code: 'CATALOG_ADOPT_REFUSED',
+        message: "This item's recipes changed meanwhile. Try again.",
+        details: { blockers: [] },
+      });
+    // Recipes: X → Y (conflicts were refused by the plan; the unique owner
+    // key would roll everything back anyway).
+    for (const m of link.recipes) {
       const n = await tx.recipe.updateMany({
         where: { businessId: b, id: m.recipeId, menuItemId: X },
         data: {
           menuItemId: Y,
           optionId: m.toOptionId,
           version: { increment: 1 },
-          updatedBy: input.userId ?? null,
+          updatedBy: link.userId,
         },
       });
-      if (n.count !== 1) {
-        throw new ConflictException({
-          code: 'CATALOG_ADOPT_REFUSED',
-          message: "This item's recipes changed meanwhile. Try again.",
-          details: { blockers: [] },
-        });
-      }
+      if (n.count !== 1) throw changed();
     }
-
     // Nothing of X's left behind: a recipe saved for X after the plan read
-    // (a save racing the adopt) refuses it rather than being orphaned on the
+    // (a save racing the link) refuses it rather than being orphaned on the
     // archived item.
     const left = await tx.recipe.count({
       where: { businessId: b, menuItemId: X },
     });
-    if (left !== 0) {
-      throw new ConflictException({
-        code: 'CATALOG_ADOPT_REFUSED',
-        message: "This item's recipes changed meanwhile. Try again.",
-        details: { blockers: [] },
-      });
-    }
+    if (left !== 0) throw changed();
 
-    // 4. Favorites: one per person, on Y.
+    // Favorites: one per person, on Y.
     await tx.$executeRaw`
       DELETE FROM staff_favorites f
        WHERE f.business_id = ${b} AND f.menu_item_id = ${X}
@@ -520,21 +626,83 @@ export class CatalogAdoptRepository {
       UPDATE staff_favorites SET menu_item_id = ${Y}
        WHERE business_id = ${b} AND menu_item_id = ${X}`;
 
-    // 5. The alias, only to a brand item in the outlet's read scope.
+    // The alias, only to a brand item in the outlet's read scope.
     const n = await tx.$executeRaw(
       withCatalogScope(
         b,
         Prisma.sql`INSERT INTO catalog_item_aliases
-            (business_id, alias_id, catalog_id, item_id, created_at, created_by)
-          SELECT ${b}, ${X}, t.catalog_id, t.id, (now() AT TIME ZONE 'UTC'), ${input.userId ?? null}
+            (business_id, alias_id, catalog_id, item_id, option_map, created_at, created_by)
+          SELECT ${b}, ${X}, t.catalog_id, t.id, ${JSON.stringify(link.optionMap)}::jsonb,
+                 (now() AT TIME ZONE 'UTC'), ${link.userId}
             FROM catalog_items t JOIN catalog_scope s ON s.id = t.catalog_id
-           WHERE t.catalog_id = ${plan.brandItem.catalogId} AND t.id = ${Y}`,
+           WHERE t.catalog_id = ${link.brandCatalogId} AND t.id = ${Y}`,
       ),
     );
     if (n !== 1) {
       throw new Error('adopt: the brand item left the outlet scope under lock');
     }
-    return { plan, revision: write.revision };
+  }
+
+  /**
+   * ML-5 (review H3): copy the outlet's library option recipes (`menu_item_id`
+   * NULL, keyed by option id) onto the brand options its item now uses, with
+   * their lines, inside the caller's transaction. The outlet's own group
+   * keeps its recipes (other own items may use it). Filtered by business id.
+   */
+  async copyOptionRecipesInTx(
+    tx: Tx,
+    businessId: string,
+    copies: ReadonlyArray<{ recipeId: string; toOptionId: string }>,
+    userId: string | null,
+  ): Promise<number> {
+    let made = 0;
+    for (const c of copies) {
+      const r = await tx.recipe.findFirst({
+        where: { businessId, id: c.recipeId, menuItemId: null },
+        include: { lines: true },
+      });
+      if (!r) {
+        throw new ConflictException({
+          code: 'CATALOG_SHARE_REFUSED',
+          message:
+            "An add-on's stock recipe changed meanwhile. Check again and retry.",
+          details: { blockers: [] },
+        });
+      }
+      const id = randomUUID();
+      await tx.recipe.create({
+        data: {
+          id,
+          businessId,
+          ownerType: r.ownerType,
+          menuItemId: null,
+          optionId: c.toOptionId,
+          inventoryItemId: r.inventoryItemId,
+          mode: r.mode,
+          scaleFactor: r.scaleFactor,
+          yieldBase: r.yieldBase,
+          needsReview: r.needsReview,
+          stopWhenOut: r.stopWhenOut,
+          updatedBy: userId,
+        },
+      });
+      if (r.lines.length) {
+        await tx.recipeLine.createMany({
+          data: r.lines.map((l) => ({
+            businessId,
+            recipeId: id,
+            inventoryItemId: l.inventoryItemId,
+            qty: l.qty,
+            unit: l.unit,
+            qtyBase: l.qtyBase,
+            yieldPctOverride: l.yieldPctOverride,
+            sortOrder: l.sortOrder,
+          })),
+        });
+      }
+      made++;
+    }
+    return made;
   }
 
   /** X's own option lists (inline options), through the write scope. */
@@ -542,12 +710,17 @@ export class CatalogAdoptRepository {
     return db.$queryRaw<OptionRow[]>(
       withCatalogWriteScope(
         b,
-        Prisma.sql`SELECT g.legacy_slot AS slot, o.id, o.name
+        Prisma.sql`SELECT g.legacy_slot AS slot, o.id, o.name, o.sort_order AS sort
           FROM catalog_option_groups g
           JOIN catalog_write_scope s ON s.id = g.catalog_id
           JOIN catalog_options o ON o.catalog_id = g.catalog_id AND o.group_id = g.id
          WHERE g.owner_item_id = ${itemId}
-         ORDER BY o.sort_order, o.id`,
+        UNION ALL
+        SELECT 'variant' AS slot, v.id, ${VARIANT_KEY_SQL} AS name, v.sort_order AS sort
+          FROM catalog_variants v
+          JOIN catalog_write_scope s ON s.id = v.catalog_id
+         WHERE v.item_id = ${itemId}
+         ORDER BY sort, id`,
       ),
     );
   }
@@ -557,15 +730,69 @@ export class CatalogAdoptRepository {
     return db.$queryRaw<OptionRow[]>(
       withCatalogScope(
         b,
-        Prisma.sql`SELECT g.legacy_slot AS slot, o.id, o.name
+        Prisma.sql`SELECT g.legacy_slot AS slot, o.id, o.name, o.sort_order AS sort
           FROM catalog_option_groups g
           JOIN catalog_scope s ON s.id = g.catalog_id
           JOIN catalog_options o ON o.catalog_id = g.catalog_id AND o.group_id = g.id
          WHERE g.catalog_id = ${catalogId} AND g.owner_item_id = ${itemId}
-         ORDER BY o.sort_order, o.id`,
+        UNION ALL
+        SELECT 'variant' AS slot, v.id, ${VARIANT_KEY_SQL} AS name, v.sort_order AS sort
+          FROM catalog_variants v
+          JOIN catalog_scope s ON s.id = v.catalog_id
+         WHERE v.catalog_id = ${catalogId} AND v.item_id = ${itemId}
+         ORDER BY sort, id`,
       ),
     );
   }
+}
+
+/** Every option / variant of X that has a counterpart on Y (`mapOption`). */
+export function fullOptionMap(
+  xOptions: readonly OptionRow[],
+  yOptions: readonly OptionRow[],
+  explicit?: Record<string, string>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const o of xOptions) {
+    const to = mapOption(o.id, o, yOptions, explicit, []);
+    if (to !== null) out[o.id] = to;
+  }
+  return out;
+}
+
+/** An archived local item's brand item and its option map. */
+export interface ItemAlias {
+  itemId: string;
+  optionMap: Record<string, string>;
+}
+
+/**
+ * ML-5: the aliases of `ids` at the business (an adopted or shared item's
+ * old id → its brand item and option map), for order paths that still cite
+ * the old id (open orders, offline sales, returns). One statement on the
+ * alias key; empty when none of them was ever adopted.
+ */
+export async function loadItemAliases(
+  db: { $queryRaw: Tx['$queryRaw'] },
+  businessId: string,
+  ids: readonly string[],
+): Promise<Map<string, ItemAlias>> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return new Map();
+  const rows = await db.$queryRaw<
+    Array<{ aliasId: string; itemId: string; optionMap: unknown }>
+  >`SELECT alias_id AS "aliasId", item_id AS "itemId", option_map AS "optionMap"
+      FROM catalog_item_aliases
+     WHERE business_id = ${businessId} AND alias_id = ANY(${unique}::text[])`;
+  return new Map(
+    rows.map((r) => [
+      r.aliasId,
+      {
+        itemId: r.itemId,
+        optionMap: (r.optionMap ?? {}) as Record<string, string>,
+      },
+    ]),
+  );
 }
 
 function pricingOf(r: AdoptItemPricing): AdoptItemPricing {

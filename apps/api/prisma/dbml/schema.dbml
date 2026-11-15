@@ -853,6 +853,9 @@ Table catalog_item_aliases {
   aliasId String [not null]
   catalogId String [not null]
   itemId String [not null]
+  optionMap Json [not null, default: '{}', note: 'ML-5: the old item\'s option / variant ids → the brand item\'s
+(`{ "<old id>": "<new id>" }`): open and offline orders citing the old
+item still price and deduct, returns still find its bills.']
   createdAt DateTime [default: `now()`, not null]
   createdBy String
   business businesses [not null]

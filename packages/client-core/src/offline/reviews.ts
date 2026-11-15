@@ -71,6 +71,7 @@ export const OFFLINE_FLAG_TEXT: Readonly<
   oversold: flagText(m.offline_flag_oversold_title, m.offline_flag_oversold_action),
   sold_while_unavailable: flagText(m.offline_flag_sold_out_title, m.offline_flag_sold_out_action),
   item_deleted: flagText(m.offline_flag_item_deleted_title, m.offline_flag_item_deleted_action),
+  item_shared: flagText(m.offline_flag_item_shared_title, m.offline_flag_item_shared_action),
   table_unseatable: flagText(m.offline_flag_table_title, m.offline_flag_table_action),
   redirected_to_merged_order: flagText(m.offline_flag_merged_title, m.offline_flag_merged_action),
   discount_over_offline_cap: flagText(

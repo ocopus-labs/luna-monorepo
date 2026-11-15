@@ -24,6 +24,9 @@ import { HqBalanceSheetService } from './hq-balance-sheet.service';
 import { HqTeamController } from './hq-team.controller';
 import { HqTeamService } from './hq-team.service';
 import { AuditIntegrityModule } from 'src/modules/audit-integrity';
+import { BulkImportModule } from 'src/modules/bulk-import';
+import { BrandShareController } from './brand-share.controller';
+import { BrandShareService } from './brand-share.service';
 
 @Module({
   // BusinessModule so franchise location creation reuses the single, complete
@@ -43,6 +46,8 @@ import { AuditIntegrityModule } from 'src/modules/audit-integrity';
     InventoryModule,
     // RX-42: HQ Activity's hash-chain check.
     AuditIntegrityModule,
+    // ML-5: brand-level items import reuses the RX-16 pipeline.
+    BulkImportModule,
     forwardRef(() => SubscriptionModule),
   ],
   // RX-35: OutletLifecycleController is listed first so its literal
@@ -52,6 +57,8 @@ import { AuditIntegrityModule } from 'src/modules/audit-integrity';
     // RX-42: literal `invites/*` before the `:id` routes.
     HqTeamController,
     FranchiseController,
+    // ML-5: literal `share`/`match`/`import` routes of the brand catalog.
+    BrandShareController,
     BrandCatalogController,
     OutletBrandController,
     // RX-37: HQ reporting (`:id/hq/*`, read-only).
@@ -62,6 +69,8 @@ import { AuditIntegrityModule } from 'src/modules/audit-integrity';
     BrandCatalogService,
     // RX-40: per-outlet publish (revision + brand-size stock links).
     BrandPublishService,
+    // ML-5: share with all locations, match outlet items.
+    BrandShareService,
     OutletLifecycleService,
     HqReportingService,
     // RX-43: HQ transfers + purchasing oversight.

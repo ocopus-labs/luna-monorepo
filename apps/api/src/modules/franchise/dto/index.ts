@@ -44,3 +44,4 @@ export * from './hq-oversight.dto';
 export * from './hq-team.dto';
 export * from './hq-pnl.dto';
 export * from './hq-balance-sheet.dto';
+export * from './brand-share.dto';

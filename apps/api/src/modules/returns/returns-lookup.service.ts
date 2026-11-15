@@ -247,13 +247,45 @@ export class ReturnsLookupService {
                    LIMIT ${BARCODE_TARGETS_MAX}`,
       ),
     );
+    const found = {
+      variantIds: rows.filter((r) => r.kind === 'variant').map((r) => r.id),
+      itemIds: rows.filter((r) => r.kind === 'item').map((r) => r.id),
+    };
+    const old = await this.aliasedTargets(businessId, found);
     return {
-      variantIds: [
-        ...new Set(rows.filter((r) => r.kind === 'variant').map((r) => r.id)),
-      ],
-      itemIds: [
-        ...new Set(rows.filter((r) => r.kind === 'item').map((r) => r.id)),
-      ],
+      variantIds: [...new Set([...found.variantIds, ...old.variantIds])],
+      itemIds: [...new Set([...found.itemIds, ...old.itemIds])],
+    };
+  }
+
+  /**
+   * ML-5 / CAT-8b: bills from before an item was shared with all locations
+   * (or adopted) name its old item and variant ids; the alias maps them to
+   * the brand item the barcode finds today. One statement, on the
+   * business's aliases only.
+   */
+  private async aliasedTargets(
+    businessId: string,
+    found: BarcodeTargets,
+  ): Promise<BarcodeTargets> {
+    if (!found.variantIds.length && !found.itemIds.length) {
+      return { variantIds: [], itemIds: [] };
+    }
+    const rows = await this.prisma.$queryRaw<
+      { kind: 'variant' | 'item'; id: string }[]
+    >(Prisma.sql`SELECT 'item' AS kind, a.alias_id AS id
+        FROM catalog_item_aliases a
+       WHERE a.business_id = ${businessId}
+         AND a.item_id = ANY(${found.itemIds}::text[])
+      UNION ALL
+      SELECT 'variant' AS kind, m.key AS id
+        FROM catalog_item_aliases a
+        CROSS JOIN LATERAL jsonb_each_text(a.option_map) m
+       WHERE a.business_id = ${businessId}
+         AND m.value = ANY(${found.variantIds}::text[])`);
+    return {
+      variantIds: rows.filter((r) => r.kind === 'variant').map((r) => r.id),
+      itemIds: rows.filter((r) => r.kind === 'item').map((r) => r.id),
     };
   }
 

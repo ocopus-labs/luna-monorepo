@@ -47,6 +47,12 @@ const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
 const d = enabled ? describe : describe.skip;
 
+/** CQ-1: one size is the base (extra 0); Large (index 1) costs 50 more. */
+const BURGER_SIZES = [
+  { name: 'Regular', price: 0, sortOrder: 0 },
+  { name: 'Large', price: 50, sortOrder: 1 },
+];
+
 /** The coded body of an HttpException (`code`, `details`). */
 async function codeOf(p: Promise<unknown>): Promise<{
   status: number;
@@ -345,13 +351,13 @@ d('CAT-8a brand catalog API on pos_test', () => {
         price: 200,
         categoryId: brandCat,
         modifiers: {
-          sizes: [{ name: 'Large', price: 50, sortOrder: 1 }],
+          sizes: BURGER_SIZES,
         },
       },
       hq,
     );
     burger = item.id;
-    largeOpt = item.modifiers.sizes[0].id;
+    largeOpt = item.modifiers.sizes[1].id;
     cola = (
       await brand.createItem(
         brandF,
@@ -386,7 +392,7 @@ d('CAT-8a brand catalog API on pos_test', () => {
       const m = await wire(biz);
       const b = m.items.find((i) => i.id === burger);
       expect(b).toMatchObject({ name: 'Brand burger', price: 200 });
-      expect(b.modifiers.sizes[0].id).toBe(largeOpt);
+      expect(b.modifiers.sizes[1].id).toBe(largeOpt);
       expect(b.modifierGroupIds).toEqual([toppings]);
       expect(
         m.modifierGroups.find((g) => g.id === toppings)?.options[0].id,

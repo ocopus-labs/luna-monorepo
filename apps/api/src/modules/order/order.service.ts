@@ -101,6 +101,7 @@ import {
 import { optionIdsOf } from 'src/lib/inventory';
 import { type CatalogStockStateChange } from 'src/lib/events/inventory.events';
 import { MenuService, type MenuResponse } from 'src/modules/menu';
+import { loadItemAliases } from 'src/modules/catalog';
 import { assertSameRequest, PrintService } from 'src/lib/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import {
@@ -315,10 +316,26 @@ export class OrderService {
   ): Promise<{ menu: MenuResponse; lines: PricedLine[] }> {
     // CAT-4: today's menu for these lines only (see `priceLines`); a cited
     // older revision still prices from its price book below, unchanged.
-    const current = await this.menuService.getPricingMenu(
+    // ML-5: an item shared with all locations since the capture is priced
+    // as its brand item (its alias), never refused for a paid sale.
+    let current = await this.menuService.getPricingMenu(
       businessId,
       lineItemIds(items),
     );
+    const onMenu = new Set(current.items.map((i) => i.id));
+    const missing = lineItemIds(items).filter((id) => !onMenu.has(id));
+    const aliases = missing.length
+      ? await loadItemAliases(this.prisma, businessId, missing)
+      : new Map<
+          string,
+          { itemId: string; optionMap: Record<string, string> }
+        >();
+    if (aliases.size) {
+      current = await this.menuService.getPricingMenu(businessId, [
+        ...lineItemIds(items),
+        ...[...aliases.values()].map((a) => a.itemId),
+      ]);
+    }
     let book: {
       revision: number;
       pricing: PriceBook;
@@ -371,6 +388,7 @@ export class OrderService {
         citedRevision: offline.menuRevision,
         lines: items,
         capturedUnitPrices: offline.fields.capturedUnitPrices,
+        aliases,
       }),
     );
     for (const flag of priced.flags) offline.flags.add(flag);

@@ -83,6 +83,16 @@ export {
   CatalogAdoptRepository,
   catalogItemAliasesSql,
   mapOption,
+  fullOptionMap,
+  loadItemAliases,
+  type ItemAlias,
+  planRecipeMoves,
+  recipeBlockers,
+  variantKey,
+  type OptionRow,
+  type OptionSlot,
+  type RecipeMovePlan,
+  type RecipeRef,
   type AdoptBlocker,
   type AdoptBlockerCode,
   type AdoptInput,
@@ -100,3 +110,9 @@ export * from './catalog-style-code';
 export * from './catalog-pricing-parity';
 export * from './catalog-backfill';
 export type { RawDb } from './catalog-rows.store';
+export * from './catalog-share';
+export * from './catalog-share-keep';
+export {
+  loadBrandCatalogRows,
+  loadWritableCatalogRows,
+} from './catalog-rows.store';
