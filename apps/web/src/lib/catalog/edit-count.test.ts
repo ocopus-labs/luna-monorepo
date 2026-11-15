@@ -49,7 +49,9 @@ describe('countEdits (CQ-20, A-30)', () => {
   });
 
   it('a key that appears or goes away is one edit', () => {
-    expect(countEdits({ translations: undefined }, { translations: { hi: { name: 'चाय' } } })).toBe(1);
+    expect(countEdits({ translations: undefined }, { translations: { hi: { name: 'चाय' } } })).toBe(
+      1,
+    );
     expect(countEdits({ a: 1 }, {})).toBe(1);
   });
 });

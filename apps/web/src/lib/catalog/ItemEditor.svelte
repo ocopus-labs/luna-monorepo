@@ -831,7 +831,9 @@
     <SettingsGroup
       id="item-languages"
       title={m.catalog_tr_title()}
-      description={vertical === 'restaurant' ? m.catalog_tr_item_hint() : m.catalog_tr_item_hint_shop()}
+      description={vertical === 'restaurant'
+        ? m.catalog_tr_item_hint()
+        : m.catalog_tr_item_hint_shop()}
     >
       <div class="flex flex-col gap-5">
         <TextTranslationFields

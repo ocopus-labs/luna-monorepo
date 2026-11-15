@@ -140,6 +140,7 @@ describe('order numbers, keypad, quick cash, glyphs', () => {
     expect(categoryGlyph('Bottled water')).toBe('bottle');
     expect(categoryGlyph('Salads')).toBe('leaf');
     expect(categoryGlyph('Non-veg starters')).toBe('dish');
+    expect(categoryGlyph('Steaks')).toBe('dish'); // "tea" only as a word
   });
 });
 

@@ -298,11 +298,14 @@ export function keypadEntry(current: bigint, key: KeypadKey, max: bigint): bigin
  * drew "Hot drinks" as a bottle). First match wins.
  */
 const GLYPHS: readonly [RegExp, string][] = [
-  [/chai|tea/i, 'tea'],
-  [/drink|beverage|coffee|espresso|latte|cappuccino|juice|soda|shake|lassi|mocktail|cold|hot/i, 'cup'],
+  [/chai|tea\b/i, 'tea'],
+  [
+    /drink|beverage|coffee|espresso|latte|cappuccino|juice|soda|shake|lassi|mocktail|cold|hot/i,
+    'cup',
+  ],
   [/dessert|sweet|cake|ice ?cream|bakery|mithai/i, 'dessert'],
   [/water|bottle|bar|beer|wine|cocktail/i, 'bottle'],
-  [/salad|greens?/i, 'leaf'],
+  [/salad|greens?\b/i, 'leaf'],
 ];
 
 /** A default Solar glyph name for a menu category (till tab, guest chip), from its name. */

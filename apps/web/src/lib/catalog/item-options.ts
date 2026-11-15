@@ -25,11 +25,15 @@ export interface OptionRow {
 }
 
 /** The item's own option lists that have anything in them, in editor order. */
-export function itemOptionRows(item: Pick<CatalogItem, 'modifiers'>, currency: string): OptionRow[] {
+export function itemOptionRows(
+  item: Pick<CatalogItem, 'modifiers'>,
+  currency: string,
+): OptionRow[] {
   const { sizes, spiceLevels, addOns, removals } = item.modifiers;
   const rows: OptionRow[] = [];
   if (sizes.length) rows.push({ key: 'sizes', text: optionsText(sizes, currency) });
-  if (spiceLevels.length) rows.push({ key: 'spiceLevels', text: optionsText(spiceLevels, currency) });
+  if (spiceLevels.length)
+    rows.push({ key: 'spiceLevels', text: optionsText(spiceLevels, currency) });
   if (addOns.length) rows.push({ key: 'addOns', text: optionsText(addOns, currency) });
   if (removals.length) rows.push({ key: 'removals', text: removals.join(' · ') });
   return rows;

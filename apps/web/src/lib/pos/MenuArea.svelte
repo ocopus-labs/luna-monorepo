@@ -131,7 +131,8 @@
   );
 
   /** The glyph for an item without a photo: its category's. */
-  const itemGlyph = (item: PosItem) => categoryGlyph(categoryName[item.categoryId] ?? '') as IconName;
+  const itemGlyph = (item: PosItem) =>
+    categoryGlyph(categoryName[item.categoryId] ?? '') as IconName;
 
   function qualifier(item: PosItem): { text: string | null; icon: IconName | null } {
     if (item.isCombo) return { text: m.pos_menu_combo(), icon: null };
