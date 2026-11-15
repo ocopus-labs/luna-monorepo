@@ -318,15 +318,24 @@ export class OrderService {
     // older revision still prices from its price book below, unchanged.
     // ML-5: an item shared with all locations since the capture is priced
     // as its brand item (its alias), never refused for a paid sale.
-    const aliases = await loadItemAliases(
-      this.prisma,
+    let current = await this.menuService.getPricingMenu(
       businessId,
       lineItemIds(items),
     );
-    const current = await this.menuService.getPricingMenu(businessId, [
-      ...lineItemIds(items),
-      ...[...aliases.values()].map((a) => a.itemId),
-    ]);
+    const onMenu = new Set(current.items.map((i) => i.id));
+    const missing = lineItemIds(items).filter((id) => !onMenu.has(id));
+    const aliases = missing.length
+      ? await loadItemAliases(this.prisma, businessId, missing)
+      : new Map<
+          string,
+          { itemId: string; optionMap: Record<string, string> }
+        >();
+    if (aliases.size) {
+      current = await this.menuService.getPricingMenu(businessId, [
+        ...lineItemIds(items),
+        ...[...aliases.values()].map((a) => a.itemId),
+      ]);
+    }
     let book: {
       revision: number;
       pricing: PriceBook;
