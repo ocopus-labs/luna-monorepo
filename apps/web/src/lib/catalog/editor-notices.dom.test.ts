@@ -12,7 +12,9 @@ const h = vi.hoisted(() => ({
   goto: null as unknown as ReturnType<typeof import('vitest').vi.fn>,
 }));
 vi.mock('$lib/session/staff', () => ({ browserStaffClient: () => h.client }));
-vi.mock('$lib/env', () => ({ publicEnv: () => ({ PUBLIC_APP_NAME: 'Luna', PUBLIC_API_BASE: '' }) }));
+vi.mock('$lib/env', () => ({
+  publicEnv: () => ({ PUBLIC_APP_NAME: 'Luna', PUBLIC_API_BASE: '' }),
+}));
 vi.mock('$app/navigation', async () => {
   const { vi: v } = await import('vitest');
   h.goto = v.fn(async () => {});
@@ -105,7 +107,7 @@ const brand: BrandSummary = {
   status: 'active',
   logo: null,
   incomplete: false,
-  role: 'owner',
+  role: 'franchise_owner',
   outlets: 2,
   ownerId: 'u1',
 };
@@ -135,7 +137,7 @@ async function renderBrandPage() {
       lockedFields: [],
     },
     pricesIncludeTax: true,
-    categories: categories as BrandCatalog['categories'],
+    categories: categories as unknown as BrandCatalog['categories'],
     items: [kurta()],
   };
   queryClient.setQueryData(brandCatalogKeys.all('fr1'), loaded);
