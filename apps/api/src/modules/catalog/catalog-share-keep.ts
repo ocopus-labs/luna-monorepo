@@ -354,12 +354,20 @@ function libraryOptionMap(
   const out: Record<string, string> = {};
   for (const g of localGroups) {
     const tg = targetGroups.find((t) => norm(t.name) === norm(g.name));
-    if (!tg) continue;
-    out[g.id] = tg.id;
-    for (const o of g.options) {
-      const to = tg.options.find((t) => norm(t.name) === norm(o.name));
-      if (to) out[o.id] = to.id;
-    }
+    if (tg) Object.assign(out, groupOptionMap(g, tg));
+  }
+  return out;
+}
+
+/** One local group and its brand twin: the group id and its options by name. */
+function groupOptionMap(
+  g: ModifierGroup,
+  tg: ModifierGroup,
+): Record<string, string> {
+  const out: Record<string, string> = { [g.id]: tg.id };
+  for (const o of g.options) {
+    const to = tg.options.find((t) => norm(t.name) === norm(o.name));
+    if (to) out[o.id] = to.id;
   }
   return out;
 }

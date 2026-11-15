@@ -333,7 +333,8 @@ describe('ML-5 withRecipes', () => {
     expect(out.blockers[0].details).toMatchObject({ labels: ['XL'] });
   });
 
-  const extras = (id: string, opts: Array<[string, string]>) => ({
+  type GroupSpec = { id: string; opts: Array<[string, string]> };
+  const extras = ({ id, opts }: GroupSpec) => ({
     id,
     name: 'Extras',
     required: false,
@@ -349,30 +350,31 @@ describe('ML-5 withRecipes', () => {
     updatedAt: NOW,
   });
   /** An outlet whose only own item uses library group `g` (`[option id, name]`). */
-  const withGroup = (
-    id: string,
-    it: MenuItem,
-    g: { id: string; opts: Array<[string, string]> },
-  ) =>
-    outlet(id, [it], {
-      menu: { ...menu([it]), modifierGroups: [extras(g.id, g.opts)] },
+  const withGroup = (o: { id: string; item: MenuItem; group: GroupSpec }) =>
+    outlet(o.id, [o.item], {
+      menu: { ...menu([o.item]), modifierGroups: [extras(o.group)] },
     });
-  const libraryRecipe = (id: string, optionId: string) => () => [
-    { id, ownerType: 'catalog_option', menuItemId: null, optionId },
+  const libraryRecipe = (r: { id: string; optionId: string }) => () => [
+    { ...r, ownerType: 'catalog_option', menuItemId: null },
   ];
 
   it('H3: copies a library add-on recipe onto the brand add-on', () => {
     const x = item('x', { modifierGroupIds: ['g'], variants: [] });
-    const src = withGroup('a', x, {
-      id: 'g',
-      opts: [['g-shot', 'Extra shot']],
+    const src = withGroup({
+      id: 'a',
+      item: x,
+      group: { id: 'g', opts: [['g-shot', 'Extra shot']] },
     });
     const d = decideShare(
       world([src]),
       { businessId: 'a', itemIds: ['x'] },
       make,
     );
-    const out = withRecipes(d.links, libraryRecipe('rl', 'g-shot'), (b) => b);
+    const out = withRecipes(
+      d.links,
+      libraryRecipe({ id: 'rl', optionId: 'g-shot' }),
+      (b) => b,
+    );
     expect(out.blockers).toEqual([]);
     expect(out.links[0].libraryRecipes).toEqual([
       { recipeId: 'rl', toOptionId: d.copies[0].idMap['g-shot'] },
@@ -385,9 +387,10 @@ describe('ML-5 withRecipes', () => {
       variants: [],
       sku: 'MFFK01',
     });
-    const sib = withGroup('b', s, {
-      id: 'lg',
-      opts: [['lg-shot', 'Extra shot']],
+    const sib = withGroup({
+      id: 'b',
+      item: s,
+      group: { id: 'lg', opts: [['lg-shot', 'Extra shot']] },
     });
     const y = item('y', {
       modifierGroupIds: ['bg'],
@@ -395,12 +398,16 @@ describe('ML-5 withRecipes', () => {
       sku: 'MFFK01',
     });
     const w = world([sib], [y]);
-    const brandG = extras('bg', [['bg-other', 'Oat milk']]);
+    const brandG = extras({ id: 'bg', opts: [['bg-other', 'Oat milk']] });
     const m = decideMatch(
       { ...w, brand: { ...w.brand, modifierGroups: [brandG] } },
       {},
     );
-    const r = withRecipes(m.links, libraryRecipe('rs', 'lg-shot'), (b) => b);
+    const r = withRecipes(
+      m.links,
+      libraryRecipe({ id: 'rs', optionId: 'lg-shot' }),
+      (b) => b,
+    );
     expect(r.blockers.map((b) => b.code)).toEqual(['option_recipe_unmapped']);
   });
 

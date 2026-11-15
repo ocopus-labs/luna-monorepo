@@ -258,7 +258,6 @@ export class OrderConsumptionService {
           toPin.map((l) => l.menuItemId),
           knownMenuItems,
         );
-        // ML-5: a line citing an item shared since consumes as the brand item.
         const targetOf = await this.targetsFor(
           tx,
           businessId,
