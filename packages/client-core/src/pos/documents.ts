@@ -612,7 +612,7 @@ export function parseKot(raw: Schema<'KotPrintResponseDto'>): PosKot {
         return {
           name: i.name,
           quantity: i.quantity,
-          veg: lineVeg(i),
+          ...vegOf(i),
           details: orderOptionNames(mods),
           note: note || null,
           categoryId: i.categoryId || null,
@@ -775,4 +775,10 @@ export function splitPaymentsOf(receipt: PosReceipt): ReceiptPayment[] {
   return receipt.payments.filter(
     (p) => !!p.split && (p.status === 'completed' || p.status === 'partially_refunded'),
   );
+}
+
+/** CQ-20: `{ veg }` for a marked line, else nothing (the KOT line stays as it was). */
+function vegOf(line: object): { veg?: boolean } {
+  const veg = lineVeg(line);
+  return veg === null ? {} : { veg };
 }

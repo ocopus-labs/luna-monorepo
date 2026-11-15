@@ -107,7 +107,7 @@ export function localKot(order: LocalOrder, opts: LocalKotOptions): PosKot | nul
       return {
         name: i.name,
         quantity: i.quantity,
-        veg: lineVeg(i),
+        ...vegOf(i),
         details: orderOptionNames(mods),
         note,
         categoryId: i.categoryId ?? null,
@@ -238,4 +238,10 @@ export function provisionalBillData(order: LocalOrder, opts: ProvisionalBillOpti
       ...(opts.revised && { revised: true }),
     },
   };
+}
+
+/** CQ-20: `{ veg }` for a marked line, else nothing (the KOT line stays as it was). */
+function vegOf(line: object): { veg?: boolean } {
+  const veg = lineVeg(line);
+  return veg === null ? {} : { veg };
 }
