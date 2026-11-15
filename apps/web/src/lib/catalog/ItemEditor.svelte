@@ -22,6 +22,7 @@
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import type { MenuItemDraft } from '@ocopus/validation';
   import TaxSlabHint from './TaxSlabHint.svelte';
+  import { needsGstRateReview } from '@ocopus/domain/browser';
   import {
     Alert,
     Badge,
@@ -244,6 +245,9 @@
       hint: c.isActive ? undefined : m.catalog_hidden_from_pos(),
     })),
   );
+
+  // CQ-18: a rate GST 2.0 removed (12%, 28%) stays as stored, but is flagged.
+  const retiredGstRate = $derived(taxRegime === 'gst_india' && needsGstRateReview(d.customTaxRate));
 
   // ── Rate in effect (CAT-FR-18): never computes the CGST/SGST split ─────
   const rateInEffect = $derived.by(() => {
@@ -1045,6 +1049,10 @@
             >
             <Input bind:value={d.customTaxRate} inputmode="decimal" class="tabular-nums" />
             {#if errors.customTaxRate}<Field.Error>{errors.customTaxRate}</Field.Error
+              >{:else if retiredGstRate}<Field.Description class="text-warning"
+                ><span data-testid="gst-rate-retired"
+                  >{m.catalog_gst_rate_retired({ rate: d.customTaxRate.trim() })}</span
+                ></Field.Description
               >{:else}<Field.Description>{m.catalog_gst_rate_hint()}</Field.Description>{/if}
           </Field.Root>
         </div>

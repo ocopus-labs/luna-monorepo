@@ -112,9 +112,16 @@ interface Opts {
   item?: CatalogItem | null;
   pricesIncludeTax?: boolean | null;
   brand?: boolean;
+  taxRegime?: string | null;
 }
 
-async function render({ type = 'restaurant', item = dish(), pricesIncludeTax, brand }: Opts) {
+async function render({
+  type = 'restaurant',
+  item = dish(),
+  pricesIncludeTax,
+  brand,
+  taxRegime,
+}: Opts) {
   h.type = type;
   const fetch = vi.fn(
     async () =>
@@ -137,6 +144,7 @@ async function render({ type = 'restaurant', item = dish(), pricesIncludeTax, br
     modifierGroups: null,
     defaultTaxRate: brand ? null : 5,
     ...(pricesIncludeTax !== undefined && { pricesIncludeTax }),
+    ...(taxRegime !== undefined && { taxRegime }),
     ...(brand && {
       host: brandCatalogHost(h.client as never, queryClient, {
         id: 'fr1',
@@ -209,6 +217,33 @@ describe('ItemEditor words by vertical (CQ-17b)', () => {
   it('a brand with no outlet yet says the first outlet decides', async () => {
     const el = await render({ type: 'retail', brand: true, pricesIncludeTax: null, item: dish() });
     expect(priceHint(el)).toMatch(/first outlet/);
+  });
+
+  // CQ-18: GST 2.0 removed 12% and 28%; a saved one stays as stored, flagged.
+  it('an item saved at a retired GST rate keeps it and is flagged for review', async () => {
+    const el = await render({
+      type: 'retail',
+      taxRegime: 'gst_india',
+      item: dish({ name: 'Kurta', customTaxRate: 12 }),
+    });
+    const field = el.querySelector('[data-field="customTaxRate"]')!;
+    expect((field.querySelector('input') as HTMLInputElement).value).toBe('12');
+    const note = field.querySelector('[data-testid="gst-rate-retired"]');
+    expect(note?.textContent).toMatch(/12% is no longer a GST rate/);
+  });
+
+  it('a current GST rate, or none, shows the usual hint', async () => {
+    for (const customTaxRate of [18, null]) {
+      const el = await render({
+        type: 'retail',
+        taxRegime: 'gst_india',
+        item: dish({ name: 'Kurta', customTaxRate }),
+      });
+      expect(el.querySelector('[data-testid="gst-rate-retired"]')).toBeNull();
+      unmount(app!);
+      app = null;
+      document.body.innerHTML = '';
+    }
   });
 
   it('has no axe violations (restaurant dish)', async () => {

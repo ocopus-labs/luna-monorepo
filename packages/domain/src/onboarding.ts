@@ -278,9 +278,38 @@ export const HSN_DESCRIPTIONS: Readonly<Record<string, string>> = {
   [RESTAURANT_SERVICE_SAC]: 'Restaurant, cafe and takeaway food services',
 };
 
-/** Suggested default GST rate: 5% for food-service types, otherwise 18% (ONB-FR-21). */
-export function suggestedGstRate(businessType: string): number {
-  return FOOD_SERVICE_TYPES.includes(businessType) ? 5 : 18;
+/**
+ * CQ-18: the business-level default GST rate by type and subtype, under
+ * GST 2.0 (from 22 Sep 2025). Each item may still carry its own rate; this
+ * is what a line with none is charged.
+ *  - Food service: restaurant service, SAC 996331, 5% without ITC (18% only
+ *    in a hotel with a room above Rs 7,500 a day, which the owner sets).
+ *  - Salon, spa, gym: beauty, wellness and fitness services, 5% without ITC.
+ *  - Clinic: health care by a clinical establishment is exempt (Nil).
+ *  - Retail clothing: 5%, the low side of the apparel slab (5% up to
+ *    Rs 2,500 a piece, 18% above; Notification 9/2025-CT(Rate)), which the
+ *    tax-rule engine applies per sale by HSN. Grocery: most packaged food
+ *    is 5% (staples sold loose are Nil per item).
+ *  - Electronics, general retail and anything else: the 18% standard slab.
+ */
+const GST_DEFAULT_BY_TYPE: Readonly<Record<string, number>> = {
+  [BUSINESS_TYPES.SALON]: 5,
+  [BUSINESS_TYPES.SPA]: 5,
+  [BUSINESS_TYPES.GYM]: 5,
+  [BUSINESS_TYPES.CLINIC]: 0,
+};
+const GST_DEFAULT_BY_RETAIL_SUBTYPE: Readonly<Record<string, number>> = {
+  clothing: 5,
+  grocery: 5,
+};
+
+/** Suggested default GST rate for a new business (ONB-FR-21, CQ-18). */
+export function suggestedGstRate(businessType: string, subType?: string | null): number {
+  if (FOOD_SERVICE_TYPES.includes(businessType)) return 5;
+  if (businessType === BUSINESS_TYPES.RETAIL) {
+    return GST_DEFAULT_BY_RETAIL_SUBTYPE[subType ?? ''] ?? 18;
+  }
+  return GST_DEFAULT_BY_TYPE[businessType] ?? 18;
 }
 
 /**

@@ -336,8 +336,9 @@ export const IMPORT_TEMPLATE_EXAMPLE: Record<
     barcode: "8901234567890",
     price: "2,499.00",
     mrp: "2,999.00",
-    hsn: "6201",
-    gstRate: "12",
+    hsn: "620130",
+    // CQ-18: 5%, the apparel slab rate at or below Rs 2,500 a piece (GST 2.0).
+    gstRate: "5",
     description: "",
     imageUrl: "https://example.com/photos/dj24-indigo.jpg",
   },

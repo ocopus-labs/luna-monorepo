@@ -39,6 +39,7 @@ export * from './salesperson';
 export * from './errors';
 export * from './nav';
 export * from './onboarding';
+export * from './gst-india-rates';
 export * from './palettes';
 export * from './color';
 export * from './storefront-theme';

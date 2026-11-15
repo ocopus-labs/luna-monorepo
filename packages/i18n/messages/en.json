@@ -24579,5 +24579,8 @@
   "ui_ticket_priority_urgent": "urgent",
   "ui_ticket_round": "Round {round}",
   "ui_toast_dismiss": "Dismiss",
-  "ui_toaster_label": "Notifications"
+  "ui_toaster_label": "Notifications",
+  "catalog_gst_rate_retired": "{rate}% is no longer a GST rate (removed 22 Sep 2025). Sales still use {rate}% until you change it. Review and save a current rate.",
+  "settings_tax_rate_retired_option": "{rate}% (no longer a GST rate)",
+  "settings_tax_rate_retired": "Your default rate, {rate}%, is no longer a GST rate (removed 22 Sep 2025). Bills still use it until you pick a current rate."
 }

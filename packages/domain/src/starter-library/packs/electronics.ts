@@ -26,9 +26,9 @@ const rows: readonly ItemRow[] = [
 
   // Home appliances.
   ['led-tv-43', 'appliances', 'LED TV 43 inch', 'एलईडी टीवी 43 इंच', 'एलईडी टीव्ही 43 इंच', '852872', 18, 'pc', 'durables'],
-  ['ac-1-5-ton', 'appliances', 'Split AC 1.5 ton', 'स्प्लिट एसी 1.5 टन', 'स्प्लिट एसी 1.5 टन', '8415', 18, 'pc', 'durables'],
-  ['refrigerator', 'appliances', 'Refrigerator 250 L', 'फ़्रिज 250 लीटर', 'फ्रिज 250 लिटर', '8418', 18, 'pc', 'electronics'],
-  ['washing-machine', 'appliances', 'Washing machine 7 kg', 'वॉशिंग मशीन 7 किलो', 'वॉशिंग मशीन 7 किलो', '8450', 18, 'pc', 'electronics'],
+  ['ac-1-5-ton', 'appliances', 'Split AC 1.5 ton', 'स्प्लिट एसी 1.5 टन', 'स्प्लिट एसी 1.5 टन', '841510', 18, 'pc', 'durables'],
+  ['refrigerator', 'appliances', 'Refrigerator 250 L', 'फ़्रिज 250 लीटर', 'फ्रिज 250 लिटर', '841821', 18, 'pc', 'electronics'],
+  ['washing-machine', 'appliances', 'Washing machine 7 kg', 'वॉशिंग मशीन 7 किलो', 'वॉशिंग मशीन 7 किलो', '845011', 18, 'pc', 'electronics'],
   ['ceiling-fan', 'appliances', 'Ceiling fan', 'छत का पंखा', 'छताचा पंखा', '841451', 18, 'pc', 'electronics'],
   ['mixer-grinder', 'appliances', 'Mixer grinder', 'मिक्सर ग्राइंडर', 'मिक्सर ग्राइंडर', '850940', 18, 'pc', 'electronics'],
   ['electric-iron', 'appliances', 'Electric iron', 'बिजली की इस्त्री', 'विजेची इस्त्री', '851640', 18, 'pc', 'electronics'],

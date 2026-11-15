@@ -20,6 +20,8 @@
     INVOICE_NUMBER_MAX_LENGTH,
     INVOICE_PREFIX_MAX_LENGTH,
     isValidInvoicePrefix,
+    gstIndiaRateChoices,
+    needsGstRateReview,
   } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
   import {
@@ -75,11 +77,19 @@
   const gst = $derived(
     offeredRegimes(regimes.data ?? []).find((r) => r.id === 'gst_india') ?? null,
   );
+  // CQ-18: the GST 2.0 list; a saved default GST 2.0 removed (12%, 28%) stays
+  // selectable and labelled, so the picker never blanks or swaps it.
+  const savedRate = $derived(tax.data?.defaultTaxRate ?? null);
+  const retiredRate = $derived(
+    savedRate !== null && savedRate > 0 && needsGstRateReview(savedRate) ? savedRate : null,
+  );
   const rateOptions = $derived(
-    (gst?.standardRates.length ? gst.standardRates : [0, 5, 12, 18, 28]).map((r) => ({
-      value: String(r),
-      label: `${r}%`,
-    })),
+    gstIndiaRateChoices(retiredRate)
+      .filter((c) => c.retired || !gst?.standardRates.length || gst.standardRates.includes(c.rate))
+      .map((c) => ({
+        value: String(c.rate),
+        label: c.retired ? m.settings_tax_rate_retired_option({ rate: c.rate }) : `${c.rate}%`,
+      })),
   );
 
   // Month names in the UI language (Western digits), for the financial year start.
@@ -532,6 +542,11 @@
                 {@render value(`${d.defaultTaxRate}%`)}
               {:else}
                 <Select options={rateOptions} bind:value={d.defaultTaxRate} class="w-28" />
+              {/if}
+              {#if retiredRate !== null && d.defaultTaxRate === String(retiredRate)}
+                <p class="mt-1 text-sm text-warning" data-testid="default-rate-retired">
+                  {m.settings_tax_rate_retired({ rate: retiredRate })}
+                </p>
               {/if}
             {/snippet}
           </SettingRow>

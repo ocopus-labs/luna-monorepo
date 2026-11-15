@@ -127,7 +127,8 @@ describe('starter library: shape', () => {
 describe('starter library: tax data (money path)', () => {
   it('every HSN/SAC is 4, 6 or 8 digits', () => {
     for (const { item } of items) {
-      expect(item.hsn, item.id).toMatch(/^\d{4,8}$/);
+      // CQ-18: at least 6 digits, so an e-invoice (AATO above Rs 5 crore) can use it as is.
+      expect(item.hsn, item.id).toMatch(/^\d{6,8}$/);
       expect(item.hsn.length % 2, item.id).toBe(0);
     }
   });
@@ -136,6 +137,7 @@ describe('starter library: tax data (money path)', () => {
     for (const { item } of items) {
       expect(GST_INDIA_RATES as readonly number[], item.id).toContain(item.gst);
       expect([0, 5, 18, 40], item.id).toContain(item.gst);
+      expect([12, 28], item.id).not.toContain(item.gst);
     }
   });
 
