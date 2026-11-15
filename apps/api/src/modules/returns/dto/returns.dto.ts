@@ -449,4 +449,6 @@ export class CustomerReturnCreditDto {
 
 export class CustomerReturnCreditsResponseDto {
   credits: CustomerReturnCreditDto[];
+  /** More than these 20: the rest are used by scanning the slip. */
+  hasMore: boolean;
 }

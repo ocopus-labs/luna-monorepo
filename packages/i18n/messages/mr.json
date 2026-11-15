@@ -16512,6 +16512,7 @@
   "pay_credit_check": "तपासा",
   "pay_credit_covers": "रिटर्न क्रेडिट संपूर्ण बिल भरते.",
   "pay_credit_customer_from": "बिल {bill} मधून",
+  "pay_credit_customer_more": "या ग्राहकाचे आणखी क्रेडिट आहेत. दुसरे वापरण्यासाठी स्लिप स्कॅन करा.",
   "pay_credit_customer_title": "या ग्राहकाचे एक्सचेंज क्रेडिट",
   "pay_credit_exchange_ready": "एक्सचेंज: पेमेंट घेताना रिटर्न क्रेडिट दिसेल.",
   "pay_credit_hint": "रिटर्न स्लिपवरचा QR स्कॅन करा किंवा क्रमांक टाइप करा.",

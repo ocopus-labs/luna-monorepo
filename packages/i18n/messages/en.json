@@ -16512,6 +16512,7 @@
   "pay_credit_check": "Check",
   "pay_credit_covers": "The return credit covers the whole bill.",
   "pay_credit_customer_from": "From bill {bill}",
+  "pay_credit_customer_more": "This customer has more credits. To use another one, scan the slip.",
   "pay_credit_customer_title": "Exchange credit for this customer",
   "pay_credit_exchange_ready": "Exchange: the return credit is offered when you take payment.",
   "pay_credit_hint": "Scan the QR on the return slip, or type the number.",

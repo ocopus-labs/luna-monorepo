@@ -43,11 +43,13 @@
   const client = browserStaffClient();
   const credits = createQuery(() => ({
     queryKey: returnsKeys.customerCredits(businessId, customerId),
-    queryFn: () => fetchCustomerReturnCredits(client, businessId, customerId),
+    queryFn: () => fetchCustomerReturnCredits(client, businessId, { customerId }),
     staleTime: 0,
   }));
   // Only what this bill can take: usable, in its currency.
-  const usable = $derived((credits.data ?? []).filter((c) => c.usable && c.currency === currency));
+  const usable = $derived(
+    (credits.data?.credits ?? []).filter((c) => c.usable && c.currency === currency),
+  );
   const fmt = (minor: bigint) => money(minor, currency);
   const balanceOf = (c: CustomerReturnCredit) => minorFromApi(c.creditBalance, currency);
   const useOf = (c: CustomerReturnCredit) => {
@@ -86,5 +88,10 @@
         </li>
       {/each}
     </ul>
+    {#if credits.data?.hasMore}
+      <p class="pt-2 text-[0.8125rem] text-muted-foreground" data-customer-credits-more>
+        {m.pay_credit_customer_more()}
+      </p>
+    {/if}
   </section>
 {/if}

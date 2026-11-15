@@ -21927,6 +21927,8 @@ export interface components {
         };
         CustomerReturnCreditsResponseDto: {
             credits: components["schemas"]["CustomerReturnCreditDto"][];
+            /** @description More than these 20: the rest are used by scanning the slip. */
+            hasMore: boolean;
         };
         CustomerStatementEmailResponseDto: {
             message: string;

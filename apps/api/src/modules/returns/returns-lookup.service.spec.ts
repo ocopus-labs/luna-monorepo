@@ -316,6 +316,14 @@ describe('ReturnsLookupService.customerCredits (CQ-14)', () => {
       creditBalance: { gt: 0 },
       order: { businessId: 'b-1', customerId: 'c-1', deletedAt: null },
     });
+    expect(prisma.salesReturn.findMany.mock.calls[0][0]).toMatchObject({
+      orderBy: [
+        { creditExpiresAt: { sort: 'asc', nulls: 'last' } },
+        { createdAt: 'asc' },
+      ],
+      take: 21,
+    });
+    expect(res.hasMore).toBe(false);
     expect(where.OR).toEqual([
       { creditExpiresAt: null },
       { creditExpiresAt: { gt: NOW } },

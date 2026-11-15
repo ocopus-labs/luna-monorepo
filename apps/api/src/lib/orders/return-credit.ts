@@ -154,7 +154,7 @@ export function assertCreditCustomer(
  * RETURN_CREDIT_SAME_ORDER) of the same customer (`assertCreditCustomer`;
  * the sale's row locked, both bills read in this business only).
  */
-async function assertCreditPaysThisSaleTx(
+export async function assertCreditPaysThisSaleTx(
   tx: Prisma.TransactionClient,
   businessId: string,
   creditOrderId: string,
@@ -179,9 +179,11 @@ async function assertCreditPaysThisSaleTx(
     where: { businessId, id: { in: [creditOrderId, saleOrderId] } },
     select: { id: true, customerId: true },
   });
-  const customerOf = (id: string) =>
-    orders.find((o) => o.id === id)?.customerId ?? null;
-  assertCreditCustomer(customerOf(creditOrderId), customerOf(saleOrderId));
+  const creditBill = orders.find((o) => o.id === creditOrderId);
+  // Fail closed: a credit whose bill can't be read is never a bearer slip.
+  if (!creditBill) throw returnCreditNotFound();
+  const sale = orders.find((o) => o.id === saleOrderId);
+  assertCreditCustomer(creditBill.customerId, sale?.customerId ?? null);
 }
 
 /** A `return_credit` tender must name its credit, and nothing else may. */

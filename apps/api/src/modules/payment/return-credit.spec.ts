@@ -46,6 +46,7 @@ import { foldPaymentSummary } from './payment-summary';
 import {
   assertCreditCovers,
   assertCreditCustomer,
+  assertCreditPaysThisSaleTx,
   creditUsable,
 } from 'src/lib/orders/return-credit';
 import type { ReturnRefundRequest } from 'src/lib/orders/returns';
@@ -352,6 +353,9 @@ describe('a return_credit payment spends the credit under its lock', () => {
     });
     await same.service.createPayment('r-1', 's', creditPay('o-1', 60));
     expect(same.db.salesReturns[0].creditBalance).toBe(40);
+    // The sale's row is locked again after the credit's (re-entrant).
+    const after = same.db.lockLog.slice(same.db.lockLog.indexOf('sales_returns') + 1);
+    expect(after).toContain('orders');
 
     const other = setup({
       orders: [
@@ -384,6 +388,33 @@ describe('a return_credit payment spends the credit under its lock', () => {
     });
     await bearer.service.createPayment('r-1', 's', creditPay('o-1', 60));
     expect(bearer.db.salesReturns[0].creditBalance).toBe(40);
+  });
+
+  it('CQ-14: locks the sale row (this business) and fails closed without the credit’s bill', async () => {
+    const tx = {
+      $queryRawUnsafe: jest.fn().mockResolvedValue([{ id: 'o-sale' }]),
+      order: {
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([
+            { id: 'o-src', customerId: 'c-1' },
+            { id: 'o-sale', customerId: 'c-1' },
+          ])
+          .mockResolvedValueOnce([{ id: 'o-sale', customerId: null }]),
+      },
+    };
+    await assertCreditPaysThisSaleTx(tx as never, 'r-1', 'o-src', 'o-sale');
+    const [sql, id, businessId] = tx.$queryRawUnsafe.mock.calls[0];
+    expect(sql).toMatch(/FROM "orders" WHERE "id" = \$1 AND "business_id" = \$2 FOR UPDATE/);
+    expect([id, businessId]).toEqual(['o-sale', 'r-1']);
+    expect(tx.order.findMany.mock.calls[0][0].where).toEqual({
+      businessId: 'r-1',
+      id: { in: ['o-src', 'o-sale'] },
+    });
+    // The credit's bill can't be read: not found, never a bearer slip.
+    await expect(
+      assertCreditPaysThisSaleTx(tx as never, 'r-1', 'o-src', 'o-sale'),
+    ).rejects.toMatchObject({ response: { code: 'RETURN_CREDIT_NOT_FOUND' } });
   });
 
   it('CQ-14: assertCreditCustomer', () => {

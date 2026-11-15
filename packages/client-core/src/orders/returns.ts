@@ -23,6 +23,8 @@ export type ReturnBill = Schema<'ReturnBillDto'>;
 export type FindReturnBillsResult = Schema<'FindReturnBillsResponseDto'>;
 /** CQ-14: an exchange credit the attached customer holds. */
 export type CustomerReturnCredit = Schema<'CustomerReturnCreditDto'>;
+/** CQ-14: up to 20 of them, soonest to expire first; `hasMore` = scan the slip for the rest. */
+export type CustomerReturnCredits = Schema<'CustomerReturnCreditsResponseDto'>;
 /** CQ-14: what to find a bill by (at least one of phone, customer, barcode). */
 export type FindReturnBillsInput = Schema<'FindReturnBillsQueryDto'>;
 /** How a return was settled: money back, return credit, or both. */
@@ -78,18 +80,16 @@ export async function findReturnBills(
   );
 }
 
-/** CQ-14 (V-4): the exchange credits a customer holds (balance left, not expired). */
+/** CQ-14 (V-4): the exchange credits a customer holds (balance left, not expired), soonest to expire first. */
 export async function fetchCustomerReturnCredits(
   client: PolicyClient,
   businessId: string,
-  customerId: string,
-): Promise<CustomerReturnCredit[]> {
-  const res = await unwrap(
-    client.api.GET('/api/v1/business/{businessId}/returns/credits', {
-      params: { path: { businessId }, query: { customerId } },
-    }),
-  );
-  return res.credits;
+  query: { customerId: string },
+): Promise<CustomerReturnCredits> {
+  const res = await client.api.GET('/api/v1/business/{businessId}/returns/credits', {
+    params: { path: { businessId }, query },
+  });
+  return unwrap(res);
 }
 
 /** `GET …/orders/by-invoice?number=`: the bill a printed invoice number names. */

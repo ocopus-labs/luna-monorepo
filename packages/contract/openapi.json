@@ -18348,10 +18348,15 @@
               "$ref": "#/components/schemas/CustomerReturnCreditDto"
             },
             "type": "array"
+          },
+          "hasMore": {
+            "description": "More than these 20: the rest are used by scanning the slip.",
+            "type": "boolean"
           }
         },
         "required": [
-          "credits"
+          "credits",
+          "hasMore"
         ],
         "type": "object"
       },

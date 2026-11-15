@@ -3845,7 +3845,8 @@ export const zCustomerReturnCreditDto = z.object({
 });
 
 export const zCustomerReturnCreditsResponseDto = z.object({
-    credits: z.array(zCustomerReturnCreditDto)
+    credits: z.array(zCustomerReturnCreditDto),
+    hasMore: z.boolean()
 });
 
 export const zCustomerStatementEmailResponseDto = z.object({

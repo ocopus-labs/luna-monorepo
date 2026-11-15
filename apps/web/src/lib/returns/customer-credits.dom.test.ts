@@ -34,6 +34,7 @@ vi.mock('$lib/session/staff', async () => {
           credit('bbbb2222-0000-4000-8000-000000000002', 200, { currency: 'USD' }),
           credit('cccc3333-0000-4000-8000-000000000003', 0, { usable: false }),
         ],
+        hasMore: true,
       }),
       { headers: { 'content-type': 'application/json' } },
     );
@@ -107,6 +108,10 @@ describe('Customer exchange credits on the pay screen (CQ-14)', () => {
         balanceMinor: 50000n,
       },
     ]);
+    // More than the list holds: scan the slip for the rest.
+    expect(document.querySelector('[data-customer-credits-more]')?.textContent).toContain(
+      'scan the slip',
+    );
     // The slip can still be typed or scanned.
     expect(document.querySelector('[data-credit-open]')).not.toBeNull();
     const result = await axe.run(document.body, {

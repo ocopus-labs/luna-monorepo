@@ -19,6 +19,8 @@ export const FIND_DEFAULT_DAYS = 90;
 /** CQ-14: the widest window one search may span. */
 export const FIND_MAX_DAYS = 366;
 const FIND_DEFAULT_LIMIT = 20;
+/** Credits listed per customer on the pay screen (more: scan the slip). */
+const CREDITS_PAGE = 20;
 const DAY_MS = 86_400_000;
 /** At most this many catalog rows may share one barcode (scope + brand). */
 const BARCODE_TARGETS_MAX = 10;
@@ -304,7 +306,8 @@ export class ReturnsLookupService {
   /**
    * CQ-14 (V-4): the exchange credits a customer of this business holds:
    * returns whose bill names that customer and still have a balance,
-   * newest first. Spent and expired credits are left out.
+   * soonest to expire first, then the oldest; 20 at most (`hasMore`).
+   * Spent and expired credits are left out.
    */
   async customerCredits(
     businessId: string,
@@ -329,11 +332,16 @@ export class ReturnsLookupService {
         createdAt: true,
         order: { select: { orderNumber: true, invoiceNumber: true } },
       },
-      orderBy: { createdAt: 'desc' },
-      take: 20,
+      // Soonest to expire first (never-expiring last), then the oldest.
+      orderBy: [
+        { creditExpiresAt: { sort: 'asc', nulls: 'last' } },
+        { createdAt: 'asc' },
+      ],
+      take: CREDITS_PAGE + 1,
     });
     return {
-      credits: rows.map((r) => {
+      hasMore: rows.length > CREDITS_PAGE,
+      credits: rows.slice(0, CREDITS_PAGE).map((r) => {
         const view = {
           creditBalance: round2(Number(r.creditBalance ?? 0)),
           expiresAt: r.creditExpiresAt,
