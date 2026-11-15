@@ -47,6 +47,8 @@
     onSaveTemplate: (name: string) => void;
     onBack: () => void;
     onCheck: () => void;
+    /** ML-5: the brand import keeps no saved mappings (they are per business). */
+    saveTemplates?: boolean;
   }
 
   let {
@@ -68,6 +70,7 @@
     onSaveTemplate,
     onBack,
     onCheck,
+    saveTemplates = true,
   }: Props = $props();
 
   const NONE = '-';
@@ -158,7 +161,7 @@
         </Field.Root>
       {/if}
 
-      <Field.Root>
+      {#if saveTemplates}<Field.Root>
         <Field.Label>{m.import_map_save_label()}</Field.Label>
         <Field.Description>{m.import_map_save_desc()}</Field.Description>
         <div class="flex flex-wrap items-center gap-2">
@@ -169,7 +172,7 @@
             onclick={() => onSaveTemplate(templateName.trim())}>{m.import_map_save()}</Button
           >
         </div>
-      </Field.Root>
+      </Field.Root>{/if}
   </div>
 
   <div class="flex flex-col gap-3 border-t pt-6">

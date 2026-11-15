@@ -4,12 +4,16 @@
     catalogKeys,
     deleteCatalogItem,
     fetchCatalogCategories,
+    fetchBrands,
     fetchCatalogItems,
     fetchItemStockSummary,
     fetchOutletBrandCatalog,
     fetchRecipeSummary,
     invalidateCatalog,
     inventoryKeys,
+    isBrandOwner,
+    MAX_SHARE_ITEMS,
+    queryKeys,
     priceTagRows,
     setBrandOverride,
     toPresentedError,
@@ -56,6 +60,7 @@
   import { applyItems } from '$lib/catalog/cache';
   import ItemThumb from '$lib/catalog/ItemThumb.svelte';
   import ScanToAdd from '$lib/catalog/ScanToAdd.svelte';
+  import ShareItemsDialog from '$lib/catalog/ShareItemsDialog.svelte';
   import { priceRangeText, stockText } from '$lib/catalog/list-figures';
   import { VegMark } from '@ocopus/ui';
   import { businessVertical } from '$lib/i18n/vertical';
@@ -189,6 +194,29 @@
     queryFn: () => fetchOutletBrandCatalog(client, businessId),
   }));
   const brandIds = $derived(new Set(brand.data?.itemIds ?? []));
+
+  // ML-5: the brand's owner shares this location's own items with every
+  // location (the dialog previews what is created and linked first). Only
+  // for a location in a brand, and only for that brand's owners; the
+  // server checks again.
+  const franchiseId = $derived(data.outcome === 'ok' ? (data.context?.business.franchiseId ?? null) : null);
+  const brands = createQuery(() => ({
+    queryKey: queryKeys.account.brands(),
+    queryFn: () => fetchBrands(client),
+    enabled: !!franchiseId && access.editItems,
+    staleTime: 5 * 60_000,
+  }));
+  const canShare = $derived(
+    !!franchiseId &&
+      access.editItems &&
+      (brands.data ?? []).some((b) => b.id === franchiseId && isBrandOwner(b.role)),
+  );
+  let sharing = $state<string[]>([]);
+  let shareOpen = $state(false);
+  function share(ids: string[]) {
+    sharing = ids;
+    shareOpen = true;
+  }
   let unhiding = $state<string | null>(null);
   async function unhide(id: string, name: string) {
     unhiding = id;
@@ -282,6 +310,12 @@
         label: item.isAvailable ? m.catalog_list_hide_till() : m.catalog_list_show_till(),
         icon: item.isAvailable ? 'eye-off' : 'eye',
         onSelect: () => void toggle(item),
+      });
+    if (canShare && own)
+      list.push({
+        label: m.catalog_share_open(),
+        icon: 'share',
+        onSelect: () => share([item.id]),
       });
     if (access.editItems && own)
       list.push({
@@ -659,6 +693,19 @@
         {/if}
         <!-- RX-40: bulk writes are the outlet's own items; a brand item is overridden on its page. -->
         <BulkActions {catalog} selected={picked.filter((r) => !brandIds.has(r.id))} />
+        {@const ownPicked = picked.filter((r) => !brandIds.has(r.id))}
+        {#if canShare && ownPicked.length > 0}
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={ownPicked.length > MAX_SHARE_ITEMS}
+            title={ownPicked.length > MAX_SHARE_ITEMS
+              ? m.catalog_share_too_many({ max: String(MAX_SHARE_ITEMS) })
+              : undefined}
+            onclick={() => share(ownPicked.map((r) => r.id))}
+            ><Icon name="share" size={16} />{m.catalog_share_open()}</Button
+          >
+        {/if}
       {/snippet}
       {#snippet empty()}
         {#if noCategories}
@@ -767,6 +814,16 @@
     onOpenChange={(o) => {
       if (!o) tagging = null;
     }}
+  />
+{/if}
+
+{#if franchiseId && canShare}
+  <ShareItemsDialog
+    bind:open={shareOpen}
+    {client}
+    {franchiseId}
+    {businessId}
+    itemIds={sharing}
   />
 {/if}
 
