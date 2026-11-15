@@ -58,6 +58,12 @@ const after: SyncMenu = {
   ],
 };
 
+/** Today the brand item costs more: 250 + Large 30 = 280. */
+const dearer: SyncMenu = {
+  ...after,
+  items: [{ ...after.items[0], price: 250 }],
+};
+
 const aliases = new Map([
   ['x', { itemId: 'y', optionMap: { 'x-large': 'y-large', 'g-x': 'g-y' } }],
 ]);
@@ -70,31 +76,61 @@ const line = {
 };
 
 describe('ML-5 offline sync of a sale citing a shared item', () => {
-  it.each([
-    ['unverified', false],
-    ['verified', true],
-  ])(
-    '%s revision: booked as the old item exactly as captured, flagged item_shared',
-    (_label, verified) => {
-      const r = priceLinesForSync({
-        current: after,
-        book: { revision: 4, verified, pricing: priceBookOf(before) },
-        citedRevision: 4,
-        lines: [line],
-        capturedUnitPrices: [230],
-        aliases,
-      });
-      expect(r.lines[0].menuItem.id).toBe('x');
-      expect(taxed(r.lines[0].menuItem)?.taxCode).toBe('6211');
-      expect(r.lines[0].modifiers?.size?.id).toBe('x-large');
-      expect(r.lines[0].totalPrice).toBe(230);
-      expect([...r.flags]).toEqual(['item_shared']);
-      // The order's menu carries R's copy of X (its tax), for this line only.
-      expect(taxed(r.menu.items.find((i) => i.id === 'x'))?.taxCode).toBe(
-        '6211',
-      );
-    },
-  );
+  it('verified revision: booked as the old item exactly as captured, flagged item_shared', () => {
+    const r = priceLinesForSync({
+      current: dearer,
+      book: { revision: 4, verified: true, pricing: priceBookOf(before) },
+      citedRevision: 4,
+      lines: [line],
+      capturedUnitPrices: [230],
+      aliases,
+    });
+    expect(r.lines[0].menuItem.id).toBe('x');
+    expect(taxed(r.lines[0].menuItem)?.taxCode).toBe('6211');
+    expect(r.lines[0].modifiers?.size?.id).toBe('x-large');
+    expect(r.lines[0].totalPrice).toBe(230);
+    expect([...r.flags]).toEqual(['item_shared']);
+    expect(r.underCharged.size).toBe(0);
+    // The order's menu carries R's copy of X (its tax), for this line only.
+    expect(taxed(r.menu.items.find((i) => i.id === 'x'))?.taxCode).toBe('6211');
+  });
+
+  it('R3-1: unverified revision: priced as the brand item today, repriced + item_shared, write-off bound to the book price', () => {
+    const r = priceLinesForSync({
+      current: dearer,
+      book: { revision: 4, verified: false, pricing: priceBookOf(before) },
+      citedRevision: 4,
+      lines: [line],
+      // The device charged exactly the (unverified) book's 230.
+      capturedUnitPrices: [230],
+      aliases,
+    });
+    expect(r.lines[0].menuItem.id).toBe('y');
+    expect(r.lines[0].modifiers?.size?.id).toBe('y-large');
+    expect(r.lines[0].totalPrice).toBe(280);
+    expect([...r.flags].sort()).toEqual(['item_shared', 'repriced']);
+    expect(r.repriced).toEqual([
+      { lineIndex: 0, menuItemId: 'x', captured: 230, charged: 280 },
+    ]);
+    // §4.1: the book holds the captured 230, so the write-off is bound to it.
+    expect([...r.underCharged]).toEqual([[0, 230]]);
+    // X's unverified copy never reaches the order's menu.
+    expect(r.menu.items.some((i) => i.id === 'x')).toBe(false);
+  });
+
+  it('R3-1: no write-off bound when the captured price is not the book price', () => {
+    const r = priceLinesForSync({
+      current: dearer,
+      book: { revision: 4, verified: false, pricing: priceBookOf(before) },
+      citedRevision: 4,
+      lines: [line],
+      capturedUnitPrices: [150],
+      aliases,
+    });
+    expect(r.lines[0].totalPrice).toBe(280);
+    expect([...r.flags].sort()).toEqual(['item_shared', 'repriced']);
+    expect(r.underCharged.size).toBe(0);
+  });
 
   it('without any book of R: priced as the brand item today, still flagged', () => {
     const r = priceLinesForSync({
@@ -109,7 +145,7 @@ describe('ML-5 offline sync of a sale citing a shared item', () => {
     expect([...r.flags]).toEqual(['item_shared']);
   });
 
-  it('Match case: an old local line and a brand line in one order each keep their own tax', () => {
+  it('Match case (verified): an old local line and a brand line in one order each keep their own tax', () => {
     // R: the outlet's own L (HSN 6204, 12%) beside the brand item Y (6211, 5%).
     const r4: SyncMenu = {
       ...before,
@@ -138,8 +174,8 @@ describe('ML-5 offline sync of a sale citing a shared item', () => {
       items: [r4.items[1]],
       modifierGroups: [],
     };
-    for (const verified of [true, false]) {
-      const r = priceLinesForSync({
+    const priced = (verified: boolean) =>
+      priceLinesForSync({
         current: now,
         book: { revision: 4, verified, pricing: priceBookOf(r4) },
         citedRevision: 4,
@@ -150,22 +186,27 @@ describe('ML-5 offline sync of a sale citing a shared item', () => {
         capturedUnitPrices: [200, 200],
         aliases: new Map([['l', { itemId: 'y', optionMap: {} }]]),
       });
-      expect(
-        r.lines.map((l) => [
-          l.menuItem.id,
-          taxed(l.menuItem)?.taxCode,
-          taxed(l.menuItem)?.customTaxRate,
-        ]),
-      ).toEqual([
-        ['l', '6204', 12],
-        ['y', '6211', 5],
+    const taxes = (r: ReturnType<typeof priceLinesForSync>) =>
+      r.lines.map((l) => [
+        l.menuItem.id,
+        taxed(l.menuItem)?.taxCode,
+        taxed(l.menuItem)?.customTaxRate,
       ]);
-      const taxOf = (id: string) => r.menu.items.find((i) => i.id === id);
-      expect([taxed(taxOf('l'))?.taxCode, taxed(taxOf('y'))?.taxCode]).toEqual([
-        '6204',
-        '6211',
-      ]);
-    }
+    const r = priced(true);
+    expect(taxes(r)).toEqual([
+      ['l', '6204', 12],
+      ['y', '6211', 5],
+    ]);
+    const taxOf = (id: string) => r.menu.items.find((i) => i.id === id);
+    expect([taxed(taxOf('l'))?.taxCode, taxed(taxOf('y'))?.taxCode]).toEqual([
+      '6204',
+      '6211',
+    ]);
+    // R3-1: unverified, R's copy of L isn't trusted: L is the brand item today.
+    expect(taxes(priced(false))).toEqual([
+      ['y', '6211', 5],
+      ['y', '6211', 5],
+    ]);
   });
 
   it('without the alias the same unverified sale is refused (the bug)', () => {

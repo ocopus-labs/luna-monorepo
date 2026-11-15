@@ -124,23 +124,24 @@ const UNAVAILABLE_REASONS = new Set([
 ]);
 
 /**
- * ML-5 (review round 3): a line citing an item shared with all locations
- * since the capture (gone from today's menu, an alias names its brand
- * item). It is booked as the old item exactly as captured: priced from the
- * cited revision's book (its price, tax, HSN, MRP and variant), whether or
- * not that revision is verified; stock follows the old item to the brand
- * item through the alias in consumption. Only when the book can't price it
- * is it priced as the brand item today. Null for every other line.
+ * ML-5: a line citing an item shared with all locations since the capture
+ * (gone from today's menu, an alias names its brand item). With a verified
+ * cited revision it is booked as the old item exactly as captured: priced
+ * from that revision's book (its price, tax, HSN, MRP and variant). With an
+ * unverified one (review round 4, like any other line) or a book that can't
+ * price it, it is priced as the brand item today. Either way stock follows
+ * the old item to the brand item through the alias in consumption. Null for
+ * every other line.
  */
 function pricedAsShared(p: {
   current: PricingMenu;
-  bookAny: PricingMenu | null;
+  bookMenu: PricingMenu | null;
   line: SubmittedLine;
   aliases: SyncPricingInput['aliases'];
 }): { line: PricedLine; fromBook: boolean } | null {
   const alias = p.aliases?.get(p.line.menuItemId);
   if (!alias || 'line' in tryPrice(p.current, p.line)) return null;
-  const asCaptured = p.bookAny ? tryPrice(p.bookAny, p.line) : null;
+  const asCaptured = p.bookMenu ? tryPrice(p.bookMenu, p.line) : null;
   if (asCaptured && 'line' in asCaptured) {
     return { line: asCaptured.line, fromBook: true };
   }
@@ -276,6 +277,37 @@ function bookShared(
   return shared.line;
 }
 
+/**
+ * §4.1 fallback bound: the device charged the cited revision's own price
+ * for the line as captured (the server's record of it, verified or not),
+ * and the server charges more now: that price, else null.
+ */
+function underChargedBound(at: {
+  bookAny: PricingMenu | null;
+  line: SubmittedLine;
+  captured: number | undefined;
+  chosen: PricedLine;
+}): number | null {
+  if (at.captured === undefined || !at.bookAny) return null;
+  const known = tryPrice(at.bookAny, at.line);
+  if (
+    'line' in known &&
+    sameMoney(at.captured, capturedUnitPriceOf(known.line)) &&
+    at.captured < capturedUnitPriceOf(at.chosen) - 0.005
+  ) {
+    return at.captured;
+  }
+  return null;
+}
+
+function noteBound(
+  underCharged: Map<number, number>,
+  lineIndex: number,
+  bound: number | null,
+): void {
+  if (bound !== null) underCharged.set(lineIndex, bound);
+}
+
 export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
   const { current, book } = input;
   const flags = new Set<OfflineFlag>();
@@ -305,12 +337,12 @@ export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
     const captured = input.capturedUnitPrices?.[lineIndex];
     const shared = pricedAsShared({
       current,
-      bookAny,
+      bookMenu,
       line,
       aliases: input.aliases,
     });
     if (shared) {
-      return bookShared(shared, {
+      const booked = bookShared(shared, {
         lineIndex,
         line,
         captured,
@@ -318,6 +350,12 @@ export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
         fromBook,
         repriced,
       });
+      noteBound(
+        underCharged,
+        lineIndex,
+        underChargedBound({ bookAny, line, captured, chosen: booked }),
+      );
+      return booked;
     }
     const cur = tryPrice(current, line);
     const inCurrent = 'line' in cur;
@@ -419,17 +457,11 @@ export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
     }
     // §4.1 fallback bound: the device charged the cited revision's own price
     // (the server's record of it), and the server charges more now.
-    if (captured !== undefined && bookAny) {
-      const known = tryPrice(bookAny, line);
-      const charged = capturedUnitPriceOf(chosen);
-      if (
-        'line' in known &&
-        sameMoney(captured, capturedUnitPriceOf(known.line)) &&
-        captured < charged - 0.005
-      ) {
-        underCharged.set(lineIndex, captured);
-      }
-    }
+    noteBound(
+      underCharged,
+      lineIndex,
+      underChargedBound({ bookAny, line, captured, chosen }),
+    );
     return chosen;
   });
 
