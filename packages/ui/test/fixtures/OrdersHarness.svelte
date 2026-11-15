@@ -48,6 +48,7 @@
       id: 'b',
       quantity: 1,
       name: 'Paneer tikka',
+      veg: true,
       options: [],
       note: null,
       status: 'preparing',

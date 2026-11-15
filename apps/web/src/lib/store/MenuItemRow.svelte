@@ -4,7 +4,7 @@
   import type { MenuItem } from '@ocopus/client-core';
   import { showLikedPercent } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
-  import VegMark from '$lib/catalog/VegMark.svelte';
+  import { VegMark } from '@ocopus/ui';
   import { i18n } from '$lib/i18n/locale.svelte';
   import { menuMoney as money } from './customer.svelte';
   import { itemDescription, itemName } from './menu-text';

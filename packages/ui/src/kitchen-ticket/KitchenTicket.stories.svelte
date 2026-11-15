@@ -10,6 +10,7 @@
       id: 'a',
       quantity: 2,
       name: 'Masala dosa',
+      veg: true,
       options: ['Large', 'Ghee roast'],
       note: 'No onion',
       status: 'pending',
@@ -19,7 +20,8 @@
     {
       id: 'b',
       quantity: 1,
-      name: 'Paneer tikka',
+      name: 'Chicken tikka',
+      veg: false,
       options: [],
       note: null,
       status: 'preparing',

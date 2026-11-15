@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cn } from '@ocopus/ui';
+  import { cn } from '../utils';
   import { m } from '@ocopus/i18n/messages';
 
   /**

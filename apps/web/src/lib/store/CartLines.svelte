@@ -2,7 +2,7 @@
   import { Button, QuantityStepper, cn } from '@ocopus/ui';
   import { displayUnitPrice } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
-  import VegMark from '$lib/catalog/VegMark.svelte';
+  import { VegMark } from '@ocopus/ui';
   import { i18n } from '$lib/i18n/locale.svelte';
   import { cartLineName, cartLineOptions } from './menu-text';
   import type { CartState } from './cart-state.svelte';

@@ -57,7 +57,7 @@
   import ItemThumb from '$lib/catalog/ItemThumb.svelte';
   import ScanToAdd from '$lib/catalog/ScanToAdd.svelte';
   import { priceRangeText, stockText } from '$lib/catalog/list-figures';
-  import VegMark from '$lib/catalog/VegMark.svelte';
+  import { VegMark } from '@ocopus/ui';
   import { businessVertical } from '$lib/i18n/vertical';
   import PrintTagsDialog from '$lib/labels/PrintTagsDialog.svelte';
   import { browserStaffClient } from '$lib/session/staff';

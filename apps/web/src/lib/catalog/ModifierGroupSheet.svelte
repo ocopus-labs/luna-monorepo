@@ -253,7 +253,9 @@
                     (v) => (form.draft.translations = { ...form.draft.translations, [locale]: v })
                   }
                   maxlength={100}
-                  placeholder={form.draft.name}
+                  placeholder={locale === 'hi'
+                    ? m.catalog_tr_name_placeholder_hi()
+                    : m.catalog_tr_name_placeholder_mr()}
                   autocomplete="off"
                 />
               </Field.Root>

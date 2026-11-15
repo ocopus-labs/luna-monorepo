@@ -10,7 +10,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { cloudImage } from '$lib/media/image';
   import { onMount } from 'svelte';
-  import VegMark from '$lib/catalog/VegMark.svelte';
+  import { VegMark } from '@ocopus/ui';
   import { money } from './money';
 
   /**

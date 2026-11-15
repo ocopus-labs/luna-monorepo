@@ -14,9 +14,6 @@
    */
   interface Props {
     value: MenuTextTranslationsDraft | undefined;
-    /** The English name and description, as placeholders. */
-    name: string;
-    englishDescription?: string;
     nameMax: number;
     descriptionMax?: number;
     /** Show the description fields. */
@@ -28,8 +25,6 @@
 
   let {
     value = $bindable(),
-    name,
-    englishDescription = '',
     nameMax,
     descriptionMax = 500,
     description = false,
@@ -42,6 +37,18 @@
   function entry(locale: (typeof LANGS)[number]) {
     return value?.[locale] ?? { name: '', description: '' };
   }
+
+  /**
+   * CQ-20 (V-36): the placeholder names the language and says it's
+   * optional. It used to show the English, which looked like a translation
+   * already filled in.
+   */
+  const namePlaceholder = (locale: (typeof LANGS)[number]) =>
+    locale === 'hi' ? m.catalog_tr_name_placeholder_hi() : m.catalog_tr_name_placeholder_mr();
+  const descriptionPlaceholder = (locale: (typeof LANGS)[number]) =>
+    locale === 'hi'
+      ? m.catalog_tr_description_placeholder_hi()
+      : m.catalog_tr_description_placeholder_mr();
 
   function set(locale: (typeof LANGS)[number], key: 'name' | 'description', text: string) {
     const current = entry(locale);
@@ -68,7 +75,7 @@
             lang={locale}
             bind:value={() => entry(locale).name ?? '', (v) => set(locale, 'name', v)}
             maxlength={nameMax}
-            placeholder={name}
+            placeholder={namePlaceholder(locale)}
             autocomplete="off"
             {disabled}
           />
@@ -92,7 +99,7 @@
               }
               rows={2}
               maxlength={descriptionMax}
-              placeholder={englishDescription}
+              placeholder={descriptionPlaceholder(locale)}
               {disabled}
             />
             {#if errors[`${locale}.description`]}<Field.Error

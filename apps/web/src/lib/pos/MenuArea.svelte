@@ -31,7 +31,7 @@
   } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import type { Snippet } from 'svelte';
-  import VegMark from '$lib/catalog/VegMark.svelte';
+  import { VegMark } from '@ocopus/ui';
   import { cloudImage } from '$lib/media/image';
   import ExpandingTile from './ExpandingTile.svelte';
   import { money } from './money';

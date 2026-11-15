@@ -241,8 +241,6 @@
             </div>
             <TextTranslationFields
               bind:value={form.draft.translations}
-              name={form.draft.name}
-              englishDescription={form.draft.description}
               nameMax={50}
               descriptionMax={200}
               description

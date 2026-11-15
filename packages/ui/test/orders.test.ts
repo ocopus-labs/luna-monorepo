@@ -89,6 +89,13 @@ describe('orders and kitchen primitives', () => {
     expect(first.querySelector('[data-ticket-round]')).toBeNull();
   });
 
+  it('KitchenTicket: a line carries its veg / non-veg mark, named, only when marked (CQ-20)', () => {
+    render(OrdersHarness);
+    const ticket = screen.getByRole('article', { name: /^Order C2D4/ });
+    expect(within(ticket).getAllByRole('img', { name: 'Veg' })).toHaveLength(1);
+    expect(within(ticket).queryByRole('img', { name: 'Non-veg' })).toBeNull();
+  });
+
   it('KitchenTicket: view-only has nothing to press', () => {
     render(OrdersHarness, { props: { viewOnly: true } });
     const ticket = screen.getByRole('article', { name: /^Order C2D4/ });

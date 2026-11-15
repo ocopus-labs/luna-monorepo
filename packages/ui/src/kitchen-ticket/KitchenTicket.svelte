@@ -4,6 +4,11 @@
     quantity: number;
     name: string;
     options: readonly string[];
+    /**
+     * CQ-20 (R-24): the dish's veg / non-veg mark, as sold (`true` veg,
+     * `false` non-veg); absent or null = not marked, nothing drawn.
+     */
+    veg?: boolean | null;
     note: string | null;
     status: string;
     /** "Queued", "Preparing"… from the domain map; announced, not only drawn. */
@@ -23,6 +28,7 @@
   import Icon from '../icons/Icon.svelte';
   import { cn } from '../utils';
   import ItemStatusGlyph from './ItemStatusGlyph.svelte';
+  import VegMark from '../veg-mark/VegMark.svelte';
 
   /**
    * A kitchen ticket (orders-kds-brief §9.2; refs KDS01, KDS04, KDS07). A
@@ -316,7 +322,11 @@
                 T.name,
                 done && 'text-muted-foreground',
                 cancelled && 'text-muted-foreground line-through',
-              )}>{item.name}</span
+              )}
+              >{#if item.veg != null}<VegMark
+                  veg={item.veg}
+                  class="mr-1.5 inline-block size-[0.8em] align-[-0.05em]"
+                />{/if}{item.name}</span
             >
             {#if item.options.length > 0}
               <span class={cn('text-muted-foreground', T.sub)}>{item.options.join(' · ')}</span>

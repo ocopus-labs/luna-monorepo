@@ -110,6 +110,7 @@ export { toImageSource, type ImageInput, type ImageSource } from './image/image-
 export { default as QrCode } from './qr-code/QrCode.svelte';
 export { qrMatrix } from './qr-code/matrix';
 export { default as StatusBadge } from './badge/StatusBadge.svelte';
+export { default as VegMark } from './veg-mark/VegMark.svelte';
 export { badgeVariants, type BadgeTone } from './badge/variants';
 
 // Feedback and state

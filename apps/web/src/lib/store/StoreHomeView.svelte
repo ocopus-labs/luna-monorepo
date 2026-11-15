@@ -9,7 +9,7 @@
   } from '@ocopus/client-core';
   import { formatPhone } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
-  import VegMark from '$lib/catalog/VegMark.svelte';
+  import { VegMark } from '@ocopus/ui';
   import { i18n } from '$lib/i18n/locale.svelte';
   import { cloudImage } from '$lib/media/image';
   import { ownerText } from './announcement';
