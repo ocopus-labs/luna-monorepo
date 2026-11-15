@@ -78,10 +78,11 @@ function effective(
       addOns: target.modifiers.addOns?.map(opt),
     },
   };
-  return {
+  const menu: unknown = {
     items: [it],
     modifierGroups: groups.map((g) => ({ ...g, options: g.options.map(opt) })),
-  } as unknown as PricingMenu;
+  };
+  return menu as PricingMenu;
 }
 
 const unitPrice = (menu: PricingMenu, line: SubmittedLine) => {

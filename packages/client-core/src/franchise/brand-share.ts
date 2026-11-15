@@ -17,6 +17,7 @@ export type ShareLink = Schema<'ShareLinkViewDto'>;
 export type ShareItem = Schema<'ShareItemViewDto'>;
 export type ShareOutlet = Schema<'ShareOutletViewDto'>;
 export type ShareBlocker = Schema<'ShareBlockerDto'>;
+export type ShareSummary = Schema<'ShareSummaryDto'>;
 export type BrandImportBatch = Schema<'BrandImportBatchResponseDto'>;
 
 export interface ShareExclusion {
@@ -36,12 +37,18 @@ export interface ShareRequest {
   readonly businessId: string;
   readonly itemIds: readonly string[];
   readonly exclude?: readonly ShareExclusion[];
+  /**
+   * The preview's `planHash` (required to apply): the server refuses with
+   * 409 `CATALOG_SHARE_PLAN_CHANGED` when the plan moved since.
+   */
+  readonly planHash?: string;
 }
 
-const shareBody = (req: ShareRequest): Schema<'ShareItemsDto'> => ({
+const shareBody = (req: ShareRequest): Schema<'ShareItemsApplyDto'> => ({
   businessId: req.businessId,
   itemIds: [...req.itemIds],
   ...exclusions(req.exclude),
+  planHash: req.planHash ?? '',
 });
 
 const SHARE_PATHS = {
@@ -69,11 +76,14 @@ export function shareItems(
 export interface MatchRequest {
   readonly businessIds?: readonly string[];
   readonly exclude?: readonly ShareExclusion[];
+  /** The preview's (or the last batch's) `planHash`, to apply. */
+  readonly planHash?: string;
 }
 
-const matchBody = (req: MatchRequest): Schema<'MatchOutletItemsDto'> => ({
+const matchBody = (req: MatchRequest): Schema<'MatchOutletItemsApplyDto'> => ({
   ...(req.businessIds?.length ? { businessIds: [...req.businessIds] } : {}),
   ...exclusions(req.exclude),
+  planHash: req.planHash ?? '',
 });
 
 /** Link locations' own items to brand items with the same codes (or preview it). */
@@ -96,13 +106,21 @@ export async function matchOutletItems(
   req: MatchRequest & { onBatch?: (linked: number, remaining: number) => void } = {},
 ): Promise<number> {
   let linked = 0;
+  let planHash = req.planHash;
   for (let guard = 0; guard < 1000; guard++) {
-    const out = await matchOutletItemsOnce(client, franchiseId, req);
+    // Each batch answers with the fingerprint of what is left.
+    const out = await matchOutletItemsOnce(client, franchiseId, { ...req, planHash });
     linked += out.links.length;
+    planHash = out.planHash;
     req.onBatch?.(linked, out.remaining);
     if (out.remaining <= 0 || out.links.length === 0) break;
   }
   return linked;
+}
+
+/** The plan moved since the preview (409 `CATALOG_SHARE_PLAN_CHANGED`): preview again. */
+export function sharePlanChanged(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'CATALOG_SHARE_PLAN_CHANGED';
 }
 
 /** The blockers of a refused share / match (409 `CATALOG_SHARE_REFUSED`), else null. */

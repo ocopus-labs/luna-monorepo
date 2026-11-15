@@ -68,7 +68,7 @@ export function aliasedLine(
 ): SubmittedLine {
   const map = (id: string) => alias.optionMap[id] ?? id;
   const opt = <T extends { id?: string } | null | undefined>(o: T): T =>
-    o && typeof o.id === 'string' ? ({ ...o, id: map(o.id) } as T) : o;
+    o && typeof o.id === 'string' ? { ...o, id: map(o.id) } : o;
   const m = line.modifiers;
   return {
     ...line,

@@ -681,9 +681,9 @@ function libraryRecipeCopies(
 ): { copies: LibraryRecipeCopy[]; unmapped: string[] } {
   const options = l.localGroups.flatMap((g) => g.options);
   const byOption = new Map(
-    recipes
-      .filter((r) => r.menuItemId === null && r.optionId)
-      .map((r) => [r.optionId as string, r]),
+    recipes.flatMap((r) =>
+      r.menuItemId === null && r.optionId ? [[r.optionId, r] as const] : [],
+    ),
   );
   const copies: LibraryRecipeCopy[] = [];
   const unmapped: string[] = [];

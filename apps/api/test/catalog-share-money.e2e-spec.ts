@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access -- order pricing JSON is read loosely here, as in the golden nets */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unnecessary-type-assertion -- order pricing JSON and seeded rows are read loosely here, as in the golden nets */
 // ML-5 review (C1, C2, H1, H2, H3, M1) through the real money paths, against
 // a REAL database (pos_test): the real OrderService instant sale (server
 // reprice, inclusive GST, stock deduction), order consumption, offline-sync

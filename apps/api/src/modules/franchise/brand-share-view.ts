@@ -215,7 +215,7 @@ export function planHashOf(
   const source = new Map(p.items.map((i) => [i.brandItemId, i.sourceItemId]));
   const ref = (id: string) => (source.has(id) ? `new:${source.get(id)}` : id);
   const canonical = JSON.stringify({
-    items: p.items.map(({ brandItemId: _b, ...rest }) => rest),
+    items: p.items.map((i) => ({ ...i, brandItemId: undefined })),
     links: p.links.map(({ brandItemId, ...rest }) => ({
       ...rest,
       target: ref(brandItemId),

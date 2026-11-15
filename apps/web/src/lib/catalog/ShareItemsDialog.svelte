@@ -3,6 +3,7 @@
     brandCatalogKeys,
     invalidateCatalog,
     shareItems,
+    sharePlanChanged,
     shareRefusal,
     toPresentedError,
     toSectionState,
@@ -70,7 +71,13 @@
     busy = true;
     failure = null;
     try {
-      const out = await shareItems(client, franchiseId, { businessId, itemIds, exclude });
+      // H4: apply exactly what was reviewed (409 if it moved since).
+      const out = await shareItems(client, franchiseId, {
+        businessId,
+        itemIds,
+        exclude,
+        planHash: view?.planHash,
+      });
       toast.success(m.catalog_share_done({ links: String(out.totalLinks) }));
       const touched = new Set(out.links.map((l) => l.businessId));
       await Promise.all([
@@ -84,7 +91,10 @@
       failure = blockers?.length
         ? blockers.map((b) => b.message).join(' ')
         : toPresentedError(e).message;
+      // The plan moved (or was refused): show the fresh review.
       void all.refetch();
+      if (exclude.length) void current.refetch();
+      if (sharePlanChanged(e)) failure = m.catalog_share_changed();
     } finally {
       busy = false;
     }

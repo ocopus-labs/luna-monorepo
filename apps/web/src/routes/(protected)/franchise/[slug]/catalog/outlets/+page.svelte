@@ -11,6 +11,7 @@
     matchOutletItems,
     MAX_SHARE_ITEMS,
     matchOutletItemsOnce,
+    sharePlanChanged,
     shareRefusal,
     toPresentedError,
     toSectionState,
@@ -169,7 +170,10 @@
     linking = true;
     matchFailure = null;
     try {
-      const n = await matchOutletItems(client, brand.id, { exclude });
+      const n = await matchOutletItems(client, brand.id, {
+        exclude,
+        planHash: matchView?.planHash,
+      });
       toast.success(m.hq_cat_out_match_done({ count: String(n) }));
       exclude = [];
       const touched = new Set((matches.data?.links ?? []).map((l) => l.businessId));
@@ -179,7 +183,11 @@
       ]);
     } catch (e) {
       const blockers = shareRefusal(e);
-      matchFailure = blockers?.length
+      void matches.refetch();
+      if (exclude.length) void matchesNow.refetch();
+      matchFailure = sharePlanChanged(e)
+        ? m.catalog_share_changed()
+        : blockers?.length
         ? blockers.map((b) => b.message).join(' ')
         : toPresentedError(e).message;
     } finally {

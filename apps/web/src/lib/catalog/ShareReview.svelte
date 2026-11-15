@@ -1,8 +1,15 @@
 <script lang="ts">
-  import type { ShareExclusion, ShareView } from '@ocopus/client-core';
+  import { formatMoney, type ShareExclusion, type ShareView } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
   import { Alert, Badge, Checkbox, Section } from '@ocopus/ui';
-  import { isExcluded, linkNotes, matchedByText, priceText, skippedText } from './share';
+  import {
+    isExcluded,
+    linkNotes,
+    matchedByText,
+    priceText,
+    skippedText,
+    summaryText,
+  } from './share';
 
   /**
    * ML-5: the review of a share or a match, from the server's preview: the
@@ -24,6 +31,8 @@
   let { view, rows, exclude = [], onToggle, disabled = false }: Props = $props();
   const links = $derived(rows ?? view.links);
   const skipped = $derived(view.outlets.filter((o) => o.status === 'skipped'));
+  // M2: where nothing matched, the brand items go on sale as new items.
+  const newAt = $derived(view.outlets.filter((o) => o.status === 'new_item'));
   const currency = $derived(view.brandCatalog.currency || 'INR');
 </script>
 
@@ -67,14 +76,19 @@
     </Section>
   {/if}
 
-  <Section title={m.catalog_share_links()} count={view.totalLinks} level={3}>
+  <Section
+    title={m.catalog_share_links()}
+    count={view.totalLinks}
+    description={view.totalLinks ? summaryText(view) : undefined}
+    level={3}
+  >
     {#if links.length === 0}
       <p class="text-sm text-muted-foreground">{m.catalog_share_links_empty()}</p>
     {:else}
       <ul class="flex flex-col divide-y border-y">
         {#each links as l (`${l.businessId}:${l.localItemId}`)}
           {@const ref = { businessId: l.businessId, itemId: l.localItemId }}
-          {@const notes = linkNotes(l)}
+          {@const notes = linkNotes(l, currency)}
           <li class="flex min-h-14 items-start gap-3 py-3 text-sm">
             {#if onToggle && l.matchedBy !== 'source'}
               <span class="flex pt-0.5">
@@ -108,6 +122,26 @@
       </ul>
     {/if}
   </Section>
+
+  {#if newAt.length && view.items.length}
+    <Section title={m.catalog_share_new_at()} count={newAt.length} level={3}>
+      <p class="text-sm text-muted-foreground">
+        {newAt.map((o) => o.name).join(', ')}
+      </p>
+      <ul class="flex flex-col gap-1 text-sm text-muted-foreground">
+        {#each view.items as item (item.sourceItemId)}
+          <li>
+            {item.available
+              ? m.catalog_share_new_at_item({
+                  name: item.name,
+                  price: formatMoney(item.price, currency),
+                })
+              : m.catalog_share_new_at_hidden({ name: item.name })}
+          </li>
+        {/each}
+      </ul>
+    </Section>
+  {/if}
 
   {#if skipped.length}
     <Section title={m.catalog_share_skipped()} count={skipped.length} level={3}>

@@ -390,7 +390,9 @@ d('CAT-8a brand catalog API on pos_test', () => {
       const m = await wire(biz);
       const b = m.items.find((i) => i.id === burger);
       expect(b).toMatchObject({ name: 'Brand burger', price: 200 });
-      expect(b.modifiers.sizes.find((z) => z.name === 'Large')?.id).toBe(largeOpt);
+      expect(b.modifiers.sizes.find((z) => z.name === 'Large')?.id).toBe(
+        largeOpt,
+      );
       expect(b.modifierGroupIds).toEqual([toppings]);
       expect(
         m.modifierGroups.find((g) => g.id === toppings)?.options[0].id,

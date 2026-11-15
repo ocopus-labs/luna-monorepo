@@ -3,6 +3,7 @@ import {
   type ShareExclusion,
   type ShareLink,
   type ShareOutlet,
+  type ShareView,
 } from '@ocopus/client-core';
 import { m } from '@ocopus/i18n/messages';
 
@@ -28,17 +29,48 @@ export function priceText(l: ShareLink, currency: string): string {
 }
 
 /** The other facts of a link worth knowing before it is written. */
-export function linkNotes(l: ShareLink): string[] {
+export function linkNotes(l: ShareLink, currency: string): string[] {
   const out: string[] = [];
+  const list = (xs: readonly string[]) => xs.join(', ');
   if (l.taxChanges) out.push(m.catalog_share_tax_changes());
+  if (l.mrpChanges) out.push(m.catalog_share_mrp_changes());
+  if (l.optionsKept > 0) {
+    out.push(m.catalog_share_options_kept({ count: String(l.optionsKept) }));
+  }
+  if (l.optionsDropped.length) {
+    out.push(m.catalog_share_options_dropped({ names: list(l.optionsDropped) }));
+  }
   if (l.variantsAdded > 0)
     out.push(m.catalog_share_sizes_added({ count: String(l.variantsAdded) }));
-  if (l.variantsDropped > 0) {
-    out.push(m.catalog_share_sizes_dropped({ count: String(l.variantsDropped) }));
+  if (l.droppedVariants.length) {
+    out.push(
+      m.catalog_share_sizes_dropped({
+        sizes: list(
+          l.droppedVariants.map((v) => `${v.label} (${formatMoney(v.price, currency)})`),
+        ),
+      }),
+    );
   }
+  if (l.groupsDropped.length)
+    out.push(m.catalog_share_groups_dropped({ groups: list(l.groupsDropped) }));
+  if (l.groupsAdded.length)
+    out.push(m.catalog_share_groups_added({ groups: list(l.groupsAdded) }));
   if (l.groupsLeft.length)
-    out.push(m.catalog_share_groups_left({ groups: l.groupsLeft.join(', ') }));
+    out.push(m.catalog_share_groups_left({ groups: list(l.groupsLeft) }));
+  if (l.openOrders > 0)
+    out.push(m.catalog_share_open_orders({ count: String(l.openOrders) }));
   return out;
+}
+
+/** The whole plan's counts in one line (the list stops at 500 links). */
+export function summaryText(view: ShareView): string {
+  const s = view.summary;
+  return m.catalog_share_summary({
+    links: String(s.links),
+    kept: String(s.priceKept),
+    refused: String(s.priceRefused),
+    tax: String(s.taxChanges),
+  });
 }
 
 /** Why a location takes no part. */

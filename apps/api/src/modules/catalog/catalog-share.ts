@@ -255,7 +255,10 @@ function brandGroupsFor(
     if (reuse) {
       idMap[id] = reuse.id;
       // H3: library option recipes move by these ids.
-      for (const o of local.options) idMap[o.id] = samePriced(reuse, o)!.id;
+      for (const o of local.options) {
+        const same = samePriced(reuse, o);
+        if (same) idMap[o.id] = same.id;
+      }
       out.push(reuse.id);
       continue;
     }
