@@ -1,6 +1,6 @@
 // CH-6: where the order sits (the table pack's `beforeCreate`) and whose
 // it is (the customer), then its number and lines.
-import type { BusinessId } from '@ocopus/domain';
+import { lineFoodMark, type BusinessId } from '@ocopus/domain';
 import { NotFoundException } from '@nestjs/common';
 import { v4 as uuidv4 } from 'uuid';
 import { generateOrderNumber } from 'src/lib/common';
@@ -142,6 +142,8 @@ function orderItemOf(at: LineAt, b: ItemBuild): OrderItem {
     // i18n PR 4: the menu's Hindi / Marathi names, for the KDS and KOT in
     // the kitchen's language. Display only, never priced.
     ...lineTranslations(menuItem),
+    // CQ-20: the veg mark the KDS and KOT show. Display only.
+    ...lineFoodMark(menuItem),
     quantity: line.quantity,
     basePrice: line.basePrice,
     totalPrice: line.totalPrice,

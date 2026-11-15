@@ -1,4 +1,4 @@
-import type { BusinessId } from '@ocopus/domain';
+import { lineFoodMark, type BusinessId } from '@ocopus/domain';
 import type { Logger } from '@nestjs/common';
 import { v4 as uuidv4 } from 'uuid';
 import {
@@ -189,6 +189,8 @@ export function resolveCartItems(
         );
         return translations ? { translations } : {};
       })(),
+      // CQ-20: the veg mark the KDS and KOT show. Display only.
+      ...lineFoodMark(menuItem),
       quantity: line.quantity,
       basePrice: menuItem.price,
       // Menu prices only: the item's and each resolved option's.

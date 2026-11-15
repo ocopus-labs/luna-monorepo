@@ -7,7 +7,7 @@
     lineView,
     needsChoices,
     shortOrderNumber,
-    tabGlyph,
+    categoryGlyph,
     type CartLine,
     type PosCart,
     type PosCustomer,
@@ -234,7 +234,7 @@
     >,
   );
   const glyphOf = (item: PosItem | null) =>
-    tabGlyph(menu.categories.find((c) => c.id === item?.categoryId)?.name ?? '') as IconName;
+    categoryGlyph(menu.categories.find((c) => c.id === item?.categoryId)?.name ?? '') as IconName;
   const views = $derived(cart.lines.map((l) => lineView(l, menu)));
   const count = $derived(cart.lines.reduce((n, l) => n + l.quantity, 0));
   const round = $derived(cart.appendTo ?? null);

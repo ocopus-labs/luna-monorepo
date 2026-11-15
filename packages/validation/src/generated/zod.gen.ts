@@ -10227,6 +10227,7 @@ export const zOrderLineTranslationsDto = z.object({
 export const zKotItemDto = z.object({
     categoryId: z.string().nullish(),
     id: z.string(),
+    isVegetarian: z.boolean().optional(),
     menuItemId: z.string(),
     modifiers: z.record(z.string(), z.unknown()).optional(),
     name: z.string(),

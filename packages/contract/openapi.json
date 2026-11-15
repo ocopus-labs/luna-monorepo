@@ -35765,6 +35765,10 @@
           "id": {
             "type": "string"
           },
+          "isVegetarian": {
+            "description": "CQ-20: the dish's veg (`true`) / non-veg (`false`) mark as sold; absent = not marked.",
+            "type": "boolean"
+          },
           "menuItemId": {
             "type": "string"
           },

@@ -270,6 +270,17 @@ describe('printed words', () => {
     expect(en.orderTable('Dine-in', 'T4')).toBe(KOT_LABELS_EN.orderTable('Dine-in', 'T4'));
     expect(en.tablePin('4821')).toBe(KOT_LABELS_EN.tablePin('4821'));
     expect(en.note('x')).toBe(KOT_LABELS_EN.note('x'));
+    expect([en.food!(true), en.food!(false)]).toEqual([
+      KOT_LABELS_EN.food!(true),
+      KOT_LABELS_EN.food!(false),
+    ]);
+  });
+
+  it('CQ-20: a KOT line keeps its veg mark; the hi tag is in Hindi', () => {
+    const marked = { ...kot, items: kot.items.map((i, n) => ({ ...i, veg: n === 0 })) };
+    const data = kotDataFromPosKot(marked, { orderTypeLabel: 'Dine-in' });
+    expect(data.items.map((i) => i.veg)).toEqual(marked.items.map((_, n) => n === 0));
+    expect(kotLabels('hi').food!(false)).toBe('(मांसाहारी)');
   });
 
   it('hi and mr words keep the numbers as given (Western digits)', () => {

@@ -2472,6 +2472,60 @@ describe('i18n PR 4: POS order lines keep the menu names in hi/mr', () => {
   });
 });
 
+describe('CQ-20: order lines carry the veg mark as sold (KDS / KOT)', () => {
+  const withVeg = async (veg: unknown) => {
+    const t = setup({ orders: [] });
+    const menuService = (t.service as any).menuService;
+    const base = await menuService.getMenu('r-1');
+    menuService.getMenu.mockResolvedValue({
+      ...base,
+      items: base.items.map((i: any) => ({ ...i, isVegetarian: veg })),
+    });
+    return t;
+  };
+  const cart = () =>
+    ({
+      orderType: 'dine_in',
+      items: [{ menuItemId: 'm-1', name: 'Item', quantity: 2, basePrice: 50 }],
+    }) as never;
+
+  it('a new order stamps the mark only; prices and totals are unchanged', async () => {
+    const plain = setup({ orders: [] });
+    await plain.service.createOrder('r-1', 'u-1', 'Staff', cart(), {
+      actorRole: 'staff',
+    });
+    const nonVeg = await withVeg(false);
+    await nonVeg.service.createOrder('r-1', 'u-1', 'Staff', cart(), {
+      actorRole: 'staff',
+    });
+    const a = plain.db.orders[0];
+    const b = nonVeg.db.orders[0];
+    expect(b.items[0].isVegetarian).toBe(false);
+    expect(b.pricing).toEqual(a.pricing);
+    expect(b.items[0].totalPrice).toEqual(a.items[0].totalPrice);
+  });
+
+  it('an unmarked item (null) leaves the line as before', async () => {
+    const t = await withVeg(null);
+    await t.service.createOrder('r-1', 'u-1', 'Staff', cart(), {
+      actorRole: 'staff',
+    });
+    expect(t.db.orders[0].items[0]).not.toHaveProperty('isVegetarian');
+  });
+
+  it('items added to an open order are stamped too', async () => {
+    const t = setup();
+    const menuService = (t.service as any).menuService;
+    const base = await menuService.getMenu('r-1');
+    menuService.getMenu.mockResolvedValue({
+      ...base,
+      items: base.items.map((i: any) => ({ ...i, isVegetarian: true })),
+    });
+    await addOne(t.service);
+    expect(t.order().items.at(-1).isVegetarian).toBe(true);
+  });
+});
+
 describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4, P3-6)', () => {
   const TODAY = () => new Date().toISOString().slice(0, 10); // the business is on UTC
   const dineIn = (overrides: Record<string, unknown> = {}) =>

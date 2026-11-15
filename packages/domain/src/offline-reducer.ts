@@ -17,6 +17,7 @@
  * randomness; ids come in on the commands.
  */
 
+import { lineFoodMark } from './order-line-food';
 import {
   OFFLINE_ITEM_STATUS_RANK,
   OFFLINE_ORDER_STATUS_RANK,
@@ -89,6 +90,8 @@ export interface LocalOrderItem {
   /** `pending | preparing | ready | served | cancelled`. */
   status: string;
   readyToServe?: boolean;
+  /** CQ-20: the dish's veg mark as sold (`lineFoodMark`); absent = not marked. */
+  isVegetarian?: boolean;
   taxRate?: number;
   taxCode?: string;
   /** TAX-2: the line's price includes its tax (absent = the order's context). */
@@ -395,6 +398,7 @@ export function priceLocalLines(
       ...(p.modifiers && { modifiers: p.modifiers }),
       status: ready ? 'ready' : 'pending',
       ...(ready && { readyToServe: true }),
+      ...lineFoodMark(menuItem),
       taxRate: tax.taxRate,
       ...(tax.taxCode && { taxCode: tax.taxCode }),
       ...(tax.taxInclusive !== undefined && { taxInclusive: tax.taxInclusive }),
@@ -1043,6 +1047,48 @@ function pickPricing(v: unknown): PricedOrder | null {
  * row: an allow-list of the fields above, so no customer or PII field
  * (`ORDER_PII_FIELDS`, the audit trail, payments) is ever copied.
  */
+/** One server line as a local line: the fields the screens read, typed. */
+function localItemFromServer(i: Record<string, unknown>): LocalOrderItem {
+  return {
+    id: String(i.id ?? '').toLowerCase(),
+    menuItemId: String(i.menuItemId ?? ''),
+    name: String(i.name ?? ''),
+    quantity: num(i.quantity),
+    basePrice: num(i.basePrice),
+    ...(typeof i.modifierUnitPrice === 'number' && { modifierUnitPrice: i.modifierUnitPrice }),
+    totalPrice: num(i.totalPrice),
+    ...(pickModifiers(i.modifiers) ? { modifiers: pickModifiers(i.modifiers)! } : {}),
+    status: str(i.status) ?? 'pending',
+    ...(i.readyToServe === true && { readyToServe: true }),
+    ...lineFoodMark(i),
+    ...lineTaxFromServer(i),
+    ...kotStampFrom(i),
+    ...lineSaleFromServer(i),
+  };
+}
+
+/** The line's tax and category as the server stamped them. */
+function lineTaxFromServer(i: Record<string, unknown>): Partial<LocalOrderItem> {
+  return {
+    ...(typeof i.taxRate === 'number' && { taxRate: i.taxRate }),
+    ...(str(i.taxCode) && { taxCode: str(i.taxCode) }),
+    ...(typeof i.taxInclusive === 'boolean' && { taxInclusive: i.taxInclusive }),
+    ...(str(i.categoryId) && { categoryId: str(i.categoryId) }),
+  };
+}
+
+/** The variant, line discount, seller and schemes on the line. */
+function lineSaleFromServer(i: Record<string, unknown>): Partial<LocalOrderItem> {
+  return {
+    ...(str(i.variantId) && { variantId: str(i.variantId) }),
+    ...(pickVariant(i.variant) && { variant: pickVariant(i.variant)! }),
+    ...(pickLineDiscount(i.lineDiscount) && { lineDiscount: pickLineDiscount(i.lineDiscount)! }),
+    ...(str(i.soldBy) && { soldBy: str(i.soldBy) }),
+    ...(str(i.promotionId) && { promotionId: str(i.promotionId) }),
+    ...(pickLineShares(i.promotions) && { promotions: pickLineShares(i.promotions)! }),
+  };
+}
+
 export function localOrderFromServer(raw: unknown): LocalOrder | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const o = raw as Record<string, unknown>;
@@ -1068,29 +1114,7 @@ export function localOrderFromServer(raw: unknown): LocalOrder | null {
     ...(str(o.salesStaffId) && { salesStaffId: str(o.salesStaffId) }),
     status: str(o.status) ?? 'active',
     ...(str(o.priority) && { priority: str(o.priority) }),
-    items: items.map((i) => ({
-      id: String(i.id ?? '').toLowerCase(),
-      menuItemId: String(i.menuItemId ?? ''),
-      name: String(i.name ?? ''),
-      quantity: num(i.quantity),
-      basePrice: num(i.basePrice),
-      ...(typeof i.modifierUnitPrice === 'number' && { modifierUnitPrice: i.modifierUnitPrice }),
-      totalPrice: num(i.totalPrice),
-      ...(pickModifiers(i.modifiers) ? { modifiers: pickModifiers(i.modifiers)! } : {}),
-      status: str(i.status) ?? 'pending',
-      ...(i.readyToServe === true && { readyToServe: true }),
-      ...(typeof i.taxRate === 'number' && { taxRate: i.taxRate }),
-      ...(str(i.taxCode) && { taxCode: str(i.taxCode) }),
-      ...(typeof i.taxInclusive === 'boolean' && { taxInclusive: i.taxInclusive }),
-      ...(str(i.categoryId) && { categoryId: str(i.categoryId) }),
-      ...kotStampFrom(i),
-      ...(str(i.variantId) && { variantId: str(i.variantId) }),
-      ...(pickVariant(i.variant) && { variant: pickVariant(i.variant)! }),
-      ...(pickLineDiscount(i.lineDiscount) && { lineDiscount: pickLineDiscount(i.lineDiscount)! }),
-      ...(str(i.soldBy) && { soldBy: str(i.soldBy) }),
-      ...(str(i.promotionId) && { promotionId: str(i.promotionId) }),
-      ...(pickLineShares(i.promotions) && { promotions: pickLineShares(i.promotions)! }),
-    })),
+    items: items.map(localItemFromServer),
     pricing,
     discountsApplied: discounts
       .filter((d) => d.type === 'percentage' || d.type === 'fixed')

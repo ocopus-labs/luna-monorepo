@@ -17,7 +17,7 @@ const ctx: ReducerContext = {
   menu: {
     revision: 3,
     items: [
-      { id: 'm-tea', name: 'Tea', price: 20, categoryId: 'c-hot' },
+      { id: 'm-tea', name: 'Tea', price: 20, categoryId: 'c-hot', isVegetarian: true },
       { id: 'm-dosa', name: 'Dosa', price: 120, categoryId: 'c-food', isAvailable: false },
       { id: 'm-water', name: 'Water', price: 15, requiresKitchen: false },
       {
@@ -466,5 +466,27 @@ describe('CQ-8: order.voidItem with a quantity (1 of 4 after the KOT)', () => {
     for (const p of [{ quantity: 1 }, { quantity: 5, cancelledLineId: PART }, { quantity: 0, cancelledLineId: PART }]) {
       expect(applyCommand(base, voidPart(p), ctx)[ORDER]!.items).toEqual(base[ORDER]!.items);
     }
+  });
+});
+
+describe('CQ-20: lines carry the veg mark as sold', () => {
+  it('a marked dish stamps isVegetarian; an unmarked one stays as before', () => {
+    const state = applyCommand({} as OfflineOrdersState, create(), ctx);
+    const items = state[ORDER]!.items;
+    expect(items.find((i) => i.menuItemId === 'm-tea')).toMatchObject({ isVegetarian: true });
+    expect(items.find((i) => i.menuItemId === 'm-water')).not.toHaveProperty('isVegetarian');
+  });
+
+  it('a server copy keeps the mark (and drops a non-boolean)', () => {
+    const local = localOrderFromServer({
+      id: ORDER,
+      pricing: { subtotal: 25, total: 25 },
+      items: [
+        { id: L(1), menuItemId: 'm-tea', name: 'Tea', quantity: 1, basePrice: 20, totalPrice: 20, status: 'pending', isVegetarian: false },
+        { id: L(2), menuItemId: 'm-x', name: 'X', quantity: 1, basePrice: 5, totalPrice: 5, status: 'pending', isVegetarian: 'yes' },
+      ],
+    } as never);
+    expect(local?.items[0]).toMatchObject({ isVegetarian: false });
+    expect(local?.items[1]).not.toHaveProperty('isVegetarian');
   });
 });

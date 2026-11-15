@@ -12,7 +12,7 @@
   } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
   import { showLikedPercent } from '@ocopus/domain/browser';
-  import VegMark from '$lib/catalog/VegMark.svelte';
+  import { VegMark } from '@ocopus/ui';
   import { hostConfig } from '$lib/host-config';
   import { guestLink } from '$lib/hosts';
   import { i18n } from '$lib/i18n/locale.svelte';

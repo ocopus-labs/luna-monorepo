@@ -67,3 +67,29 @@ describe('resolveCartItems — ready to serve', () => {
     expect(orderItems[0]).toMatchObject({ basePrice: 40, totalPrice: 120 });
   });
 });
+
+describe('resolveCartItems — veg mark (CQ-20)', () => {
+  it('a guest line carries the dish mark for the KDS and KOT; unmarked stays absent', () => {
+    const marked: CustomerMenuJson = {
+      ...menu,
+      items: (menu.items ?? []).map((i) =>
+        i.id === 'tikka'
+          ? { ...i, isVegetarian: false }
+          : i.id === 'lassi'
+            ? { ...i, isVegetarian: true }
+            : i,
+      ),
+    };
+    const { orderItems } = resolveCartItems(marked, [
+      line('tikka'),
+      line('lassi'),
+      line('cola'),
+    ]);
+    expect(orderItems.map((i) => i.isVegetarian)).toEqual([
+      false,
+      true,
+      undefined,
+    ]);
+    expect(orderItems[2]).not.toHaveProperty('isVegetarian');
+  });
+});

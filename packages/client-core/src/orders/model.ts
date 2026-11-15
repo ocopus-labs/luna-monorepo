@@ -4,6 +4,7 @@ import {
   isAggregatorChannel,
   isOpenSelfReport,
   lineKotRound,
+  lineVeg,
   menuNameTranslations,
   orderCallNumber,
   type AggregatorChannel,
@@ -30,6 +31,8 @@ export interface OrderLine {
    * receipts and money screens keep `name`.
    */
   readonly translations?: MenuNameTranslations;
+  /** CQ-20: the dish's mark as sold (`true` veg, `false` non-veg); null = not marked. */
+  readonly veg: boolean | null;
   readonly quantity: number;
   readonly status: string;
   /** Picks as the kitchen reads them ("Large", "No onion"). */
@@ -157,6 +160,7 @@ function parseLine(li: unknown, index: number, currency: string): OrderLine | nu
       const translations = menuNameTranslations(li.translations);
       return translations ? { translations } : {};
     })(),
+    veg: lineVeg(li),
     quantity,
     status: s(li.status) || 'pending',
     options: orderOptionNames(m),

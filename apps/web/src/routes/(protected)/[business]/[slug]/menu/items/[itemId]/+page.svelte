@@ -10,6 +10,7 @@
     fetchCatalogItem,
     fetchItemSales,
     fetchItemStockSummary,
+    fetchModifierGroups,
     fetchOutletBrandCatalog,
     fetchVariantStock,
     formatRelative,
@@ -37,6 +38,7 @@
     Skeleton,
     StatusBadge,
     TableSkeleton,
+    VegMark,
     cellMoneyText,
     cn,
     countText,
@@ -50,6 +52,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { noun } from '@ocopus/i18n/nouns';
   import { catalogPage } from '$lib/catalog/access';
+  import { itemOptionRows, type OptionRow } from '$lib/catalog/item-options';
   import { priceRange, priceRangeText, quantityText } from '$lib/catalog/list-figures';
   import { variantGrid, type GridRow } from '$lib/catalog/variant-grid';
   import { businessVertical } from '$lib/i18n/vertical';
@@ -110,6 +113,30 @@
     enabled: browser && !!item.data,
     retry: false,
   }));
+
+  // CQ-20 (R-14, A-31): the linked library groups, named on the page.
+  const linkedIds = $derived(item.data?.modifierGroupIds ?? []);
+  const groups = createQuery(() => ({
+    queryKey: catalogKeys.modifierGroups(businessId),
+    queryFn: () => fetchModifierGroups(client, businessId),
+    enabled: browser && linkedIds.length > 0,
+    retry: false,
+  }));
+  const groupNames = $derived.by(() => {
+    if (!linkedIds.length || !groups.data) return null;
+    const byId = new Map(groups.data.map((g) => [g.id, g.name]));
+    const names = linkedIds.map((id) => byId.get(id)).filter((n): n is string => !!n);
+    return names.length ? names.join(' · ') : null;
+  });
+  const optionRows = $derived(item.data ? itemOptionRows(item.data, catalog.currency) : []);
+  const optionLabel = (key: OptionRow['key']): string =>
+    key === 'sizes'
+      ? m.catalog_sizes()
+      : key === 'spiceLevels'
+        ? m.catalog_spice_levels()
+        : key === 'addOns'
+          ? m.catalog_addons()
+          : m.catalog_removals();
 
   const notFound = $derived(item.isError && (item.error as { status?: number })?.status === 404);
   const stockForbidden = $derived(
@@ -722,6 +749,30 @@
             {it.description || m.catalog_detail_no_description()}
           </dd>
         </div>
+        {#if !retail}
+          <div class="flex flex-col gap-1 border-b pb-3" data-testid="item-food-type">
+            <dt class="text-xs text-muted-foreground">{m.catalog_food_type()}</dt>
+            <dd class="flex items-center gap-1.5">
+              <VegMark veg={it.isVegetarian} />{it.isVegetarian === true
+                ? m.catalog_food_veg()
+                : it.isVegetarian === false
+                  ? m.catalog_food_non_veg()
+                  : m.catalog_food_unmarked()}
+            </dd>
+          </div>
+        {/if}
+        {#each optionRows as row (row.key)}
+          <div class="flex flex-col gap-1 border-b pb-3" data-testid="item-options-{row.key}">
+            <dt class="text-xs text-muted-foreground">{optionLabel(row.key)}</dt>
+            <dd class="text-pretty tabular-nums">{row.text}</dd>
+          </div>
+        {/each}
+        {#if groupNames}
+          <div class="flex flex-col gap-1 border-b pb-3" data-testid="item-groups">
+            <dt class="text-xs text-muted-foreground">{m.catalog_item_groups()}</dt>
+            <dd class="text-pretty">{groupNames}</dd>
+          </div>
+        {/if}
         {#if translations}
           <div class="flex flex-col gap-1 border-b pb-3">
             <dt class="text-xs text-muted-foreground">{m.catalog_detail_other_names()}</dt>

@@ -65,6 +65,7 @@
   import { styleFromName } from './variant-matrix';
   import ScanInput from '$lib/scan/ScanInput.svelte';
   import CodeOwnerNote from './CodeOwnerNote.svelte';
+  import { countEdits } from './edit-count';
   import { codeTakenField, findCodeOwner, otherOwner, type CodeOwner } from './scan-to-add';
   import ProductSuggestionNote from './ProductSuggestionNote.svelte';
   import {
@@ -401,15 +402,13 @@
     removalText = '';
   }
 
-  /** How many fields differ from the saved item (the footer says it in words). */
-  const changeCount = $derived.by(() => {
-    const now = form.snapshot() as Record<string, unknown>;
-    const was = form.original as Record<string, unknown>;
-    const fields = Object.keys(now).filter(
-      (k) => JSON.stringify(now[k]) !== JSON.stringify(was[k]),
-    ).length;
-    return fields + (recipeSection?.isDirty() ? 1 : 0);
-  });
+  /**
+   * How many edits separate the draft from the saved item (the footer says
+   * it in words). CQ-20: each added, removed or changed option is one.
+   */
+  const changeCount = $derived(
+    countEdits(form.original, form.snapshot()) + (recipeSection?.isDirty() ? 1 : 0),
+  );
 
   function discard() {
     form.rebase(form.original);
@@ -832,13 +831,13 @@
     <SettingsGroup
       id="item-languages"
       title={m.catalog_tr_title()}
-      description={m.catalog_tr_item_hint()}
+      description={vertical === 'restaurant'
+        ? m.catalog_tr_item_hint()
+        : m.catalog_tr_item_hint_shop()}
     >
       <div class="flex flex-col gap-5">
         <TextTranslationFields
           bind:value={d.translations}
-          name={d.name}
-          englishDescription={d.description}
           nameMax={100}
           descriptionMax={500}
           description

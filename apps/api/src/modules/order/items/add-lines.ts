@@ -5,6 +5,7 @@
 import {
   assertLineWithinMrp,
   lineMrpSnapshot,
+  lineFoodMark,
   linePriceInclusion,
   pricedLineMrp,
 } from '@ocopus/domain';
@@ -76,6 +77,7 @@ function newLine(
     menuItemId: line.menuItem.id,
     name: line.name,
     ...lineTranslations(line.menuItem),
+    ...lineFoodMark(line.menuItem),
     quantity: line.quantity,
     basePrice: line.basePrice,
     totalPrice: line.totalPrice,

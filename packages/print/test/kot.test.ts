@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawerKick, encodeKot, kotDocument, type KotData } from '../src';
+import { KOT_LABELS_EN, drawerKick, encodeKot, kotDocument, type KotData } from '../src';
 
 const pinned = () => '02 Jan, 4:00 pm';
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
@@ -92,6 +92,29 @@ describe('KOT layout', () => {
     ]);
     expect(lines).not.toContain('KOT');
     expect(lines).toContain('1 x Butter Naan');
+  });
+
+  it('prints a marked dish with its veg / non-veg tag, an unmarked one as before (CQ-20)', () => {
+    const lines = kotDocument(
+      {
+        ...KOT,
+        items: [
+          { quantity: 2, name: 'Paneer Tikka', veg: true },
+          { quantity: 1, name: 'Chicken Tikka', veg: false },
+          { quantity: 1, name: 'Water' },
+        ],
+      },
+      { formatTimestamp: pinned },
+    ).ops.flatMap((o) => (o.op === 'line' ? [o.text] : []));
+    expect(lines).toContain('2 x Paneer Tikka (VEG)');
+    expect(lines).toContain('1 x Chicken Tikka (NON-VEG)');
+    expect(lines).toContain('1 x Water');
+    // A printer in another language words the tag itself.
+    const hi = kotDocument(
+      { ...KOT, items: [{ quantity: 1, name: 'चिकन', veg: false }] },
+      { formatTimestamp: pinned, labels: { ...KOT_LABELS_EN, food: (v) => (v ? 'V' : 'NV') } },
+    ).ops.flatMap((o) => (o.op === 'line' ? [o.text] : []));
+    expect(hi).toContain('1 x चिकन NV');
   });
 
   // Golden bytes for the KOT (new in TAURI-05; the API never printed one).

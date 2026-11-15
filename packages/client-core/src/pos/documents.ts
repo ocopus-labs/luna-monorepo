@@ -1,5 +1,10 @@
 import { m } from '@ocopus/i18n/messages';
-import { aggregatorOrderLabel, type PromotionHint, type Vertical } from '@ocopus/domain/browser';
+import {
+  aggregatorOrderLabel,
+  lineVeg,
+  type PromotionHint,
+  type Vertical,
+} from '@ocopus/domain/browser';
 import type { Schema } from '@ocopus/contract';
 import {
   minorFromApi,
@@ -558,6 +563,8 @@ export interface PosKot {
   readonly items: readonly {
     readonly name: string;
     readonly quantity: number;
+    /** CQ-20: the dish's veg (`true`) / non-veg (`false`) mark as sold; absent/null = not marked. */
+    readonly veg?: boolean | null;
     /** Picks then "No …" removals, in the screen's language (the browser KOT). */
     readonly details: readonly string[];
     readonly note: string | null;
@@ -605,6 +612,7 @@ export function parseKot(raw: Schema<'KotPrintResponseDto'>): PosKot {
         return {
           name: i.name,
           quantity: i.quantity,
+          ...vegOf(i),
           details: orderOptionNames(mods),
           note: note || null,
           categoryId: i.categoryId || null,
@@ -767,4 +775,10 @@ export function splitPaymentsOf(receipt: PosReceipt): ReceiptPayment[] {
   return receipt.payments.filter(
     (p) => !!p.split && (p.status === 'completed' || p.status === 'partially_refunded'),
   );
+}
+
+/** CQ-20: `{ veg }` for a marked line, else nothing (the KOT line stays as it was). */
+function vegOf(line: object): { veg?: boolean } {
+  const veg = lineVeg(line);
+  return veg === null ? {} : { veg };
 }

@@ -801,6 +801,31 @@ function itemsPageConditions(
   return conds;
 }
 
+/**
+ * CQ-20 (R-24/A-21): the item's category row in the read scope, the
+ * item's own catalog first (local wins, LOC-1). A dangling category is
+ * NULL and sorts last.
+ */
+function categoryColumnSql(column: 'sort_order' | 'name'): Prisma.Sql {
+  const col = Prisma.raw(`c.${column}`);
+  return Prisma.sql`(SELECT ${col} FROM catalog_categories c
+      JOIN catalog_scope cs ON cs.id = c.catalog_id
+     WHERE c.id = t.category_id
+     ORDER BY (c.catalog_id = t.catalog_id) DESC
+     LIMIT 1)`;
+}
+const categorySortSql = () => categoryColumnSql('sort_order');
+const categoryNameSql = () => Prisma.sql`lower(${categoryColumnSql('name')})`;
+
+/**
+ * CQ-20 (R-24/A-21): a list page reads like the menu: the categories in
+ * their order (a tie by name, then id, so one category's items stay
+ * together), each category's items by their position, then name, then
+ * creation and id (stable paging).
+ */
+const ITEMS_PAGE_ORDER = Prisma.sql`cat_sort NULLS LAST, cat_name NULLS LAST, category_id,
+       sort, name_key, created_at, id`;
+
 export async function readItemsPage(
   db: RawDb,
   businessId: string,
@@ -811,7 +836,10 @@ export async function readItemsPage(
     headCte(businessId),
     ...(query.stock === 'out' ? [soldOutCte(businessId)] : []),
     Prisma.sql`catalog_match AS (
-      SELECT t.catalog_id, t.id, COALESCE(o.sort_order, t.sort_order) AS sort, t.created_at
+      SELECT t.catalog_id, t.id, ${categorySortSql()} AS cat_sort,
+             ${categoryNameSql()} AS cat_name, t.category_id,
+             COALESCE(o.sort_order, t.sort_order) AS sort, lower(t.name) AS name_key,
+             t.created_at
         FROM catalog_items t
         JOIN catalog_scope s ON s.id = t.catalog_id
         LEFT JOIN catalog_outlet_overrides o
@@ -819,8 +847,9 @@ export async function readItemsPage(
          AND o.target_kind = 'item' AND o.target_id = t.id
        WHERE ${Prisma.join(conds, ' AND ')})`,
     Prisma.sql`catalog_page AS (
-      SELECT catalog_id, id, sort, created_at FROM catalog_match
-       ORDER BY sort, created_at, id
+      SELECT catalog_id, id, cat_sort, cat_name, category_id, sort, name_key, created_at
+        FROM catalog_match
+       ORDER BY ${ITEMS_PAGE_ORDER}
        LIMIT ${query.limit} OFFSET ${query.offset})`,
     withOwnTwins('catalog_page'),
     GROUP_SELECTION_CTE,
@@ -828,7 +857,7 @@ export async function readItemsPage(
   const extra = Prisma.sql`,
     CASE WHEN ${FRESH} THEN (SELECT count(*) FROM catalog_match)::int END AS total,
     CASE WHEN ${FRESH} THEN (SELECT COALESCE(json_agg(json_build_array(catalog_id, id)
-                                ORDER BY sort, created_at, id), '[]'::json)
+                                ORDER BY ${ITEMS_PAGE_ORDER}), '[]'::json)
                                FROM catalog_page) END AS "order"`;
   const [row] = await db.$queryRaw<ReadRow[]>(
     withCatalogScope(businessId, itemRowsSelect(businessId, extra), ctes),

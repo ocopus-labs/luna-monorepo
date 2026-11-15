@@ -25,6 +25,7 @@ export function kotLabels(locale: LunaLocale): KotLabels {
     orderTable: (type, table) => m.print_kot_order_table({ type, table }, o),
     tablePin: (pin) => m.print_kot_table_pin({ pin }, o),
     note: (note) => m.print_kot_note({ note }, o),
+    food: (veg) => (veg ? m.print_kot_veg({}, o) : m.print_kot_non_veg({}, o)),
   };
 }
 
