@@ -106,12 +106,12 @@ describe('MenuStarterLibraryService.add', () => {
       }),
       expect.objectContaining({
         name: 'Milk 1 L',
-        taxCode: '0401',
+        taxCode: '040120',
         customTaxRate: 0,
       }),
       expect.objectContaining({
         name: 'Paracetamol 500 mg (10 tablets)',
-        taxCode: '3004',
+        taxCode: '300490',
         customTaxRate: 5,
       }),
     ]);

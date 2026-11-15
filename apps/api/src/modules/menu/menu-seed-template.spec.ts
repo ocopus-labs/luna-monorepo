@@ -36,7 +36,8 @@ describe('retail menu templates (QA ONB-2)', () => {
         .filter((s): s is string => !!s);
       expect(new Set(styles).size).toBe(styles.length);
       for (const item of items) {
-        expect(item.taxCode).toMatch(/^\d{4}$/);
+        // CQ-18: a 6-digit subheading, usable on an e-invoice as is.
+        expect(item.taxCode).toMatch(/^\d{6}$/);
         // No food fields on a shop's item.
         expect(item.isVegetarian).toBeUndefined();
         expect(item.preparationTime).toBeUndefined();
@@ -119,7 +120,7 @@ describe('retail menu templates (QA ONB-2)', () => {
     expect(out).toEqual({ categoriesCreated: 4, itemsCreated: items.length });
     // The item rows carry the HSN and the style code.
     const tee = created.find((i) => i.name === 'Cotton Crew T-shirt');
-    expect(tee).toMatchObject({ taxCode: '6109', styleCode: 'TEE-CREW' });
+    expect(tee).toMatchObject({ taxCode: '610910', styleCode: 'TEE-CREW' });
     expect(generator.generate).toHaveBeenCalledTimes(items.length);
     expect(generator.generate).toHaveBeenCalledWith(
       'b1',
