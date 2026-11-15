@@ -60,6 +60,7 @@ function setup(
     existing?: Record<string, unknown> | null;
     legacyRestock?: Array<Record<string, unknown>>;
     commissions?: Array<Record<string, unknown>>;
+    businessType?: string;
   } = {},
 ) {
   const calls: string[] = [];
@@ -137,6 +138,13 @@ function setup(
     refund: { findMany: jest.fn(async () => []) },
     order: {
       findFirst: jest.fn(async () => ({ paymentStatus: 'partially_refunded' })),
+    },
+    // F-15: the credit note's HSN fallback, read only when a line needs it.
+    business: {
+      findUnique: jest.fn(async ({ where }: any) => {
+        expect(where).toEqual({ id: BIZ });
+        return { type: opts.businessType ?? 'retail' };
+      }),
     },
   };
   const port = {
@@ -447,6 +455,55 @@ describe('ReturnsService.createReturn', () => {
       });
       expect(res.idempotentReplay).toBe(true);
     });
+  });
+});
+
+describe('ReturnsService.createReturn: credit note HSN fallback (CQ-16, F-15)', () => {
+  const run = (order: Record<string, unknown>, businessType?: string) => {
+    const ctx = setup({ order, businessType });
+    return ctx.service
+      .createReturn(BIZ, 'mgr-1', dto(), undefined, {
+        role: 'restaurant_owner',
+      })
+      .then((res) => ({ res, ...ctx }));
+  };
+
+  it('every line has its own HSN: the business is not read at all', async () => {
+    const { res, prisma, tx } = await run(
+      pricedOrder({
+        pricing: {
+          ...pricedOrder().pricing,
+          taxBreakdown: {
+            items: [
+              { itemId: 'l-shirt', taxableValue: 2700, taxRate: 5, totalTax: 135, taxCode: '6205' },
+              { itemId: 'l-cap', taxableValue: 450, taxRate: 18, totalTax: 81, taxCode: '6505' },
+            ],
+          },
+        },
+      }),
+    );
+    expect(res.salesReturn.lines.map((l) => l.hsn)).toEqual(['6205']);
+    expect(prisma.business.findUnique).not.toHaveBeenCalled();
+    // Nor as a relation of the locked bill (one statement fewer).
+    expect(tx.order.findFirst.mock.calls[0][0].select).not.toHaveProperty(
+      'business',
+    );
+  });
+
+  it('a line without one takes the type’s default (food service: SAC 996331), read once after the commit', async () => {
+    const { res, prisma, port } = await run(pricedOrder(), 'restaurant');
+    expect(res.salesReturn.lines.map((l) => l.hsn)).toEqual(['996331']);
+    expect(prisma.business.findUnique).toHaveBeenCalledTimes(1);
+    // Outside the transaction: after the post-commit drawer step.
+    expect(
+      prisma.business.findUnique.mock.invocationCallOrder[0],
+    ).toBeGreaterThan(port.afterReturn.mock.invocationCallOrder[0]);
+  });
+
+  it('retail has no default: a line without a code prints none, as the invoice', async () => {
+    const { res, prisma } = await run(pricedOrder(), 'retail');
+    expect(res.salesReturn.lines.map((l) => l.hsn)).toEqual([undefined]);
+    expect(prisma.business.findUnique).toHaveBeenCalledTimes(1);
   });
 });
 
