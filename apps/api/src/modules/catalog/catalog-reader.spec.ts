@@ -242,6 +242,22 @@ describe('CatalogReader (CAT-4)', () => {
     });
   });
 
+  it('CQ-20: a page reads like the menu (category order, then position, then name)', async () => {
+    const d = db(fresh({ total: 0, order: [] }));
+    await readItemsPage(d as never, BIZ, { limit: 10, offset: 0 });
+    const t = d.statements[0].sql.replace(/\s+/g, ' ');
+    const order =
+      'ORDER BY cat_sort NULLS LAST, cat_name NULLS LAST, category_id, sort, name_key, created_at, id';
+    // The page and the order it is returned in agree.
+    expect(t.split(order).length - 1).toBe(2);
+    // The category is the item's own catalog's first (LOC-1), in the read scope.
+    expect(t).toContain(
+      'FROM catalog_categories c JOIN catalog_scope cs ON cs.id = c.catalog_id WHERE c.id = t.category_id ORDER BY (c.catalog_id = t.catalog_id) DESC LIMIT 1',
+    );
+    expect(t).toContain('lower(t.name) AS name_key');
+    expect(isCatalogScoped(d.statements[0], BIZ)).toBe(true);
+  });
+
   it('binds the search, ids and codes, never interpolates them', async () => {
     const d = db(fresh({ total: 0, order: [] }));
     await readItemsPage(d as never, BIZ, {
