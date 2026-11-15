@@ -24,7 +24,9 @@ function sourceFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) return sourceFiles(p);
-    return p.endsWith('.ts') && !p.endsWith('.spec.ts') ? [p] : [];
+    // Specs and their fixtures (`*.fixture.ts`, imported only by specs) fake
+    // errors such as Prisma's `P2002`; the API never sends those codes.
+    return p.endsWith('.ts') && !/\.(spec|fixture)\.ts$/.test(p) ? [p] : [];
   });
 }
 

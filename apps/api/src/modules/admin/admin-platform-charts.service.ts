@@ -47,14 +47,25 @@ export function dayKeys({ from, to }: DayRange): string[] {
   return out;
 }
 
-function badRange(message: string): BadRequestException {
-  return new BadRequestException({ code: 'VALIDATION_ERROR', message });
+function badDay(message: string): BadRequestException {
+  return new BadRequestException({ code: 'INVALID_DATE', message });
+}
+
+function badRange(
+  message: string,
+  details?: { maxDays: number },
+): BadRequestException {
+  return new BadRequestException({
+    code: 'INVALID_DATE_RANGE',
+    message,
+    ...(details ? { details } : {}),
+  });
 }
 
 /** The DTO checks the shape; a real calendar day is checked here (2026-02-30 is a 400). */
 function assertCalendarDay(d: string | undefined): void {
   if (d !== undefined && !isCalendarDay(d))
-    throw badRange(`${d} is not a calendar day.`);
+    throw badDay(`${d} is not a calendar day.`);
 }
 
 /** Days from `start` to `end`, both included, counted from the instants. */
@@ -80,7 +91,9 @@ export function dailyRange(
   const start = from ?? dayKey(Date.parse(`${end}T00:00:00Z`) - 29 * DAY);
   if (start > end) throw badRange('from must be on or before to.');
   if (spanDays({ from: start, to: end }) > DAILY_MAX_DAYS) {
-    throw badRange(`A daily read covers at most ${DAILY_MAX_DAYS} days.`);
+    throw badRange(`A daily read covers at most ${DAILY_MAX_DAYS} days.`, {
+      maxDays: DAILY_MAX_DAYS,
+    });
   }
   return { from: start, to: end };
 }
