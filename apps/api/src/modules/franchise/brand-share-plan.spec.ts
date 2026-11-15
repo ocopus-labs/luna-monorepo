@@ -2,6 +2,7 @@ import type { MenuData, MenuItem } from 'src/modules/menu';
 import {
   decideMatch,
   decideShare,
+  overrideConflicts,
   withRecipes,
   type ShareOutlet,
   type ShareWorld,
@@ -409,6 +410,121 @@ describe('ML-5 withRecipes', () => {
       (b) => b,
     );
     expect(r.blockers.map((b) => b.code)).toEqual(['option_recipe_unmapped']);
+  });
+
+  it('N1 / L-c: two different local add-on recipes for one brand add-on refuse (no silent pick); a brand recipe already there is kept and reported', () => {
+    const x = item('x', { modifierGroupIds: ['g'], variants: [] });
+    const src = withGroup({
+      id: 'a',
+      item: x,
+      group: {
+        id: 'g',
+        opts: [
+          ['g-shot', 'Extra shot'],
+          ['g-shot2', 'Extra  shot'],
+        ],
+      },
+    });
+    const d = decideShare(
+      world([src]),
+      { businessId: 'a', itemIds: ['x'] },
+      make,
+    );
+    // Both local add-ons map onto the copy's two options: no conflict.
+    const ok = withRecipes(
+      d.links,
+      () => [
+        {
+          id: 'r1',
+          ownerType: 'catalog_option',
+          menuItemId: null,
+          optionId: 'g-shot',
+        },
+        {
+          id: 'r2',
+          ownerType: 'catalog_option',
+          menuItemId: null,
+          optionId: 'g-shot2',
+        },
+      ],
+      (b) => b,
+    );
+    expect(ok.blockers).toEqual([]);
+    // Forced onto one brand add-on (a reused group): refused.
+    const one = d.links.map((l) => ({
+      ...l,
+      optionMap: { ...l.optionMap, 'g-shot2': l.optionMap['g-shot'] },
+    }));
+    const clash = withRecipes(
+      one,
+      () => [
+        {
+          id: 'r1',
+          ownerType: 'catalog_option',
+          menuItemId: null,
+          optionId: 'g-shot',
+        },
+        {
+          id: 'r2',
+          ownerType: 'catalog_option',
+          menuItemId: null,
+          optionId: 'g-shot2',
+        },
+      ],
+      (b) => b,
+    );
+    expect(clash.blockers.map((b) => b.code)).toEqual([
+      'library_option_shared',
+    ]);
+    // The brand add-on already has its own recipe at the outlet: kept, said.
+    const kept = withRecipes(
+      d.links,
+      () => [
+        {
+          id: 'r1',
+          ownerType: 'catalog_option',
+          menuItemId: null,
+          optionId: 'g-shot',
+        },
+        {
+          id: 'rb',
+          ownerType: 'catalog_option',
+          menuItemId: null,
+          optionId: d.links[0].optionMap['g-shot'],
+        },
+      ],
+      (b) => b,
+    );
+    expect(kept.links[0].libraryRecipesKept).toEqual(['Extra shot']);
+    expect(kept.links[0].libraryRecipes).toEqual([]);
+  });
+
+  it('N1: two links wanting different states for one brand target at an outlet refuse', () => {
+    const d = decideShare(
+      world([outlet('a', [item('x')])]),
+      { businessId: 'a', itemIds: ['x'] },
+      make,
+    );
+    const [l] = d.links;
+    const want = (price: string) => ({
+      ...l,
+      keep: {
+        ...l.keep,
+        overrides: [
+          {
+            targetKind: 'option' as const,
+            targetId: 'opt',
+            price,
+            isAvailable: null,
+            hidden: false as const,
+          },
+        ],
+      },
+    });
+    expect(overrideConflicts([want('30'), want('30')])).toEqual([]);
+    expect(
+      overrideConflicts([want('30'), want('40')]).map((b) => b.code),
+    ).toEqual(['library_option_shared']);
   });
 
   it('H2: counts open orders with a line of the linked item', () => {
