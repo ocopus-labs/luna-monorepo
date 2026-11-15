@@ -136,7 +136,9 @@
               ? m.catalog_share_new_at_item({
                   name: item.name,
                   price: formatMoney(item.price, currency),
-                  tax: taxText(`${item.taxCode ?? ''}|${item.taxCategory ?? ''}|${item.taxRate ?? ''}`),
+                  tax: taxText(
+                    `${item.taxCode ?? ''}|${item.taxCategory ?? ''}|${item.taxRate ?? ''}`,
+                  ),
                   mrp: item.mrp ? formatMoney(item.mrp, currency) : m.catalog_share_no_mrp(),
                 })
               : m.catalog_share_new_at_hidden({ name: item.name })}

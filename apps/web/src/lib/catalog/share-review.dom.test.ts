@@ -40,7 +40,13 @@ const link = (over: Partial<ShareView['links'][number]> = {}): ShareView['links'
   priceRefused: false,
   taxChanges: false,
   mrpChanges: false,
+  taxBefore: '6211||5',
+  taxAfter: '6211||5',
+  mrpBefore: null,
+  mrpAfter: null,
   optionsKept: 0,
+  libraryChanges: [],
+  libraryRecipesKept: [],
   optionsDropped: [],
   recipesMoved: 2,
   libraryRecipesCopied: 0,
@@ -69,6 +75,10 @@ const VIEW: ShareView = {
       codes: ['MFFK01-M'],
       price: '999',
       available: true,
+      taxCode: '6211',
+      taxCategory: null,
+      taxRate: '5',
+      mrp: '1299',
     },
   ],
   links: [
@@ -82,7 +92,21 @@ const VIEW: ShareView = {
       priceAfter: '949',
       priceKept: true,
       taxChanges: true,
+      taxBefore: '6204||12',
+      taxAfter: '6211||5',
       mrpChanges: true,
+      mrpBefore: '1199',
+      mrpAfter: '1299',
+      libraryChanges: [
+        {
+          optionId: 'bg-shot',
+          name: 'Extra pocket',
+          before: '25',
+          after: '35',
+          availabilityChanges: false,
+        },
+      ],
+      libraryRecipesCopied: 1,
       optionsKept: 1,
       optionsDropped: ['Name tag'],
       variantsAdded: 1,
@@ -100,6 +124,7 @@ const VIEW: ShareView = {
     taxChanges: 1,
     mrpChanges: 1,
     optionsDropped: 1,
+    libraryChanges: 1,
     variantsDropped: 1,
     openOrders: 2,
     newAt: 1,
@@ -149,19 +174,22 @@ describe('ShareReview', () => {
     expect(text).toContain('This starts the brand catalogue in INR.');
     expect(text).toContain('Same SKU or barcode');
     expect(text).toContain('Keeps its own price');
-    expect(text).toContain('GST and HSN become the brand item’s');
     expect(text).toContain('1 new sizes here');
     expect(text).toContain('Franchise Pune: the franchisee runs its own catalogue');
     // Review H4 / M2 / M3 / C2 / L1 / H2: whole-plan counts and every change named.
     expect(text).toContain('2 items linked · 1 keep their price · 0 price changes · 1 GST changes');
-    expect(text).toContain('MRP becomes the brand item’s');
+    // N3: GST and MRP from → to; N1: the shared add-on's price is reported.
+    expect(text).toContain('GST changes from HSN 6204, 12% to HSN 6211, 5%');
+    expect(text).toMatch(/MRP changes from .*1,199.* to .*1,299/);
+    expect(text).toMatch(/not at this item’s old price: Extra pocket .*25.* → .*35/);
+    expect(text).toContain('1 add-on stock recipes copied');
     expect(text).toContain('1 option prices kept');
     expect(text).toContain('no longer sold here: Name tag');
     expect(text).toMatch(/Sizes the brand item doesn’t have are removed: XL \(.*1,099/);
     expect(text).toContain('2 open orders have it');
     expect(text).toContain('Goes on sale as a new item at');
     expect(text).toContain('Mehta Thane');
-    expect(text).toMatch(/Cotton kurta at .*999.00, with the source’s GST and MRP/);
+    expect(text).toMatch(/Cotton kurta at .*999.00, HSN 6211, 5%, MRP .*1,299/);
     // The source item can't be left out; the sibling can.
     expect(root.querySelectorAll('[role="checkbox"]')).toHaveLength(1);
     await noAxeViolations(root);
