@@ -2,7 +2,7 @@ import { STANDARD_UNITS, checkGstin, type ReceiveVerdict } from '@ocopus/domain/
 import { m } from '@ocopus/i18n/messages';
 import { poStatusWord, receiveReasonWord, verdictLabel as verdictWord } from './labels';
 import type { BadgeTone } from '@ocopus/ui';
-import type { PurchaseOrder, PurchaseOrderLine } from '@ocopus/client-core';
+import { formatMoney, type PurchaseOrder, type PurchaseOrderLine } from '@ocopus/client-core';
 
 /** Words for the purchasing screens (inventory-brief §5.7). Never colour alone. */
 
@@ -159,4 +159,36 @@ export function taxedAsUnregistered(po: {
 /** A supplier's GSTIN is missing or fails its checksum (QA INV-2). */
 export function gstinMissing(taxId: string | null | undefined): boolean {
   return !checkGstin(taxId ?? null).valid;
+}
+
+/**
+ * CQ-21 (V-32): the order's money facts (total, received value). An order
+ * total is a document figure, so it is shown once, to the paisa, as the
+ * supplier will bill it: no compact "₹57,362" beside an exact "₹57,361.50".
+ */
+export function poMoneyFacts(
+  d: PurchaseOrder,
+  currency: string,
+): { id: string; label: string; value: string; sub?: string | null }[] {
+  const money = (v: string | null | undefined) => (v ? formatMoney(v, currency) : '—');
+  const unregistered = taxedAsUnregistered(d);
+  const out: { id: string; label: string; value: string; sub?: string | null }[] = [
+    {
+      id: 'total',
+      label: m.inv_order_total(),
+      value: money(d.totalAmount),
+      sub:
+        d.supplyType && !unregistered
+          ? m.inv_u4_po_tax_sub({
+              taxable: money(d.taxableAmount),
+              kind: d.supplyType === 'inter' ? m.inv_po_inter_state() : m.inv_po_intra_state(),
+            })
+          : unregistered
+            ? m.inv_po_no_gst_unregistered()
+            : null,
+    },
+  ];
+  if (d.receipts.length)
+    out.push({ id: 'received', label: m.inv_received_value(), value: money(d.receivedValue) });
+  return out;
 }

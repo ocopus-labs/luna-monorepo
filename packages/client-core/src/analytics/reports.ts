@@ -24,6 +24,9 @@ export type ReportFilters = Schema<'ReportFilterDto'>;
 export type SavedReport = Schema<'SavedReportDto'>;
 export type OutletsToday = Schema<'OutletsTodayResponseDto'>;
 export type OutletToday = Schema<'OutletTodayDto'>;
+export type DayCloseData = Schema<'DayCloseResponseDto'>;
+export type DayCloseDrawer = Schema<'DayCloseDrawerDto'>;
+export type DayCloseTaxRate = Schema<'DayCloseTaxRateDto'>;
 
 /** The builder's dimension limit (an17) and the server's row cap. */
 export const REPORT_MAX_DIMENSIONS = 2;
@@ -31,6 +34,8 @@ export const REPORT_MAX_DIMENSIONS = 2;
 export const reportKeys = {
   hub: (businessId: string, from: string, to: string) =>
     ['biz', businessId, 'analytics', 'report', from, to] as const,
+  dayClose: (businessId: string, date: string) =>
+    ['biz', businessId, 'analytics', 'day-close', date] as const,
   dimensions: (businessId: string) =>
     ['biz', businessId, 'analytics', 'reports', 'dimensions'] as const,
   saved: (businessId: string) => ['biz', businessId, 'analytics', 'reports', 'saved'] as const,
@@ -52,6 +57,22 @@ export async function fetchReport(
   return unwrap(
     client.api.GET('/api/v1/business/{businessId}/analytics/report', {
       params: { path: biz(businessId), query: { from, to } },
+    }),
+  );
+}
+
+/**
+ * CQ-21: the day close ("Z report") for one business day (MANAGER and
+ * above; STAFF and ACCOUNTANT get a 403). Every figure is the server's.
+ */
+export async function fetchDayClose(
+  client: PolicyClient,
+  businessId: string,
+  date: string,
+): Promise<DayCloseData> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/analytics/day-close', {
+      params: { path: biz(businessId), query: { date } },
     }),
   );
 }

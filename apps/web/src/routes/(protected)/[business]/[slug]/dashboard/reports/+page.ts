@@ -40,6 +40,8 @@ export const load: PageLoad = async ({ parent }) => {
       owner: OWNER_ROLES.includes(data.context.role as UserRole),
       full: allowed('analytics.sales'),
       exportCsv: allowed('analytics.report.export'),
+      // CQ-21: the day close (Z report), MANAGER and above only.
+      dayClose: allowed('analytics.dayclose'),
       builder: allowed('analytics.query'),
       saved: allowed('analytics.saved'),
       deleteSaved: allowed('analytics.saved.remove'),

@@ -53,6 +53,8 @@ const MONEY_ROUTES = [
   'getHeatmap',
   'getTopItems',
   'getStaffPerformance',
+  // CQ-21 day close (Z report): totals, so never STAFF; not ACCOUNTANT.
+  'getDayClose',
 ] as const;
 
 /** The reports hub: MANAGER+ and ACCOUNTANT (summary only, D9). */
@@ -181,6 +183,7 @@ describe('AnalyticsController retired endpoints', () => {
     analytics as never,
     trends as never,
     reports as never,
+    {} as never,
     {} as never,
     {} as never,
     {} as never,

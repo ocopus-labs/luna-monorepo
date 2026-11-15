@@ -11,6 +11,7 @@ import { AnalyticsTrendsService } from './trends.service';
 import { AnalyticsCacheService } from './analytics-cache.service';
 import { ReportBuilderController } from './reports/report-builder.controller';
 import { ReportBuilderService } from './reports/report-builder.service';
+import { DayCloseService } from './reports/day-close.service';
 import { ReportsService } from './reports/reports.service';
 import { SalesRollupService } from './sales-rollup.service';
 import { SalespeopleService } from './salespeople.service';
@@ -25,6 +26,7 @@ import { CashDrawerModule } from 'src/modules/cash-drawer';
 import { ExpenseModule } from 'src/modules/expense';
 import { InventoryModule } from 'src/modules/inventory';
 import { TeamModule } from 'src/modules/team';
+import { TaxModule } from 'src/modules/tax';
 
 @Module({
   imports: [
@@ -36,6 +38,7 @@ import { TeamModule } from 'src/modules/team';
     DiscoveryModule,
     InventoryModule,
     TeamModule,
+    TaxModule,
   ],
   controllers: [
     HomeController,
@@ -54,6 +57,7 @@ import { TeamModule } from 'src/modules/team';
     OwnerHomeService,
     ReportBuilderService,
     ReportsService,
+    DayCloseService,
     SalesRollupService,
     SalespeopleService,
     RetailReportsService,

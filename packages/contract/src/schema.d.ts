@@ -2366,6 +2366,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/analytics/day-close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * CQ-21 (R-19): the printable day close ("Z report") for one business day
+         *     (`date`, default today on the business clock): sales, tenders, drawers
+         *     and tax by rate, all existing aggregates. MANAGER and above only: STAFF
+         *     never see totals and ACCOUNTANT has the reports summary instead. Core
+         *     `analytics`, so every plan can close its day. Uncached.
+         */
+        get: operations["AnalyticsController_getDayClose"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/analytics/heatmap": {
         parameters: {
             query?: never;
@@ -22044,6 +22067,48 @@ export interface components {
             /** @description The newest export, or null when none was asked for. */
             job: components["schemas"]["DataExportJobDto"] | null;
         };
+        DayCloseDrawerDto: {
+            closedAt: string;
+            closedBy: string | null;
+            countedAmount: number | null;
+            /** @description counted − expected, as the drawer stored it at close. */
+            difference: number | null;
+            expectedAmount: number | null;
+            id: string;
+            openedAt: string;
+            openingAmount: number;
+        };
+        DayCloseDrawersDto: {
+            /** @description Σ difference over the day's closed drawers, summed in the database. */
+            difference: number;
+            sessions: components["schemas"]["DayCloseDrawerDto"][];
+            /** @description Drawers still open when the report was read. */
+            stillOpen: number;
+        };
+        DayCloseResponseDto: {
+            asOf: string;
+            businessName: string;
+            currency: string;
+            /** @description null when the business has never used a drawer. */
+            drawers: components["schemas"]["DayCloseDrawersDto"] | null;
+            excluded: components["schemas"]["AnalyticsExcludedDto"];
+            payments: components["schemas"]["ReportPaymentsDto"];
+            /** @description The business day, `YYYY-MM-DD`, and its zone. */
+            range: components["schemas"]["AnalyticsRangeDto"];
+            summary: components["schemas"]["ReportSummaryDto"];
+            /** @description null when GST isn't on (another regime, or not registered). */
+            taxByRate: components["schemas"]["DayCloseTaxRateDto"][] | null;
+        };
+        DayCloseTaxRateDto: {
+            cgst: number;
+            igst: number;
+            invoiceCount: number;
+            otherTax: number;
+            rate: number;
+            sgst: number;
+            taxableValue: number;
+            totalTax: number;
+        };
         DeleteSavedReportResponseDto: {
             message: string;
         };
@@ -41601,6 +41666,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AnalyticsController_getDayClose: {
+        parameters: {
+            query?: {
+                date?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayCloseResponseDto"];
+                };
             };
         };
     };

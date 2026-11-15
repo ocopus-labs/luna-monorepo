@@ -23,6 +23,10 @@ import {
  * tax. Every currency is listed (each row carries its own); the business
  * currency is not assumed.
  *
+ * Billed by / Salesperson (CQ-21 V-16): the bill's two people, by name, so a
+ * retail shop can tell who rang the bill from who sold it. Per bill only;
+ * a salesperson per line is PD-21. A credit note carries its bill's.
+ *
  * Customer: the order's name snapshot only, never a phone, address or GSTIN
  * (an erased customer's snapshot already reads "Erased customer"; a bill
  * with no customer is "Walk-in").
@@ -46,6 +50,10 @@ export interface SalesRegisterRow {
   net: number;
   currency: string;
   customer: string;
+  /** CQ-21 (V-16): who took the bill (`staff_id`), '' when nobody. */
+  billedBy: string;
+  /** CQ-21 (V-16): the bill's salesperson (`sales_staff_id`), '' when none. */
+  salesperson: string;
 }
 
 function registerSql(
@@ -54,7 +62,7 @@ function registerSql(
   limit: number,
 ): Prisma.Sql {
   return Prisma.sql`
-    SELECT * FROM (
+    SELECT r.*, bu.name AS billed_by, su.name AS salesperson FROM (
       SELECT 'Invoice' AS document, o.invoice_number,
              NULL::text AS credit_note_number, ${INVOICE_TIME_SQL} AS at,
              o.order_number, COALESCE(o.order_source, 'pos') AS source,
@@ -65,7 +73,8 @@ function registerSql(
              ${ORDER_TAX_SQL}::text AS tax,
              '0' AS refunded,
              ${ORDER_TOTAL_SQL}::text AS net,
-             o.currency, o.customer_info AS customer, o.id AS row_id
+             o.currency, o.customer_info AS customer, o.id AS row_id,
+             o.staff_id, o.sales_staff_id
       FROM orders o
       WHERE ${invoiceWindowSql(businessId, w)}
       UNION ALL
@@ -77,13 +86,16 @@ function registerSql(
              (-${CREDIT_NOTE_TAX_SQL})::text,
              ${CREDIT_NOTE_VALUE_SQL}::text,
              (-${CREDIT_NOTE_VALUE_SQL})::text,
-             o.currency, o.customer_info, rf.id
+             o.currency, o.customer_info, rf.id,
+             o.staff_id, o.sales_staff_id
       FROM refunds rf
       JOIN payments p ON p.id = rf.payment_id
       JOIN orders o ON o.id = p.order_id
       WHERE ${creditNoteWindowSql(businessId, w)}
         AND ${CREDIT_NOTE_VALUE_SQL} > 0
     ) r
+    LEFT JOIN users bu ON bu.id = r.staff_id
+    LEFT JOIN users su ON su.id = r.sales_staff_id
     ORDER BY r.at ASC, r.row_id ASC
     LIMIT ${limit}`;
 }
@@ -157,6 +169,8 @@ export async function salesRegister(
       net: string;
       currency: string;
       customer: unknown;
+      billed_by: string | null;
+      salesperson: string | null;
     }>
   >(registerSql(businessId, w, limit));
   return rows.map((r) => ({
@@ -176,5 +190,7 @@ export async function salesRegister(
     net: money(r.net),
     currency: r.currency,
     customer: registerCustomer(r.customer),
+    billedBy: r.billed_by?.trim() ?? '',
+    salesperson: r.salesperson?.trim() ?? '',
   }));
 }

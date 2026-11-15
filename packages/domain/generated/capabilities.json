@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1137,
+  "routeCount": 1138,
   "routes": [
     {
       "method": "GET",
@@ -3889,6 +3889,34 @@
       "public": false,
       "optionalAuth": false,
       "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "analytics"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/analytics/day-close",
+      "routePath": "/business/:businessId/analytics/day-close",
+      "controller": "AnalyticsController",
+      "handler": "getDayClose",
+      "file": "src/modules/analytics/analytics.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
       "platformRoles": null,
       "permissions": null,
       "features": [

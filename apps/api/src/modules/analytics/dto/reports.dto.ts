@@ -1,3 +1,4 @@
+import { IsOptional, IsString, Matches } from 'class-validator';
 import {
   AnalyticsExcludedDto,
   AnalyticsRangeDto,
@@ -137,4 +138,66 @@ export class ReportHubResponseDto {
   sources: ReportSourceRowDto[] | null;
   payments: ReportPaymentsDto | null;
   staff: StaffSalesRowDto[] | null;
+}
+
+/**
+ * CQ-21 (R-19): the day close ("Z report", `GET …/analytics/day-close`),
+ * MANAGER and above only. Every figure is an existing aggregate for one
+ * business day on the business clock: the sales summary (`salesFigures`),
+ * money taken by tender (the payments summary), drawers closed that day
+ * (their own expected, counted and difference) and, for a GST business,
+ * tax by rate on the day's bills (the GST return's slabs). Nothing is
+ * computed here that another report doesn't already show.
+ */
+export class DayCloseQueryDto {
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'date must be a YYYY-MM-DD date' })
+  date?: string;
+}
+
+export class DayCloseDrawerDto {
+  id: string;
+  openedAt: string;
+  closedAt: string;
+  closedBy: string | null;
+  openingAmount: number;
+  expectedAmount: number | null;
+  countedAmount: number | null;
+  /** counted − expected, as the drawer stored it at close. */
+  difference: number | null;
+}
+
+export class DayCloseDrawersDto {
+  sessions: DayCloseDrawerDto[];
+  /** Σ difference over the day's closed drawers, summed in the database. */
+  difference: number;
+  /** Drawers still open when the report was read. */
+  stillOpen: number;
+}
+
+export class DayCloseTaxRateDto {
+  rate: number;
+  invoiceCount: number;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  otherTax: number;
+  totalTax: number;
+}
+
+export class DayCloseResponseDto {
+  asOf: string;
+  businessName: string;
+  currency: string;
+  /** The business day, `YYYY-MM-DD`, and its zone. */
+  range: AnalyticsRangeDto;
+  summary: ReportSummaryDto;
+  excluded: AnalyticsExcludedDto;
+  payments: ReportPaymentsDto;
+  /** null when the business has never used a drawer. */
+  drawers: DayCloseDrawersDto | null;
+  /** null when GST isn't on (another regime, or not registered). */
+  taxByRate: DayCloseTaxRateDto[] | null;
 }

@@ -18,7 +18,36 @@ import {
 } from 'src/lib/reporting';
 import { AnalyticsService, rangeDto, salesDto } from '../analytics.service';
 import { METHOD_LABELS } from '../trends.service';
-import type { ReportHubResponseDto } from '../dto/reports.dto';
+import type {
+  ReportHubResponseDto,
+  ReportPaymentsDto,
+} from '../dto/reports.dto';
+
+/** The payments summary's figures as the 8 labelled buckets (Finance's). */
+export function paymentsDto(summary: {
+  byMethod: unknown;
+  netAmount: number;
+  grossAmount: number;
+  refundedAmount: number;
+}): ReportPaymentsDto {
+  const byMethod = (summary.byMethod ?? {}) as Record<
+    string,
+    { count: number; gross: number; refunds: number; net: number } | undefined
+  >;
+  return {
+    methods: METHOD_LABELS.map(([key, label]) => ({
+      key,
+      label,
+      count: byMethod[key]?.count ?? 0,
+      gross: byMethod[key]?.gross ?? 0,
+      refunds: byMethod[key]?.refunds ?? 0,
+      net: byMethod[key]?.net ?? 0,
+    })),
+    netAmount: summary.netAmount,
+    grossAmount: summary.grossAmount,
+    refundedAmount: summary.refundedAmount,
+  };
+}
 
 /** Who reads the full hub (MANAGER and above). */
 const FULL_ROLES: readonly string[] = [
@@ -123,12 +152,6 @@ export class ReportsService {
       .plus(adj.deliveryFees)
       .minus(figures.refunds);
 
-    const summary = pay?.summary;
-    const byMethod = (summary?.byMethod ?? {}) as unknown as Record<
-      string,
-      { count: number; gross: number; refunds: number; net: number } | undefined
-    >;
-
     return {
       asOf: now.toISOString(),
       currency: ctx.currency,
@@ -208,21 +231,7 @@ export class ReportsService {
               (a, b) => b.netSales - a.netSales || a.key.localeCompare(b.key),
             )
         : null,
-      payments: summary
-        ? {
-            methods: METHOD_LABELS.map(([key, label]) => ({
-              key,
-              label,
-              count: byMethod[key]?.count ?? 0,
-              gross: byMethod[key]?.gross ?? 0,
-              refunds: byMethod[key]?.refunds ?? 0,
-              net: byMethod[key]?.net ?? 0,
-            })),
-            netAmount: summary.netAmount,
-            grossAmount: summary.grossAmount,
-            refundedAmount: summary.refundedAmount,
-          }
-        : null,
+      payments: pay ? paymentsDto(pay.summary) : null,
       staff,
     };
   }
@@ -255,7 +264,7 @@ export class ReportsService {
       ]);
     add('Summary', 'Gross sales', s.grossSales);
     add('Summary', 'Refunds', s.refunds);
-    add('Summary', 'Net sales', s.netSales);
+    add('Summary', 'Net sales (incl. tax)', s.netSales);
     add('Summary', 'Of which tax', s.tax);
     add('Summary', 'Taxable value', s.taxableValue);
     add('Summary', 'Discounts', s.discounts);

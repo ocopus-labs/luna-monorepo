@@ -6,3 +6,4 @@ export * from './availability';
 export * from './variance';
 export * from './receiving';
 export * from './production';
+export * from './restock';

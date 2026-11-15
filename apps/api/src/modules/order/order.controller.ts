@@ -457,6 +457,8 @@ export class OrderController {
       'Net',
       'Currency',
       'Customer',
+      'Billed by',
+      'Salesperson',
     ];
     const amount = (v: number | null) => (v === null ? '' : v.toFixed(2));
     const csvRows = rows.map((r) => [
@@ -479,6 +481,8 @@ export class OrderController {
       amount(r.net),
       r.currency,
       r.customer,
+      r.billedBy,
+      r.salesperson,
     ]);
     const csv = generateCsv(headers, csvRows);
     await this.orderService.recordSalesExport({

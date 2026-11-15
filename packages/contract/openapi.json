@@ -18735,6 +18735,173 @@
         ],
         "type": "object"
       },
+      "DayCloseDrawerDto": {
+        "properties": {
+          "closedAt": {
+            "type": "string"
+          },
+          "closedBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "countedAmount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "difference": {
+            "description": "counted − expected, as the drawer stored it at close.",
+            "nullable": true,
+            "type": "number"
+          },
+          "expectedAmount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "openedAt": {
+            "type": "string"
+          },
+          "openingAmount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "openedAt",
+          "closedAt",
+          "closedBy",
+          "openingAmount",
+          "expectedAmount",
+          "countedAmount",
+          "difference"
+        ],
+        "type": "object"
+      },
+      "DayCloseDrawersDto": {
+        "properties": {
+          "difference": {
+            "description": "Σ difference over the day's closed drawers, summed in the database.",
+            "type": "number"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/DayCloseDrawerDto"
+            },
+            "type": "array"
+          },
+          "stillOpen": {
+            "description": "Drawers still open when the report was read.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "sessions",
+          "difference",
+          "stillOpen"
+        ],
+        "type": "object"
+      },
+      "DayCloseResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "drawers": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DayCloseDrawersDto"
+              }
+            ],
+            "description": "null when the business has never used a drawer.",
+            "nullable": true,
+            "type": "object"
+          },
+          "excluded": {
+            "$ref": "#/components/schemas/AnalyticsExcludedDto"
+          },
+          "payments": {
+            "$ref": "#/components/schemas/ReportPaymentsDto"
+          },
+          "range": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsRangeDto"
+              }
+            ],
+            "description": "The business day, `YYYY-MM-DD`, and its zone."
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ReportSummaryDto"
+          },
+          "taxByRate": {
+            "description": "null when GST isn't on (another regime, or not registered).",
+            "items": {
+              "$ref": "#/components/schemas/DayCloseTaxRateDto"
+            },
+            "nullable": true,
+            "type": "array"
+          }
+        },
+        "required": [
+          "asOf",
+          "businessName",
+          "currency",
+          "range",
+          "summary",
+          "excluded",
+          "payments",
+          "drawers",
+          "taxByRate"
+        ],
+        "type": "object"
+      },
+      "DayCloseTaxRateDto": {
+        "properties": {
+          "cgst": {
+            "type": "number"
+          },
+          "igst": {
+            "type": "number"
+          },
+          "invoiceCount": {
+            "type": "number"
+          },
+          "otherTax": {
+            "type": "number"
+          },
+          "rate": {
+            "type": "number"
+          },
+          "sgst": {
+            "type": "number"
+          },
+          "taxableValue": {
+            "type": "number"
+          },
+          "totalTax": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rate",
+          "invoiceCount",
+          "taxableValue",
+          "cgst",
+          "sgst",
+          "igst",
+          "otherTax",
+          "totalTax"
+        ],
+        "type": "object"
+      },
       "DeleteSavedReportResponseDto": {
         "properties": {
           "message": {
@@ -78826,6 +78993,46 @@
             "description": "ENDPOINT_REMOVED: use home + overview"
           }
         },
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/day-close": {
+      "get": {
+        "operationId": "AnalyticsController_getDayClose",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayCloseResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "CQ-21 (R-19): the printable day close (\"Z report\") for one business day\n(`date`, default today on the business clock): sales, tenders, drawers\nand tax by rate, all existing aggregates. MANAGER and above only: STAFF\nnever see totals and ACCOUNTANT has the reports summary instead. Core\n`analytics`, so every plan can close its day. Uncached.",
         "tags": [
           "Analytics"
         ]

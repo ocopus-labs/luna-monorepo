@@ -6,6 +6,7 @@
   import { page } from '$app/state';
   import {
     ANALYTICS_PRESETS,
+    REPORTS_DEFAULT_PRESET,
     RETAIL_REPORTS,
     accountingDownloadPath,
     analyticsPeriodFromParams,
@@ -112,7 +113,8 @@
   // ── Range ────────────────────────────────────────────────────────────
   const params = $derived(page.url.searchParams);
   const today = $derived(business ? dateKey(Date.now(), { timeZone: tz }) : '');
-  const period = $derived(analyticsPeriodFromParams(params, today));
+  // CQ-21 (R-19): Reports open on today in the business zone.
+  const period = $derived(analyticsPeriodFromParams(params, today, REPORTS_DEFAULT_PRESET));
   const presetName = $derived(ANALYTICS_PRESETS.find((p) => p.id === period.preset)?.label ?? null);
   const rangeWords = $derived(today ? periodLabel(period, today) : '');
   const rangeText = $derived(
@@ -122,7 +124,7 @@
   );
   function setPeriod(from: string, to: string) {
     const url = new URL(page.url);
-    const def = analyticsPresetPeriod('last_30_days', today);
+    const def = analyticsPresetPeriod(REPORTS_DEFAULT_PRESET, today);
     if (from === def.from && to === def.to) {
       url.searchParams.delete('from');
       url.searchParams.delete('to');
@@ -400,7 +402,7 @@
         meta: { hideOnMobile: true },
       }),
       money<StaffRow>('net', m.dash_net_sales(), (x) => x.netSales),
-      money<StaffRow>('avg', m.dash_avg_bill(), (x) => x.averageBill),
+      money<StaffRow>('avg', m.dash_rep_avg_before_refunds(), (x) => x.averageBill),
     ],
   });
   const savedModel = createDataTable<SavedReport>({
@@ -688,7 +690,7 @@
         amount={s.netSales}
         currency={cur}
         tone={s.netSales < 0 ? 'destructive' : 'default'}
-        sub={m.dash_rep_equals_gst()}
+        sub={m.dash_rep_net_lead_sub({ amount: fm(s.taxableValue) })}
       />
     {/snippet}
     <Kpi label={m.dash_an_bills()} value={n(s.bills)} sub={m.dash_rep_refunded_counts()} />
@@ -762,6 +764,15 @@
           }}
           onCustom={(from, to) => setPeriod(from, to)}
         />
+        {#if access.dayClose}
+          <Button
+            href="{base}/dashboard/reports/day-close?date={period.to}"
+            variant="outline"
+            data-row="day-close"
+          >
+            <Icon name="printer" size={16} />{m.dash_dc_open()}
+          </Button>
+        {/if}
         {#if access.exportCsv && !access.planLocked}
           <Button
             href="{api}{reportExportPath(business.id, period.from, period.to)}"
@@ -990,7 +1001,7 @@
         {/if}
 
         <!-- Staff. -->
-        <Section title={m.dash_an_staff()} description={m.dash_rep_staff_sub()}>
+        <Section title={m.dash_rep_billed_by()} description={m.dash_rep_staff_sub()}>
           {#snippet actions()}
             <!-- QA-F3 DSH-4: RX-33 salespeople + commission, reachable from the full hub. -->
             {#if access.salespeople}

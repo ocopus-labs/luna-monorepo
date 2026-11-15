@@ -678,6 +678,8 @@ export const UI_CAPABILITIES = {
   'analytics.team': gate('team', 'GET', TEAM),
   'analytics.report': gate('analytics/report'),
   'analytics.report.export': gate('analytics/report/export'),
+  // CQ-21: the day close (Z report), MANAGER and above only.
+  'analytics.dayclose': gate('analytics/day-close'),
   // RX-33: salesperson sales + commission and sales by variant (payroll roles).
   'analytics.salespeople': gate('analytics/salespeople'),
   // RX-46: Reports › Retail (MANAGER+ and ACCOUNTANT, full analytics).
