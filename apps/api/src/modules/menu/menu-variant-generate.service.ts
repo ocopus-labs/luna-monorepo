@@ -20,6 +20,7 @@ import {
   isBrandOwner,
   withCatalogScope,
   type BrandWriteOwner,
+  oneItemScopeUnlessStyle,
 } from 'src/modules/catalog';
 import { TenantContext } from 'src/lib/tenant';
 import {
@@ -184,8 +185,9 @@ export class MenuVariantGenerateService {
               { kind: 'item', id: itemId, version: dto.expectedVersion },
             ],
             // Planned from this item's rows (a code another item holds, or
-            // a combo, falls back to the whole catalog).
-            scope: { items: [itemId] },
+            // a combo, falls back to the whole catalog). CQ-29: a new style
+            // code is checked against every item, so it plans from them all.
+            scope: oneItemScopeUnlessStyle(itemId, dto),
           },
         );
         const item = write.menu.items.find((i) => i.id === itemId);

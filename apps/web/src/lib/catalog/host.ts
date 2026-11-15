@@ -70,6 +70,12 @@ export interface CatalogHost {
   ): Promise<CatalogCategory>;
   /** After a write: refresh what shows these items (and everything else). */
   settle(items: readonly CatalogItem[]): Promise<void>;
+  /**
+   * CQ-29: every live item of the catalog, when the screen holds them all
+   * (the brand catalog loads whole; an outlet's list is paged, so absent),
+   * for the generator's SKU preview. The server checks either way.
+   */
+  knownItems?(): readonly CatalogItem[];
 }
 
 /** The outlet's own catalog (the default when a component gets no host). */
@@ -106,6 +112,7 @@ export function brandCatalogHost(
   client: PolicyClient,
   queryClient: QueryClient,
   brand: { readonly id: string; readonly slug: string; readonly currency: string },
+  items?: () => readonly CatalogItem[],
 ): CatalogHost {
   const fid = brand.id;
   const key = brandCatalogKeys.all(fid);
@@ -128,5 +135,6 @@ export function brandCatalogHost(
     createCategory: (body) => createBrandCategory(client, fid, body),
     updateCategory: (categoryId, patch) => updateBrandCategory(client, fid, categoryId, patch),
     settle: () => queryClient.invalidateQueries({ queryKey: key }),
+    ...(items && { knownItems: items }),
   };
 }
