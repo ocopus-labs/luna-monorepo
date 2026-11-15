@@ -29,6 +29,7 @@ const before: SyncMenu = {
       name: 'Kurta',
       price: 200,
       categoryId: 'c-1',
+      taxCode: '6211',
       modifierGroupIds: ['g-x'],
     },
   ],
@@ -62,33 +63,99 @@ const line = {
 };
 
 describe('ML-5 offline sync of a sale citing a shared item', () => {
-  it('unverified revision: priced as the brand item (alias), not refused', () => {
+  it.each([
+    ['unverified', false],
+    ['verified', true],
+  ])(
+    '%s revision: booked as the old item exactly as captured, flagged item_shared',
+    (_label, verified) => {
+      const r = priceLinesForSync({
+        current: after,
+        book: { revision: 4, verified, pricing: priceBookOf(before) },
+        citedRevision: 4,
+        lines: [line],
+        capturedUnitPrices: [230],
+        aliases,
+      });
+      expect(r.lines[0].menuItem).toMatchObject({ id: 'x', taxCode: '6211' });
+      expect(r.lines[0].modifiers?.size?.id).toBe('x-large');
+      expect(r.lines[0].totalPrice).toBe(230);
+      expect([...r.flags]).toEqual(['item_shared']);
+      // The order's menu carries R's copy of X (its tax), for this line only.
+      expect(r.menu.items.find((i) => i.id === 'x')?.taxCode).toBe('6211');
+    },
+  );
+
+  it('without any book of R: priced as the brand item today, still flagged', () => {
     const r = priceLinesForSync({
       current: after,
-      book: { revision: 4, verified: false, pricing: priceBookOf(before) },
+      book: null,
       citedRevision: 4,
       lines: [line],
       capturedUnitPrices: [230],
       aliases,
     });
     expect(r.lines[0].menuItem.id).toBe('y');
-    expect(r.lines[0].modifiers?.size?.id).toBe('y-large');
-    expect(r.lines[0].totalPrice).toBe(230);
+    expect([...r.flags]).toEqual(['item_shared']);
   });
 
-  it('verified revision: charged from R as captured, booked as the brand item', () => {
-    const r = priceLinesForSync({
-      current: after,
-      book: { revision: 4, verified: true, pricing: priceBookOf(before) },
-      citedRevision: 4,
-      lines: [line],
-      capturedUnitPrices: [230],
-      aliases,
-    });
-    expect(r.lines[0].totalPrice).toBe(230);
-    // Booked as the brand item at R's price: its stock recipes apply (N4).
-    expect(r.lines[0].menuItem.id).toBe('y');
-    expect(r.lines[0].modifiers?.size?.id).toBe('y-large');
+  it('Match case: an old local line and a brand line in one order each keep their own tax', () => {
+    // R: the outlet's own L (HSN 6204, 12%) beside the brand item Y (6211, 5%).
+    const r4: SyncMenu = {
+      ...before,
+      items: [
+        {
+          id: 'l',
+          name: 'House kurta',
+          price: 200,
+          categoryId: 'c-1',
+          taxCode: '6204',
+          customTaxRate: 12,
+        },
+        {
+          id: 'y',
+          name: 'Kurta',
+          price: 200,
+          categoryId: 'c-1',
+          taxCode: '6211',
+          customTaxRate: 5,
+        },
+      ],
+      modifierGroups: [],
+    };
+    const now: SyncMenu = {
+      ...after,
+      items: [r4.items[1]],
+      modifierGroups: [],
+    };
+    for (const verified of [true, false]) {
+      const r = priceLinesForSync({
+        current: now,
+        book: { revision: 4, verified, pricing: priceBookOf(r4) },
+        citedRevision: 4,
+        lines: [
+          { menuItemId: 'l', name: 'House kurta', quantity: 1 },
+          { menuItemId: 'y', name: 'Kurta', quantity: 1 },
+        ],
+        capturedUnitPrices: [200, 200],
+        aliases: new Map([['l', { itemId: 'y', optionMap: {} }]]),
+      });
+      expect(
+        r.lines.map((l) => [
+          l.menuItem.id,
+          l.menuItem.taxCode,
+          l.menuItem.customTaxRate,
+        ]),
+      ).toEqual([
+        ['l', '6204', 12],
+        ['y', '6211', 5],
+      ]);
+      const taxOf = (id: string) => r.menu.items.find((i) => i.id === id);
+      expect([taxOf('l')?.taxCode, taxOf('y')?.taxCode]).toEqual([
+        '6204',
+        '6211',
+      ]);
+    }
   });
 
   it('without the alias the same unverified sale is refused (the bug)', () => {

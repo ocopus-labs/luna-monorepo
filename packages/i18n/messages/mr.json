@@ -14502,6 +14502,8 @@
   "offline_flag_discount_title": "ऑफलाइन मर्यादेपेक्षा जास्त सूट",
   "offline_flag_item_deleted_action": "आधीच्या मेनूमधून विकले. बिल तपासा.",
   "offline_flag_item_deleted_title": "आयटम नंतर डिलीट झाला",
+  "offline_flag_item_shared_action": "जसे विकले तसे बिल झाले; स्टॉक आता ब्रँड आयटममधून कमी होतो. किंमत चुकीची वाटली तरच काही करा.",
+  "offline_flag_item_shared_title": "विक्रीनंतर आयटम शेअर झाला",
   "offline_flag_late_cash_action": "हे पुढच्या ड्रॉवर मोजणीत जोडा.",
   "offline_flag_late_cash_title": "ड्रॉवर सेशनबाहेर रोख",
   "offline_flag_merged_action": "आयटम किंवा पेमेंट ज्या ऑर्डरमध्ये जोडले त्यात गेले.",

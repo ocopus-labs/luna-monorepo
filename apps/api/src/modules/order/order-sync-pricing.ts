@@ -87,52 +87,6 @@ export function aliasedLine(
   };
 }
 
-/**
- * A line priced from revision R as the old local item, re-addressed to the
- * brand item its alias names (option and variant ids through the option
- * map), keeping R's price and tax copy. Lines of items never shared are
- * returned as they are.
- */
-export function readdressed(
-  line: PricedLine,
-  aliases: SyncPricingInput['aliases'],
-): PricedLine {
-  const alias = aliases?.get(line.menuItem.id);
-  if (!alias) return line;
-  const map = (id: string) => alias.optionMap[id] ?? id;
-  const opt = <T extends { id: string } | undefined>(o: T): T =>
-    o ? { ...o, id: map(o.id) } : o;
-  const m = line.modifiers;
-  return {
-    ...line,
-    menuItem: { ...line.menuItem, id: alias.itemId },
-    ...(line.variant && {
-      variant: { ...line.variant, id: map(line.variant.id) },
-    }),
-    ...(m && {
-      modifiers: {
-        ...m,
-        ...(m.size && { size: opt(m.size) }),
-        ...(m.spiceLevel && { spiceLevel: opt(m.spiceLevel) }),
-        ...(m.addOns && { addOns: m.addOns.map((o) => opt(o)) }),
-      },
-    }),
-  };
-}
-
-/** Today's pricing of `line`, through its alias when its own id is gone. */
-function priceToday(
-  current: PricingMenu,
-  line: SubmittedLine,
-  aliases: SyncPricingInput['aliases'],
-): ReturnType<typeof tryPrice> {
-  const cur = tryPrice(current, line);
-  const alias = aliases?.get(line.menuItemId);
-  if ('line' in cur || !alias) return cur;
-  const viaAlias = tryPrice(current, aliasedLine(line, alias));
-  return 'line' in viaAlias ? viaAlias : cur;
-}
-
 export interface SyncRepricedLine {
   lineIndex: number;
   menuItemId: string;
@@ -168,6 +122,31 @@ const UNAVAILABLE_REASONS = new Set([
   // CAT-9: a variant switched off since the capture.
   'variant_unavailable',
 ]);
+
+/**
+ * ML-5 (review round 3): a line citing an item shared with all locations
+ * since the capture (gone from today's menu, an alias names its brand
+ * item). It is booked as the old item exactly as captured: priced from the
+ * cited revision's book (its price, tax, HSN, MRP and variant), whether or
+ * not that revision is verified; stock follows the old item to the brand
+ * item through the alias in consumption. Only when the book can't price it
+ * is it priced as the brand item today. Null for every other line.
+ */
+function pricedAsShared(p: {
+  current: PricingMenu;
+  bookAny: PricingMenu | null;
+  line: SubmittedLine;
+  aliases: SyncPricingInput['aliases'];
+}): { line: PricedLine; fromBook: boolean } | null {
+  const alias = p.aliases?.get(p.line.menuItemId);
+  if (!alias || 'line' in tryPrice(p.current, p.line)) return null;
+  const asCaptured = p.bookAny ? tryPrice(p.bookAny, p.line) : null;
+  if (asCaptured && 'line' in asCaptured) {
+    return { line: asCaptured.line, fromBook: true };
+  }
+  const today = tryPrice(p.current, aliasedLine(p.line, alias));
+  return 'line' in today ? { line: today.line, fromBook: false } : null;
+}
 
 /** One line from one menu, or null when the menu can't price it at all. */
 function tryPrice(
@@ -282,7 +261,31 @@ export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
       }),
     };
     const captured = input.capturedUnitPrices?.[lineIndex];
-    const cur = priceToday(current, line, input.aliases);
+    const shared = pricedAsShared({
+      current,
+      bookAny,
+      line,
+      aliases: input.aliases,
+    });
+    if (shared) {
+      // Offline review: the line's item was shared after the capture.
+      flags.add('item_shared');
+      if (shared.fromBook) {
+        fromBook.set(shared.line.menuItem.id, shared.line.menuItem);
+      }
+      const charged = capturedUnitPriceOf(shared.line);
+      if (captured === undefined || !sameMoney(captured, charged)) {
+        flags.add('repriced');
+        repriced.push({
+          lineIndex,
+          menuItemId: line.menuItemId,
+          captured: captured ?? null,
+          charged,
+        });
+      }
+      return shared.line;
+    }
+    const cur = tryPrice(current, line);
     const inCurrent = 'line' in cur;
 
     let chosen: PricedLine;
@@ -293,11 +296,8 @@ export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
           captured !== undefined &&
           sameMoney(captured, capturedUnitPriceOf(r.line));
         if (honoured || !inCurrent) {
-          // ML-5 (review N4): R priced the old local item, which was shared
-          // with all locations since; the line is booked as the brand item
-          // at R's price, so its stock (now the brand item's) is taken.
-          chosen = readdressed(r.line, input.aliases);
-          fromBook.set(chosen.menuItem.id, chosen.menuItem);
+          chosen = r.line;
+          fromBook.set(r.line.menuItem.id, r.line.menuItem);
           // CAT-9: refused today only for a variant reason (the item gained
           // or lost variants since R): it still exists, so it is charged
           // from R's book, never flagged deleted.

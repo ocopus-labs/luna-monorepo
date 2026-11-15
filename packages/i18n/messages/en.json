@@ -14502,6 +14502,8 @@
   "offline_flag_discount_title": "Discount over the offline limit",
   "offline_flag_item_deleted_action": "Sold from the earlier menu. Check the bill.",
   "offline_flag_item_deleted_title": "Item since deleted",
+  "offline_flag_item_shared_action": "Billed as sold; its stock now comes off the brand item. Nothing to do unless the price looks wrong.",
+  "offline_flag_item_shared_title": "Item shared after the sale",
   "offline_flag_late_cash_action": "Add it to the next drawer count.",
   "offline_flag_late_cash_title": "Cash outside a drawer session",
   "offline_flag_merged_action": "Items or payments went to the order it was merged into.",

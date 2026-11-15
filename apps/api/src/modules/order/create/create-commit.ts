@@ -60,11 +60,26 @@ function promotionParams(d: CreateDraft) {
   };
 }
 
+/**
+ * The pricing menu handed to stock consumption as already read, or none.
+ * ML-5 (review round 3): never for an offline command (captured offline or
+ * online): its lines may be priced from an older revision's copy of an item
+ * since shared with all locations, and that copy must not count as "known"
+ * (consumption reads today's menu and follows the alias to the brand
+ * item's stock links). Nor for a lenient create.
+ */
+export function stockMenuItemsFor<T>(
+  req: { lenient: boolean; offline?: unknown },
+  items: T,
+): { stockMenuItems?: T } {
+  return req.lenient || req.offline ? {} : { stockMenuItems: items };
+}
+
 /** OFF-03a / OFF-05a / ORD-3: the offline command and the instant sale. */
 function captureParams(d: CreateDraft, sale: CreateSaleOutcome) {
   const { req } = d;
   return {
-    ...(!req.lenient && { stockMenuItems: d.lines.menu.items }),
+    ...stockMenuItemsFor(req, d.lines.menu.items),
     ...(req.settle && { settle: req.settle, sale }),
     ...(req.offline && { offline: req.offline }),
     ...(d.ctx.trackingToken && { trackingToken: d.ctx.trackingToken }),

@@ -185,6 +185,10 @@ export const OFFLINE_FLAGS = [
   // (not a manager at capture, not in the cited grant, or not allowed to
   // approve). The action is still applied; the owner is alerted.
   'offline_approval_refused',
+  // ML-5: a line's item was shared with all locations after the capture.
+  // The line is booked as captured (the old item, its price and tax);
+  // its stock comes off the brand item's stock links.
+  'item_shared',
 ] as const;
 export type OfflineFlag = (typeof OFFLINE_FLAGS)[number];
 

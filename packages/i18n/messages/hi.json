@@ -14502,6 +14502,8 @@
   "offline_flag_discount_title": "ऑफ़लाइन सीमा से ज़्यादा डिस्काउंट",
   "offline_flag_item_deleted_action": "पुराने मेन्यू से बिका। बिल जाँच लें।",
   "offline_flag_item_deleted_title": "आइटम बाद में डिलीट हुआ",
+  "offline_flag_item_shared_action": "जैसा बेचा गया वैसा बिल हुआ; स्टॉक अब ब्रांड आइटम से घटता है। दाम गलत लगे तभी कुछ करें।",
+  "offline_flag_item_shared_title": "बिक्री के बाद आइटम शेयर हुआ",
   "offline_flag_late_cash_action": "इसे अगली ड्रॉअर गिनती में जोड़ें।",
   "offline_flag_late_cash_title": "ड्रॉअर सेशन के बाहर कैश",
   "offline_flag_merged_action": "आइटम या भुगतान उस ऑर्डर में गए जिसमें इसे जोड़ा गया।",
