@@ -39,6 +39,7 @@
   import CameraScanSheet from '$lib/scan/CameraScanSheet.svelte';
   import CreditPanel from './CreditPanel.svelte';
   import ReturnSlip from './ReturnSlip.svelte';
+  import ReturnBillSearch from './ReturnBillSearch.svelte';
   import { apiMoney, lineName, refundMethodLabel } from './format';
 
   /**
@@ -113,6 +114,22 @@
   let step = $state<Step>('find');
   let currentOrderId = $state<string | null>(null);
   let invoice = $state('');
+  /** CQ-14: find the bill by its invoice number, the customer's phone or an item's barcode. */
+  type FindBy = 'invoice' | 'phone' | 'barcode';
+  const FIND_BY: readonly FindBy[] = ['invoice', 'phone', 'barcode'];
+  let findBy = $state<FindBy>('invoice');
+  const findByLabel = (k: FindBy) =>
+    k === 'invoice'
+      ? m.orders_ret_invoice_number()
+      : k === 'phone'
+        ? m.orders_ret_by_phone()
+        : m.orders_ret_by_barcode();
+  function pickBill(id: string) {
+    currentOrderId = id;
+    picked = {};
+    notRestocked = {};
+    step = 'lines';
+  }
   let finding = $state(false);
   let findError = $state<string | null>(null);
   /** orderLineId → units coming back. */
@@ -151,6 +168,7 @@
     currentOrderId = orderId;
     step = orderId ? 'lines' : 'find';
     invoice = '';
+    findBy = 'invoice';
     findError = null;
     picked = {};
     notRestocked = {};
@@ -174,10 +192,7 @@
     finding = true;
     findError = null;
     try {
-      currentOrderId = await fetchOrderIdByInvoice(client, businessId, q);
-      picked = {};
-      notRestocked = {};
-      step = 'lines';
+      pickBill(await fetchOrderIdByInvoice(client, businessId, q));
     } catch (e) {
       findError =
         e instanceof ApiError && e.status === 404
@@ -422,48 +437,80 @@
         <Dialog.Title>{m.orders_ret_title()}</Dialog.Title>
         <Dialog.Description>{m.orders_ret_find_body()}</Dialog.Description>
       </Dialog.Header>
-      <form class="flex flex-col gap-4" onsubmit={find}>
-        <Field.Root invalid={!!findError}>
-          <Field.Label>{m.orders_ret_invoice_number()}</Field.Label>
-          <Input
-            bind:value={invoice}
-            autocomplete="off"
-            spellcheck={false}
-            placeholder={invoiceExample
-              ? m.orders_ret_invoice_placeholder_for({ example: invoiceExample })
-              : m.orders_ret_invoice_placeholder()}
-            class="h-12 text-base uppercase placeholder:normal-case"
-            disabled={finding}
-          />
-          <Field.Description>{m.orders_ret_invoice_hint()}</Field.Description>
-          {#if findError}<Field.Error>{findError}</Field.Error>{/if}
-        </Field.Root>
-        {#if canScan}
+      <div class="flex flex-wrap gap-2" role="group" aria-label={m.orders_ret_find_by()}>
+        {#each FIND_BY as k (k)}
           <Button
             variant="outline"
-            size="touch"
-            class="self-start"
-            disabled={finding}
-            onclick={() => (scanOpen = true)}
-            data-return-scan
+            class={cn(
+              'h-12 rounded-full px-4 shadow-none',
+              findBy === k && 'border-transparent bg-accent text-accent-foreground',
+            )}
+            aria-pressed={findBy === k}
+            onclick={() => (findBy = k)}
+            data-return-find-by={k}>{findByLabel(k)}</Button
           >
-            <Icon name="barcode" />{m.orders_ret_scan_bill()}
-          </Button>
-        {/if}
+        {/each}
+      </div>
+      {#if findBy !== 'invoice'}
+        {#key findBy}
+          <ReturnBillSearch
+            {client}
+            {businessId}
+            {timezone}
+            mode={findBy}
+            {canScan}
+            onPick={pickBill}
+          />
+        {/key}
         <Dialog.Footer>
           <Button variant="outline" size="touch" onclick={() => (open = false)}
             >{m.common_cancel()}</Button
           >
-          <Button
-            type="submit"
-            size="touch"
-            disabled={!invoice.trim() || finding}
-            aria-busy={finding}
-          >
-            {#if finding}<Spinner class="size-4" label="" />{/if}{m.orders_ret_find()}
-          </Button>
         </Dialog.Footer>
-      </form>
+      {:else}
+        <form class="flex flex-col gap-4" onsubmit={find}>
+          <Field.Root invalid={!!findError}>
+            <Field.Label>{m.orders_ret_invoice_number()}</Field.Label>
+            <Input
+              bind:value={invoice}
+              autocomplete="off"
+              spellcheck={false}
+              placeholder={invoiceExample
+                ? m.orders_ret_invoice_placeholder_for({ example: invoiceExample })
+                : m.orders_ret_invoice_placeholder()}
+              class="h-12 text-base uppercase placeholder:normal-case"
+              disabled={finding}
+            />
+            <Field.Description>{m.orders_ret_invoice_hint()}</Field.Description>
+            {#if findError}<Field.Error>{findError}</Field.Error>{/if}
+          </Field.Root>
+          {#if canScan}
+            <Button
+              variant="outline"
+              size="touch"
+              class="self-start"
+              disabled={finding}
+              onclick={() => (scanOpen = true)}
+              data-return-scan
+            >
+              <Icon name="barcode" />{m.orders_ret_scan_bill()}
+            </Button>
+          {/if}
+          <Dialog.Footer>
+            <Button variant="outline" size="touch" onclick={() => (open = false)}
+              >{m.common_cancel()}</Button
+            >
+            <Button
+              type="submit"
+              size="touch"
+              disabled={!invoice.trim() || finding}
+              aria-busy={finding}
+            >
+              {#if finding}<Spinner class="size-4" label="" />{/if}{m.orders_ret_find()}
+            </Button>
+          </Dialog.Footer>
+        </form>
+      {/if}
     {:else if step === 'lines'}
       <Dialog.Header>
         <Dialog.Title>{m.orders_ret_title()}</Dialog.Title>

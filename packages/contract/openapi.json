@@ -18289,6 +18289,77 @@
         ],
         "type": "object"
       },
+      "CustomerReturnCreditDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "creditAmount": {
+            "type": "number"
+          },
+          "creditBalance": {
+            "type": "number"
+          },
+          "creditId": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orderId": {
+            "description": "The bill the goods came back from.",
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "usable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "creditId",
+          "orderId",
+          "orderNumber",
+          "invoiceNumber",
+          "currency",
+          "creditAmount",
+          "creditBalance",
+          "expiresAt",
+          "usable",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "CustomerReturnCreditsResponseDto": {
+        "properties": {
+          "credits": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerReturnCreditDto"
+            },
+            "type": "array"
+          },
+          "hasMore": {
+            "description": "More than these 20: the rest are used by scanning the slip.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "credits",
+          "hasMore"
+        ],
+        "type": "object"
+      },
       "CustomerStatementEmailResponseDto": {
         "properties": {
           "message": {
@@ -24776,6 +24847,71 @@
         },
         "required": [
           "favorites"
+        ],
+        "type": "object"
+      },
+      "FindReturnBillsQueryDto": {
+        "properties": {
+          "barcode": {
+            "description": "A variant's or an item's barcode, as scanned.",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[\\x21-\\x7e]+$",
+            "type": "string"
+          },
+          "customerId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 50,
+            "minimum": 1,
+            "type": "number"
+          },
+          "offset": {
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "phone": {
+            "maxLength": 24,
+            "minLength": 6,
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "FindReturnBillsResponseDto": {
+        "properties": {
+          "bills": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnBillDto"
+            },
+            "type": "array"
+          },
+          "from": {
+            "description": "The window searched.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "hasMore": {
+            "description": "Another page follows (`offset` + `limit`).",
+            "type": "boolean"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bills",
+          "hasMore"
         ],
         "type": "object"
       },
@@ -54546,6 +54682,61 @@
         ],
         "type": "object"
       },
+      "ReturnBillDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "hasCustomer": {
+            "type": "boolean"
+          },
+          "invoiceNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "itemCount": {
+            "description": "Units sold on the bill.",
+            "type": "number"
+          },
+          "itemNames": {
+            "description": "The first few line names, to tell bills apart.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "paymentStatus": {
+            "type": "string"
+          },
+          "total": {
+            "description": "The bill's total as charged.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "invoiceNumber",
+          "createdAt",
+          "currency",
+          "paymentStatus",
+          "total",
+          "itemCount",
+          "itemNames",
+          "hasCustomer"
+        ],
+        "type": "object"
+      },
       "ReturnCreditRedemptionDto": {
         "properties": {
           "amount": {
@@ -54588,6 +54779,11 @@
             "type": "string"
           },
           "currency": {
+            "type": "string"
+          },
+          "customerId": {
+            "description": "CQ-14: the customer the credit's bill names (it pays only for that\ncustomer's sale); null = a bearer slip.",
+            "nullable": true,
             "type": "string"
           },
           "expiresAt": {
@@ -104586,6 +104782,46 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/returns/credits": {
+      "get": {
+        "operationId": "ReturnsController_customerCredits",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerReturnCreditsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "CQ-14 (V-4): the exchange credits the attached customer holds (returns\nfrom their bills with a balance left), for the pay screen. STAFF too:\nthey take credit as a payment.",
+        "tags": [
+          "Returns"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/returns/credits/{creditId}": {
       "get": {
         "operationId": "ReturnsController_getCredit",
@@ -104620,6 +104856,47 @@
           }
         },
         "summary": "ORD-5: a return credit's balance for the till (STAFF too: they take it as\na payment). This business only.",
+        "tags": [
+          "Returns"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/returns/find": {
+      "post": {
+        "operationId": "ReturnsController_findBills",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindReturnBillsQueryDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindReturnBillsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "CQ-14 (V-5): find the bill to return by the customer's phone (blind\nindex), a customer id or an item's barcode: bills a return can start\nfrom, newest first, the last 90 days unless `from`/`to` say otherwise.\nA POST so a phone never lands in a URL or access log (D9). STAFF too:\nthey make returns up to their limit.",
         "tags": [
           "Returns"
         ]

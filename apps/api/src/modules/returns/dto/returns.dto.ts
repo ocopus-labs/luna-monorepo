@@ -5,6 +5,8 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsISO8601,
+  IsUUID,
   IsInt,
   IsOptional,
   IsString,
@@ -341,4 +343,112 @@ export class ReturnCreditResponseDto {
   usable: boolean;
   /** Earlier spends; empty for STAFF (MANAGER+ and ACCOUNTANT see them). */
   redemptions: ReturnCreditRedemptionDto[];
+  /**
+   * CQ-14: the customer the credit's bill names (it pays only for that
+   * customer's sale); null = a bearer slip.
+   */
+  customerId?: string | null;
+}
+
+// ── CQ-14: find the bill, a customer's credits ───────────────────────────
+
+/**
+ * `POST …/returns/find` (CQ-14): the bills a return can start from, found
+ * by the customer's phone (through the blind index), a customer id or an
+ * item's barcode. A POST so a phone never lands in a URL or access log (D9).
+ * At least one of `phone`, `customerId`, `barcode`; together they narrow.
+ * Created within `from`..`to` (ISO instants; the last 90 days by default,
+ * at most 366 days).
+ */
+export class FindReturnBillsQueryDto {
+  @IsOptional()
+  @IsString()
+  @Length(6, 24)
+  phone?: string;
+
+  @IsOptional()
+  @IsUUID()
+  customerId?: string;
+
+  /** A variant's or an item's barcode, as scanned. */
+  @IsOptional()
+  @IsString()
+  @Length(1, 64)
+  @Matches(/^[\x21-\x7e]+$/)
+  barcode?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  from?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  to?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  limit?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1000)
+  offset?: number;
+}
+
+/** One bill a return can start from (per-bill figures only). */
+export class ReturnBillDto {
+  orderId: string;
+  orderNumber: string;
+  invoiceNumber: string | null;
+  createdAt: Date;
+  currency: string;
+  paymentStatus: string;
+  /** The bill's total as charged. */
+  total: number;
+  /** Units sold on the bill. */
+  itemCount: number;
+  /** The first few line names, to tell bills apart. */
+  itemNames: string[];
+  hasCustomer: boolean;
+}
+
+export class FindReturnBillsResponseDto {
+  bills: ReturnBillDto[];
+  /** Another page follows (`offset` + `limit`). */
+  hasMore: boolean;
+  /** The window searched. */
+  from?: Date;
+  to?: Date;
+}
+
+/** `GET …/returns/credits?customerId=` (CQ-14). */
+export class CustomerReturnCreditsQueryDto {
+  @IsUUID()
+  customerId: string;
+}
+
+/** An exchange credit a customer holds, for the pay screen. */
+export class CustomerReturnCreditDto {
+  creditId: string;
+  /** The bill the goods came back from. */
+  orderId: string;
+  orderNumber: string;
+  invoiceNumber: string | null;
+  currency: string;
+  creditAmount: number;
+  creditBalance: number;
+  expiresAt: Date | null;
+  usable: boolean;
+  createdAt: Date;
+}
+
+export class CustomerReturnCreditsResponseDto {
+  credits: CustomerReturnCreditDto[];
+  /** More than these 20: the rest are used by scanning the slip. */
+  hasMore: boolean;
 }

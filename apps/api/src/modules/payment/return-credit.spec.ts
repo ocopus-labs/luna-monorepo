@@ -45,6 +45,8 @@ import { assignInvoiceNumberInTx } from 'src/modules/tax/utils/invoice-number';
 import { foldPaymentSummary } from './payment-summary';
 import {
   assertCreditCovers,
+  assertCreditCustomer,
+  assertCreditPaysThisSaleTx,
   creditUsable,
 } from 'src/lib/orders/return-credit';
 import type { ReturnRefundRequest } from 'src/lib/orders/returns';
@@ -340,6 +342,97 @@ describe('a return_credit payment spends the credit under its lock', () => {
         service.createPayment('r-1', 's', creditPay('o-1', 10.005)),
       ),
     ).toBe('RETURN_CREDIT_TENDER_INVALID');
+  });
+
+  it('CQ-14: pays for the same customer, refuses another customer, keeps the remainder', async () => {
+    const same = setup({
+      orders: [
+        paidOrder({ customerId: 'c-1' }),
+        { ...newOrder('o-1', 60), customerId: 'c-1' },
+      ],
+    });
+    await same.service.createPayment('r-1', 's', creditPay('o-1', 60));
+    expect(same.db.salesReturns[0].creditBalance).toBe(40);
+    // The sale's row is locked again after the credit's (re-entrant).
+    const after = same.db.lockLog.slice(same.db.lockLog.indexOf('sales_returns') + 1);
+    expect(after).toContain('orders');
+
+    const other = setup({
+      orders: [
+        paidOrder({ customerId: 'c-1' }),
+        { ...newOrder('o-1', 60), customerId: 'c-2' },
+      ],
+    });
+    expect(
+      await codeOf(
+        other.service.createPayment('r-1', 's', creditPay('o-1', 60)),
+      ),
+    ).toBe('RETURN_CREDIT_OTHER_CUSTOMER');
+    // Refused under the lock: nothing spent, no payment kept.
+    expect(other.db.salesReturns[0].creditBalance).toBe(100);
+    expect(other.db.creditRedemptions).toHaveLength(0);
+    expect(other.db.payments).toHaveLength(0);
+
+    // A customer's credit on a sale with no customer: refused too.
+    const anonymous = setup({
+      orders: [paidOrder({ customerId: 'c-1' }), newOrder('o-1', 60)],
+    });
+    expect(
+      await codeOf(anonymous.service.createPayment('r-1', 's', creditPay('o-1', 60))),
+    ).toBe('RETURN_CREDIT_OTHER_CUSTOMER');
+    expect(anonymous.db.salesReturns[0].creditBalance).toBe(100);
+
+    // A bearer slip (the credit's bill had no customer) pays for anyone.
+    const bearer = setup({
+      orders: [paidOrder(), { ...newOrder('o-1', 60), customerId: 'c-2' }],
+    });
+    await bearer.service.createPayment('r-1', 's', creditPay('o-1', 60));
+    expect(bearer.db.salesReturns[0].creditBalance).toBe(40);
+  });
+
+  it('CQ-14: locks the sale row (this business) and fails closed without the credit’s bill', async () => {
+    const tx = {
+      $queryRawUnsafe: jest.fn().mockResolvedValue([{ id: 'o-sale' }]),
+      order: {
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([
+            { id: 'o-src', customerId: 'c-1' },
+            { id: 'o-sale', customerId: 'c-1' },
+          ])
+          .mockResolvedValueOnce([{ id: 'o-sale', customerId: null }]),
+      },
+    };
+    await assertCreditPaysThisSaleTx(tx as never, 'r-1', 'o-src', 'o-sale');
+    const [sql, id, businessId] = tx.$queryRawUnsafe.mock.calls[0];
+    expect(sql).toMatch(/FROM "orders" WHERE "id" = \$1 AND "business_id" = \$2 FOR UPDATE/);
+    expect([id, businessId]).toEqual(['o-sale', 'r-1']);
+    expect(tx.order.findMany.mock.calls[0][0].where).toEqual({
+      businessId: 'r-1',
+      id: { in: ['o-src', 'o-sale'] },
+    });
+    // The credit's bill can't be read: not found, never a bearer slip.
+    await expect(
+      assertCreditPaysThisSaleTx(tx as never, 'r-1', 'o-src', 'o-sale'),
+    ).rejects.toMatchObject({ response: { code: 'RETURN_CREDIT_NOT_FOUND' } });
+  });
+
+  it('CQ-14: assertCreditCustomer', () => {
+    expect(() => assertCreditCustomer('c-1', 'c-1')).not.toThrow();
+    expect(() => assertCreditCustomer(null, 'c-1')).not.toThrow();
+    expect(() => assertCreditCustomer(null, null)).not.toThrow();
+    expect(() => assertCreditCustomer('c-1', null)).toThrow(
+      expect.objectContaining({
+        response: expect.objectContaining({ code: 'RETURN_CREDIT_OTHER_CUSTOMER' }),
+      }),
+    );
+    expect(() => assertCreditCustomer('c-1', 'c-2')).toThrow(
+      expect.objectContaining({
+        response: expect.objectContaining({
+          code: 'RETURN_CREDIT_OTHER_CUSTOMER',
+        }),
+      }),
+    );
   });
 
   it('is tied to the business: another business’s credit is not found', async () => {

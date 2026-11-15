@@ -213,8 +213,14 @@ export class ReturnsService {
     creditId: string,
     opts: { withRedemptions?: boolean } = { withRedemptions: true },
   ): Promise<ReturnCreditResponseDto> {
-    const view = await readReturnCredit(this.prisma, businessId, creditId);
-    if (!view) throw returnCreditNotFound();
+    const found = await readReturnCredit(this.prisma, businessId, creditId);
+    if (!found) throw returnCreditNotFound();
+    // CQ-14: whose credit it is (it pays only for that customer's sale).
+    const bill = await this.prisma.order.findFirst({
+      where: { id: found.orderId, businessId },
+      select: { customerId: true },
+    });
+    const view = { ...found, customerId: bill?.customerId ?? null };
     if (!opts.withRedemptions) return { ...view, redemptions: [] };
     const redemptions = await this.prisma.returnCreditRedemption.findMany({
       // The resolved id: `creditId` may be the slip's short number.

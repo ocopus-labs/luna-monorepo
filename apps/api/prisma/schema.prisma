@@ -2052,6 +2052,8 @@ model Order {
   @@index([businessId, invoicedAt])
   @@index([businessId, suppliedAt])
   @@index([businessId, offlineRef])
+  /// CQ-14: find bills by a line's variant/item (`items @> '[{"variantId":…}]'`).
+  @@index([items(ops: JsonbPathOps)], map: "orders_items_path_ops_idx", type: Gin)
   // RX-20: the salesperson filter is a partial index in SQL only
   // (`orders_business_id_sales_staff_id_created_at_idx`, drift allowlist).
   @@map("orders")

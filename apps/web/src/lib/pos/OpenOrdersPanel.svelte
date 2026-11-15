@@ -17,6 +17,7 @@
   import { orderStatusLabel, orderTypeLabel } from '$lib/i18n/labels';
   import { money } from './money';
   import { businessVertical } from '$lib/i18n/vertical';
+  import TodaysBills from './TodaysBills.svelte';
 
   /**
    * Open orders (pos-redesign-brief §11): every order not yet paid, from
@@ -45,6 +46,11 @@
     onKot: (orderId: string) => void;
     onRound: (order: PosOpenOrder) => void;
     onClose: () => void;
+    /** CQ-14 (V-9): the business and its time zone, for "Today's bills". */
+    businessId: string;
+    timezone: string;
+    /** CQ-14: start a return from a paid bill; null = not here. */
+    onReturn?: ((orderId: string) => void) | null;
   }
 
   let {
@@ -62,7 +68,14 @@
     onKot,
     onRound,
     onClose,
+    businessId,
+    timezone,
+    onReturn = null,
   }: Props = $props();
+  /** CQ-14 (V-9): unpaid orders, or today's paid bills (per-bill amounts only). */
+  type View = 'open' | 'bills';
+  let view = $state<View>('open');
+  const viewLabel = (v: View) => (v === 'open' ? m.pos_open_title() : m.pos_bills_title());
   const vertical = $derived(businessVertical());
 
   type Filter = 'all' | string;
@@ -109,11 +122,25 @@
 >
   <header class="flex shrink-0 flex-col gap-3 border-b px-4 py-3 sm:px-6">
     <div class="flex items-center justify-between gap-3">
-      <h2 class="text-[1.0625rem] leading-6 font-semibold text-foreground">{m.pos_open_title()}</h2>
+      <h2 class="text-[1.0625rem] leading-6 font-semibold text-foreground">{viewLabel(view)}</h2>
       <IconButton label={m.pos_back_to_menu({ vertical })} icon="close" onclick={onClose} />
     </div>
-    {#if tabs.length > 0}
-      <div class="flex flex-wrap gap-2" role="group" aria-label={m.pos_open_show()}>
+    <div class="flex flex-wrap gap-2" role="group" aria-label={m.pos_bills_view()}>
+      {#each ['open', 'bills'] as const as v (v)}
+        <Button
+          variant="outline"
+          class={cn(
+            'h-12 rounded-full px-4 shadow-none',
+            view === v && 'border-transparent bg-accent text-accent-foreground',
+          )}
+          aria-pressed={view === v}
+          onclick={() => (view = v)}
+          data-panel-view={v}>{viewLabel(v)}</Button
+        >
+      {/each}
+    </div>
+    {#if view === 'open' && tabs.length > 0}
+      <div class="flex flex-wrap gap-2" role="group" aria-label={m.pos_open_show()} data-type-tabs>
         {#each tabs as key (key)}
           <Button
             variant="outline"
@@ -134,8 +161,10 @@
   </header>
 
   <div class="min-h-0 flex-1 overflow-y-auto">
-    <!-- A failed refresh keeps the saved orders on screen (OFF-04b). -->
-    {#if error && !orders}
+    {#if view === 'bills'}
+      <TodaysBills {businessId} {tenant} {timezone} {onReturn} />
+    {:else if error && !orders}
+      <!-- A failed refresh keeps the saved orders on screen (OFF-04b). -->
       <div class="p-6">
         <ErrorState
           level={3}

@@ -18,6 +18,15 @@ export type ReturnRefundMethod = NonNullable<Schema<'CreateReturnDto'>['refundMe
 export type ReturnCredit = Schema<'ReturnCreditResponseDto'>;
 /** The server's value for lines about to be returned (the return sheet's preview). */
 export type ReturnQuote = Schema<'ReturnQuoteResponseDto'>;
+/** CQ-14: a bill a return can start from (per-bill figures only). */
+export type ReturnBill = Schema<'ReturnBillDto'>;
+export type FindReturnBillsResult = Schema<'FindReturnBillsResponseDto'>;
+/** CQ-14: an exchange credit the attached customer holds. */
+export type CustomerReturnCredit = Schema<'CustomerReturnCreditDto'>;
+/** CQ-14: up to 20 of them, soonest to expire first; `hasMore` = scan the slip for the rest. */
+export type CustomerReturnCredits = Schema<'CustomerReturnCreditsResponseDto'>;
+/** CQ-14: what to find a bill by (at least one of phone, customer, barcode). */
+export type FindReturnBillsInput = Schema<'FindReturnBillsQueryDto'>;
 /** How a return was settled: money back, return credit, or both. */
 export type ReturnSettlement = 'refund' | 'exchange_credit' | 'mixed' | 'store_credit';
 
@@ -47,7 +56,41 @@ export const returnsKeys = {
     ['biz', businessId, 'returns', 'detail', returnId] as const,
   credit: (businessId: string, creditId: string) =>
     ['biz', businessId, 'returns', 'credit', creditId] as const,
+  /** CQ-14: the attached customer's open exchange credits (pay screen). */
+  customerCredits: (businessId: string, customerId: string) =>
+    ['biz', businessId, 'returns', 'customer-credits', customerId] as const,
 };
+
+/**
+ * CQ-14 (V-5): the bills a return can start from, by the customer's phone
+ * (the server matches its blind index; a POST so the number never lands in
+ * a URL), a customer id or an item's barcode. Newest first, the last 90
+ * days unless `from`/`to` say otherwise.
+ */
+export async function findReturnBills(
+  client: PolicyClient,
+  businessId: string,
+  input: FindReturnBillsInput,
+): Promise<FindReturnBillsResult> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/returns/find', {
+      params: { path: { businessId } },
+      body: input,
+    }),
+  );
+}
+
+/** CQ-14 (V-4): the exchange credits a customer holds (balance left, not expired), soonest to expire first. */
+export async function fetchCustomerReturnCredits(
+  client: PolicyClient,
+  businessId: string,
+  query: { customerId: string },
+): Promise<CustomerReturnCredits> {
+  const res = client.api.GET('/api/v1/business/{businessId}/returns/credits', {
+    params: { path: { businessId }, query },
+  });
+  return unwrap(res);
+}
 
 /** `GET …/orders/by-invoice?number=`: the bill a printed invoice number names. */
 export async function fetchOrderIdByInvoice(

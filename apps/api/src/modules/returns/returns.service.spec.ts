@@ -661,6 +661,13 @@ describe('ReturnsService.getCredit by the slip short number (QA-F2 POS-1)', () =
           };
         }),
       },
+      // CQ-14: whose credit it is, read from its bill in this business.
+      order: {
+        findFirst: jest.fn(async ({ where }: any) => {
+          expect(where).toEqual({ id: 'o-1', businessId: BIZ });
+          return { customerId: 'c-1' };
+        }),
+      },
       returnCreditRedemption: {
         findMany: jest.fn(async () => [
           {

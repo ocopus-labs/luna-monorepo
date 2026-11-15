@@ -6,7 +6,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const net = vi.hoisted(() => {
   const g = globalThis as { ImageData?: unknown };
   g.ImageData ??= class {};
-  return { seen: [] as string[], balance: 500 as number, usable: true };
+  return {
+    seen: [] as string[],
+    balance: 500 as number,
+    usable: true,
+    customerId: null as string | null,
+  };
 });
 vi.mock('$lib/session/staff', async () => {
   const { createStaffClient } = await import('@ocopus/client-core');
@@ -22,6 +27,7 @@ vi.mock('$lib/session/staff', async () => {
         expiresAt: null,
         usable: net.usable,
         redemptions: [],
+        customerId: net.customerId,
       }),
       { headers: { 'content-type': 'application/json' } },
     );
@@ -49,6 +55,7 @@ afterEach(() => {
   net.seen = [];
   net.balance = 500;
   net.usable = true;
+  net.customerId = null;
 });
 
 async function until(check: () => boolean, label: string) {
@@ -114,6 +121,15 @@ describe('ReturnCreditTender (ORD-5)', () => {
     expect(target.textContent).toContain('700.00');
     target.querySelector<HTMLButtonElement>('[data-credit-apply]')!.click();
     expect(applied[0]!.amountMinor).toBe(30000n);
+  });
+
+  it('CQ-14: a customer’s credit on a sale without that customer asks to attach them, never applies', async () => {
+    net.customerId = 'c-1';
+    const { target, applied } = tender({ initialCreditId: 'cr-12345678-aaaa', autoApply: true });
+    await until(() => !!target.querySelector('[data-credit-found]'), 'the balance');
+    expect(target.textContent).toContain('Attach that customer');
+    expect(target.querySelector('[data-credit-apply]')).toBeNull();
+    expect(applied).toEqual([]);
   });
 
   it('a used-up credit cannot be applied', async () => {

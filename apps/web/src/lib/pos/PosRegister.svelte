@@ -354,6 +354,12 @@
     if (posLayout.codeSearch && !readOnly) cameraOpen = true;
   });
   let returnOpen = $state(false);
+  /** CQ-14: the bill a return starts from (Today's bills), or null to find one. */
+  let returnOrderId = $state<string | null>(null);
+  function openReturn(orderId: string | null) {
+    returnOrderId = orderId;
+    returnOpen = true;
+  }
   /** RX-48: "Sell gift voucher" from the till's menu (online only). */
   let voucherSaleOpen = $state(false);
   const stock = usePosStock(
@@ -2863,7 +2869,7 @@
             icon: 'refund' as const,
             active: returnOpen,
             disabled: !!paying || readOnly || sellOffline,
-            onSelect: () => (returnOpen = true),
+            onSelect: () => openReturn(null),
           },
         ]
       : []),
@@ -3293,6 +3299,7 @@
       {showKeys}
       returnCredit={access.returnCredit}
       initialCreditId={exchangeCredit}
+      customerId={register.cart.customerId ?? null}
       onAccount={access.onAccount && counterPay.mode === 'online'
         ? {
             customer:
@@ -3426,6 +3433,14 @@
       onKot={(id) => void kitchenTicket(id)}
       onRound={(o) => startRound(o)}
       onClose={closePanel}
+      {businessId}
+      timezone={page.timezone}
+      onReturn={access.returns && !readOnly && !sellOffline
+        ? (id) => {
+            closePanel();
+            openReturn(id);
+          }
+        : null}
     />
   {/if}
 {/snippet}
@@ -3857,6 +3872,7 @@
     {businessId}
     businessName={page.businessName}
     {client}
+    orderId={returnOrderId}
     tenant={page.tenant}
     timezone={page.timezone}
     canSell={access.sell && access.pay}
@@ -3930,7 +3946,7 @@
                 id: 'return',
                 label: m.pos_rail_return(),
                 icon: 'refund' as const,
-                onSelect: () => (returnOpen = true),
+                onSelect: () => openReturn(null),
               },
             ]
           : []),

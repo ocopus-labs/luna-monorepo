@@ -1,0 +1,13 @@
+-- CQ-14 (V-5): find the bill to return by an item's barcode. The barcode
+-- resolves to catalog variants/items; the bills are those whose lines carry
+-- one: `items @> '[{"variantId": "…"}]'` (or `menuItemId`). A GIN index with
+-- jsonb_path_ops answers exactly that containment (and is smaller than the
+-- default jsonb_ops, which also serves key-exists operators we never use).
+-- Additive only; no data change.
+--
+-- PRODUCTION: `orders` is large and hot. Build it by hand before deploying,
+-- outside a transaction, so writes are never blocked:
+--   CREATE INDEX CONCURRENTLY IF NOT EXISTS "orders_items_path_ops_idx"
+--     ON "orders" USING GIN ("items" jsonb_path_ops);
+-- then `prisma7 migrate resolve --applied 20261226100000_cq14_orders_items_gin`.
+CREATE INDEX IF NOT EXISTS "orders_items_path_ops_idx" ON "orders" USING GIN ("items" jsonb_path_ops);
