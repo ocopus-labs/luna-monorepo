@@ -228,6 +228,33 @@ beforeEach(() => {
   lib.hqScope.mockResolvedValue(scopeOf(['a', 'b']));
 });
 
+/** R2-1: an outlet selling one item with its own "Extras" library group. */
+function withExtras(at: { outlet: string; item: string; pocketPrice: number }) {
+  const groupId = `g-${at.outlet}`;
+  const it = item(at.item, { modifierGroupIds: [groupId] });
+  const extras = {
+    id: groupId,
+    name: 'Extras',
+    required: false,
+    multiSelect: true,
+    options: [
+      {
+        id: `${groupId}-pocket`,
+        name: 'Extra pocket',
+        price: at.pocketPrice,
+        sortOrder: 0,
+      },
+    ],
+    sortOrder: 1,
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
+  return {
+    ...outletOf(at.outlet, [it]),
+    menu: { ...menu([it]), modifierGroups: [extras] },
+  };
+}
+
 describe('ML-5 BrandShareService isolation', () => {
   it('refuses anyone but a franchise owner before reading any outlet', async () => {
     const t = setup();
@@ -351,26 +378,10 @@ describe('ML-5 BrandShareService isolation', () => {
 
   it('R2-1: a share whose sibling sells a shared add-on at another price previews and applies (stable planHash)', async () => {
     const t = setup();
-    const extras = (id: string, price: number) => ({
-      id,
-      name: 'Extras',
-      required: false,
-      multiSelect: true,
-      options: [
-        { id: `${id}-pocket`, name: 'Extra pocket', price, sortOrder: 0 },
-      ],
-      sortOrder: 1,
-      createdAt: NOW,
-      updatedAt: NOW,
-    });
-    const withExtras = (id: string, it: MenuItem, price: number) => ({
-      ...outletOf(id, [it]),
-      menu: { ...menu([it]), modifierGroups: [extras(`g-${id}`, price)] },
-    });
     worldMod.loadShareWorld.mockResolvedValue(
       worldWith([
-        withExtras('a', item('x', { modifierGroupIds: ['g-a'] }), 30),
-        withExtras('b', item('s', { modifierGroupIds: ['g-b'] }), 25),
+        withExtras({ outlet: 'a', item: 'x', pocketPrice: 30 }),
+        withExtras({ outlet: 'b', item: 's', pocketPrice: 25 }),
       ]),
     );
     const preview = await t.svc.previewShare(OWNER, SHARE_X);

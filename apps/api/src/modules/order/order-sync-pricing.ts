@@ -215,6 +215,67 @@ function rethrowAt(error: unknown, lineIndex: number): never {
   throw error;
 }
 
+/**
+ * The line as the server prices it: the server chooses the price source, so
+ * the device's basePrice and option prices (the online staleness checks) are
+ * moot.
+ */
+function serverLine(
+  submitted: SyncPricingInput['lines'][number],
+): SubmittedLine {
+  return {
+    menuItemId: submitted.menuItemId,
+    quantity: submitted.quantity,
+    ...(submitted.name !== undefined && { name: submitted.name }),
+    // CAT-9: the variant the device sold (required for a variant item).
+    ...(typeof submitted.variantId === 'string' && {
+      variantId: submitted.variantId,
+    }),
+    ...(submitted.modifiers != null && {
+      modifiers: withoutOptionPrices(submitted.modifiers),
+    }),
+    // RX-20: the line's discount (worked out against the line the server
+    // prices) and its seller, as the device captured them.
+    ...(submitted.discount != null && { discount: submitted.discount }),
+    ...(typeof submitted.soldBy === 'string' && {
+      soldBy: submitted.soldBy,
+    }),
+  };
+}
+
+/**
+ * ML-5: a line whose item was shared after the capture. Flagged for review
+ * (`item_shared`), and `repriced` too when the charge differs from (or has
+ * no) captured price.
+ */
+function bookShared(
+  shared: { line: PricedLine; fromBook: boolean },
+  at: {
+    lineIndex: number;
+    line: SubmittedLine;
+    captured: number | undefined;
+    flags: Set<OfflineFlag>;
+    fromBook: Map<string, PricingMenuItem>;
+    repriced: SyncRepricedLine[];
+  },
+): PricedLine {
+  at.flags.add('item_shared');
+  if (shared.fromBook) {
+    at.fromBook.set(shared.line.menuItem.id, shared.line.menuItem);
+  }
+  const charged = capturedUnitPriceOf(shared.line);
+  if (at.captured === undefined || !sameMoney(at.captured, charged)) {
+    at.flags.add('repriced');
+    at.repriced.push({
+      lineIndex: at.lineIndex,
+      menuItemId: at.line.menuItemId,
+      captured: at.captured ?? null,
+      charged,
+    });
+  }
+  return shared.line;
+}
+
 export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
   const { current, book } = input;
   const flags = new Set<OfflineFlag>();
@@ -240,26 +301,7 @@ export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
   const underCharged = new Map<number, number>();
 
   const lines = input.lines.map((submitted, lineIndex) => {
-    // The server chooses the price source; the device's basePrice and option
-    // prices (the online staleness checks) are moot.
-    const line: SubmittedLine = {
-      menuItemId: submitted.menuItemId,
-      quantity: submitted.quantity,
-      ...(submitted.name !== undefined && { name: submitted.name }),
-      // CAT-9: the variant the device sold (required for a variant item).
-      ...(typeof submitted.variantId === 'string' && {
-        variantId: submitted.variantId,
-      }),
-      ...(submitted.modifiers != null && {
-        modifiers: withoutOptionPrices(submitted.modifiers),
-      }),
-      // RX-20: the line's discount (worked out against the line the server
-      // prices) and its seller, as the device captured them.
-      ...(submitted.discount != null && { discount: submitted.discount }),
-      ...(typeof submitted.soldBy === 'string' && {
-        soldBy: submitted.soldBy,
-      }),
-    };
+    const line = serverLine(submitted);
     const captured = input.capturedUnitPrices?.[lineIndex];
     const shared = pricedAsShared({
       current,
@@ -268,22 +310,14 @@ export function priceLinesForSync(input: SyncPricingInput): SyncPricingResult {
       aliases: input.aliases,
     });
     if (shared) {
-      // Offline review: the line's item was shared after the capture.
-      flags.add('item_shared');
-      if (shared.fromBook) {
-        fromBook.set(shared.line.menuItem.id, shared.line.menuItem);
-      }
-      const charged = capturedUnitPriceOf(shared.line);
-      if (captured === undefined || !sameMoney(captured, charged)) {
-        flags.add('repriced');
-        repriced.push({
-          lineIndex,
-          menuItemId: line.menuItemId,
-          captured: captured ?? null,
-          charged,
-        });
-      }
-      return shared.line;
+      return bookShared(shared, {
+        lineIndex,
+        line,
+        captured,
+        flags,
+        fromBook,
+        repriced,
+      });
     }
     const cur = tryPrice(current, line);
     const inCurrent = 'line' in cur;
