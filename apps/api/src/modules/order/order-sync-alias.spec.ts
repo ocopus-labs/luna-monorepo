@@ -254,14 +254,15 @@ describe('ML-5 offline sync of a sale citing a shared item', () => {
         aliases,
       });
 
-    it.each([
+    const cases: Array<[string, SyncMenu, boolean | null, string]> = [
       // Unverified: still sold, as the brand item today.
       ['unverified, brand item off', off, false, 'y'],
       ['no book, an option off', optionOff, null, 'y'],
       // Verified: booked from R as captured and, like any verified line,
       // flagged on today's availability.
       ['verified, brand item off', off, true, 'x'],
-    ] as const)(
+    ];
+    it.each(cases)(
       '%s: sold at 230, flagged sold_while_unavailable',
       (_label, current, verified, itemId) => {
         const r = sync(current, verified);
