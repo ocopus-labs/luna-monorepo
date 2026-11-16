@@ -125,7 +125,10 @@ function planAllows(
     return true;
   }
   if (isFreePlan(plan) && feature.freePick) return true;
-  return plan.grants.includes(feature.slug);
+  // A grant of the full feature grants the half it covers (pricing v4).
+  return [feature.slug, ...(feature.coveredBy ?? [])].some((slug) =>
+    plan.grants.includes(slug),
+  );
 }
 
 /**

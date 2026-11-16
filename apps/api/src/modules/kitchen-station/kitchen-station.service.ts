@@ -14,6 +14,26 @@ import {
 import { CreateStationDto, UpdateStationDto } from './dto';
 import type { CategoryRouteResponseDto } from './dto';
 
+/** Switching an inactive station back on adds a kitchen screen. */
+function reactivates(
+  dto: UpdateStationDto,
+  existing: { isActive: boolean },
+): boolean {
+  return dto.isActive === true && !existing.isActive;
+}
+
+/**
+ * Pricing v4: room for one more kitchen screen (`KDS_SCREEN_LIMITS`),
+ * counted under the business's station lock in this transaction.
+ */
+async function reserveKitchenScreen(
+  tx: Parameters<Parameters<PrismaService['$transaction']>[0]>[0],
+  businessId: string,
+): Promise<void> {
+  await lockBusinessKitchenScreens(tx, businessId);
+  await assertKdsScreenLimit(tx, businessId);
+}
+
 @Injectable()
 export class KitchenStationService {
   private readonly logger = new Logger(KitchenStationService.name);
@@ -51,8 +71,7 @@ export class KitchenStationService {
     // Pricing v4: each active station is a kitchen screen; Starter runs
     // one (`KDS_SCREEN_LIMITS`). Counted and inserted under the lock.
     const station = await this.prisma.$transaction(async (tx) => {
-      await lockBusinessKitchenScreens(tx, businessId);
-      await assertKdsScreenLimit(tx, businessId);
+      await reserveKitchenScreen(tx, businessId);
       return tx.kitchenStation.create({
         data: {
           businessId,
@@ -102,13 +121,9 @@ export class KitchenStationService {
       );
     }
 
-    // Switching an inactive station back on adds a kitchen screen.
-    const reactivating = dto.isActive === true && !existing.isActive;
+    const addsScreen = reactivates(dto, existing);
     const station = await this.prisma.$transaction(async (tx) => {
-      if (reactivating) {
-        await lockBusinessKitchenScreens(tx, businessId);
-        await assertKdsScreenLimit(tx, businessId);
-      }
+      if (addsScreen) await reserveKitchenScreen(tx, businessId);
       return tx.kitchenStation.update({
         where: { id: stationId },
         data: {

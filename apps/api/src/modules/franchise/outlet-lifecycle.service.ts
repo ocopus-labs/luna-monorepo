@@ -151,14 +151,10 @@ export class OutletLifecycleService {
       franchiseId,
       FRANCHISE_ROLES.OWNER,
     );
-    // RX-36: a new code is an HQ write. A join code always brings in a
-    // franchisee (someone else's business), so it is a franchise-network
-    // write: it needs an outlet covered by Enterprise, never just a company
-    // outlet on Growth (pricing v4).
-    await this.franchises.assertHqWritable(franchiseId, userId, {
-      now,
-      network: true,
-    });
+    // RX-36 + pricing v4: a code brings in a franchisee, so it needs an
+    // Enterprise outlet (`network`), never only a Growth company outlet.
+    const gate = { now, network: true };
+    await this.franchises.assertHqWritable(franchiseId, userId, gate);
     const hqAccess = opts.hqAccess ?? 'console';
     const open = await this.prisma.franchiseInvite.count({
       where: {

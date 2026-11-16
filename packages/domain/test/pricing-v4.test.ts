@@ -172,6 +172,13 @@ describe('lite splits', () => {
     expect(featureSwitchedOn('loyalty', ['loyalty-lite'])).toBe(false);
   });
 
+  it('a grant of the full feature grants its lite half (existing inventory / loyalty grants keep working)', () => {
+    expect(featureGranted('FREE', 'simple-stock', [], ['inventory'])).toBe(true);
+    expect(featureGranted('FREE', 'loyalty-lite', [], ['loyalty'])).toBe(true);
+    // Never the other way round.
+    expect(featureGranted('FREE', 'inventory', [], ['simple-stock'])).toBe(false);
+  });
+
   it('loyalty-lite is reserved (unbacked) until PV4-7 builds the stamp card', () => {
     expect(getFeatureBySlug('loyalty-lite')?.backed).toBe(false);
     expect(getAvailableFeatures('ENTERPRISE', 'cafe').map((f) => f.slug)).not.toContain('loyalty-lite');

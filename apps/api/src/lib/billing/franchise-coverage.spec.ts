@@ -222,7 +222,12 @@ const CASES: Case[] = [
 
 describe('coverageOf: every way an outlet is (not) covered', () => {
   it.each(CASES)('%s', (_name, subs, grants, state, via) => {
-    const c = coverageOf('b-1', subs, grants, FREE, NOW, GRACE_MS);
+    const c = coverageOf(
+      { businessId: 'b-1' },
+      { subscriptions: subs, grantRows: grants },
+      FREE,
+      { now: NOW, graceMs: GRACE_MS },
+    );
     expect(c.state).toBe(state);
     expect(c.via).toBe(via);
     if (state === 'grace') {
@@ -234,42 +239,45 @@ describe('coverageOf: every way an outlet is (not) covered', () => {
 
   it('grace runs exactly BILLING_FEATURE_GRACE_DAYS from the lapse', () => {
     const c = coverageOf(
-      'b-1',
-      [
-        sub({
-          source: 'comp',
-          compUntil: days(-3),
-          razorpaySubscriptionId: null,
-        }),
-      ],
-      [],
+      { businessId: 'b-1' },
+      {
+        subscriptions: [
+          sub({
+            source: 'comp',
+            compUntil: days(-3),
+            razorpaySubscriptionId: null,
+          }),
+        ],
+        grantRows: [],
+      },
       FREE,
-      NOW,
-      GRACE_MS,
+      { now: NOW, graceMs: GRACE_MS },
     );
     expect(c.graceUntil).toEqual(days(4));
   });
 
   it('a zero-day grace means a lapse is uncovered at once', () => {
     const c = coverageOf(
-      'b-1',
-      [],
-      [grant('franchise', { expiresAt: days(-0.01) })],
+      { businessId: 'b-1' },
+      {
+        subscriptions: [],
+        grantRows: [grant('franchise', { expiresAt: days(-0.01) })],
+      },
       FREE,
-      NOW,
-      0,
+      { now: NOW, graceMs: 0 },
     );
     expect(c.state).toBe('uncovered');
   });
 
   it('a lapse in the future is not a lapse (covered rows win anyway)', () => {
     const c = coverageOf(
-      'b-1',
-      [],
-      [grant('franchise', { expiresAt: days(1) })],
+      { businessId: 'b-1' },
+      {
+        subscriptions: [],
+        grantRows: [grant('franchise', { expiresAt: days(1) })],
+      },
       FREE,
-      NOW,
-      GRACE_MS,
+      { now: NOW, graceMs: GRACE_MS },
     );
     expect(c.state).toBe('covered');
   });
@@ -314,7 +322,12 @@ describe('coverage agrees with resolveEntitlement', () => {
       'b-1',
       NOW,
     );
-    const c = coverageOf('b-1', subs, grants, FREE, NOW, GRACE_MS);
+    const c = coverageOf(
+      { businessId: 'b-1' },
+      { subscriptions: subs, grantRows: grants },
+      FREE,
+      { now: NOW, graceMs: GRACE_MS },
+    );
     expect(c.state === 'covered').toBe(
       featureGranted(ent.tier, 'franchise', undefined, ent.grants),
     );
@@ -591,20 +604,40 @@ describe('company coverage grace (pure)', () => {
       razorpaySubscriptionId: null,
     });
     expect(
-      coverageOf('own-1', [lapsed], [], FREE, NOW, GRACE_MS, true).state,
+      coverageOf(
+        { businessId: 'own-1', company: true },
+        { subscriptions: [lapsed], grantRows: [] },
+        FREE,
+        { now: NOW, graceMs: GRACE_MS },
+      ).state,
     ).toBe('grace');
     expect(
-      coverageOf('own-1', [lapsed], [], FREE, NOW, GRACE_MS, false).state,
+      coverageOf(
+        { businessId: 'own-1', company: false },
+        { subscriptions: [lapsed], grantRows: [] },
+        FREE,
+        { now: NOW, graceMs: GRACE_MS },
+      ).state,
     ).toBe('uncovered');
   });
 
   it('an ended company grant opens grace only for a company outlet', () => {
     const ended = grant('company', { endedAt: days(-1) });
     expect(
-      coverageOf('b-1', [], [ended], FREE, NOW, GRACE_MS, true).state,
+      coverageOf(
+        { businessId: 'b-1', company: true },
+        { subscriptions: [], grantRows: [ended] },
+        FREE,
+        { now: NOW, graceMs: GRACE_MS },
+      ).state,
     ).toBe('grace');
     expect(
-      coverageOf('b-1', [], [ended], FREE, NOW, GRACE_MS, false).state,
+      coverageOf(
+        { businessId: 'b-1', company: false },
+        { subscriptions: [], grantRows: [ended] },
+        FREE,
+        { now: NOW, graceMs: GRACE_MS },
+      ).state,
     ).toBe('uncovered');
   });
 });

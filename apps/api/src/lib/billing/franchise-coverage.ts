@@ -229,27 +229,44 @@ function coverageScope(
   return null;
 }
 
+/** The rows one outlet's coverage is read from. */
+export interface CoverageRows {
+  /** Rows that decide the entitlement, plus coverage-tier rows that may have lapsed recently. */
+  subscriptions: readonly CoverageSubscriptionRow[];
+  /** All live grants, plus recently ended coverage grants. */
+  grantRows: readonly CoverageGrantRow[];
+}
+
+/** The moment coverage is read at and the read-only grace after a lapse. */
+export interface CoverageWindow {
+  now: Date;
+  graceMs: number;
+}
+
 /**
- * Pure: one outlet's coverage from its subscription rows (any that decide
- * the entitlement, plus coverage-tier rows that may have lapsed recently),
- * its grant rows (all live ones, plus recently ended coverage grants), the
- * Free plan and the grace length. `company`: it is a same-owner company
- * outlet of its brand (`companyOutletIds`), so `company` (GROWTH+) covers
- * it too; otherwise only `franchise` (ENTERPRISE) does.
+ * The outlet being read. `company`: it is a same-owner company outlet of
+ * its brand (`companyOutletIds`), so `company` (GROWTH+) covers it too;
+ * otherwise only `franchise` (ENTERPRISE) does.
  */
+export interface CoverageOutlet {
+  businessId: string;
+  company?: boolean;
+}
+
+/** Pure: one outlet's coverage from its rows, the Free plan and the window. */
 export function coverageOf(
-  businessId: string,
-  subscriptions: readonly CoverageSubscriptionRow[],
-  grantRows: readonly CoverageGrantRow[],
+  outlet: CoverageOutlet,
+  rows: CoverageRows,
   freePlan: PlanRef,
-  now: Date,
-  graceMs: number,
-  company = false,
+  window: CoverageWindow,
 ): OutletCoverage {
+  const { businessId } = outlet;
+  const company = !!outlet.company;
+  const { now } = window;
   const deciding = pickEntitlementRow(
-    subscriptions.filter((r) => decidesEntitlement(r, now)),
+    rows.subscriptions.filter((r) => decidesEntitlement(r, now)),
   );
-  const live = grantRows.filter((g) => grantIsLive(g, now));
+  const live = rows.grantRows.filter((g) => grantIsLive(g, now));
   const grants = liveGrantsOf(live);
   const ent = entitlementOf(businessId, deciding, freePlan, grants, null, now);
   const scope = coverageScope(ent.tier, ent.grants, company);
@@ -271,58 +288,54 @@ export function coverageOf(
   }
 
   // Not covered: is it inside the read-only grace of a coverage that ended?
-  const until = coverageGraceUntil(
-    subscriptions,
-    grantRows,
-    now,
-    graceMs,
-    company,
-  );
-  if (until && until > now) {
-    return {
-      businessId,
-      state: 'grace',
-      via: null,
-      scope: null,
-      graceUntil: until,
-    };
-  }
-  return {
-    businessId,
-    state: 'uncovered',
-    via: null,
-    scope: null,
-    graceUntil: null,
-  };
+  const until = coverageGraceUntil(rows, window, company);
+  const state: CoverageState = until ? 'grace' : 'uncovered';
+  return { businessId, state, via: null, scope: null, graceUntil: until };
 }
 
-/** When the read-only grace of a coverage that ended runs out (or null). */
-function coverageGraceUntil(
-  subscriptions: readonly CoverageSubscriptionRow[],
+/** When each lapsed grant that would have covered the outlet stopped. */
+function lapsedGrantTimes(
   grantRows: readonly CoverageGrantRow[],
   now: Date,
-  graceMs: number,
+  company: boolean,
+): Array<Date | null> {
+  return grantRows
+    .filter((g) => !grantIsLive(g, now) && grantCovers(g.slug, company))
+    .map(grantLapsedAt);
+}
+
+/** When each coverage-tier subscription row stopped granting. */
+function lapsedSubscriptionTimes(
+  subscriptions: readonly CoverageSubscriptionRow[],
+  now: Date,
+  company: boolean,
+): Date[] {
+  const rule = coverageRule(company);
+  return subscriptions
+    .filter((r) => tierAtLeast(planSlugToTier(r.plan.slug), rule.tier))
+    .map((r) => {
+      // It no longer grants (or the outlet would be covered): an end still
+      // ahead means it stopped early, at its last change.
+      const at = subscriptionLapsedAt(r);
+      return at > now ? (r.canceledAt ?? r.updatedAt) : at;
+    });
+}
+
+/** When the read-only grace of a coverage that ended runs out, if still ahead. */
+function coverageGraceUntil(
+  rows: CoverageRows,
+  window: CoverageWindow,
   company: boolean,
 ): Date | null {
-  const rule = coverageRule(company);
-  let lapsed: Date | null = null;
-  const later = (d: Date | null) => {
-    if (d && d <= now && (!lapsed || d > lapsed)) lapsed = d;
-  };
-  for (const g of grantRows) {
-    if (!grantIsLive(g, now) && grantCovers(g.slug, company)) {
-      later(grantLapsedAt(g));
-    }
-  }
-  for (const r of subscriptions) {
-    if (!tierAtLeast(planSlugToTier(r.plan.slug), rule.tier)) continue;
-    // It no longer grants (or the outlet would be covered): an end still
-    // ahead means it stopped early, at its last change.
-    const at = subscriptionLapsedAt(r);
-    later(at > now ? (r.canceledAt ?? r.updatedAt) : at);
-  }
-  const at: Date | null = lapsed;
-  return at ? new Date(at.getTime() + graceMs) : null;
+  const { now, graceMs } = window;
+  const times = [
+    ...lapsedGrantTimes(rows.grantRows, now, company),
+    ...lapsedSubscriptionTimes(rows.subscriptions, now, company),
+  ].filter((d): d is Date => !!d && d <= now);
+  if (!times.length) return null;
+  const lapsed = Math.max(...times.map((d) => d.getTime()));
+  const until = new Date(lapsed + graceMs);
+  return until > now ? until : null;
 }
 
 export type CoveragePrisma = Pick<
@@ -349,6 +362,32 @@ const COVERAGE_PLAN_WHERE: Prisma.SubscriptionPlanWhereInput = {
 export interface JoiningOutlet {
   businessId: string;
   franchiseId: string;
+}
+
+interface CompanyCandidate {
+  id: string;
+  ownerId: string;
+  franchiseId: string;
+}
+
+/** The outlets that may be company outlets, with the brand to check. */
+function companyCandidates(
+  rows: ReadonlyArray<{
+    id: string;
+    ownerId: string;
+    franchiseId: string | null;
+    franchiseRelation: string | null;
+  }>,
+  joining?: JoiningOutlet,
+): CompanyCandidate[] {
+  return rows.flatMap((r): CompanyCandidate[] => {
+    const franchiseId =
+      r.franchiseId ??
+      (joining?.businessId === r.id ? joining.franchiseId : null);
+    // A franchisee outlet is never a company one, whoever owns it.
+    if (!franchiseId || r.franchiseRelation === 'franchisee') return [];
+    return [{ id: r.id, ownerId: r.ownerId, franchiseId }];
+  });
 }
 
 /**
@@ -379,27 +418,7 @@ export async function companyOutletIds(
       franchiseRelation: true,
     },
   });
-  const candidates: Array<{
-    id: string;
-    ownerId: string;
-    franchiseId: string;
-  }> = [];
-  for (const r of rows) {
-    if (r.franchiseId) {
-      if (r.franchiseRelation === 'franchisee') continue;
-      candidates.push({
-        id: r.id,
-        ownerId: r.ownerId,
-        franchiseId: r.franchiseId,
-      });
-    } else if (joining?.businessId === r.id) {
-      candidates.push({
-        id: r.id,
-        ownerId: r.ownerId,
-        franchiseId: joining.franchiseId,
-      });
-    }
-  }
+  const candidates = companyCandidates(rows, joining);
   if (!candidates.length) return out;
   const owners = await prisma.franchiseUser.findMany({
     where: {
@@ -497,13 +516,13 @@ export async function outletCoverage(
     out.set(
       id,
       coverageOf(
-        id,
-        subsBy.get(id) ?? [],
-        grantsBy.get(id) ?? [],
+        { businessId: id, company: company.has(id) },
+        {
+          subscriptions: subsBy.get(id) ?? [],
+          grantRows: grantsBy.get(id) ?? [],
+        },
         freePlan,
-        now,
-        graceMs,
-        company.has(id),
+        { now, graceMs },
       ),
     );
   }

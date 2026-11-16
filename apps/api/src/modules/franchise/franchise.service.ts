@@ -175,6 +175,37 @@ export function warehouseStaysInBrand(): ConflictException {
   });
 }
 
+/**
+ * An HQ write may go ahead: an outlet is covered, and for a
+ * franchise-network write (`network`) covered by `franchise` (Enterprise).
+ */
+function anyWritable(
+  coverage: Iterable<OutletCoverage>,
+  network: boolean,
+): boolean {
+  for (const c of coverage) {
+    if (c.state !== 'covered') continue;
+    if (!network || c.scope === 'franchise') return true;
+  }
+  return false;
+}
+
+/** Each outlet as a coverage refusal names it (ids and names only). */
+function refusalOutlets(
+  outlets: ReadonlyArray<{ id: string; name: string }>,
+  coverage: ReadonlyMap<string, OutletCoverage>,
+) {
+  return outlets.map((o) => {
+    const c = coverage.get(o.id);
+    return {
+      businessId: o.id,
+      name: o.name,
+      state: c?.state ?? ('uncovered' as const),
+      graceUntil: c?.graceUntil ?? null,
+    };
+  });
+}
+
 @Injectable()
 export class FranchiseService {
   private readonly logger = new Logger(FranchiseService.name);
@@ -358,26 +389,18 @@ export class FranchiseService {
       now,
       opts.adding,
     );
-    const covered = (c: OutletCoverage | undefined) =>
-      c?.state === 'covered' && (!opts.network || c.scope === 'franchise');
-    if ([...coverage.values()].some(covered)) return;
-    if (outlets.length === 0 && !opts.network) {
+    const network = !!opts.network;
+    if (anyWritable(coverage.values(), network)) return;
+    // A fresh brand founds on the owner's plan; never a franchise-network
+    // write, which always needs an Enterprise outlet.
+    if (!outlets.length && !network) {
       const access =
         await this.subscriptionService.checkMultiLocationAccess(userId);
       if (access.allowed) return;
     }
-    throw franchiseCoverageRefusal(
-      outlets.map((o) => {
-        const c = coverage.get(o.id);
-        return {
-          businessId: o.id,
-          name: o.name,
-          state: c?.state ?? 'uncovered',
-          graceUntil: c?.graceUntil ?? null,
-        };
-      }),
-      { network: opts.network },
-    );
+    throw franchiseCoverageRefusal(refusalOutlets(outlets, coverage), {
+      network,
+    });
   }
 
   /**

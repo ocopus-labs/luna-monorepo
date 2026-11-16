@@ -1230,6 +1230,9 @@ export function featureGranted(
   const def = FEATURE_REGISTRY.find((f) => f.slug === slug);
   if (!def) return false;
   if (grants?.includes(slug)) return true;
+  // Pricing v4: a grant of the full feature grants the half it covers (an
+  // `inventory` grant keeps the stock screens, now `simple-stock`).
+  if (def.coveredBy?.some((alias) => grants?.includes(alias))) return true;
   const effective = tierWithGrants(tier, grants);
   if (tierAtLeast(effective, minimumTierFor(def, businessType))) return true;
   return (
@@ -1449,7 +1452,8 @@ export function getAvailableFeatures(
       f.backed !== false &&
       (tierAtLeast(effective, minimumTierFor(f, businessType)) ||
         (free && !!f.freePick) ||
-        grants.includes(f.slug)),
+        grants.includes(f.slug) ||
+        !!f.coveredBy?.some((alias) => grants.includes(alias))),
   );
 }
 

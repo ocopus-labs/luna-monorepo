@@ -380,7 +380,7 @@ describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
   });
 
   it('pricing v4: simple stock is on Free for retail only, read from the cached type', async () => {
-    const state = (type?: string) => ({
+    const state = ({ type }: { type?: string } = {}) => ({
       method: 'POST',
       businessUser: {
         business: {
@@ -393,21 +393,25 @@ describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
     });
     // `inventory` covers `simple-stock`, so the old toggle opens it.
     await expect(
-      guardRequiring('simple-stock').canActivate(makeCtx(state('retail'))),
+      guardRequiring('simple-stock').canActivate(
+        makeCtx(state({ type: 'retail' })),
+      ),
     ).resolves.toBe(true);
-    expect(await refusal('simple-stock', state('cafe') as never)).toMatchObject(
-      {
-        code: 'FEATURE_NOT_IN_PLAN',
-        requiredTier: 'STARTER',
-      },
-    );
+    expect(
+      await refusal('simple-stock', state({ type: 'cafe' }) as never),
+    ).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      requiredTier: 'STARTER',
+    });
     // No type on the entry: the feature's own tier (fail closed).
     expect(await refusal('simple-stock', state() as never)).toMatchObject({
       code: 'FEATURE_NOT_IN_PLAN',
       requiredTier: 'STARTER',
     });
     // Full inventory stays Growth even for retail.
-    expect(await refusal('inventory', state('retail') as never)).toMatchObject({
+    expect(
+      await refusal('inventory', state({ type: 'retail' }) as never),
+    ).toMatchObject({
       requiredTier: 'GROWTH',
     });
   });
