@@ -31065,8 +31065,8 @@
           },
           "relation": {
             "enum": [
-              "franchisee",
-              "company"
+              "company",
+              "franchisee"
             ],
             "type": "string"
           },
@@ -80003,7 +80003,7 @@
             "description": ""
           }
         },
-        "summary": "CQ-21 (R-19): the printable day close (\"Z report\") for one business day\n(`date`, default today on the business clock): sales, tenders, drawers\nand tax by rate, all existing aggregates. MANAGER and above only: STAFF\nnever see totals and ACCOUNTANT has the reports summary instead. Core\n`analytics`, so every plan can close its day. Uncached.",
+        "summary": "CQ-21 (R-19): the printable day close (\"Z report\") for one business day\n(`date`, default today on the business clock): sales, tenders, drawers\nand tax by rate, all existing aggregates. MANAGER and above only: STAFF\nnever see totals and ACCOUNTANT has the reports summary instead. Its own\nplan-only FREE feature (`day-close`, PD-31), so every plan, Free\nincluded, can close its day. Uncached.",
         "tags": [
           "Analytics"
         ]
@@ -88888,8 +88888,10 @@
                       "online-bookings",
                       "reviews",
                       "inventory",
+                      "simple-stock",
                       "expenses",
                       "loyalty",
+                      "loyalty-lite",
                       "coupons",
                       "campaigns",
                       "team",
@@ -88965,8 +88967,10 @@
                       "online-bookings",
                       "reviews",
                       "inventory",
+                      "simple-stock",
                       "expenses",
                       "loyalty",
+                      "loyalty-lite",
                       "coupons",
                       "campaigns",
                       "team",

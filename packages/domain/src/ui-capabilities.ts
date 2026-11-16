@@ -430,7 +430,7 @@ export const UI_CAPABILITIES = {
   'inventory.goodsReceipts.create': op('goods-receipts', 'POST'),
   'inventory.goodsReceipts.lookup': op('goods-receipts/lookup'),
   /**
-   * RX-10: stock transfers (`stock-transfers`, ENTERPRISE). The list and
+   * RX-10: stock transfers (`stock-transfers`, GROWTH since pricing v4). The list and
    * detail (MGR+ and ACCOUNTANT), create / approve / dispatch / receive
    * (MGR+; the API also checks the side), and "Other branches" quantities
    * (MGR+, ACCOUNTANT and STAFF).

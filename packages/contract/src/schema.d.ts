@@ -2377,8 +2377,9 @@ export interface paths {
          * CQ-21 (R-19): the printable day close ("Z report") for one business day
          *     (`date`, default today on the business clock): sales, tenders, drawers
          *     and tax by rate, all existing aggregates. MANAGER and above only: STAFF
-         *     never see totals and ACCOUNTANT has the reports summary instead. Core
-         *     `analytics`, so every plan can close its day. Uncached.
+         *     never see totals and ACCOUNTANT has the reports summary instead. Its own
+         *     plan-only FREE feature (`day-close`, PD-31), so every plan, Free
+         *     included, can close its day. Uncached.
          */
         get: operations["AnalyticsController_getDayClose"];
         put?: never;
@@ -25723,7 +25724,7 @@ export interface components {
             joinedAt: string;
             name: string;
             /** @enum {string} */
-            relation: "franchisee" | "company";
+            relation: "company" | "franchisee";
             /** @description The outlet's clock (IANA). */
             timeZone: string;
         };
@@ -46829,7 +46830,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "purchasing" | "stock-transfers" | "accounting-ledgers" | "einvoice" | "promotions" | "alterations" | "estimates";
+                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "simple-stock" | "expenses" | "loyalty" | "loyalty-lite" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "purchasing" | "stock-transfers" | "accounting-ledgers" | "einvoice" | "promotions" | "alterations" | "estimates";
                 };
             };
         };
@@ -46855,7 +46856,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "purchasing" | "stock-transfers" | "accounting-ledgers" | "einvoice" | "promotions" | "alterations" | "estimates";
+                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "simple-stock" | "expenses" | "loyalty" | "loyalty-lite" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "purchasing" | "stock-transfers" | "accounting-ledgers" | "einvoice" | "promotions" | "alterations" | "estimates";
                 };
             };
         };

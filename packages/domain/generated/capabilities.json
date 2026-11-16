@@ -3920,7 +3920,7 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "day-close"
       ],
       "plan": null,
       "allowInactiveBusiness": false,
@@ -9762,9 +9762,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9790,9 +9790,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9817,9 +9817,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9840,9 +9840,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9868,9 +9868,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9891,9 +9891,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9920,9 +9920,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10029,9 +10029,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10052,9 +10052,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10075,9 +10075,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10346,9 +10346,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10375,9 +10375,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10398,9 +10398,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10421,9 +10421,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10523,9 +10523,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10552,9 +10552,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10575,9 +10575,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10603,9 +10603,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10626,9 +10626,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10649,9 +10649,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10672,9 +10672,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "inventory"
+        "simple-stock"
       ],
-      "plan": "inventory",
+      "plan": "simple-stock",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,

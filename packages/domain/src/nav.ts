@@ -196,7 +196,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Inventory',
     path: '/inventory',
     icon: 'Package',
-    feature: 'inventory',
+    // Pricing v4: the stock screens are `simple-stock` (STARTER; FREE for
+    // retail), which `inventory` covers; recipes, counts and purchase
+    // orders inside the area keep their own `inventory` gates.
+    feature: 'simple-stock',
+    ownLabel: true,
     route: biz('inventory'),
   },
 
