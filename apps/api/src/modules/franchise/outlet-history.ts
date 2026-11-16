@@ -14,8 +14,39 @@ import {
  * a franchisee's outlet is always clipped at its join (PD-23).
  */
 
+/**
+ * What HQ reads at an outlet, from its join on (franchise-plan §2.2 step 3),
+ * and what it never gets. Shown on every consent screen as message keys'
+ * suffixes; the web renders the words. ML-1: the brand owner's own business
+ * also shows HQ its history from before the join (`HISTORY_KEY` moves).
+ */
+export const HQ_SEES = ['sales', 'menu', 'activity'] as const;
+export const HQ_NEVER_SEES = [
+  'guests',
+  'history_before_joining',
+  'payment_credentials',
+  'billing',
+  'owner_actions',
+] as const;
+/** With `hq_access = manager` HQ also runs the outlet day to day. */
+export const HQ_MANAGER_EXTRA = 'day_to_day' as const;
+
 /** The `HQ_NEVER_SEES` key the choice moves into `hqSees`. */
 export const HISTORY_KEY = 'history_before_joining';
+
+/** What Settings › Brand reads of the outlet's business row. */
+export const OUTLET_BRAND_SELECT = {
+  ownerId: true,
+  franchiseId: true,
+  franchiseRelation: true,
+  hqAccess: true,
+  franchiseJoinedAt: true,
+  franchiseVisibleFrom: true,
+  createdAt: true,
+  franchise: {
+    select: { id: true, name: true, logo: true, status: true, ownerId: true },
+  },
+} as const;
 
 export interface OutletHistoryFacts {
   franchiseId: string | null;
@@ -55,6 +86,36 @@ export function withHistoryLine(
   return {
     hqSees: [...sees, HISTORY_KEY],
     hqNeverSees: neverSees.filter((k) => k !== HISTORY_KEY),
+  };
+}
+
+/**
+ * Settings › Brand's view of HQ at this outlet: what it sees and never
+ * sees (nothing outside a brand), and the owner's history choice.
+ */
+export function outletHqView(b: {
+  franchiseId: string | null;
+  hqAccess: string | null;
+  ownerId: string;
+  createdAt: Date;
+  franchiseJoinedAt: Date | null;
+  franchiseVisibleFrom: Date | null;
+  franchise: { ownerId: string } | null;
+}): OutletHistoryView & { hqSees: string[]; hqNeverSees: string[] } {
+  const history = outletHistoryView({
+    franchiseId: b.franchiseId,
+    ownerId: b.ownerId,
+    franchiseOwnerId: b.franchise?.ownerId,
+    createdAt: b.createdAt,
+    joinedAt: b.franchiseJoinedAt,
+    visibleFrom: b.franchiseVisibleFrom,
+  });
+  if (!b.franchiseId) return { hqSees: [], hqNeverSees: [], ...history };
+  const sees: string[] = [...HQ_SEES];
+  if (b.hqAccess === 'manager') sees.push(HQ_MANAGER_EXTRA);
+  return {
+    ...withHistoryLine(sees, HQ_NEVER_SEES, history.showHistory),
+    ...history,
   };
 }
 

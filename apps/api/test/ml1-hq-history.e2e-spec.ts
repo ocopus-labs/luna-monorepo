@@ -221,7 +221,10 @@ d('ML-1 HQ history by ownership on pos_test', () => {
         newOwnerId: buyerId,
         previousOwner: 'remove',
         franchiseIds: [franchiseId],
-        tenantAudit: { userId: ownerId, action: 'business.ownership_transferred' },
+        tenantAudit: {
+          userId: ownerId,
+          action: 'business.ownership_transferred',
+        },
       },
     );
     const sold = await windowOf(own);

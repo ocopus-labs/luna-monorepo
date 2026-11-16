@@ -96,6 +96,23 @@ export type HqScopePrisma = Pick<
   | 'businessFeatureGrant'
 >;
 
+/** What `hqScope` reads of each outlet's business row. */
+const SCOPE_BUSINESS_SELECT = {
+  id: true,
+  name: true,
+  slug: true,
+  status: true,
+  businessKind: true,
+  currency: true,
+  timezone: true,
+  franchiseRelation: true,
+  hqAccess: true,
+  franchiseJoinedAt: true,
+  franchiseVisibleFrom: true,
+  ownerId: true,
+  createdAt: true,
+} as const;
+
 function asRelation(v: string | null): HqOutlet['relation'] {
   return v === 'franchisee' ? 'franchisee' : 'company';
 }
@@ -198,21 +215,7 @@ export async function hqScope(
           : { status: { not: 'deleted' } }),
         ...(allowed ? { id: { in: [...allowed] } } : {}),
       },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        status: true,
-        businessKind: true,
-        currency: true,
-        timezone: true,
-        franchiseRelation: true,
-        hqAccess: true,
-        franchiseJoinedAt: true,
-        franchiseVisibleFrom: true,
-        ownerId: true,
-        createdAt: true,
-      },
+      select: SCOPE_BUSINESS_SELECT,
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
     const money = franchiseRoleSeesMoney(member.role);
@@ -222,7 +225,12 @@ export async function hqScope(
       now,
     );
     const outlets = businesses.map((b) =>
-      toHqOutlet(b, franchise.ownerId, coverage.get(b.id), money, now),
+      toHqOutlet(
+        { ...b, franchiseOwnerId: franchise.ownerId },
+        coverage.get(b.id),
+        money,
+        now,
+      ),
     );
     return build(franchiseId, userId, member.role, outlets);
   });
@@ -243,9 +251,10 @@ function toHqOutlet(
     franchiseJoinedAt: Date | null;
     franchiseVisibleFrom?: Date | null;
     ownerId?: string | null;
+    /** The franchise's founding owner (ML-1 "same owner"). */
+    franchiseOwnerId?: string | null;
     createdAt?: Date | null;
   },
-  franchiseOwnerId: string | null | undefined,
   c: { state: CoverageState; graceUntil: Date | null } | undefined,
   money: boolean,
   now: Date,
@@ -255,7 +264,7 @@ function toHqOutlet(
   const visibleFrom = effectiveVisibleFrom(
     {
       ownerId: b.ownerId,
-      franchiseOwnerId,
+      franchiseOwnerId: b.franchiseOwnerId,
       joinedAt,
       visibleFrom: b.franchiseVisibleFrom ?? null,
     },

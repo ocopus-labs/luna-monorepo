@@ -3,9 +3,10 @@
 -- Hand-authored, additive.
 --
 -- `businesses.franchise_visible_from`: the earliest instant HQ reads at this
--- outlet (sales, books, audit, transfers, stock demand). NULL when the
--- business is in no franchise. It sits next to `franchise_joined_at`, which
--- keeps meaning "when it joined".
+-- outlet (sales, books, audit, transfers, stock demand). Cleared with the
+-- other franchise columns when an outlet leaves; only franchise members are
+-- ever read, and every join writes it afresh. It sits next to
+-- `franchise_joined_at`, which keeps meaning "when it joined".
 --
 -- Rule (also `restampVisibleFrom` in src/lib/franchise/visible-from.ts, the
 -- one writer on join and on an ownership change):
@@ -23,7 +24,9 @@
 --
 -- A later preset (ML-6, `franchises.kind`) can set this column per company;
 -- nothing here depends on how it is chosen.
--- The CHECK is SQL-only (not in schema.prisma; db:check-drift ignores it).
+-- No CHECK on purpose: a path that unlinks an outlet without clearing this
+-- column (old cleanups, scripts) must not start failing; a stale value
+-- outside a franchise is never read.
 -- Reverse: rollback.sql in this folder.
 
 BEGIN;
@@ -39,9 +42,5 @@ UPDATE "businesses" b
        END
   FROM "franchises" f
  WHERE f."id" = b."franchise_id";
-
-ALTER TABLE "businesses"
-  ADD CONSTRAINT "businesses_franchise_visible_from_check"
-    CHECK ("franchise_id" IS NOT NULL OR "franchise_visible_from" IS NULL);
 
 COMMIT;

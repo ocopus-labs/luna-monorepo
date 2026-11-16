@@ -70,6 +70,20 @@ const NOT_IN_FRANCHISE = {
   franchiseVisibleFrom: null,
 } as const;
 
+/**
+ * What a (re)joining outlet's HQ scope starts from, in the join's
+ * transaction: RX-34 no area scope (any row left from an earlier membership
+ * never comes back to life), and ML-1 HQ's history window by ownership (the
+ * franchise owner's own business: its first day; anyone else's: this join).
+ */
+async function joinedOutletScopeInTx(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+): Promise<void> {
+  await tx.franchiseUserOutlet.deleteMany({ where: { businessId } });
+  await restampVisibleFrom(tx, [businessId]);
+}
+
 /** A catalog-moving transaction's budget (the catalog writer's). */
 const MEMBERSHIP_TX = { timeout: 30_000, maxWait: 10_000 } as const;
 /** A link bumps every named outlet (a menu read and a price book each). */
@@ -1099,12 +1113,7 @@ export class FranchiseService {
         message: 'Business is already part of a franchise',
       });
     }
-    // ML-1: from when HQ reads it, by ownership (the owner's own store: its
-    // first day; anyone else's: this join).
-    await restampVisibleFrom(tx, [businessId]);
-    // RX-34: an outlet (re)joins with no area scope; any row left from an
-    // earlier membership never comes back to life.
-    await tx.franchiseUserOutlet.deleteMany({ where: { businessId } });
+    await joinedOutletScopeInTx(tx, businessId);
     const row = await tx.business.findUniqueOrThrow({
       where: { id: businessId },
     });

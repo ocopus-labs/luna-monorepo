@@ -330,36 +330,44 @@ function world(opts: {
   };
 }
 
-/** ML-1: `restampVisibleFrom` / `writeHistoryChoice` over the in-memory rows. */
+/** ML-1: the brand owner's own business (the franchise's owner is HQ). */
+const ownBusiness = (b: Biz) => b.franchiseId === F && b.ownerId === HQ;
+
+/** ML-1 `restampVisibleFrom` over the in-memory rows. */
+function restampRows(businesses: Map<string, Biz>, ids: string[]): number {
+  const rows = ids.flatMap((id) => {
+    const b = businesses.get(id);
+    return b?.franchiseId ? [b] : [];
+  });
+  for (const b of rows) {
+    b.franchiseVisibleFrom = ownBusiness(b)
+      ? (b.createdAt ?? null)
+      : b.franchiseJoinedAt;
+  }
+  return rows.length;
+}
+
+/** ML-1 `writeHistoryChoice`: only while the caller owns outlet and brand. */
+function historyChoiceRows(
+  businesses: Map<string, Biz>,
+  [show, businessId, franchiseId, ownerId]: [boolean, string, string, string],
+): number {
+  const b = businesses.get(businessId);
+  const owns = b?.franchiseId === franchiseId && b?.ownerId === ownerId;
+  if (!b || !owns || !ownBusiness(b)) return 0;
+  b.franchiseVisibleFrom = show ? (b.createdAt ?? null) : b.franchiseJoinedAt;
+  return 1;
+}
+
+/** ML-1: the two `franchise_visible_from` UPDATEs, told apart by their SQL. */
 function executeVisibleFrom(
   businesses: Map<string, Biz>,
   sql: string,
   v: any[],
 ): number {
-  const sameOwner = (b: Biz) => b.franchiseId === F && b.ownerId === HQ;
-  if (sql.includes('ANY(')) {
-    let n = 0;
-    for (const id of v[0] as string[]) {
-      const b = businesses.get(id);
-      if (!b?.franchiseId) continue;
-      b.franchiseVisibleFrom = sameOwner(b)
-        ? (b.createdAt ?? null)
-        : b.franchiseJoinedAt;
-      n++;
-    }
-    return n;
-  }
-  const [show, businessId, franchiseId, ownerId] = v as [
-    boolean,
-    string,
-    string,
-    string,
-  ];
-  const b = businesses.get(businessId);
-  if (!b || b.franchiseId !== franchiseId || b.ownerId !== ownerId) return 0;
-  if (!sameOwner(b)) return 0;
-  b.franchiseVisibleFrom = show ? (b.createdAt ?? null) : b.franchiseJoinedAt;
-  return 1;
+  return sql.includes('ANY(')
+    ? restampRows(businesses, v[0])
+    : historyChoiceRows(businesses, v as [boolean, string, string, string]);
 }
 
 const outletInvite = (over: Record<string, unknown> = {}) => ({
@@ -1024,7 +1032,9 @@ describe('ML-1 HQ history window by ownership', () => {
     );
 
   it("the brand owner's own business joins with its full history, shown and changeable", async () => {
-    const w = world({ businesses: [{ id: 'b-1', ownerId: HQ, franchiseId: null }] });
+    const w = world({
+      businesses: [{ id: 'b-1', ownerId: HQ, franchiseId: null }],
+    });
     await linkOwn(w, HQ);
     const row = w.businesses.get('b-1')!;
     expect(row.franchiseJoinedAt).toBeInstanceOf(Date);
@@ -1144,7 +1154,7 @@ describe('ML-1 HQ history window by ownership', () => {
     });
   });
 
-  it("a business the brand owner buys is read from its first day", async () => {
+  it('a business the brand owner buys is read from its first day', async () => {
     const w = world({
       businesses: [
         {

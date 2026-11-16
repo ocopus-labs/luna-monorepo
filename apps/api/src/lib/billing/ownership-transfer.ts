@@ -90,6 +90,22 @@ export interface OwnershipTransferResult {
   oldPayerCancelScheduled: boolean;
 }
 
+/**
+ * The caller's `inTx`, then (ML-1) HQ's history window re-set by the new
+ * ownership in the same commit: an outlet the franchise owner no longer owns
+ * is clipped at its join again; one it now owns reads from its first day. A
+ * no-op outside a franchise. After `inTx`, which may move franchise columns.
+ */
+async function callerWritesThenWindow(
+  tx: Prisma.TransactionClient,
+  input: OwnershipTransferInput,
+  previousOwnerId: string,
+  oldPayerCancelScheduled: boolean,
+): Promise<void> {
+  await input.inTx?.(tx, { previousOwnerId, oldPayerCancelScheduled });
+  await restampVisibleFrom(tx, [input.businessId]);
+}
+
 export async function transferBusinessOwnership(
   deps: OwnershipTransferDeps,
   input: OwnershipTransferInput,
@@ -257,14 +273,7 @@ export async function transferBusinessOwnership(
           userAgent: input.tenantAudit.userAgent || null,
         },
       });
-      await input.inTx?.(tx, {
-        previousOwnerId,
-        oldPayerCancelScheduled: cancelOldPayer,
-      });
-      // ML-1: HQ's window follows the new owner, in this commit: an outlet
-      // the franchise owner no longer owns is clipped at its join again; one
-      // it now owns reads from its first day. A no-op outside a franchise.
-      await restampVisibleFrom(tx, [businessId]);
+      await callerWritesThenWindow(tx, input, previousOwnerId, cancelOldPayer);
       // RX-35: any other transfer the previous owner started can never be
       // accepted once the business has another owner (after `inTx`, which
       // consumes the one being accepted).

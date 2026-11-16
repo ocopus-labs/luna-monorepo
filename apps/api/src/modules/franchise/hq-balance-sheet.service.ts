@@ -155,10 +155,7 @@ export class HqBalanceSheetService {
       // never reads an outlet's flows from before it joined); what came
       // before is in "profit brought forward", one position figure.
       const firstOf = new Map(
-        reportable.map((o) => [
-          o.businessId,
-          firstBooksDayOf(o),
-        ]),
+        reportable.map((o) => [o.businessId, firstBooksDayOf(o)]),
       );
       const yearStartOf = new Map(
         read.map((o) => {

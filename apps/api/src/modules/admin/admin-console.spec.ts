@@ -8,6 +8,12 @@ import {
 } from './admin.service';
 import { streamCsv } from 'src/lib/common/utils/csv-stream.util';
 
+// ML-1: the ownership transfer re-stamps HQ's history window by raw SQL;
+// these specs' hand-built tx has no `$executeRaw` (it has its own specs).
+jest.mock('src/lib/franchise/visible-from', () => ({
+  restampVisibleFrom: jest.fn().mockResolvedValue(0),
+}));
+
 /**
  * Admin console phase B (platform-admin brief §6, §8, §12.2): plan
  * versioning (D22, BE-PA-26), PII masking and audited reveals (D19,
@@ -41,7 +47,6 @@ const pro = {
 
 function service(over: Record<string, any> = {}) {
   const tx: any = {
-    $executeRaw: jest.fn().mockResolvedValue(0),
     subscriptionPlan: {
       create: jest.fn(async ({ data }: any) => ({
         id: 'plan-pro-v2',

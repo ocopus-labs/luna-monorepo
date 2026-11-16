@@ -351,7 +351,11 @@ export class HqSalesReader {
         // Also partial when the outlet joined after the comparison window
         // began (RX-34): that side is clipped, so its change is not like
         // for like.
-        partial: isPartial(cmps[i].cutoff, o.visibleFrom, cmps[i].previous.start),
+        partial: isPartial(
+          cmps[i].cutoff,
+          o.visibleFrom,
+          cmps[i].previous.start,
+        ),
         coverage: o.coverage,
         graceUntil: o.graceUntil?.toISOString() ?? null,
       };

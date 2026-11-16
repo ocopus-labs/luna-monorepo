@@ -19,10 +19,12 @@ import type { AuthConfig } from 'src/lib/auth/auth.config';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { outletCoverage, transferBusinessOwnership } from 'src/lib/billing';
 import {
+  HQ_NEVER_SEES,
+  HQ_SEES,
+  OUTLET_BRAND_SELECT,
   historyFixed,
-  outletHistoryView,
+  outletHqView,
   saveHistoryChoiceInTx,
-  withHistoryLine,
 } from './outlet-history';
 import { invalidateBusinessAccess } from 'src/lib/common/utils';
 import { maskEmail } from 'src/lib/common/utils/pii-mask';
@@ -64,21 +66,8 @@ import { isWarehouse } from '@ocopus/domain';
 /** Open (pending, unexpired) join codes one brand may hold at once. */
 export const MAX_OPEN_JOIN_CODES = 50;
 
-/**
- * What HQ reads at an outlet, from its join on (franchise-plan §2.2 step 3:
- * "sales, menu, audit from today"), and what it never gets. Shown on every
- * consent screen as message keys' suffixes; the web renders the words.
- */
-export const HQ_SEES = ['sales', 'menu', 'activity'] as const;
-export const HQ_NEVER_SEES = [
-  'guests',
-  'history_before_joining',
-  'payment_credentials',
-  'billing',
-  'owner_actions',
-] as const;
-/** With `hq_access = manager` HQ also runs the outlet day to day. */
-export const HQ_MANAGER_EXTRA = 'day_to_day' as const;
+// What HQ reads at an outlet (moved to `outlet-history.ts` with ML-1).
+export { HQ_SEES, HQ_NEVER_SEES, HQ_MANAGER_EXTRA } from './outlet-history';
 
 type TwoFactorApi = {
   verifyTOTP(opts: {
@@ -517,24 +506,7 @@ export class OutletLifecycleService {
   ): Promise<OutletBrandDto> {
     const business = await this.prisma.business.findUnique({
       where: { id: businessId },
-      select: {
-        ownerId: true,
-        franchiseId: true,
-        franchiseRelation: true,
-        hqAccess: true,
-        franchiseJoinedAt: true,
-        franchiseVisibleFrom: true,
-        createdAt: true,
-        franchise: {
-          select: {
-            id: true,
-            name: true,
-            logo: true,
-            status: true,
-            ownerId: true,
-          },
-        },
-      },
+      select: OUTLET_BRAND_SELECT,
     });
     if (!business) throw new NotFoundException('Business not found');
     const isOwner = business.ownerId === userId;
@@ -555,17 +527,6 @@ export class OutletLifecycleService {
     const coverage = business.franchiseId
       ? (await outletCoverage(this.prisma, [businessId], now)).get(businessId)
       : undefined;
-    const sees: string[] = [...HQ_SEES];
-    if (business.hqAccess === 'manager') sees.push(HQ_MANAGER_EXTRA);
-    const history = outletHistoryView({
-      franchiseId: business.franchiseId,
-      ownerId: business.ownerId,
-      franchiseOwnerId: business.franchise?.ownerId,
-      createdAt: business.createdAt,
-      joinedAt: business.franchiseJoinedAt,
-      visibleFrom: business.franchiseVisibleFrom,
-    });
-    const lists = withHistoryLine(sees, HQ_NEVER_SEES, history.showHistory);
     return {
       franchise: business.franchise
         ? {
@@ -586,9 +547,9 @@ export class OutletLifecycleService {
             expiresAt: transfer.expiresAt,
           }
         : null,
-      hqSees: business.franchiseId ? lists.hqSees : [],
-      hqNeverSees: business.franchiseId ? lists.hqNeverSees : [],
-      ...history,
+      // What HQ sees here (ML-1: with its earlier history for the brand
+      // owner's own business), and the owner's choice about it.
+      ...outletHqView(business),
       coverage: coverage
         ? { state: coverage.state, graceUntil: coverage.graceUntil }
         : null,

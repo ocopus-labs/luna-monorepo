@@ -98,7 +98,9 @@
     historyBusy = true;
     actionError = null;
     try {
-      const saved = await setOutletHistory(ws.client, ws.businessId, show);
+      const saved = await setOutletHistory(ws.client, ws.businessId, {
+        showHistory: show,
+      });
       ws.queryClient.setQueryData(brandKeys.outlet(ws.businessId), saved);
       toast.success(
         show ? m.settings_brand_history_saved_on() : m.settings_brand_history_saved_off(),
