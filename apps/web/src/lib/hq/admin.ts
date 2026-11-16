@@ -104,7 +104,8 @@ const ACTIVITY_LABELS: Readonly<Record<string, () => string>> = {
  * words what it lets through.
  */
 export function activityLabel(action: string, kind?: string, status?: string): string {
-  if (Object.hasOwn(ACTIVITY_LABELS, action)) return ACTIVITY_LABELS[action]();
+  const fixed = Object.hasOwn(ACTIVITY_LABELS, action) ? ACTIVITY_LABELS[action] : undefined;
+  if (fixed) return fixed();
   switch (action) {
     case 'franchise.invite_created':
       return kind === 'outlet'
