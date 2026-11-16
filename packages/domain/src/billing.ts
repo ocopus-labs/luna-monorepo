@@ -61,6 +61,26 @@ export const ENTERPRISE_ANCHOR = {
   customFromOutlets: 5,
 } as const;
 
+/**
+ * Pricing v4 Free (`tmp-inv/pricing-v4/DECISIONS.md` #2): bills never run
+ * out (the wall is devices, users and features), with a fair-use message,
+ * not a block, from about 10,000 bills a month, and email receipts capped at
+ * 300 a month (then print or share a link). The entitlement fallback reads
+ * `maxOrdersPerMonth` from here; the plan row itself moves in PV4-2 (a new
+ * Free plan version, D22), which also adds the email-receipt limit column
+ * and the fair-use notice. Until then the seeded row keeps its 300 cap.
+ */
+export const FREE_PLAN_V4 = {
+  /** -1 = unlimited bills. */
+  maxOrdersPerMonth: -1,
+  /** Above this, Free asks to move to a paid plan (a message, never a block). */
+  fairUseOrdersPerMonth: 10_000,
+  maxDevices: 1,
+  maxTeamMembers: 2,
+  /** Email receipts per business-local month (PV4-2 enforces it). */
+  emailReceiptsPerPeriod: 300,
+} as const;
+
 export interface EnterpriseAnchor {
   readonly currency: string;
   /** Per outlet a month, before GST: "2499.00". */

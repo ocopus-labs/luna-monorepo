@@ -1,4 +1,5 @@
 import {
+  FREE_PLAN_V4,
   highestGrantedTier,
   planSlugToTier,
   tierRank,
@@ -66,15 +67,19 @@ export type SubscriptionSource = (typeof SUBSCRIPTION_SOURCES)[number];
  */
 export type EntitlementKind = 'paid' | 'comp' | 'trial' | 'grace' | 'free';
 
-/** Free-plan limits when the database has no `free` plan row (fail closed). */
+/**
+ * Free-plan limits when the database has no `free` plan row (fail closed on
+ * everything that costs us). Pricing v4 (`FREE_PLAN_V4`): bills are
+ * unlimited on Free; devices and users stay the wall.
+ */
 export const FREE_PLAN_FALLBACK = {
   slug: 'free',
   displayName: 'Free',
-  maxTeamMembers: 2,
-  maxOrdersPerMonth: 300,
+  maxTeamMembers: FREE_PLAN_V4.maxTeamMembers,
+  maxOrdersPerMonth: FREE_PLAN_V4.maxOrdersPerMonth,
   aiMessagesPerPeriod: 0,
   aiTrialMessages: 0,
-  maxDevices: 1,
+  maxDevices: FREE_PLAN_V4.maxDevices,
   campaignEmailsPerPeriod: 0,
 } as const;
 
