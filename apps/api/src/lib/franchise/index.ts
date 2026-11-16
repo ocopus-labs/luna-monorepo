@@ -28,3 +28,11 @@ export {
   formatJoinCode,
 } from './join-code';
 export { outletEligible, assertOutletEligible } from './outlet-eligibility';
+export {
+  isSameOwner,
+  effectiveVisibleFrom,
+  showsHistoryBeforeJoin,
+  restampVisibleFrom,
+  writeHistoryChoice,
+} from './visible-from';
+export type { VisibilityFacts } from './visible-from';

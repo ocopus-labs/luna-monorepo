@@ -531,7 +531,7 @@ export class HqTeamService {
           franchiseId,
           OR: scope.outlets.map((o) => ({
             businessId: o.businessId,
-            createdAt: { gte: o.joinedAt },
+            createdAt: { gte: o.visibleFrom },
           })),
         }
       : { franchiseId };

@@ -1393,7 +1393,7 @@ export class ReplenishmentService {
               { id: o.businessId, timeZone: o.timeZone },
               now,
               false,
-              { outlets: coveredIds, since: o.joinedAt },
+              { outlets: coveredIds, since: o.visibleFrom },
             );
             return {
               ...head,
@@ -1454,7 +1454,7 @@ export class ReplenishmentService {
     const ids = covered.map((o) => o.businessId);
     const joined = Prisma.join(
       covered.map(
-        (o) => Prisma.sql`(${o.businessId}::text, ${o.joinedAt}::timestamp)`,
+        (o) => Prisma.sql`(${o.businessId}::text, ${o.visibleFrom}::timestamp)`,
       ),
     );
     // Several outlets' counts, filtered to the scope's ids (hqScope above).
@@ -1520,7 +1520,7 @@ export class ReplenishmentService {
       return {
         businessId: o.businessId,
         end,
-        windows: demandWindows(end, o.timeZone, o.joinedAt),
+        windows: demandWindows(end, o.timeZone, o.visibleFrom),
       };
     });
     const windows = new Map(clocks.map((c) => [c.businessId, c.windows]));

@@ -1751,7 +1751,8 @@ export class FranchiseService {
    * `details`, IP, user agent or an email. Scoped to the franchise's outlets;
    * a `businessId` filter outside them returns nothing.
    *
-   * RX-34: each outlet's history only from its `franchise_joined_at`, and
+   * RX-34: each outlet's history only from its `visibleFrom` (ML-1: the join,
+   * or its first day for the franchise owner's own outlet), and
    * only the outlets in the caller's HQ scope (`hqScope`).
    */
   async getAuditTrail(
@@ -1793,7 +1794,7 @@ export class FranchiseService {
     const where: Prisma.AuditLogWhereInput = {
       OR: scope.map((o) => ({
         businessId: o.businessId,
-        createdAt: { gte: o.joinedAt },
+        createdAt: { gte: o.visibleFrom },
       })),
       resource: { in: resources },
       ...(options.action ? { action: options.action } : {}),

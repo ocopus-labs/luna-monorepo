@@ -82,11 +82,11 @@ function rangeTooLong(days: number): BadRequestException {
   });
 }
 
-/** `[{id, joinedAt}]` as a SQL VALUES list (the caller's scope, already checked). */
+/** `[{id, visibleFrom}]` as a SQL VALUES list (the caller's scope, already checked). */
 function scopeValues(outlets: readonly HqOutlet[]): Prisma.Sql {
   return Prisma.join(
     outlets.map(
-      (o) => Prisma.sql`(${o.businessId}::text, ${o.joinedAt}::timestamp)`,
+      (o) => Prisma.sql`(${o.businessId}::text, ${o.visibleFrom}::timestamp)`,
     ),
   );
 }
@@ -220,7 +220,7 @@ export class HqReportingService {
               o.to,
               o.today,
               o.current.end,
-              o.joinedAt,
+              o.visibleFrom,
             );
             return rolledSalesByDay(this.prisma, rq, plan);
           }),
@@ -346,7 +346,7 @@ export class HqReportingService {
                 o.to,
                 o.today,
                 o.current.end,
-                o.joinedAt,
+                o.visibleFrom,
               ),
             ),
           ),

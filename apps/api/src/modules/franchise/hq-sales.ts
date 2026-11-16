@@ -121,10 +121,12 @@ export interface OutletRange {
   to: string;
   /** Today's key on the outlet's clock (never read from the rollup). */
   today: string;
-  /** The current window: the range, cut at now (empty for a future range) and never before `joinedAt`. */
+  /** The current window: the range, cut at now (empty for a future range) and never before `visibleFrom`. */
   current: InstantWindow;
-  /** RX-34: when the outlet joined; nothing before it is read. */
+  /** RX-34: when the outlet joined (the counting-from note names it). */
   joinedAt: Date;
+  /** ML-1: HQ reads nothing at the outlet before this (`HqOutlet.visibleFrom`). */
+  visibleFrom: Date;
   /** CQ-25: when its business was created (a later join hides history). */
   createdAt: Date;
   relation: HqOutlet['relation'];
@@ -178,7 +180,7 @@ export class HqSalesReader {
                 o.to,
                 o.today,
                 o.current.end,
-                o.joinedAt,
+                o.visibleFrom,
               ),
             ),
         ),
@@ -292,7 +294,7 @@ export class HqSalesReader {
                 o.to,
                 o.today,
                 o.current.end,
-                o.joinedAt,
+                o.visibleFrom,
               ),
             ),
         ),
@@ -308,7 +310,7 @@ export class HqSalesReader {
                 cmps[i].previous.to,
                 o.today,
                 cmps[i].previous.end,
-                o.joinedAt,
+                o.visibleFrom,
               ),
             ),
         ),
@@ -318,8 +320,8 @@ export class HqSalesReader {
         outlets.map((o, i) => ({
           id: o.id,
           start:
-            cmps[i].previous.start < o.joinedAt
-              ? o.joinedAt
+            cmps[i].previous.start < o.visibleFrom
+              ? o.visibleFrom
               : cmps[i].previous.start,
           end: cmps[i].previous.end,
         })),
@@ -349,7 +351,7 @@ export class HqSalesReader {
         // Also partial when the outlet joined after the comparison window
         // began (RX-34): that side is clipped, so its change is not like
         // for like.
-        partial: isPartial(cmps[i].cutoff, o.joinedAt, cmps[i].previous.start),
+        partial: isPartial(cmps[i].cutoff, o.visibleFrom, cmps[i].previous.start),
         coverage: o.coverage,
         graceUntil: o.graceUntil?.toISOString() ?? null,
       };
@@ -403,7 +405,7 @@ export class HqSalesReader {
       money,
       mode: head.mode,
       partial: cmps.some((c, i) =>
-        isPartial(c.cutoff, outlets[i].joinedAt, c.previous.start),
+        isPartial(c.cutoff, outlets[i].visibleFrom, c.previous.start),
       ),
       currencies,
       // CQ-25: each side starts at the earlier of the range and its
@@ -415,7 +417,7 @@ export class HqSalesReader {
             ranges[i].start < cmps[i].previous.start
               ? ranges[i].start
               : cmps[i].previous.start,
-          firstDay: formatDateOnlyInTz(o.joinedAt, o.timeZone),
+          firstDay: formatDateOnlyInTz(o.visibleFrom, o.timeZone),
           clip: 'instant' as const,
         })),
       ),
@@ -470,8 +472,8 @@ export class HqSalesReader {
       const timeZone = b.timeZone;
       const range = resolveAnalyticsRange(query, timeZone, now);
       const end = now < range.end ? now : range.end;
-      // Never before the join (HQ never sees pre-join data), never past now.
-      let start = range.start < b.joinedAt ? b.joinedAt : range.start;
+      // Never before what HQ may read (ML-1 `visibleFrom`), never past now.
+      let start = range.start < b.visibleFrom ? b.visibleFrom : range.start;
       if (start > end) start = end;
       return {
         id: b.businessId,
@@ -483,6 +485,7 @@ export class HqSalesReader {
         today: formatDateOnlyInTz(now, timeZone),
         current: { start, end },
         joinedAt: b.joinedAt,
+        visibleFrom: b.visibleFrom,
         createdAt: b.createdAt,
         relation: b.relation,
         coverage: b.coverage === 'grace' ? 'grace' : 'covered',

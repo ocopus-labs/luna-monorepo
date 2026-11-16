@@ -26,7 +26,7 @@ import { hqOutletLinks, outletsWithBooks } from './hq-outlet-access';
 import {
   aggregateHqPnl,
   clipFrom,
-  firstBooksDay,
+  firstBooksDayOf,
   placeInWindows,
   type HqPnlDailyRow,
   type HqPnlElimDailyRow,
@@ -123,7 +123,7 @@ export class HqPnlService {
       // An outlet that joined after the period isn't counted at all: no note.
       countingFrom: countingFromNotes(
         reportable.flatMap((o) => {
-          const firstDay = firstBooksDay(o.joinedAt, o.timeZone);
+          const firstDay = firstBooksDayOf(o);
           if (firstDay > to) return [];
           const start = cmp && cmp.from < from ? cmp.from : from;
           return [
@@ -162,7 +162,7 @@ export class HqPnlService {
       ]),
     );
     const outlets = reportable.map((o): HqPnlOutletCtx => {
-      const first = firstBooksDay(o.joinedAt, o.timeZone);
+      const first = firstBooksDayOf(o);
       return {
         businessId: o.businessId,
         name: o.name,

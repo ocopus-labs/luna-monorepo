@@ -201,6 +201,21 @@ export function firstBooksDay(joinedAt: Date, timeZone: string): string {
     : shiftDateKey(day, 1);
 }
 
+/**
+ * ML-1: the first books day HQ may read for an outlet of its scope. An
+ * outlet HQ reads from its creation has nothing before it, so its creation
+ * day counts whole; any other starts at `firstBooksDay(visibleFrom)`.
+ */
+export function firstBooksDayOf(o: {
+  visibleFrom: Date;
+  createdAt: Date;
+  timeZone: string;
+}): string {
+  return o.visibleFrom.getTime() <= o.createdAt.getTime()
+    ? formatDateOnlyInTz(o.createdAt, o.timeZone)
+    : firstBooksDay(o.visibleFrom, o.timeZone);
+}
+
 /** `from` raised to `first`, or null when the window ends before it. */
 export function clipFrom(
   from: string,

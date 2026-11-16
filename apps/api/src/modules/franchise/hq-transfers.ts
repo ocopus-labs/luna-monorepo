@@ -61,7 +61,8 @@ export interface HqTransferDbRow {
 /** An outlet of the caller's reportable scope, as the aggregation needs it. */
 export interface HqTransferOutletCtx extends HqOversightOutletDto {
   timeZone: string;
-  joinedAt: Date;
+  /** ML-1: HQ reads nothing at the outlet before this. */
+  visibleFrom: Date;
   /** Start of the received/discrepancy window on its clock. */
   since: Date;
 }
@@ -128,7 +129,7 @@ export function aggregateHqTransfers(input: {
     const o = byId.get(id);
     if (!o) return null;
     const anchor = row.dispatched_at ?? row.created_at;
-    return anchor >= o.joinedAt ? o : null;
+    return anchor >= o.visibleFrom ? o : null;
   };
 
   const items: Classified[] = [];

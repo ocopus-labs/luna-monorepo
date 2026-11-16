@@ -9,6 +9,7 @@ import {
   type CoverageSummary,
 } from 'src/lib/billing';
 import { FRANCHISE_ROLES, franchiseRoleSeesMoney } from './franchise-roles';
+import { effectiveVisibleFrom } from './visible-from';
 
 /** One outlet an HQ caller may read, with the lower bound of what they see. */
 export interface HqOutlet {
@@ -24,10 +25,17 @@ export interface HqOutlet {
   relation: 'company' | 'franchisee';
   hqAccess: 'console' | 'manager';
   /**
-   * When the outlet joined the franchise: HQ never sees its data from before
-   * (franchise-plan §2.1). A missing stamp reads as "now" (fail closed).
+   * When the outlet joined the franchise. A missing stamp reads as "now"
+   * (fail closed).
    */
   joinedAt: Date;
+  /**
+   * ML-1: the earliest instant HQ reads at this outlet; every clip uses it.
+   * The franchise owner's own outlet: `franchise_visible_from` (its creation
+   * unless the owner turned that off); anyone else's: `joinedAt`, whatever
+   * the column says (`effectiveVisibleFrom`). Never later than `joinedAt`.
+   */
+  visibleFrom: Date;
   /**
    * When the outlet's business was created (CQ-25): a join well after it
    * means the outlet had a life before the brand, which the clip hides.
@@ -61,7 +69,7 @@ export interface HqScope {
   /** Outlets shown as "Not on Enterprise" (no figures), in order. */
   uncovered: HqOutlet[];
   /**
-   * `from` raised to the outlet's join instant, or null when the outlet is
+   * `from` raised to the outlet's `visibleFrom`, or null when the outlet is
    * not in scope. Every HQ read of outlet rows clips with this.
    */
   clip(businessId: string, from: Date): Date | null;
@@ -112,7 +120,9 @@ function asHqAccess(
  *   franchise).
  * - Caller-supplied `businessIds` are intersected; an id outside the scope is
  *   dropped, never an error that would confirm it exists.
- * - Each outlet carries `joinedAt`: callers clip every row at it (`clip`).
+ * - Each outlet carries `visibleFrom` (ML-1): callers clip every row at it
+ *   (`clip`). It is the join, except for the franchise owner's own outlets,
+ *   which HQ reads from their first day unless the owner turned that off.
  *
  * Cross-tenant by design (it reads several businesses' rows), so it runs
  * inside `TenantContext.runCrossTenant`, after the membership check. A
@@ -136,7 +146,7 @@ export async function hqScope(
   return TenantContext.runCrossTenant(async () => {
     const franchise = await prisma.franchise.findUnique({
       where: { id: franchiseId },
-      select: { status: true },
+      select: { status: true, ownerId: true },
     });
     if (franchise?.status !== 'active') {
       throw new ForbiddenException({
@@ -199,6 +209,8 @@ export async function hqScope(
         franchiseRelation: true,
         hqAccess: true,
         franchiseJoinedAt: true,
+        franchiseVisibleFrom: true,
+        ownerId: true,
         createdAt: true,
       },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
@@ -210,7 +222,7 @@ export async function hqScope(
       now,
     );
     const outlets = businesses.map((b) =>
-      toHqOutlet(b, coverage.get(b.id), money, now),
+      toHqOutlet(b, franchise.ownerId, coverage.get(b.id), money, now),
     );
     return build(franchiseId, userId, member.role, outlets);
   });
@@ -229,14 +241,26 @@ function toHqOutlet(
     franchiseRelation: string | null;
     hqAccess: string | null;
     franchiseJoinedAt: Date | null;
+    franchiseVisibleFrom?: Date | null;
+    ownerId?: string | null;
     createdAt?: Date | null;
   },
+  franchiseOwnerId: string | null | undefined,
   c: { state: CoverageState; graceUntil: Date | null } | undefined,
   money: boolean,
   now: Date,
 ): HqOutlet {
   const relation = asRelation(b.franchiseRelation);
   const joinedAt = b.franchiseJoinedAt ?? now;
+  const visibleFrom = effectiveVisibleFrom(
+    {
+      ownerId: b.ownerId,
+      franchiseOwnerId,
+      joinedAt,
+      visibleFrom: b.franchiseVisibleFrom ?? null,
+    },
+    now,
+  );
   return {
     businessId: b.id,
     name: b.name,
@@ -248,6 +272,7 @@ function toHqOutlet(
     relation,
     hqAccess: asHqAccess(relation, b.hqAccess),
     joinedAt,
+    visibleFrom,
     // A row without the stamp (never in the schema) reads as joined at creation.
     createdAt: b.createdAt ?? joinedAt,
     money,
@@ -276,7 +301,7 @@ function build(
     clip(businessId: string, from: Date): Date | null {
       const o = byId.get(businessId);
       if (!o) return null;
-      return from < o.joinedAt ? o.joinedAt : from;
+      return from < o.visibleFrom ? o.visibleFrom : from;
     },
   };
 }
@@ -313,7 +338,8 @@ export interface HqCountingFrom {
 /**
  * The outlets a report would read from before their join, so it counts them
  * from the join instead (`clip` / `firstBooksDay` already do that). An
- * outlet created as it joined has nothing before, so it gets no note.
+ * outlet created as it joined has nothing before, so it gets no note; nor
+ * does one HQ reads from its first day (ML-1, `visibleFrom` = creation).
  * `readFrom` is where the report starts for the outlet; `firstDay` the first
  * local day the report counts it.
  */
@@ -321,7 +347,13 @@ export function countingFromNotes(
   rows: ReadonlyArray<{
     outlet: Pick<
       HqOutlet,
-      'businessId' | 'name' | 'relation' | 'joinedAt' | 'createdAt' | 'timeZone'
+      | 'businessId'
+      | 'name'
+      | 'relation'
+      | 'joinedAt'
+      | 'visibleFrom'
+      | 'createdAt'
+      | 'timeZone'
     >;
     readFrom: Date;
     firstDay: string;
@@ -329,8 +361,8 @@ export function countingFromNotes(
   }>,
 ): HqCountingFrom[] {
   return rows.flatMap(({ outlet: o, readFrom, firstDay, clip }) =>
-    o.joinedAt > readFrom &&
-    o.joinedAt.getTime() - o.createdAt.getTime() > JOINED_AT_CREATION_MS
+    o.visibleFrom > readFrom &&
+    o.visibleFrom.getTime() - o.createdAt.getTime() > JOINED_AT_CREATION_MS
       ? [
           {
             businessId: o.businessId,
