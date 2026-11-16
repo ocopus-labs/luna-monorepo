@@ -419,7 +419,10 @@ const code = (c: Promise<unknown>) =>
 describe('RX-35 join codes (HQ)', () => {
   it('pricing v4: a join code is a franchise-network write (needs Enterprise, not just a Growth company)', async () => {
     const w = world({});
-    const spy = FranchiseService.prototype.assertHqWritable as jest.Mock;
+    const spy = jest.mocked(
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- the spied prototype method
+      FranchiseService.prototype.assertHqWritable,
+    );
     spy.mockClear();
     await w.svc.createJoinCode(F, HQ, {}, NOW);
     expect(spy).toHaveBeenCalledWith(F, HQ, { now: NOW, network: true });

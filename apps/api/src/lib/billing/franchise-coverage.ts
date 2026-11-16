@@ -321,7 +321,7 @@ function coverageGraceUntil(
     const at = subscriptionLapsedAt(r);
     later(at > now ? (r.canceledAt ?? r.updatedAt) : at);
   }
-  const at = lapsed as Date | null;
+  const at: Date | null = lapsed;
   return at ? new Date(at.getTime() + graceMs) : null;
 }
 

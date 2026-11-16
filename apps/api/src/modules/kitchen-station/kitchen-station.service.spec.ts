@@ -204,7 +204,7 @@ describe('KitchenStationService: the kitchen screen limit (pricing v4)', () => {
     expect(lock).toHaveBeenCalledWith(expect.anything(), 'r-1');
     expect(limit).toHaveBeenCalledWith(expect.anything(), 'r-1');
     expect(lock.mock.invocationCallOrder[0]).toBeLessThan(
-      limit.mock.invocationCallOrder[0]!,
+      limit.mock.invocationCallOrder[0],
     );
     expect(t.kitchenStation.create).toHaveBeenCalled();
   });

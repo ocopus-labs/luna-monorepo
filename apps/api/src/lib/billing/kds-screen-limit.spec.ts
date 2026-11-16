@@ -30,9 +30,11 @@ describe('kitchen screen limit', () => {
       used: 0,
       limit: 1,
     });
-    const err = await assertKdsScreenLimit(db(1).db, 'b-1').catch((e) => e);
+    const err: unknown = await assertKdsScreenLimit(db(1).db, 'b-1').catch(
+      (e: unknown) => e,
+    );
     expect(err).toBeInstanceOf(ConflictException);
-    expect(err.getResponse()).toMatchObject({
+    expect((err as ConflictException).getResponse()).toMatchObject({
       code: 'KDS_SCREEN_LIMIT',
       details: { used: 1, limit: 1 },
     });
