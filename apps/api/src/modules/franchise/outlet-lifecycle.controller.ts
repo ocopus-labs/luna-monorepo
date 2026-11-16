@@ -259,12 +259,14 @@ export class OutletBrandController {
     @Param('businessId') businessId: string,
     @Body() dto: SetOutletHistoryDto,
     @Session() session: UserSession,
+    @Req() req: Request,
   ): Promise<OutletBrandResponseDto> {
     return {
       brand: await this.lifecycle.setHistory(
         businessId,
         session.user.id,
-        dto.showHistory,
+        dto,
+        req.headers,
       ),
     };
   }

@@ -35674,6 +35674,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "historyChoice": {
+            "description": "ML-1: the caller owns the brand, so after joining they may show HQ the\nbusiness's history from before (Settings › Brand). Off when it joins.",
+            "type": "boolean"
+          },
           "hqNeverSees": {
             "description": "What HQ never gets, whatever the access level.",
             "items": {
@@ -35708,7 +35712,8 @@
           "hqSees",
           "hqNeverSees",
           "businesses",
-          "twoFactorRequired"
+          "twoFactorRequired",
+          "historyChoice"
         ],
         "type": "object"
       },
@@ -59109,6 +59114,10 @@
         "properties": {
           "showHistory": {
             "type": "boolean"
+          },
+          "twoFactorCode": {
+            "description": "Required to turn it on when the caller has two-step verification on.",
+            "type": "string"
           }
         },
         "required": [

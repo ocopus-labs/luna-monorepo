@@ -30,6 +30,7 @@ export {
 export { outletEligible, assertOutletEligible } from './outlet-eligibility';
 export {
   isSameOwner,
+  historyFloor,
   effectiveVisibleFrom,
   showsHistoryBeforeJoin,
   restampVisibleFrom,

@@ -145,6 +145,8 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
           franchiseRelation: 'company',
           hqAccess: 'manager',
           franchiseJoinedAt: new Date('2026-01-01T00:00:00Z'),
+          // ML-1: created before it joined (HQ never reads before creation).
+          createdAt: new Date('2026-01-01T00:00:00Z'),
         } as never,
       });
     }

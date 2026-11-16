@@ -8505,6 +8505,7 @@ export const zJoinConsentDto = z.object({
     brand: zBrandSummaryDto,
     businesses: z.array(zJoinableBusinessDto),
     expiresAt: z.iso.datetime(),
+    historyChoice: z.boolean(),
     hqNeverSees: z.array(z.string()),
     hqSees: z.array(z.string()),
     relation: z.string(),
@@ -15630,7 +15631,8 @@ export const zSetOrderCouponDto = z.object({
 });
 
 export const zSetOutletHistoryDto = z.object({
-    showHistory: z.boolean()
+    showHistory: z.boolean(),
+    twoFactorCode: z.string().optional()
 });
 
 export const zSetOwnDeviceModeDto = z.object({

@@ -72,6 +72,8 @@ d('RX-37 HQ at 50 outlets × 20k SKUs on pos_test', () => {
         franchiseRelation: 'company',
         hqAccess: 'manager',
         franchiseJoinedAt: new Date('2026-01-01T00:00:00Z'),
+        // ML-1: created before it joined (HQ never reads before creation).
+        createdAt: new Date('2026-01-01T00:00:00Z'),
       })),
     });
     await coverOutlets(prisma, ids);

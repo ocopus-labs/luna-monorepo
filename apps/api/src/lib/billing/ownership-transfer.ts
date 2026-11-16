@@ -205,7 +205,8 @@ export async function transferBusinessOwnership(
       // self-serve) can't be overwritten by a stale one.
       const moved = await tx.business.updateMany({
         where: { id: businessId, ownerId: previousOwnerId },
-        data: { ownerId: newOwnerId },
+        // ML-1: HQ never reads the new owner's own outlet before this.
+        data: { ownerId: newOwnerId, ownerSince: new Date() },
       });
       if (moved.count !== 1) {
         throw new ConflictException({

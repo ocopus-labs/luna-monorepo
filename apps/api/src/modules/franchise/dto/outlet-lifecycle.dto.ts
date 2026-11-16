@@ -121,6 +121,11 @@ export class JoinConsentDto {
   businesses: JoinableBusinessDto[];
   /** The accept call needs `twoFactorCode`. */
   twoFactorRequired: boolean;
+  /**
+   * ML-1: the caller owns the brand, so after joining they may show HQ the
+   * business's history from before (Settings › Brand). Off when it joins.
+   */
+  historyChoice: boolean;
 }
 
 export class JoinConsentResponseDto {
@@ -202,6 +207,12 @@ export class SetHqAccessDto {
 export class SetOutletHistoryDto {
   @IsBoolean()
   showHistory: boolean;
+
+  /** Required to turn it on when the caller has two-step verification on. */
+  @IsOptional()
+  @IsString()
+  @Matches(TWO_FACTOR_SHAPE)
+  twoFactorCode?: string;
 }
 
 export class OutletLeftResponseDto {

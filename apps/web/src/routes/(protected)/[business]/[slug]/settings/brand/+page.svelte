@@ -20,6 +20,7 @@
     Field,
     FormSkeleton,
     Icon,
+    Input,
     PageEmpty,
     PageHeader,
     RadioGroup,
@@ -67,6 +68,10 @@
 
   let accessBusy = $state(false);
   let historyBusy = $state(false);
+  /** ML-1: turning the history on asks for a two-step code when 2FA is on. */
+  let historyCodeOpen = $state(false);
+  let historyCode = $state('');
+  let historyCodeError = $state<string | null>(null);
   let leaveOpen = $state(false);
   let leaving = $state(false);
   let actionError = $state<string | null>(null);
@@ -92,21 +97,32 @@
     }
   }
 
-  /** ML-1: the owner's own business, read by HQ from its first day or its join. */
-  async function changeHistory(show: boolean) {
+  /**
+   * ML-1: the owner's own business, read by HQ from its first day or its join.
+   * Widening is a consent: with 2FA on the API answers `STEP_UP_REQUIRED` and
+   * we ask for a code, as joining a brand does.
+   */
+  async function changeHistory(show: boolean, twoFactorCode?: string) {
     if (!data || show === data.showHistory) return;
     historyBusy = true;
     actionError = null;
+    historyCodeError = null;
     try {
       const saved = await setOutletHistory(ws.client, ws.businessId, {
         showHistory: show,
+        ...(twoFactorCode ? { twoFactorCode } : {}),
       });
       ws.queryClient.setQueryData(brandKeys.outlet(ws.businessId), saved);
+      historyCodeOpen = false;
+      historyCode = '';
       toast.success(
         show ? m.settings_brand_history_saved_on() : m.settings_brand_history_saved_off(),
       );
     } catch (e) {
-      actionError = toPresentedError(e).message;
+      const err = toPresentedError(e);
+      if (err.code === 'STEP_UP_REQUIRED') historyCodeOpen = true;
+      else if (historyCodeOpen) historyCodeError = err.message;
+      else actionError = err.message;
     } finally {
       historyBusy = false;
     }
@@ -329,6 +345,34 @@
 
       {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
     </div>
+
+    <ConfirmDialog
+      bind:open={historyCodeOpen}
+      title={m.settings_brand_history_label({ vertical: businessVertical() })}
+      description={m.settings_brand_history_code_body()}
+      confirmLabel={m.settings_brand_history_confirm()}
+      cancelLabel={m.common_cancel()}
+      busy={historyBusy}
+      confirmDisabled={!historyCode.trim()}
+      onConfirm={() => changeHistory(true, historyCode.trim())}
+      onCancel={() => {
+        historyCode = '';
+        historyCodeError = null;
+      }}
+    >
+      <Field.Root>
+        <Field.Label>{m.settings_brand_two_factor_label()}</Field.Label>
+        <Input
+          data-private
+          bind:value={historyCode}
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          maxlength={24}
+        />
+        <Field.Description>{m.settings_brand_two_factor_hint()}</Field.Description>
+      </Field.Root>
+      {#if historyCodeError}<Alert tone="destructive">{historyCodeError}</Alert>{/if}
+    </ConfirmDialog>
 
     <ConfirmDialog
       bind:open={leaveOpen}

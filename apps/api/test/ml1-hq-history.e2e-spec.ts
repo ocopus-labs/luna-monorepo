@@ -11,12 +11,17 @@
 // - The owner's choice off clips at the join; on reads from the start.
 // - Selling the owner's business to someone else re-clips it in the same
 //   commit (`transferBusinessOwnership`).
+// - The brand owner buying a business reads it only from the purchase
+//   (`owner_since`), never the seller's time, tick box included.
+// - The migration's backfill, branch by branch.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
 //   DATABASE_URL=<pos_test url> pnpm --filter api exec jest \
 //     --config ./test/jest-e2e.json test/ml1-hq-history.e2e-spec.ts
 import { randomUUID } from 'crypto';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { FranchiseService } from 'src/modules/franchise/franchise.service';
 import { hqScope, writeHistoryChoice } from 'src/lib/franchise';
@@ -59,6 +64,7 @@ d('ML-1 HQ history by ownership on pos_test', () => {
       where: { id },
       select: {
         createdAt: true,
+        ownerSince: true,
         franchiseJoinedAt: true,
         franchiseVisibleFrom: true,
       },
@@ -242,5 +248,173 @@ d('ML-1 HQ history by ownership on pos_test', () => {
       }),
     );
     expect(n).toBe(0);
+  });
+
+  it("the brand owner buying a franchisee's business reads it only from the purchase", async () => {
+    await transferBusinessOwnership(
+      {
+        prisma,
+        subscriptions: { handleOwnershipTransfer: () => Promise.resolve() },
+      },
+      {
+        businessId: theirs,
+        newOwnerId: ownerId,
+        previousOwner: 'remove',
+        franchiseIds: [franchiseId],
+        tenantAudit: {
+          userId: ownerId,
+          action: 'business.ownership_transferred',
+        },
+      },
+    );
+    const bought = await windowOf(theirs);
+    expect(bought.ownerSince).toBeInstanceOf(Date);
+    expect(bought.ownerSince?.getTime()).toBeGreaterThan(
+      bought.franchiseJoinedAt?.getTime() ?? 0,
+    );
+    expect(bought.franchiseVisibleFrom).toEqual(bought.ownerSince);
+    const scope = await hqScope(prisma, franchiseId, ownerId);
+    expect(scope.clip(theirs, new Date(0))).toEqual(bought.ownerSince);
+    // The tick box can't reach back to the seller's time either.
+    await prisma.$transaction((tx) =>
+      writeHistoryChoice(tx, {
+        businessId: theirs,
+        franchiseId,
+        ownerId,
+        show: true,
+      }),
+    );
+    expect((await windowOf(theirs)).franchiseVisibleFrom).toEqual(
+      bought.ownerSince,
+    );
+    expect(await trailIds()).toEqual([]);
+  });
+});
+
+/** The migration's backfill statements (between its `backfill` markers). */
+function backfillStatements(): string[] {
+  const sql = readFileSync(
+    join(
+      __dirname,
+      '../prisma/migrations/20261229100000_ml1_franchise_visible_from/migration.sql',
+    ),
+    'utf8',
+  );
+  const block = sql.split('-- backfill:begin')[1].split('-- backfill:end')[0];
+  return block
+    .split(';')
+    .map((q) => q.trim())
+    .filter(Boolean);
+}
+
+d('ML-1 backfill branches on pos_test', () => {
+  let prisma: PrismaService;
+  const run = randomUUID().slice(0, 8);
+  const founder = randomUUID();
+  const other = randomUUID();
+  const ids = {
+    company: randomUUID(),
+    bought: randomUUID(),
+    codeConsole: randomUUID(),
+    codeManager: randomUUID(),
+    franchisee: randomUUID(),
+  };
+  const all = Object.values(ids);
+  const created = new Date(Date.now() - 200 * DAY);
+  const purchased = new Date(Date.now() - 100 * DAY);
+  const joined = new Date(Date.now() - 50 * DAY);
+  let franchiseId = '';
+
+  beforeAll(async () => {
+    prisma = new PrismaService();
+    await prisma.$connect();
+    await prisma.user.createMany({
+      data: [
+        { id: founder, email: `ml1b-f-${run}@example.test`, name: 'F' },
+        { id: other, email: `ml1b-o-${run}@example.test`, name: 'O' },
+      ],
+    });
+    franchiseId = (
+      await prisma.franchise.create({
+        data: { name: `ML1B ${run}`, slug: `ml1b-${run}`, ownerId: founder },
+      })
+    ).id;
+    const rows: Array<[string, string, string, string]> = [
+      [ids.company, founder, 'company', 'manager'],
+      [ids.bought, founder, 'company', 'manager'],
+      [ids.codeConsole, founder, 'franchisee', 'console'],
+      [ids.codeManager, founder, 'franchisee', 'manager'],
+      [ids.franchisee, other, 'franchisee', 'console'],
+    ];
+    for (const [i, [id, owner, relation, access]] of rows.entries()) {
+      // As the rows were before the migration: no owner_since, no window.
+      await prisma.business.create({
+        data: {
+          id,
+          name: `ML1B ${run} ${i}`,
+          slug: `ml1b-${run}-${i}`,
+          ownerId: owner,
+          address: {},
+          contact: {},
+          businessInfo: {},
+          settings: {},
+          createdAt: created,
+          franchiseId,
+          franchiseRelation: relation,
+          hqAccess: access,
+          franchiseJoinedAt: joined,
+        },
+      });
+    }
+    // The founder bought `bought` (self-serve transfer audit row).
+    await prisma.auditLog.create({
+      data: {
+        businessId: ids.bought,
+        userId: founder,
+        action: 'business.ownership_transferred',
+        resource: 'business',
+        resourceId: ids.bought,
+        details: {},
+        createdAt: purchased,
+      },
+    });
+    for (const q of backfillStatements()) await prisma.$executeRawUnsafe(q);
+  });
+
+  afterAll(async () => {
+    if (!prisma) return;
+    await deleteTestAuditRows(prisma, all);
+    await prisma.business.deleteMany({ where: { id: { in: all } } });
+    if (franchiseId) {
+      await prisma.franchise.deleteMany({ where: { id: franchiseId } });
+    }
+    await prisma.user.deleteMany({ where: { id: { in: [founder, other] } } });
+    await prisma.$disconnect();
+  });
+
+  const read = (id: string) =>
+    prisma.business.findUniqueOrThrow({
+      where: { id },
+      select: { ownerSince: true, franchiseVisibleFrom: true },
+    });
+
+  it('owner_since: the latest transfer, else the creation', async () => {
+    expect((await read(ids.company)).ownerSince).toEqual(created);
+    expect((await read(ids.bought)).ownerSince).toEqual(purchased);
+    expect((await read(ids.franchisee)).ownerSince).toEqual(created);
+  });
+
+  it("the founder's company outlet: from creation, or from the purchase", async () => {
+    expect((await read(ids.company)).franchiseVisibleFrom).toEqual(created);
+    expect((await read(ids.bought)).franchiseVisibleFrom).toEqual(purchased);
+  });
+
+  it('the founder joined by a code (console or manager): from the join, history off', async () => {
+    expect((await read(ids.codeConsole)).franchiseVisibleFrom).toEqual(joined);
+    expect((await read(ids.codeManager)).franchiseVisibleFrom).toEqual(joined);
+  });
+
+  it("another owner's outlet: from the join", async () => {
+    expect((await read(ids.franchisee)).franchiseVisibleFrom).toEqual(joined);
   });
 });

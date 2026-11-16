@@ -2210,9 +2210,15 @@ d(
       const today = formatDateOnlyInTz(new Date(), TZ);
       const from = shiftDateKey(today, -60);
       const joinedAt = parseFinanceRange(from, from, TZ).start;
+      // ML-1: HQ never reads an owner's own outlet before its creation, so
+      // they were created (and are read) from then too.
       await prisma.business.updateMany({
         where: { id: { in: [wh, st, gj, nr, fz] } },
-        data: { franchiseJoinedAt: joinedAt },
+        data: {
+          franchiseJoinedAt: joinedAt,
+          createdAt: joinedAt,
+          franchiseVisibleFrom: joinedAt,
+        },
       });
       // The store closed its books through yesterday: marked, not hidden.
       const yesterday = shiftDateKey(today, -1);

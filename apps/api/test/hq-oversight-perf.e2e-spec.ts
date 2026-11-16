@@ -95,6 +95,8 @@ d('RX-43 HQ oversight at 50 outlets on pos_test', () => {
         franchiseRelation: 'company',
         hqAccess: 'manager',
         franchiseJoinedAt: new Date('2026-01-01T00:00:00Z'),
+        // ML-1: created before it joined (HQ never reads before creation).
+        createdAt: new Date('2026-01-01T00:00:00Z'),
       })),
     });
     await coverOutlets(prisma, ids);

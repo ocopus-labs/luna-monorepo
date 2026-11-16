@@ -19,10 +19,8 @@ import type { AuthConfig } from 'src/lib/auth/auth.config';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { outletCoverage, transferBusinessOwnership } from 'src/lib/billing';
 import {
-  HQ_NEVER_SEES,
-  HQ_SEES,
   OUTLET_BRAND_SELECT,
-  historyFixed,
+  consentLists,
   outletHqView,
   saveHistoryChoiceInTx,
 } from './outlet-history';
@@ -55,6 +53,7 @@ import type {
   JoinCodeRowDto,
   JoinConsentDto,
   OutletBrandDto,
+  SetOutletHistoryDto,
   OutletJoinedDto,
   TransferAcceptedDto,
   TransferConsentDto,
@@ -317,7 +316,9 @@ export class OutletLifecycleService {
         expiresAt: true,
         hqAccess: true,
         franchiseId: true,
-        franchise: { select: { name: true, logo: true, status: true } },
+        franchise: {
+          select: { name: true, logo: true, status: true, ownerId: true },
+        },
       },
     });
     if (
@@ -377,8 +378,11 @@ export class OutletLifecycleService {
       relation: 'franchisee',
       suggestedHqAccess: invite.hqAccess ?? 'console',
       expiresAt: invite.expiresAt,
-      hqSees: [...HQ_SEES],
-      hqNeverSees: [...HQ_NEVER_SEES],
+      // ML-1: what joining by code gives HQ, the brand owner's own
+      // business included (history from before stays off until its owner
+      // turns it on in Settings › Brand).
+      ...consentLists(null),
+      historyChoice: invite.franchise.ownerId === userId,
       businesses,
       twoFactorRequired,
     };
@@ -618,24 +622,30 @@ export class OutletLifecycleService {
   async setHistory(
     businessId: string,
     userId: string,
-    show: boolean,
+    dto: SetOutletHistoryDto,
+    headers: IncomingHttpHeaders,
   ): Promise<OutletBrandDto> {
     const business = await this.ownedOutlet(businessId, userId);
+    assertOutletEligible(business);
     const franchiseId = business.franchiseId;
     if (!franchiseId) throw OutletLifecycleService.notInFranchise();
-    const current = await this.getOutletBrand(businessId, userId);
-    if (!current.historyChangeable) throw historyFixed();
-    if (current.showHistory !== show) {
-      await this.prisma.$transaction((tx) =>
-        saveHistoryChoiceInTx(tx, {
-          businessId,
-          franchiseId,
-          userId,
-          show,
-          was: current.showHistory,
-        }),
+    // Widening what HQ reads is a consent, like a join or a transfer.
+    if (dto.showHistory) {
+      await this.assertStepUp(
+        userId,
+        dto.twoFactorCode,
+        headers,
+        'show_brand_history',
       );
     }
+    await this.prisma.$transaction((tx) =>
+      saveHistoryChoiceInTx(tx, {
+        businessId,
+        franchiseId,
+        userId,
+        show: dto.showHistory,
+      }),
+    );
     return this.getOutletBrand(businessId, userId);
   }
 
@@ -898,8 +908,9 @@ export class OutletLifecycleService {
       brand: { name: invite.franchise.name, logo: invite.franchise.logo },
       relationAfter,
       expiresAt: invite.expiresAt,
-      hqSees: [...HQ_SEES],
-      hqNeverSees: [...HQ_NEVER_SEES],
+      // A company outlet gives HQ manager access; HQ never reads it from
+      // before the purchase (ML-1 `owner_since`).
+      ...consentLists(relationAfter === 'company' ? 'manager' : null),
       twoFactorRequired,
     };
   }

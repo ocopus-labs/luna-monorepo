@@ -256,6 +256,7 @@ describe('hqScope: ML-1 history window by ownership', () => {
     franchiseVisibleFrom: visibleFrom,
     createdAt: CREATED,
     ownerId,
+    ownerSince: null as Date | null,
     franchiseId: F,
   });
   const scopeOf = (rows: ReturnType<typeof row>[]) => {
@@ -295,6 +296,21 @@ describe('hqScope: ML-1 history window by ownership', () => {
     // Same stored column, new owner (a sale not yet re-stamped): clipped.
     const after = await scopeOf([row('sold', 'u-buyer', CREATED)]);
     expect(after.clip('sold', EARLY)).toEqual(JOIN);
+  });
+
+  it("never reads before the current owner's time (bought after creation)", async () => {
+    const bought = new Date('2026-04-01T00:00:00Z');
+    const s = await scopeOf([
+      { ...row('bought', OWNER, CREATED), ownerSince: bought },
+    ]);
+    expect(s.byId.get('bought')?.visibleFrom).toEqual(bought);
+    expect(s.clip('bought', EARLY)).toEqual(bought);
+    // Bought after it joined: not even back to the join (the seller's time).
+    const late = new Date('2026-10-01T00:00:00Z');
+    const t = await scopeOf([
+      { ...row('late', OWNER, CREATED), ownerSince: late },
+    ]);
+    expect(t.clip('late', EARLY)).toEqual(late);
   });
 
   it("the owner's choice to hide history clips at the join", async () => {

@@ -27077,6 +27077,11 @@ export interface components {
             businesses: components["schemas"]["JoinableBusinessDto"][];
             /** Format: date-time */
             expiresAt: string;
+            /**
+             * @description ML-1: the caller owns the brand, so after joining they may show HQ the
+             *     business's history from before (Settings › Brand). Off when it joins.
+             */
+            historyChoice: boolean;
             /** @description What HQ never gets, whatever the access level. */
             hqNeverSees: string[];
             /** @description What HQ reads, from the moment of joining (never before). */
@@ -34021,6 +34026,8 @@ export interface components {
         };
         SetOutletHistoryDto: {
             showHistory: boolean;
+            /** @description Required to turn it on when the caller has two-step verification on. */
+            twoFactorCode?: string;
         };
         SetOwnDeviceModeDto: {
             /** @enum {string} */

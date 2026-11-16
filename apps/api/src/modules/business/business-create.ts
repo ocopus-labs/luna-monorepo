@@ -212,6 +212,8 @@ export function newBusinessData(
     currency: dto.settings.currency,
     timezone,
     status: 'active',
+    // ML-1: its first owner has it from creation (`owner_since`).
+    ownerSince: new Date(),
     // Atomic franchise link -- see the note on `BusinessService.create`.
     ...franchiseLink(franchiseContext),
   };

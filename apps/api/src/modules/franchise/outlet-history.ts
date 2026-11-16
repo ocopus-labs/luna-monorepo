@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
+  historyFloor,
   isSameOwner,
   JOINED_AT_CREATION_MS,
   recordFranchiseAudit,
@@ -10,8 +11,9 @@ import {
 
 /**
  * ML-1 outlet side: the owner's "Show history from before this store joined"
- * (Settings › Brand). Only the franchise owner's own outlet has the choice;
- * a franchisee's outlet is always clipped at its join (PD-23).
+ * (Settings › Brand). Only the franchise owner's own outlet has the choice,
+ * and only back to its current owner's time (`historyFloor`); a franchisee's
+ * outlet is always clipped at its join (PD-23).
  */
 
 /**
@@ -43,6 +45,7 @@ export const OUTLET_BRAND_SELECT = {
   franchiseJoinedAt: true,
   franchiseVisibleFrom: true,
   createdAt: true,
+  ownerSince: true,
   franchise: {
     select: { id: true, name: true, logo: true, status: true, ownerId: true },
   },
@@ -53,6 +56,7 @@ export interface OutletHistoryFacts {
   ownerId: string;
   franchiseOwnerId: string | null | undefined;
   createdAt: Date;
+  ownerSince: Date | null;
   joinedAt: Date | null;
   visibleFrom: Date | null;
 }
@@ -64,16 +68,36 @@ export interface OutletHistoryView {
   historyChangeable: boolean;
 }
 
-/** What Settings › Brand shows about HQ's window at this outlet. */
+/**
+ * What Settings › Brand shows about HQ's window at this outlet. The choice
+ * exists only when the current owner had the business well before it joined
+ * (a business bought after it joined has nothing of theirs to show).
+ */
 export function outletHistoryView(f: OutletHistoryFacts): OutletHistoryView {
   const own = !!f.franchiseId && isSameOwner(f.ownerId, f.franchiseOwnerId);
   const hadPast =
     !!f.joinedAt &&
-    f.joinedAt.getTime() - f.createdAt.getTime() > JOINED_AT_CREATION_MS;
+    f.joinedAt.getTime() - historyFloor(f).getTime() > JOINED_AT_CREATION_MS;
   return {
-    showHistory: own && showsHistoryBeforeJoin(f.visibleFrom, f.createdAt),
+    showHistory: own && showsHistoryBeforeJoin(f.visibleFrom, f.joinedAt),
     historyChangeable: own && hadPast,
   };
+}
+
+/**
+ * The consent lists before a join or a transfer: what HQ reads from the
+ * join on (plus day-to-day running when it gets manager access) and what it
+ * never gets. History from before the join is never part of a consent: a
+ * business joining by code starts with it off (even the brand owner's), and
+ * one the brand owner buys is read only from the purchase.
+ */
+export function consentLists(hqAccess: string | null): {
+  hqSees: string[];
+  hqNeverSees: string[];
+} {
+  const sees: string[] = [...HQ_SEES];
+  if (hqAccess === 'manager') sees.push(HQ_MANAGER_EXTRA);
+  return { hqSees: sees, hqNeverSees: [...HQ_NEVER_SEES] };
 }
 
 /** `hqSees` / `hqNeverSees` with the history line on the right side. */
@@ -93,30 +117,37 @@ export function withHistoryLine(
  * Settings › Brand's view of HQ at this outlet: what it sees and never
  * sees (nothing outside a brand), and the owner's history choice.
  */
-export function outletHqView(b: {
-  franchiseId: string | null;
-  hqAccess: string | null;
-  ownerId: string;
-  createdAt: Date;
-  franchiseJoinedAt: Date | null;
-  franchiseVisibleFrom: Date | null;
-  franchise: { ownerId: string } | null;
-}): OutletHistoryView & { hqSees: string[]; hqNeverSees: string[] } {
+export function outletHqView(b: OutletBrandRow): OutletHistoryView & {
+  hqSees: string[];
+  hqNeverSees: string[];
+} {
   const history = outletHistoryView({
     franchiseId: b.franchiseId,
     ownerId: b.ownerId,
     franchiseOwnerId: b.franchise?.ownerId,
     createdAt: b.createdAt,
+    ownerSince: b.ownerSince,
     joinedAt: b.franchiseJoinedAt,
     visibleFrom: b.franchiseVisibleFrom,
   });
   if (!b.franchiseId) return { hqSees: [], hqNeverSees: [], ...history };
-  const sees: string[] = [...HQ_SEES];
-  if (b.hqAccess === 'manager') sees.push(HQ_MANAGER_EXTRA);
+  const lists = consentLists(b.hqAccess);
   return {
-    ...withHistoryLine(sees, HQ_NEVER_SEES, history.showHistory),
+    ...withHistoryLine(lists.hqSees, lists.hqNeverSees, history.showHistory),
     ...history,
   };
+}
+
+/** The `OUTLET_BRAND_SELECT` fields `outletHqView` reads. */
+export interface OutletBrandRow {
+  franchiseId: string | null;
+  hqAccess: string | null;
+  ownerId: string;
+  createdAt: Date;
+  ownerSince: Date | null;
+  franchiseJoinedAt: Date | null;
+  franchiseVisibleFrom: Date | null;
+  franchise: { ownerId: string } | null;
 }
 
 export const historyFixed = () =>
@@ -128,9 +159,11 @@ export const historyFixed = () =>
 
 /**
  * Saves the choice and audits it on both sides, in the caller's
- * transaction. The UPDATE itself requires the caller to own the outlet and
- * the franchise, so a franchisee (or an outlet sold meanwhile) is refused
- * with `OUTLET_HISTORY_FIXED`, never widened.
+ * transaction. The current value is read here, inside the transaction, so
+ * the audit's `from` is what the write replaced; an unchanged value writes
+ * nothing (false). Refused with `OUTLET_HISTORY_FIXED` unless the outlet is
+ * still the brand owner's own business with a past (the UPDATE re-checks the
+ * ownership of outlet and brand too, so a concurrent transfer can't widen).
  */
 export async function saveHistoryChoiceInTx(
   tx: Prisma.TransactionClient,
@@ -139,10 +172,17 @@ export async function saveHistoryChoiceInTx(
     franchiseId: string;
     userId: string;
     show: boolean;
-    was: boolean;
   },
-): Promise<void> {
-  const { businessId, franchiseId, userId, show, was } = input;
+): Promise<boolean> {
+  const { businessId, franchiseId, userId, show } = input;
+  const row = await tx.business.findUnique({
+    where: { id: businessId },
+    select: OUTLET_BRAND_SELECT,
+  });
+  if (!row || row.franchiseId !== franchiseId) throw historyFixed();
+  const current = outletHqView(row);
+  if (!current.historyChangeable) throw historyFixed();
+  if (current.showHistory === show) return false;
   const moved = await writeHistoryChoice(tx, {
     businessId,
     franchiseId,
@@ -150,6 +190,7 @@ export async function saveHistoryChoiceInTx(
     show,
   });
   if (moved !== 1) throw historyFixed();
+  const change = { from: current.showHistory, to: show };
   await recordFranchiseAudit(tx, {
     franchiseId,
     actorUserId: userId,
@@ -157,7 +198,7 @@ export async function saveHistoryChoiceInTx(
     targetType: 'outlet',
     targetId: businessId,
     businessId,
-    details: { from: was, to: show },
+    details: change,
   });
   await tx.auditLog.create({
     data: {
@@ -166,8 +207,9 @@ export async function saveHistoryChoiceInTx(
       action: 'franchise.history_changed',
       resource: 'business',
       resourceId: businessId,
-      details: { franchiseId, from: was, to: show },
+      details: { franchiseId, ...change },
     },
     select: { id: true },
   });
+  return true;
 }

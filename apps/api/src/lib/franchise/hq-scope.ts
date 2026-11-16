@@ -31,9 +31,9 @@ export interface HqOutlet {
   joinedAt: Date;
   /**
    * ML-1: the earliest instant HQ reads at this outlet; every clip uses it.
-   * The franchise owner's own outlet: `franchise_visible_from` (its creation
-   * unless the owner turned that off); anyone else's: `joinedAt`, whatever
-   * the column says (`effectiveVisibleFrom`). Never later than `joinedAt`.
+   * The franchise owner's own outlet: `franchise_visible_from`, never before
+   * its current owner's time (`GREATEST(created_at, owner_since)`); anyone
+   * else's: `joinedAt`, whatever the column says (`effectiveVisibleFrom`).
    */
   visibleFrom: Date;
   /**
@@ -110,6 +110,7 @@ const SCOPE_BUSINESS_SELECT = {
   franchiseJoinedAt: true,
   franchiseVisibleFrom: true,
   ownerId: true,
+  ownerSince: true,
   createdAt: true,
 } as const;
 
@@ -251,6 +252,7 @@ function toHqOutlet(
     franchiseJoinedAt: Date | null;
     franchiseVisibleFrom?: Date | null;
     ownerId?: string | null;
+    ownerSince?: Date | null;
     /** The franchise's founding owner (ML-1 "same owner"). */
     franchiseOwnerId?: string | null;
     createdAt?: Date | null;
@@ -261,12 +263,16 @@ function toHqOutlet(
 ): HqOutlet {
   const relation = asRelation(b.franchiseRelation);
   const joinedAt = b.franchiseJoinedAt ?? now;
+  // A row without the stamp (never in the schema) reads as joined at creation.
+  const createdAt = b.createdAt ?? joinedAt;
   const visibleFrom = effectiveVisibleFrom(
     {
       ownerId: b.ownerId,
       franchiseOwnerId: b.franchiseOwnerId,
       joinedAt,
       visibleFrom: b.franchiseVisibleFrom ?? null,
+      createdAt,
+      ownerSince: b.ownerSince,
     },
     now,
   );
@@ -282,8 +288,7 @@ function toHqOutlet(
     hqAccess: asHqAccess(relation, b.hqAccess),
     joinedAt,
     visibleFrom,
-    // A row without the stamp (never in the schema) reads as joined at creation.
-    createdAt: b.createdAt ?? joinedAt,
+    createdAt,
     money,
     coverage: c?.state ?? 'uncovered',
     graceUntil: c?.graceUntil ?? null,
