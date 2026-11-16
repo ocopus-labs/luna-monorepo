@@ -18,7 +18,9 @@ import {
  */
 export const IMPORT_FEATURES: Record<ImportEntity, readonly string[]> = {
   items: ['menu', 'services'],
-  stock: ['inventory'],
+  // Pricing v4: opening stock follows the stock screens (`simple-stock`,
+  // which `inventory` covers).
+  stock: ['simple-stock'],
   suppliers: ['inventory'],
   customers: [],
 };
@@ -29,6 +31,8 @@ export interface BusinessFeatureState {
   featureGraceExpiresAt?: Date | string | null;
   tier?: FeatureTier;
   grants?: string[];
+  /** Business type, for the per-type tiers (pricing v4). */
+  type?: string;
 }
 
 /** Whether `slug` is switched on and in the plan for this business. */
@@ -36,7 +40,13 @@ export function featureOnFor(state: BusinessFeatureState | undefined) {
   const enabled = state?.enabledFeatures ?? [];
   return (slug: string): boolean =>
     (!!getFeatureBySlug(slug)?.planOnly || featureSwitchedOn(slug, enabled)) &&
-    featureGranted(state?.tier ?? 'FREE', slug, enabled, state?.grants ?? []);
+    featureGranted(
+      state?.tier ?? 'FREE',
+      slug,
+      enabled,
+      state?.grants ?? [],
+      state?.type,
+    );
 }
 
 /**

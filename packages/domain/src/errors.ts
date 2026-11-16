@@ -3444,6 +3444,12 @@ export const ERROR_CODES = {
     description:
       "The business is at its plan's paired-device limit (pricing v3 §3.12: Free 1, Starter 3, Growth+ unlimited). `details.used`, `details.limit`. Existing devices are never revoked; remove one or upgrade.",
   },
+  KDS_SCREEN_LIMIT: {
+    httpStatus: 409,
+    area: "devices",
+    description:
+      "The business is at its plan's kitchen screen limit (pricing v4: Starter 1 active kitchen station, Growth+ unlimited). `details.used`, `details.limit`. Existing stations are never switched off; switch one off or upgrade.",
+  },
   DEVICE_LIMIT_REACHED: {
     httpStatus: 409,
     area: "devices",

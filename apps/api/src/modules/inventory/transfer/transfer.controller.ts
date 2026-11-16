@@ -78,9 +78,10 @@ const actorOf = (
 
 /**
  * Stock transfers (RX-09): request → approve → dispatch (challan) → receive,
- * between outlets of one entity on one GSTIN. `stock-transfers` is an
- * ENTERPRISE feature (FeatureAccessGuard); the service also requires
- * franchise coverage on both outlets (RX-36) and enforces the sides: only
+ * between outlets of one entity on one GSTIN. `stock-transfers` is a
+ * GROWTH feature since pricing v4 (FeatureAccessGuard); the service also
+ * requires HQ coverage on both outlets (RX-36: Growth+ for a same-owner
+ * company outlet, Enterprise for a franchisee) and enforces the sides: only
  * the source approves and dispatches, only the destination receives. Online
  * only (a back-office document; retail-erp-plan §5 "Offline").
  */

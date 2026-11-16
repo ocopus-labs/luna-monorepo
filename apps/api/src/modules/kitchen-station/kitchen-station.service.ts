@@ -7,6 +7,10 @@ import {
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { MenuService } from 'src/modules/menu/menu.service';
 import { AuditLogService } from 'src/lib/common';
+import {
+  assertKdsScreenLimit,
+  lockBusinessKitchenScreens,
+} from 'src/lib/billing';
 import { CreateStationDto, UpdateStationDto } from './dto';
 import type { CategoryRouteResponseDto } from './dto';
 
@@ -44,14 +48,20 @@ export class KitchenStationService {
   async create(businessId: string, userId: string, dto: CreateStationDto) {
     await this.validateExclusiveCategories(businessId, dto.categoryIds);
 
-    const station = await this.prisma.kitchenStation.create({
-      data: {
-        businessId,
-        name: dto.name,
-        displayColor: dto.displayColor ?? '#6366f1',
-        categoryIds: dto.categoryIds,
-        sortOrder: dto.sortOrder ?? 0,
-      },
+    // Pricing v4: each active station is a kitchen screen; Starter runs
+    // one (`KDS_SCREEN_LIMITS`). Counted and inserted under the lock.
+    const station = await this.prisma.$transaction(async (tx) => {
+      await lockBusinessKitchenScreens(tx, businessId);
+      await assertKdsScreenLimit(tx, businessId);
+      return tx.kitchenStation.create({
+        data: {
+          businessId,
+          name: dto.name,
+          displayColor: dto.displayColor ?? '#6366f1',
+          categoryIds: dto.categoryIds,
+          sortOrder: dto.sortOrder ?? 0,
+        },
+      });
     });
 
     await this.auditLogService.create(
@@ -92,17 +102,27 @@ export class KitchenStationService {
       );
     }
 
-    const station = await this.prisma.kitchenStation.update({
-      where: { id: stationId },
-      data: {
-        ...(dto.name !== undefined && { name: dto.name }),
-        ...(dto.displayColor !== undefined && {
-          displayColor: dto.displayColor,
-        }),
-        ...(dto.categoryIds !== undefined && { categoryIds: dto.categoryIds }),
-        ...(dto.sortOrder !== undefined && { sortOrder: dto.sortOrder }),
-        ...(dto.isActive !== undefined && { isActive: dto.isActive }),
-      },
+    // Switching an inactive station back on adds a kitchen screen.
+    const reactivating = dto.isActive === true && !existing.isActive;
+    const station = await this.prisma.$transaction(async (tx) => {
+      if (reactivating) {
+        await lockBusinessKitchenScreens(tx, businessId);
+        await assertKdsScreenLimit(tx, businessId);
+      }
+      return tx.kitchenStation.update({
+        where: { id: stationId },
+        data: {
+          ...(dto.name !== undefined && { name: dto.name }),
+          ...(dto.displayColor !== undefined && {
+            displayColor: dto.displayColor,
+          }),
+          ...(dto.categoryIds !== undefined && {
+            categoryIds: dto.categoryIds,
+          }),
+          ...(dto.sortOrder !== undefined && { sortOrder: dto.sortOrder }),
+          ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+        },
+      });
     });
 
     await this.auditLogService.create(

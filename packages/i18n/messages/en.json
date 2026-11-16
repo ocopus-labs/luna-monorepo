@@ -6428,6 +6428,7 @@
   "err_device_key_invalid": "This device's security key isn't valid. Pair it again.",
   "err_device_limit": "This business has paired all the devices its plan includes. Remove one or upgrade to pair another.",
   "err_device_limit_reached": "You've reached the device limit. Remove a device first.",
+  "err_kds_screen_limit": "This business runs all the kitchen screens its plan includes. Switch one off or upgrade to add another.",
   "err_device_not_found": "This device wasn't found.",
   "err_device_pin_user_limit": "This device has the most device PINs it can hold. Someone must remove theirs first.",
   "err_device_revoked": "This device was removed in Settings › Devices. Pair it again to use it.",

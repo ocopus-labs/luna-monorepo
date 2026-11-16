@@ -758,6 +758,7 @@ export const ERROR_MESSAGES = {
   DEVICE_KEY_INVALID: m.err_device_key_invalid,
   DEVICE_LIMIT: m.err_device_limit,
   DEVICE_LIMIT_REACHED: m.err_device_limit_reached,
+  KDS_SCREEN_LIMIT: m.err_kds_screen_limit,
   DEVICE_BUSINESS_MISMATCH: m.err_device_business_mismatch,
   DEVICE_SIGN_IN_FORBIDDEN: m.err_device_sign_in_forbidden,
   OFFLINE_GRANT_DEVICE_INELIGIBLE: m.err_offline_grant_device_ineligible,

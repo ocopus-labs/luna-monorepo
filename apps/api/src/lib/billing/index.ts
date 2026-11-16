@@ -18,3 +18,4 @@ export * from './device-limit';
 export * from './ownership-transfer';
 export * from './franchise-coverage';
 export * from './franchise-coverage-grants';
+export * from './kds-screen-limit';

@@ -329,12 +329,17 @@ export class FranchiseService {
   }
 
   /**
-   * RX-36 (franchise-plan §3.2): HQ writes need at least one outlet of the
-   * brand covered by Enterprise (`outletCoverage`). Outlets in their
+   * RX-36 (franchise-plan §3.2): HQ writes need at least one covered outlet
+   * of the brand (`outletCoverage`): since pricing v4 a same-owner company
+   * outlet on Growth or above, or any outlet on Enterprise. Outlets in their
    * read-only grace don't count, so HQ is read-only during grace.
    *
    * - `adding`: an outlet about to join counts too (adding a covered
-   *   business is how a brand gets its first coverage).
+   *   business is how a brand gets its first coverage). It joins as a
+   *   company outlet, so its owner is checked against the brand's owners.
+   * - `network`: a franchise-network write (a franchisee join code) needs
+   *   an outlet covered by `franchise` (Enterprise); a company outlet on
+   *   Growth isn't enough.
    * - A brand with no outlet yet (a fresh draft) passes when the caller may
    *   create a franchise at all (`checkMultiLocationAccess`, as `create`).
    *
@@ -345,7 +350,7 @@ export class FranchiseService {
   async assertHqWritable(
     franchiseId: string,
     userId: string,
-    opts: { adding?: string; now?: Date } = {},
+    opts: { adding?: string; now?: Date; network?: boolean } = {},
   ): Promise<void> {
     const now = opts.now ?? new Date();
     const { outlets, coverage } = await this.brandCoverage(
@@ -353,9 +358,10 @@ export class FranchiseService {
       now,
       opts.adding,
     );
-    const covered = (c: OutletCoverage | undefined) => c?.state === 'covered';
+    const covered = (c: OutletCoverage | undefined) =>
+      c?.state === 'covered' && (!opts.network || c.scope === 'franchise');
     if ([...coverage.values()].some(covered)) return;
-    if (outlets.length === 0) {
+    if (outlets.length === 0 && !opts.network) {
       const access =
         await this.subscriptionService.checkMultiLocationAccess(userId);
       if (access.allowed) return;
@@ -370,6 +376,7 @@ export class FranchiseService {
           graceUntil: c?.graceUntil ?? null,
         };
       }),
+      { network: opts.network },
     );
   }
 
@@ -389,7 +396,13 @@ export class FranchiseService {
       });
       const ids = outlets.map((r) => r.id);
       if (adding && !ids.includes(adding)) ids.push(adding);
-      return { outlets, coverage: await outletCoverage(this.prisma, ids, now) };
+      const joining = adding ? { businessId: adding, franchiseId } : undefined;
+      return {
+        outlets,
+        coverage: await outletCoverage(this.prisma, ids, now, undefined, {
+          joining,
+        }),
+      };
     });
   }
 
@@ -440,7 +453,7 @@ export class FranchiseService {
         message:
           access.message ||
           'Your current plan does not support franchises. Please upgrade.',
-        details: { feature: 'franchise', requiredTier: 'ENTERPRISE' },
+        details: { feature: 'company', requiredTier: 'GROWTH' },
       });
     }
 

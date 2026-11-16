@@ -104,11 +104,15 @@ const actorOf = (
  * Stock items, movements, settings (inventory-brief §3, §5.1). Every read is
  * uncached (BE-INV-11: a movement must show on the next read). Cost and
  * value fields are left out of every response for STAFF (D19).
+ *
+ * Pricing v4: gated on `simple-stock` (STARTER; FREE for retail), which
+ * `inventory` covers, so every business with inventory on keeps it. Recipes,
+ * counts, production and purchase orders stay on `inventory` (GROWTH).
  */
 @Controller('business/:businessId/inventory')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @Sanitize()
-@RequireBusinessFeature('inventory')
+@RequireBusinessFeature('simple-stock')
 export class InventoryController {
   constructor(
     private readonly inventoryService: InventoryService,

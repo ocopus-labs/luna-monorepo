@@ -758,11 +758,14 @@ export class SubscriptionService implements OnModuleInit {
   // ── Reads for other modules ────────────────────────────────────────────
 
   /**
-   * Franchise gate (D13, FRN-FR-04/08; plans v2 moves it to Enterprise): a
-   * franchise needs an ENTERPRISE-tier plan on
-   * a business the owner founds it from. Phase A has no founding-business
-   * field on the create request, so any active business the owner owns on
-   * PRO or above qualifies. Replaces the account-plan `maxLocations` check.
+   * Brand gate (D13, FRN-FR-04/08): founding a brand needs a business the
+   * owner owns whose plan grants the company tools. Pricing v4 (DECISIONS
+   * #7): a new brand is a same-owner company (only the founder's own
+   * outlets join it as company outlets), so GROWTH or above qualifies
+   * (`company`); franchisees only join through join codes, which need
+   * Enterprise coverage (`FranchiseService.assertHqWritable` with
+   * `network`). Phase A has no founding-business field on the create
+   * request, so any active business the owner owns qualifies.
    */
   async checkMultiLocationAccess(ownerId: string): Promise<{
     allowed: boolean;
@@ -775,17 +778,17 @@ export class SubscriptionService implements OnModuleInit {
       take: 50,
     });
     for (const b of owned) {
-      // An Enterprise plan or a `tier:ENTERPRISE` grant (the tier already
-      // folds it in). RX-36: a bare `franchise` grant (the grandfather and
-      // design-partner coverage grants) keeps an outlet covered in its
-      // brand but never lets its owner found new brands.
+      // A Growth+ plan or a `tier:GROWTH`+ grant (the tier already folds
+      // it in). RX-36: a bare `franchise` or `company` grant (the
+      // grandfather and design-partner coverage grants) keeps an outlet
+      // covered in its brand but never lets its owner found new brands.
       const { tier } = await this.getEntitlement(b.id);
-      if (TIER_ORDER[tier] >= TIER_ORDER.ENTERPRISE) return { allowed: true };
+      if (TIER_ORDER[tier] >= TIER_ORDER.GROWTH) return { allowed: true };
     }
     return {
       allowed: false,
       message:
-        'A franchise needs a business on the Enterprise plan. Contact us to set it up for the business you want to run it from.',
+        'Grouping your locations needs a business on the Growth plan or above. Franchise networks need Enterprise.',
     };
   }
 

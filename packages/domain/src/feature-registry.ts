@@ -353,6 +353,20 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     minimumTier: 'FREE',
   },
   {
+    // The day close (Z report, CQ-21): sales, tenders, drawers and tax for
+    // one business day. Basic cash control, so every plan has it, Free
+    // included (owner decision PD-31, pricing v4). Plan-only with no toggle,
+    // so it never depends on another switch or a higher plan.
+    slug: 'day-close',
+    labels: { default: 'Day close (Z report)' },
+    description: 'Sales, payments, cash drawers and tax for the day, ready to print',
+    icon: 'Receipt',
+    routes: ['/dashboard/reports/day-close'],
+    sidebarGroup: 'management',
+    minimumTier: 'FREE',
+    planOnly: true,
+  },
+  {
     // Full analytics (plans v2): trends, breakdowns, heatmap, staff and item
     // reports, exports and the report builder. Plan-only: there is no toggle,
     // the GROWTH tier grants it. The home dashboard (`analytics`) stays Free.
