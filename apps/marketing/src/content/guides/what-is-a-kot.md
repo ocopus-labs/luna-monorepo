@@ -52,4 +52,4 @@ A KOT stops orders being called out and forgotten, and gives the kitchen a recor
 
 ## In the app
 
-Sending an order prints a KOT from the browser, sized for 80 mm rolls, on every plan. Items marked ready to serve, like bottled water, are left off the KOT. On Growth and above, the kitchen display shows the same tickets on a screen by station, and flags late ones at 10 and 15 minutes.
+Sending an order prints a KOT from the browser, sized for 80 mm rolls, on every plan. Items marked ready to serve, like bottled water, are left off the KOT. On Starter and above, the kitchen display shows the same tickets on a screen, and flags late ones at 10 and 15 minutes.

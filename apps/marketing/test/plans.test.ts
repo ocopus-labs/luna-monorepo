@@ -132,8 +132,9 @@ describe('pricing view', () => {
     expect(availability('free', row('coupons'))).toBe('pick');
     expect(availability('free', row('qr-ordering'))).toBe('no');
     expect(availability('starter', row('qr-ordering'))).toBe('included');
-    expect(availability('starter', row('kds'))).toBe('no');
-    expect(availability('growth', row('kds'))).toBe('included');
+    // Pricing v4: one kitchen screen on Starter.
+    expect(availability('free', row('kds'))).toBe('no');
+    expect(availability('starter', row('kds'))).toBe('included');
     expect(availability('growth', row('inventory'))).toBe('included');
     // Pricing v3: the assistant taster is on Growth.
     expect(availability('starter', row('ai-assistant'))).toBe('no');
@@ -156,7 +157,8 @@ describe('plan summaries (registry tiers)', () => {
     expect(planAdds('free').items).toEqual([]);
     expect(planAdds('starter').items).toEqual(expect.arrayContaining(['QR ordering at the table', 'Online ordering, no commission', 'Coupons']));
     expect(planAdds('growth')).toMatchObject({ below: 'Starter' });
-    expect(planAdds('growth').items).toEqual(expect.arrayContaining(['Kitchen display', 'The assistant', 'Attendance', 'Your own delivery']));
+    expect(planAdds('starter').items).toContain('Kitchen display');
+    expect(planAdds('growth').items).toEqual(expect.arrayContaining(['The assistant', 'Attendance', 'Your own delivery']));
     expect(planAdds('pro').items).toEqual(expect.arrayContaining(['Email campaigns', 'Priority support']));
     expect(planAdds('pro').items).not.toContain('The assistant');
   });

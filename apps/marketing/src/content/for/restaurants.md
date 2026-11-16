@@ -35,7 +35,7 @@ related:
 ## Plans that fit a restaurant
 
 - **Free** runs billing, KOTs, tables and the menu for one outlet, with 300 orders a month and one paired device. Your guest page shows the menu; guests order at the counter.
-- **Starter** adds QR table ordering, online ordering from your page, online bookings, reviews and reservations.
-- **Growth** adds the kitchen display, recipe-based inventory, loyalty and your own delivery.
+- **Starter** adds QR table ordering, online ordering from your page, online bookings, reviews, reservations and the kitchen display (one screen).
+- **Growth** adds recipe-based inventory, loyalty and your own delivery.
 
 See [pricing](/pricing) for the live prices.

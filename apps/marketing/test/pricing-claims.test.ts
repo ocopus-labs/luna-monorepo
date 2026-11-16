@@ -215,7 +215,8 @@ describe('tier names in the copy', () => {
     expect(tierMismatches('The assistant is on Pro and above.')).toHaveLength(1);
     expect(tierMismatches('Coupons are on Starter and above (and one of the picks on Free), loyalty on Growth and above.')).toEqual([]);
     expect(tierMismatches('| AI assistant | Base Plan | 50 messages a month on Growth, 1,000 on Pro |')).toEqual([]);
-    expect(tierMismatches('- **Starter** adds the kitchen display.')).toHaveLength(1);
+    // Pricing v4 moved the kitchen display to Starter; loyalty stays Growth.
+    expect(tierMismatches('- **Starter** adds loyalty.')).toHaveLength(1);
   });
 
   it('matches the registry in every content page, page and generated answer', () => {

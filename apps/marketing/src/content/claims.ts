@@ -483,6 +483,12 @@ export const UNCLAIMED: Readonly<Record<string, string>> = {
   promotions: 'Automatic offers ship (RX-21/22, Settings › Promotions) for retail and food types; claimed in SUITE_CLAIMS, pricing row waits for LP-7.',
   alterations: 'Alteration tickets ship (RX-49, Operations › Alterations) for retail only (tailoring); not claimed until the fashion page (LP-5) exists.',
   estimates: 'Estimates with a share link ship (RX-70) for retail, services and food types (catering quotes); claimed in SUITE_CLAIMS, pricing row waits for LP-7.',
+  // Pricing v4 (PV4-1): registry splits and moves. The pricing page and its
+  // claims are rewritten in PV4-8, after the plan rows (PV4-2).
+  'simple-stock': 'Pricing v4 split of inventory (stock levels and low-stock alerts on Starter, Free for retail); the pricing page is rewritten in PV4-8.',
+  'loyalty-lite': 'Pricing v4 stamp card + points tier; reserved until the stamp engine ships (PV4-7), so it is never claimed before then.',
+  company: 'Pricing v4 company tools for one owner on Growth (HQ, transfers, central purchasing); the pricing page is rewritten in PV4-8.',
+  'day-close': 'The day close (Z report) on every plan (PD-31); the pricing page lists it when PV4-8 rewrites the table.',
 };
 
 /** Phrases that would claim something not built (case-insensitive). */

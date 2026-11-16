@@ -51,7 +51,7 @@ Both are restaurant POS systems for India with GST billing, KOTs, a kitchen disp
 |---|---|---|
 | Entry plan | Base Plan, ₹12,000 plus tax | Free plan, no card |
 | How it's billed | Per outlet, per year | Per outlet, monthly |
-| Kitchen display and QR ordering | Operations Manager, ₹20,000 plus tax | Kitchen display on Growth, QR ordering on Starter |
+| Kitchen display and QR ordering | Operations Manager, ₹20,000 plus tax | Kitchen display and QR ordering on Starter |
 | Free trial | None; a free demo is offered | A free trial of a paid plan on your first outlet |
 | Prices published | Yes, on the pricing page | Yes, on the [pricing page](/pricing), live from the app |
 
@@ -62,7 +62,7 @@ Both are restaurant POS systems for India with GST billing, KOTs, a kitchen disp
 | | Petpooja | {name} |
 |---|---|---|
 | GST billing and KOT | Yes | Yes, on every plan |
-| Kitchen display | Yes, in Operations Manager | Yes, Growth and above |
+| Kitchen display | Yes, in Operations Manager | Yes, Starter and above (one screen on Starter) |
 | QR table ordering | Yes ("Scan & QR Order"), in Operations Manager | Yes, Starter and above, with staff approval of each order |
 | Inventory | Yes, in the Base Plan | Yes, with recipes, Growth and above |
 | Table reservations | Operations Manager Scale | Starter and above |
