@@ -1036,7 +1036,7 @@ describe('ML-1 HQ history window by ownership', () => {
       businesses: [{ id: 'b-1', ownerId: HQ, franchiseId: null }],
     });
     await linkOwn(w, HQ);
-    const row = w.businesses.get('b-1')!;
+    const row = w.businesses.get('b-1');
     expect(row.franchiseJoinedAt).toBeInstanceOf(Date);
     expect(row.franchiseVisibleFrom).toEqual(CREATED);
     const brand = await w.svc.getOutletBrand('b-1', HQ, NOW);
@@ -1053,7 +1053,7 @@ describe('ML-1 HQ history window by ownership', () => {
       {},
       NOW,
     );
-    const row = w.businesses.get('b-1')!;
+    const row = w.businesses.get('b-1');
     expect(row.franchiseVisibleFrom).toEqual(row.franchiseJoinedAt);
     const brand = await w.svc.getOutletBrand('b-1', OWNER, NOW);
     expect(brand).toMatchObject({
@@ -1080,7 +1080,7 @@ describe('ML-1 HQ history window by ownership', () => {
     });
     const off = await w.svc.setHistory('b-1', HQ, false);
     expect(off.showHistory).toBe(false);
-    expect(w.businesses.get('b-1')!.franchiseVisibleFrom).toEqual(NOW);
+    expect(w.businesses.get('b-1').franchiseVisibleFrom).toEqual(NOW);
     expect(w.audits.at(-1)).toMatchObject({
       action: 'franchise.outlet_history_changed',
       details: { from: true, to: false },
@@ -1092,7 +1092,7 @@ describe('ML-1 HQ history window by ownership', () => {
     });
     const on = await w.svc.setHistory('b-1', HQ, true);
     expect(on.showHistory).toBe(true);
-    expect(w.businesses.get('b-1')!.franchiseVisibleFrom).toEqual(CREATED);
+    expect(w.businesses.get('b-1').franchiseVisibleFrom).toEqual(CREATED);
     // Same value again: nothing written, nothing audited.
     const audits = w.audits.length;
     await w.svc.setHistory('b-1', HQ, true);
@@ -1119,7 +1119,7 @@ describe('ML-1 HQ history window by ownership', () => {
     expect(await code(w.svc.setHistory('b-1', HQ, true))).toBe(
       'OUTLET_OWNER_REQUIRED',
     );
-    expect(w.businesses.get('b-1')!.franchiseVisibleFrom).toEqual(NOW);
+    expect(w.businesses.get('b-1').franchiseVisibleFrom).toEqual(NOW);
     expect(w.audits).toHaveLength(0);
   });
 
@@ -1144,7 +1144,7 @@ describe('ML-1 HQ history window by ownership', () => {
       {},
       NOW,
     );
-    const row = w.businesses.get('b-1')!;
+    const row = w.businesses.get('b-1');
     expect(row.ownerId).toBe(NEWBIE);
     expect(row.franchiseVisibleFrom).toEqual(NOW);
     const brand = await w.svc.getOutletBrand('b-1', NEWBIE, NOW);
@@ -1173,7 +1173,7 @@ describe('ML-1 HQ history window by ownership', () => {
       }),
     });
     await w.svc.acceptTransfer(HQ, { code: CODE }, {}, NOW);
-    expect(w.businesses.get('b-1')!.franchiseVisibleFrom).toEqual(CREATED);
+    expect(w.businesses.get('b-1').franchiseVisibleFrom).toEqual(CREATED);
   });
 
   it('leaving the brand clears the window with the other franchise columns', async () => {
