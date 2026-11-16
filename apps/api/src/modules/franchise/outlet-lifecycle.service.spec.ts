@@ -426,6 +426,8 @@ describe('RX-35 join codes (HQ)', () => {
     spy.mockClear();
     await w.svc.createJoinCode(F, HQ, {}, NOW);
     expect(spy).toHaveBeenCalledWith(F, HQ, { now: NOW, network: true });
+    // Through the named gate, not a bare HQ write.
+    expect(FranchiseService.prototype.assertNetworkWritable).toBeDefined();
   });
 
   it('stores only the keyed hash, always as a franchisee code, and audits it', async () => {

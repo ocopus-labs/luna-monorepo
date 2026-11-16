@@ -77,15 +77,9 @@ export class FeatureAccessGuard implements CanActivate {
     const tier: FeatureTier = restaurant.tier ?? 'FREE';
     // Pricing v3 §2.2: per-business grants (grandfather / comp / add-on).
     const grants: string[] = restaurant.grants ?? [];
-    // Pricing v4: per-type tiers (`simple-stock` is FREE for retail). An
-    // entry without the type (an older cache entry) uses the feature's own
-    // tier, which is never lower: fail closed.
-    const granted = (slug: string) =>
-      featureGrantedFor(tier, slug, {
-        enabledFeatures,
-        grants,
-        businessType: restaurant.type,
-      });
+    // Pricing v4: per-type tiers; no type on the entry = fail closed.
+    const grantCtx = { enabledFeatures, grants, businessType: restaurant.type };
+    const granted = (slug: string) => featureGrantedFor(tier, slug, grantCtx);
     // No toggle: the plan alone switches a plan-only feature on. A
     // `coveredBy` alias counts as the toggle (`inventory` → `purchasing`).
     const enabled = (slug: string) =>

@@ -1275,7 +1275,8 @@ function grantedAsFreePick(
   effective: FeatureTier,
   enabledFeatures: readonly string[] | undefined,
 ): boolean {
-  if (!def.freePick || tierRank(effective) !== 0 || !enabledFeatures) return false;
+  if (!def.freePick || !enabledFeatures) return false;
+  if (tierRank(effective) !== 0) return false;
   return grantedFreePicks(enabledFeatures).includes(def.slug);
 }
 

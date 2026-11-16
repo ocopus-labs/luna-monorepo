@@ -151,9 +151,8 @@ export class OutletLifecycleService {
       franchiseId,
       FRANCHISE_ROLES.OWNER,
     );
-    // RX-36 + pricing v4: a franchisee code needs Enterprise (`network`).
-    const gate = { now, network: true };
-    await this.franchises.assertHqWritable(franchiseId, userId, gate);
+    // RX-36 + pricing v4: a franchisee code needs an Enterprise outlet.
+    await this.franchises.assertNetworkWritable(franchiseId, userId, now);
     const hqAccess = opts.hqAccess ?? 'console';
     const open = await this.prisma.franchiseInvite.count({
       where: {

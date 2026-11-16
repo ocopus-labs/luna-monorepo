@@ -404,6 +404,19 @@ export class FranchiseService {
   }
 
   /**
+   * Pricing v4: a franchise-network HQ write (a franchisee join code) needs
+   * an outlet covered by `franchise` (Enterprise); a same-owner company
+   * outlet on Growth isn't enough.
+   */
+  assertNetworkWritable(
+    franchiseId: string,
+    userId: string,
+    now = new Date(),
+  ): Promise<void> {
+    return this.assertHqWritable(franchiseId, userId, { now, network: true });
+  }
+
+  /**
    * The brand's active outlets and each one's coverage; `adding` is
    * an outlet about to join, whose coverage is read too. Cross-tenant: the
    * caller has already checked HQ membership.

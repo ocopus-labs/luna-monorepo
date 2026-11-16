@@ -496,13 +496,13 @@ describe('RX-36 HQ writes need a covered outlet', () => {
     ).resolves.toMatchObject({ code: 'FEATURE_NOT_IN_PLAN' });
   });
 
-  it('a new join code is gated; nothing is written', async () => {
+  it('a new join code is gated (franchise-network gate, pricing v4); nothing is written', async () => {
     const prisma: any = {
       franchiseInvite: { count: jest.fn(), create: jest.fn() },
     };
     const franchises = {
       validateFranchiseAccess: jest.fn(async () => 'franchise_owner'),
-      assertHqWritable: jest.fn(async () => {
+      assertNetworkWritable: jest.fn(async () => {
         throw new Error('gated');
       }),
     };
