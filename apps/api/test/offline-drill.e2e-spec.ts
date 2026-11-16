@@ -62,6 +62,7 @@ import {
   offlineApprovalOf,
   type ReducerContext,
 } from '@ocopus/domain/browser';
+import { cardNumbersIn } from './helpers/card-numbers';
 
 const API = process.env.DRILL_E2E_API;
 const ORIGIN = process.env.DRILL_E2E_ORIGIN ?? 'http://localhost:5204';
@@ -1077,7 +1078,8 @@ run('§12.5 outage drill (pos_test, real API)', () => {
     for (const p of byMethod('card')) {
       const rc = p.receipt as Json;
       expect(rc.cardLast4).toMatch(/^\d{4}$/);
-      expect(JSON.stringify(rc)).not.toMatch(/\d{12,19}/);
+      // F-16: a real card number, never a UUID's all-digit last group.
+      expect(cardNumbersIn(JSON.stringify(rc))).toEqual([]);
     }
     // The mix by paid order: 60 % cash (a split counts as cash), 25 % card
     // on the terminal, 15 % UPI on the QR.

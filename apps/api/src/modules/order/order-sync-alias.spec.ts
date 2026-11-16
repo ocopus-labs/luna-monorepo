@@ -221,6 +221,84 @@ describe('ML-5 offline sync of a sale citing a shared item', () => {
     ).toThrow();
   });
 
+  describe('F-17: the brand item 86’d at the outlet today', () => {
+    /** Y switched off (86'd) at this outlet since the capture. */
+    const off: SyncMenu = {
+      ...after,
+      items: [{ ...after.items[0], isAvailable: false }],
+    };
+    /** Y on, but its Large switched off. */
+    const optionOff: SyncMenu = {
+      ...after,
+      modifierGroups: [
+        {
+          ...after.modifierGroups[0],
+          options: [
+            { id: 'y-large', name: 'Large', price: 30, isAvailable: false },
+          ],
+        },
+      ],
+    };
+
+    /** The shared line synced against `current`, citing R (4). */
+    const sync = (current: SyncMenu, verified: boolean | null) =>
+      priceLinesForSync({
+        current,
+        book:
+          verified === null
+            ? null
+            : { revision: 4, verified, pricing: priceBookOf(before) },
+        citedRevision: 4,
+        lines: [line],
+        capturedUnitPrices: [230],
+        aliases,
+      });
+
+    const cases: Array<[string, SyncMenu, boolean | null, string]> = [
+      // Unverified: still sold, as the brand item today.
+      ['unverified, brand item off', off, false, 'y'],
+      ['no book, an option off', optionOff, null, 'y'],
+      // Verified: booked from R as captured and, like any verified line,
+      // flagged on today's availability.
+      ['verified, brand item off', off, true, 'x'],
+    ];
+    it.each(cases)(
+      '%s: sold at 230, flagged sold_while_unavailable',
+      (_label, current, verified, itemId) => {
+        const r = sync(current, verified);
+        expect(r.lines[0].menuItem.id).toBe(itemId);
+        expect(r.lines[0].totalPrice).toBe(230);
+        expect([...r.flags].sort()).toEqual([
+          'item_shared',
+          'sold_while_unavailable',
+        ]);
+      },
+    );
+
+    it('a non-shared verified line follows the same rule (the reference behaviour)', () => {
+      const r = priceLinesForSync({
+        current: { ...off, revision: 6 },
+        book: { revision: 4, verified: true, pricing: priceBookOf(after) },
+        citedRevision: 4,
+        lines: [
+          {
+            ...line,
+            menuItemId: 'y',
+            modifiers: { size: { id: 'y-large', name: 'Large', price: 30 } },
+          },
+        ],
+        capturedUnitPrices: [230],
+      });
+      expect([...r.flags]).toEqual(['sold_while_unavailable']);
+    });
+
+    it('available brand item: no sold_while_unavailable flag', () => {
+      expect(sync(after, false).flags.has('sold_while_unavailable')).toBe(
+        false,
+      );
+    });
+  });
+
   it('maps the variant and every option id through the option map', () => {
     expect(
       aliasedLine(
