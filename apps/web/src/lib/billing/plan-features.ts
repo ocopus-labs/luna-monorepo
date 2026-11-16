@@ -6,6 +6,7 @@ import {
   LAUNCH_CONFIG,
   TIER_ORDER,
   getFeatureTypeConfig,
+  minimumTierFor,
   verticalOf,
   type FeatureTier,
 } from '@ocopus/domain/browser';
@@ -94,7 +95,8 @@ export function tierOwnFeatures(tier: FeatureTier, type: string): string[] {
   const offered = new Set([...cfg.coreFeatures, ...cfg.availableFeatures]);
   return FEATURE_REGISTRY.filter(
     (f) =>
-      f.minimumTier === tier &&
+      // Pricing v4: the type's own tier (simple stock is Free for retail).
+      minimumTierFor(f, type) === tier &&
       !HIDDEN.has(f.slug) &&
       f.backed !== false &&
       (offered.has(f.slug) || f.planOnly || TIER_ORDER[f.minimumTier] >= TIER_ORDER.ENTERPRISE),
