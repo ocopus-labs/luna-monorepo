@@ -132,21 +132,37 @@ const UNAVAILABLE_REASONS = new Set([
  * price it, it is priced as the brand item today. Either way stock follows
  * the old item to the brand item through the alias in consumption. Null for
  * every other line.
+ *
+ * F-17: `unavailable` is today's availability of the brand item (or an
+ * option) at this outlet, whichever menu priced the line, the same rule as
+ * every other line (`sold_while_unavailable` is about the replay, not the
+ * price source: the kitchen may already have cooked it).
  */
 function pricedAsShared(p: {
   current: PricingMenu;
   bookMenu: PricingMenu | null;
   line: SubmittedLine;
   aliases: SyncPricingInput['aliases'];
-}): { line: PricedLine; fromBook: boolean } | null {
+}): SharedLine | null {
   const alias = p.aliases?.get(p.line.menuItemId);
   if (!alias || 'line' in tryPrice(p.current, p.line)) return null;
+  const asBrand = aliasedLine(p.line, alias);
+  const unavailable = unavailableNow(p.current, asBrand);
   const asCaptured = p.bookMenu ? tryPrice(p.bookMenu, p.line) : null;
   if (asCaptured && 'line' in asCaptured) {
-    return { line: asCaptured.line, fromBook: true };
+    return { line: asCaptured.line, fromBook: true, unavailable };
   }
-  const today = tryPrice(p.current, aliasedLine(p.line, alias));
-  return 'line' in today ? { line: today.line, fromBook: false } : null;
+  const today = tryPrice(p.current, asBrand);
+  return 'line' in today
+    ? { line: today.line, fromBook: false, unavailable }
+    : null;
+}
+
+interface SharedLine {
+  line: PricedLine;
+  fromBook: boolean;
+  /** The brand item (or an option) is 86'd at the outlet today. */
+  unavailable: boolean;
 }
 
 /** One line from one menu, or null when the menu can't price it at all. */
@@ -246,11 +262,12 @@ function serverLine(
 
 /**
  * ML-5: a line whose item was shared after the capture. Flagged for review
- * (`item_shared`), and `repriced` too when the charge differs from (or has
- * no) captured price.
+ * (`item_shared`), `sold_while_unavailable` when the brand item is 86'd
+ * today (F-17), and `repriced` too when the charge differs from (or has no)
+ * captured price.
  */
 function bookShared(
-  shared: { line: PricedLine; fromBook: boolean },
+  shared: SharedLine,
   at: {
     lineIndex: number;
     line: SubmittedLine;
@@ -261,6 +278,7 @@ function bookShared(
   },
 ): PricedLine {
   at.flags.add('item_shared');
+  if (shared.unavailable) at.flags.add('sold_while_unavailable');
   if (shared.fromBook) {
     at.fromBook.set(shared.line.menuItem.id, shared.line.menuItem);
   }
