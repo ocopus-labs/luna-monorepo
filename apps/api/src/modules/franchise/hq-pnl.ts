@@ -203,15 +203,19 @@ export function firstBooksDay(joinedAt: Date, timeZone: string): string {
 
 /**
  * ML-1: the first books day HQ may read for an outlet of its scope. An
- * outlet HQ reads from its creation has nothing before it, so its creation
- * day counts whole; any other starts at `firstBooksDay(visibleFrom)`.
+ * outlet HQ reads from before its join back to its creation has nothing
+ * before that, so its creation day counts whole; any other (clipped at its
+ * join) starts at `firstBooksDay(visibleFrom)`, as before.
  */
 export function firstBooksDayOf(o: {
   visibleFrom: Date;
+  joinedAt: Date;
   createdAt: Date;
   timeZone: string;
 }): string {
-  return o.visibleFrom.getTime() <= o.createdAt.getTime()
+  const fromCreation =
+    o.visibleFrom < o.joinedAt && o.visibleFrom <= o.createdAt;
+  return fromCreation
     ? formatDateOnlyInTz(o.createdAt, o.timeZone)
     : firstBooksDay(o.visibleFrom, o.timeZone);
 }

@@ -182,6 +182,8 @@ function makeService(opts: {
       findMany: jest.fn(async () => []),
       count: jest.fn(async () => 0),
     },
+    // ML-1 restamp of the join's history window.
+    $executeRaw: jest.fn().mockResolvedValue(1),
     // The share-locked re-checks (RX-34 M1) answer from the fixtures; any
     // other raw read (orders placed) answers empty unless a test says so.
     $queryRaw: jest.fn(async (strings: TemplateStringsArray, ...v: any[]) => {

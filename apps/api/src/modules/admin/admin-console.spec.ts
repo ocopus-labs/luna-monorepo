@@ -41,6 +41,7 @@ const pro = {
 
 function service(over: Record<string, any> = {}) {
   const tx: any = {
+    $executeRaw: jest.fn().mockResolvedValue(0),
     subscriptionPlan: {
       create: jest.fn(async ({ data }: any) => ({
         id: 'plan-pro-v2',

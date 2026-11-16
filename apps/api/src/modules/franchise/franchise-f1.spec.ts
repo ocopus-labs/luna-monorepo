@@ -460,6 +460,7 @@ describe('B9 — deleting a franchise unlinks its outlets', () => {
         franchiseRelation: null,
         hqAccess: null,
         franchiseJoinedAt: null,
+        franchiseVisibleFrom: null,
       },
     });
     const [[audit]] = prisma.auditLog.createMany.mock.calls as [
