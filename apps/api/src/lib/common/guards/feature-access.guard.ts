@@ -11,6 +11,7 @@ import {
   featureSwitchedOn,
   getFeatureBySlug,
   isStoreOnlyRoute,
+  minimumTierFor,
   isWarehouse,
   type FeatureTier,
 } from '@ocopus/domain';
@@ -76,8 +77,11 @@ export class FeatureAccessGuard implements CanActivate {
     const tier: FeatureTier = restaurant.tier ?? 'FREE';
     // Pricing v3 §2.2: per-business grants (grandfather / comp / add-on).
     const grants: string[] = restaurant.grants ?? [];
+    // Pricing v4: per-type tiers (`simple-stock` is FREE for retail). An
+    // entry without the type (an older cache entry) uses the feature's own
+    // tier, which is never lower: fail closed.
     const granted = (slug: string) =>
-      featureGranted(tier, slug, enabledFeatures, grants);
+      featureGranted(tier, slug, enabledFeatures, grants, restaurant.type);
     // No toggle: the plan alone switches a plan-only feature on. A
     // `coveredBy` alias counts as the toggle (`inventory` → `purchasing`).
     const enabled = (slug: string) =>
@@ -107,8 +111,7 @@ export class FeatureAccessGuard implements CanActivate {
     >(ALLOW_GRACE_WRITES_KEY, [context.getHandler(), context.getClass()]);
 
     if (!granted(requiredFeature)) {
-      const requiredTier =
-        getFeatureBySlug(requiredFeature)?.minimumTier ?? 'ENTERPRISE';
+      const requiredTier = minimumTierFor(requiredFeature, restaurant.type);
       // Pricing v3 §3.7: a write marked `afterLapse` (clock-out) finishes
       // while the grace window is open, even for a plan-only feature.
       if (inGrace && graceWrites === 'after-lapse') return true;

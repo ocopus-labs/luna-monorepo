@@ -7,6 +7,7 @@ import {
   getFeatureBySlug,
   getFeatureTypeConfig,
   isValidFeature,
+  minimumTierFor,
   tierAtLeast,
   tierRank,
   FREE_PICK_SLUGS,
@@ -117,8 +118,12 @@ function withMissingDependencies(req: FeatureRequest): string[] {
 function planAllows(
   plan: FeaturePlan,
   feature: ReturnType<typeof getFeatureBySlug>,
+  businessType: string,
 ): boolean {
-  if (tierAtLeast(plan.tier, feature.minimumTier)) return true;
+  // Pricing v4: the per-type tier (`simple-stock` is FREE for retail).
+  if (tierAtLeast(plan.tier, minimumTierFor(feature, businessType))) {
+    return true;
+  }
   if (isFreePlan(plan) && feature.freePick) return true;
   return plan.grants.includes(feature.slug);
 }
@@ -127,15 +132,20 @@ function planAllows(
  * A dependency can need a higher plan than the feature itself. On FREE a
  * pick is allowed by tier; the pick count is checked separately.
  */
-function assertPlanAllows(plan: FeaturePlan, toEnable: string[]): void {
+function assertPlanAllows(
+  plan: FeaturePlan,
+  toEnable: string[],
+  businessType: string,
+): void {
   const refused = toEnable
     .map((slug) => getFeatureBySlug(slug))
-    .find((f) => !planAllows(plan, f));
+    .find((f) => !planAllows(plan, f, businessType));
   if (refused === undefined) return;
+  const minimumTier = minimumTierFor(refused, businessType);
   throw new ForbiddenException({
     code: 'PLAN_FEATURE_REQUIRED',
-    message: `Feature "${refused.labels.default}" requires ${refused.minimumTier} plan`,
-    details: { feature: refused.slug, minimumTier: refused.minimumTier },
+    message: `Feature "${refused.labels.default}" requires ${minimumTier} plan`,
+    details: { feature: refused.slug, minimumTier },
   });
 }
 
@@ -172,7 +182,7 @@ export function planEnable(
   assertNotEnabled(req);
 
   const toEnable = withMissingDependencies(req);
-  assertPlanAllows(plan, toEnable);
+  assertPlanAllows(plan, toEnable, business.type);
   if (isFreePlan(plan)) assertFreePickSlots(req, toEnable);
   return toEnable;
 }
@@ -347,7 +357,7 @@ function featureOption(
     label: f.labels[ctx.business.type] || f.labels.default,
     description: f.description,
     icon: f.icon,
-    minimumTier: f.minimumTier,
+    minimumTier: minimumTierFor(f, ctx.business.type),
     freePick: !!f.freePick && ctx.free,
     dependsOn: f.dependsOn || [],
     isCore: ctx.coreFeatures.includes(f.slug),

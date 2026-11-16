@@ -148,7 +148,12 @@ export class CapabilitiesService {
       businessKind,
       businessStatus: state.status ?? 'deleted',
       enabledFeatures,
-      planFeatures: planFeaturesForTier(tier, enabledFeatures, grants),
+      planFeatures: planFeaturesForTier(
+        tier,
+        enabledFeatures,
+        grants,
+        businessType,
+      ),
       graceActive: grace,
     };
     const contextHash = hash({

@@ -736,12 +736,13 @@ export function planAwareResult(
   tier: string,
   result: CapabilityResult,
   grants?: readonly string[],
+  businessType?: string | null,
 ): CapabilityResult {
   if (
     !result.allowed &&
     result.reason === 'feature_disabled' &&
     result.feature &&
-    !featureGranted(tier, result.feature, [result.feature], grants)
+    !featureGranted(tier, result.feature, [result.feature], grants, businessType)
   ) {
     return { allowed: false, reason: 'plan', feature: result.feature };
   }
@@ -763,7 +764,7 @@ export function evaluateUiCapabilities(
   for (const [id, def] of uiCapabilityDefinitions()) {
     const raw = can(ctx, def);
     const result = def.explainPlan
-      ? planAwareResult(options.tier, raw, options.grants)
+      ? planAwareResult(options.tier, raw, options.grants, ctx.businessType)
       : raw;
     if (result.allowed) allowed.push(id);
     else if (result.reason !== 'role') denied[id] = result.reason;

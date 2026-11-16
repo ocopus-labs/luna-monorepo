@@ -199,14 +199,16 @@ export function featuresForTier(
   tier: FeatureTier,
   enabledFeatures: readonly string[] = [],
   grants: readonly string[] = [],
+  businessType?: string | null,
 ): Record<string, boolean> {
-  return planFeaturesForTier(tier, enabledFeatures, grants);
+  return planFeaturesForTier(tier, enabledFeatures, grants, businessType);
 }
 
 function toSubscription(
   raw: BusinessPlanSummary,
   tier: FeatureTier,
   enabledFeatures: readonly string[],
+  businessType: string,
 ): SubscriptionView {
   return {
     status: raw.status,
@@ -216,7 +218,8 @@ function toSubscription(
     planName: raw.planName,
     // Pricing v3 §2.2: the business's feature grants (`tier` already holds
     // a tier grant), exactly as the API's guard and capability set use them.
-    planFeatures: featuresForTier(tier, enabledFeatures, raw.grants ?? []),
+    // Pricing v4: the per-type tiers (`minimumTierByType`) need the type.
+    planFeatures: featuresForTier(tier, enabledFeatures, raw.grants ?? [], businessType),
   };
 }
 
@@ -229,7 +232,12 @@ export function parseBusinessContext(
   const tier: FeatureTier = FEATURE_TIERS.includes(raw.billing.tier)
     ? raw.billing.tier
     : planSlugToTier(raw.billing.planSlug);
-  const subscription = toSubscription(raw.billing, tier, business.enabledFeatures);
+  const subscription = toSubscription(
+    raw.billing,
+    tier,
+    business.enabledFeatures,
+    business.type,
+  );
   const grace = business.featureGraceExpiresAt ? Date.parse(business.featureGraceExpiresAt) : NaN;
   return {
     business,
