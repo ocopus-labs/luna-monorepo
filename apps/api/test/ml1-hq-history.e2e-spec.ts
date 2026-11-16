@@ -307,6 +307,66 @@ function backfillStatements(): string[] {
     .filter(Boolean);
 }
 
+/** The backfill fixtures, as rows were before the migration. */
+async function seedPreMigrationRows(
+  prisma: PrismaService,
+  f: {
+    franchiseId: string;
+    run: string;
+    founder: string;
+    other: string;
+    ids: Record<
+      'company' | 'bought' | 'codeConsole' | 'codeManager' | 'franchisee',
+      string
+    >;
+    created: Date;
+    purchased: Date;
+    joined: Date;
+  },
+): Promise<void> {
+  const { franchiseId, run, founder, other, ids, created, purchased, joined } =
+    f;
+  const rows: Array<[string, string, string, string]> = [
+    [ids.company, founder, 'company', 'manager'],
+    [ids.bought, founder, 'company', 'manager'],
+    [ids.codeConsole, founder, 'franchisee', 'console'],
+    [ids.codeManager, founder, 'franchisee', 'manager'],
+    [ids.franchisee, other, 'franchisee', 'console'],
+  ];
+  for (const [i, [id, owner, relation, access]] of rows.entries()) {
+    // As the rows were before the migration: no owner_since, no window.
+    await prisma.business.create({
+      data: {
+        id,
+        name: `ML1B ${run} ${i}`,
+        slug: `ml1b-${run}-${i}`,
+        ownerId: owner,
+        address: {},
+        contact: {},
+        businessInfo: {},
+        settings: {},
+        createdAt: created,
+        franchiseId,
+        franchiseRelation: relation,
+        hqAccess: access,
+        franchiseJoinedAt: joined,
+      },
+    });
+  }
+  // The founder bought `bought` (self-serve transfer audit row).
+  await prisma.auditLog.create({
+    data: {
+      businessId: ids.bought,
+      userId: founder,
+      action: 'business.ownership_transferred',
+      resource: 'business',
+      resourceId: ids.bought,
+      details: {},
+      createdAt: purchased,
+    },
+  });
+}
+
 d('ML-1 backfill branches on pos_test', () => {
   let prisma: PrismaService;
   const run = randomUUID().slice(0, 8);
@@ -339,44 +399,15 @@ d('ML-1 backfill branches on pos_test', () => {
         data: { name: `ML1B ${run}`, slug: `ml1b-${run}`, ownerId: founder },
       })
     ).id;
-    const rows: Array<[string, string, string, string]> = [
-      [ids.company, founder, 'company', 'manager'],
-      [ids.bought, founder, 'company', 'manager'],
-      [ids.codeConsole, founder, 'franchisee', 'console'],
-      [ids.codeManager, founder, 'franchisee', 'manager'],
-      [ids.franchisee, other, 'franchisee', 'console'],
-    ];
-    for (const [i, [id, owner, relation, access]] of rows.entries()) {
-      // As the rows were before the migration: no owner_since, no window.
-      await prisma.business.create({
-        data: {
-          id,
-          name: `ML1B ${run} ${i}`,
-          slug: `ml1b-${run}-${i}`,
-          ownerId: owner,
-          address: {},
-          contact: {},
-          businessInfo: {},
-          settings: {},
-          createdAt: created,
-          franchiseId,
-          franchiseRelation: relation,
-          hqAccess: access,
-          franchiseJoinedAt: joined,
-        },
-      });
-    }
-    // The founder bought `bought` (self-serve transfer audit row).
-    await prisma.auditLog.create({
-      data: {
-        businessId: ids.bought,
-        userId: founder,
-        action: 'business.ownership_transferred',
-        resource: 'business',
-        resourceId: ids.bought,
-        details: {},
-        createdAt: purchased,
-      },
+    await seedPreMigrationRows(prisma, {
+      franchiseId,
+      run,
+      founder,
+      other,
+      ids,
+      created,
+      purchased,
+      joined,
     });
     for (const q of backfillStatements()) await prisma.$executeRawUnsafe(q);
   });

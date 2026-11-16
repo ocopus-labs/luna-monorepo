@@ -154,6 +154,17 @@ import {
 } from 'src/modules/purchase-order';
 import { ReplenishmentService, stockHealthOf } from 'src/modules/replenishment';
 
+/**
+ * An outlet that joined (and existed) since `at`: ML-1 never reads the
+ * owner's own outlet before its creation, so a backdated join backdates the
+ * creation and HQ's window too.
+ */
+const joinedLongAgo = (at: Date) => ({
+  franchiseJoinedAt: at,
+  createdAt: at,
+  franchiseVisibleFrom: at,
+});
+
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
 const d = enabled ? describe : describe.skip;
@@ -2210,15 +2221,9 @@ d(
       const today = formatDateOnlyInTz(new Date(), TZ);
       const from = shiftDateKey(today, -60);
       const joinedAt = parseFinanceRange(from, from, TZ).start;
-      // ML-1: HQ never reads an owner's own outlet before its creation, so
-      // they were created (and are read) from then too.
       await prisma.business.updateMany({
         where: { id: { in: [wh, st, gj, nr, fz] } },
-        data: {
-          franchiseJoinedAt: joinedAt,
-          createdAt: joinedAt,
-          franchiseVisibleFrom: joinedAt,
-        },
+        data: joinedLongAgo(joinedAt),
       });
       // The store closed its books through yesterday: marked, not hidden.
       const yesterday = shiftDateKey(today, -1);

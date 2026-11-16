@@ -157,6 +157,21 @@ export const historyFixed = () =>
       "Only the brand owner's own business can show HQ its history from before it joined.",
   });
 
+/** The outlet's history view, read in the transaction; refused unless changeable. */
+async function changeableHistoryInTx(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+  franchiseId: string,
+): Promise<OutletHistoryView> {
+  const row = await tx.business.findUnique({
+    where: { id: businessId },
+    select: OUTLET_BRAND_SELECT,
+  });
+  const view = row?.franchiseId === franchiseId ? outletHqView(row) : null;
+  if (!view?.historyChangeable) throw historyFixed();
+  return view;
+}
+
 /**
  * Saves the choice and audits it on both sides, in the caller's
  * transaction. The current value is read here, inside the transaction, so
@@ -175,13 +190,7 @@ export async function saveHistoryChoiceInTx(
   },
 ): Promise<boolean> {
   const { businessId, franchiseId, userId, show } = input;
-  const row = await tx.business.findUnique({
-    where: { id: businessId },
-    select: OUTLET_BRAND_SELECT,
-  });
-  if (!row || row.franchiseId !== franchiseId) throw historyFixed();
-  const current = outletHqView(row);
-  if (!current.historyChangeable) throw historyFixed();
+  const current = await changeableHistoryInTx(tx, businessId, franchiseId);
   if (current.showHistory === show) return false;
   const moved = await writeHistoryChoice(tx, {
     businessId,

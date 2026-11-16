@@ -40,6 +40,12 @@ import {
 } from './helpers/audit-maintenance';
 import { coverOutlets } from './helpers/franchise-coverage';
 
+/** Joined (and, as ML-1 needs, created) at `iso`. */
+const joinedSince = (iso: string) => ({
+  franchiseJoinedAt: new Date(iso),
+  createdAt: new Date(iso),
+});
+
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
 const d = enabled ? describe : describe.skip;
@@ -144,9 +150,7 @@ d('Franchise analytics on pos_test (F1 B4/B9)', () => {
           // outlets joined long before the fixture's orders.
           franchiseRelation: 'company',
           hqAccess: 'manager',
-          franchiseJoinedAt: new Date('2026-01-01T00:00:00Z'),
-          // ML-1: created before it joined (HQ never reads before creation).
-          createdAt: new Date('2026-01-01T00:00:00Z'),
+          ...joinedSince('2026-01-01T00:00:00Z'),
         } as never,
       });
     }

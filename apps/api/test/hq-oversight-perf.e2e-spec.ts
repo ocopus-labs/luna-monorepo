@@ -16,6 +16,12 @@ import { ReplenishmentService } from 'src/modules/replenishment';
 import { coverOutlets } from './helpers/franchise-coverage';
 import { purgeBusinesses } from './helpers/golden-cleanup';
 
+/** Joined (and, as ML-1 needs, created) at `iso`. */
+const joinedSince = (iso: string) => ({
+  franchiseJoinedAt: new Date(iso),
+  createdAt: new Date(iso),
+});
+
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url) && process.env.HQ_PERF === '1';
 const d = enabled ? describe : describe.skip;
@@ -94,9 +100,7 @@ d('RX-43 HQ oversight at 50 outlets on pos_test', () => {
         franchiseId,
         franchiseRelation: 'company',
         hqAccess: 'manager',
-        franchiseJoinedAt: new Date('2026-01-01T00:00:00Z'),
-        // ML-1: created before it joined (HQ never reads before creation).
-        createdAt: new Date('2026-01-01T00:00:00Z'),
+        ...joinedSince('2026-01-01T00:00:00Z'),
       })),
     });
     await coverOutlets(prisma, ids);

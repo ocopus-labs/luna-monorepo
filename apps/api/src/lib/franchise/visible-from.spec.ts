@@ -12,15 +12,15 @@ const BOUGHT = new Date('2026-03-01T00:00:00Z');
 const JOIN = new Date('2026-09-15T10:30:00Z');
 const NOW = new Date('2026-11-17T00:00:00Z');
 
+/** Outlet `o`'s facts in a franchise owned by `fo`. */
 const facts = (
-  ownerId: string | null,
-  franchiseOwnerId: string | null,
+  [o, fo]: [string | null, string | null],
   joinedAt: Date | null,
   visibleFrom: Date | null,
   ownerSince: Date | null = null,
 ) => ({
-  ownerId,
-  franchiseOwnerId,
+  ownerId: o,
+  franchiseOwnerId: fo,
   joinedAt,
   visibleFrom,
   createdAt: CREATED,
@@ -52,7 +52,7 @@ describe('ML-1 visible-from rule', () => {
   });
 
   it("the franchise owner's own outlet reads from the column", () => {
-    expect(effectiveVisibleFrom(facts('o', 'o', JOIN, CREATED), NOW)).toEqual(
+    expect(effectiveVisibleFrom(facts(['o', 'o'], JOIN, CREATED), NOW)).toEqual(
       CREATED,
     );
   });
@@ -61,32 +61,32 @@ describe('ML-1 visible-from rule', () => {
     // Bought after creation: the column at creation still reads from the
     // purchase, never the previous owner's time.
     expect(
-      effectiveVisibleFrom(facts('o', 'o', JOIN, CREATED, BOUGHT), NOW),
+      effectiveVisibleFrom(facts(['o', 'o'], JOIN, CREATED, BOUGHT), NOW),
     ).toEqual(BOUGHT);
     // Bought after it joined: later than the join.
     const late = new Date('2026-10-01T00:00:00Z');
     expect(
-      effectiveVisibleFrom(facts('o', 'o', JOIN, CREATED, late), NOW),
+      effectiveVisibleFrom(facts(['o', 'o'], JOIN, CREATED, late), NOW),
     ).toEqual(late);
   });
 
   it("another owner's outlet is clipped at the join whatever the column says", () => {
-    expect(effectiveVisibleFrom(facts('f', 'o', JOIN, CREATED), NOW)).toEqual(
+    expect(effectiveVisibleFrom(facts(['f', 'o'], JOIN, CREATED), NOW)).toEqual(
       JOIN,
     );
   });
 
   it('fails closed: no stamp reads as the join, no join as now', () => {
-    expect(effectiveVisibleFrom(facts('o', 'o', JOIN, null), NOW)).toEqual(
+    expect(effectiveVisibleFrom(facts(['o', 'o'], JOIN, null), NOW)).toEqual(
       JOIN,
     );
-    expect(effectiveVisibleFrom(facts('f', 'o', null, CREATED), NOW)).toEqual(
+    expect(effectiveVisibleFrom(facts(['f', 'o'], null, CREATED), NOW)).toEqual(
       NOW,
     );
     // An unknown franchise owner never counts as the same owner.
-    expect(effectiveVisibleFrom(facts('o', null, JOIN, CREATED), NOW)).toEqual(
-      JOIN,
-    );
+    expect(
+      effectiveVisibleFrom(facts(['o', null], JOIN, CREATED), NOW),
+    ).toEqual(JOIN);
   });
 
   it('history is shown when the window starts before the join', () => {
