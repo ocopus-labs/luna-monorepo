@@ -307,25 +307,46 @@ function backfillStatements(): string[] {
     .filter(Boolean);
 }
 
-/** The backfill fixtures, as rows were before the migration. */
-async function seedPreMigrationRows(
+type BackfillIds = Record<
+  'company' | 'bought' | 'codeConsole' | 'codeManager' | 'franchisee',
+  string
+>;
+
+const backfillIds = (): BackfillIds => ({
+  company: randomUUID(),
+  bought: randomUUID(),
+  codeConsole: randomUUID(),
+  codeManager: randomUUID(),
+  franchisee: randomUUID(),
+});
+
+/** Created, bought by the founder, joined the brand: in that order. */
+const BACKFILL_TIMES = {
+  created: new Date(Date.now() - 200 * DAY),
+  purchased: new Date(Date.now() - 100 * DAY),
+  joined: new Date(Date.now() - 50 * DAY),
+};
+
+/**
+ * The backfill fixtures, as rows were before the migration (no
+ * `owner_since`, no window), then the migration's backfill. Returns the
+ * brand's id.
+ */
+async function seedAndBackfill(
   prisma: PrismaService,
-  f: {
-    franchiseId: string;
-    run: string;
-    founder: string;
-    other: string;
-    ids: Record<
-      'company' | 'bought' | 'codeConsole' | 'codeManager' | 'franchisee',
-      string
-    >;
-    created: Date;
-    purchased: Date;
-    joined: Date;
-  },
-): Promise<void> {
-  const { franchiseId, run, founder, other, ids, created, purchased, joined } =
-    f;
+  f: { run: string; founder: string; other: string; ids: BackfillIds },
+): Promise<string> {
+  const { run, founder, other, ids } = f;
+  const { created, purchased, joined } = BACKFILL_TIMES;
+  await prisma.user.createMany({
+    data: [
+      { id: founder, email: `ml1b-f-${run}@example.test`, name: 'F' },
+      { id: other, email: `ml1b-o-${run}@example.test`, name: 'O' },
+    ],
+  });
+  const { id: franchiseId } = await prisma.franchise.create({
+    data: { name: `ML1B ${run}`, slug: `ml1b-${run}`, ownerId: founder },
+  });
   const rows: Array<[string, string, string, string]> = [
     [ids.company, founder, 'company', 'manager'],
     [ids.bought, founder, 'company', 'manager'],
@@ -365,6 +386,8 @@ async function seedPreMigrationRows(
       createdAt: purchased,
     },
   });
+  for (const q of backfillStatements()) await prisma.$executeRawUnsafe(q);
+  return franchiseId;
 }
 
 d('ML-1 backfill branches on pos_test', () => {
@@ -372,44 +395,15 @@ d('ML-1 backfill branches on pos_test', () => {
   const run = randomUUID().slice(0, 8);
   const founder = randomUUID();
   const other = randomUUID();
-  const ids = {
-    company: randomUUID(),
-    bought: randomUUID(),
-    codeConsole: randomUUID(),
-    codeManager: randomUUID(),
-    franchisee: randomUUID(),
-  };
+  const ids = backfillIds();
   const all = Object.values(ids);
-  const created = new Date(Date.now() - 200 * DAY);
-  const purchased = new Date(Date.now() - 100 * DAY);
-  const joined = new Date(Date.now() - 50 * DAY);
+  const { created, purchased, joined } = BACKFILL_TIMES;
   let franchiseId = '';
 
   beforeAll(async () => {
     prisma = new PrismaService();
     await prisma.$connect();
-    await prisma.user.createMany({
-      data: [
-        { id: founder, email: `ml1b-f-${run}@example.test`, name: 'F' },
-        { id: other, email: `ml1b-o-${run}@example.test`, name: 'O' },
-      ],
-    });
-    franchiseId = (
-      await prisma.franchise.create({
-        data: { name: `ML1B ${run}`, slug: `ml1b-${run}`, ownerId: founder },
-      })
-    ).id;
-    await seedPreMigrationRows(prisma, {
-      franchiseId,
-      run,
-      founder,
-      other,
-      ids,
-      created,
-      purchased,
-      joined,
-    });
-    for (const q of backfillStatements()) await prisma.$executeRawUnsafe(q);
+    franchiseId = await seedAndBackfill(prisma, { run, founder, other, ids });
   });
 
   afterAll(async () => {
