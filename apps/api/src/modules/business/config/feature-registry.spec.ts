@@ -180,6 +180,9 @@ describe('per-vertical label overrides are reachable', () => {
         // `business-types.spec.ts` owns that direction; here it just cannot
         // be reachable.
         if (!config) return true;
+        // A plan-only feature has no toggle: the plan alone grants it to
+        // every type (pricing v4 `company`), so every type reaches it.
+        if (feature.planOnly) return false;
         return ![...config.coreFeatures, ...config.availableFeatures].includes(
           feature.slug,
         );

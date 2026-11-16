@@ -456,7 +456,8 @@ describe('FranchiseService.create — plan gate', () => {
     await expect(service.create(DTO, 'u-free')).rejects.toMatchObject({
       response: {
         code: 'FEATURE_NOT_IN_PLAN',
-        details: { feature: 'franchise', requiredTier: 'ENTERPRISE' },
+        // Pricing v4: a new brand is a same-owner company (Growth+).
+        details: { feature: 'company', requiredTier: 'GROWTH' },
       },
     });
   });

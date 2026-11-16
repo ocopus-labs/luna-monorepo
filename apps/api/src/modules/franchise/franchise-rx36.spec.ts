@@ -130,7 +130,13 @@ const SUBS = [
 
 function makeService(
   opts: {
-    outlets?: Array<{ id: string; name: string; status?: string }>;
+    outlets?: Array<{
+      id: string;
+      name: string;
+      status?: string;
+      ownerId?: string;
+      franchiseRelation?: string;
+    }>;
     subs?: any[];
     grants?: any[];
     multiLocation?: boolean;
@@ -145,6 +151,10 @@ function makeService(
     franchiseRelation: 'company',
     hqAccess: 'manager',
     franchiseJoinedAt: days(-100),
+    // Pricing v4: owned by someone who isn't a brand owner unless a case
+    // says so, so these are not same-owner company outlets and only
+    // Enterprise covers them (the RX-36 rules these cases pin).
+    ownerId: 'u-elsewhere',
     ...o,
   }));
   const subs = opts.subs ?? SUBS;
@@ -185,6 +195,18 @@ function makeService(
       ),
       count: jest.fn(async () => 2),
       delete: jest.fn(async () => ({})),
+      // `companyOutletIds`: the brand's active owners among the ids asked.
+      findMany: jest.fn(async ({ where }: any) =>
+        members
+          .filter(
+            (m) =>
+              where.franchiseId.in.includes(F) &&
+              where.userId.in.includes(m.userId) &&
+              m.status === where.status &&
+              m.role === where.role,
+          )
+          .map((m) => ({ franchiseId: F, userId: m.userId })),
+      ),
     },
     franchiseUserOutlet: {
       findMany: jest.fn(async () => []),
@@ -371,7 +393,9 @@ describe('RX-36 HQ writes need a covered outlet', () => {
     expect(body).toMatchObject({
       code: 'FEATURE_NOT_IN_PLAN',
       details: {
-        feature: 'franchise',
+        // Pricing v4: the lowest way in is a company outlet on Growth.
+        feature: 'company',
+        requiredTier: 'GROWTH',
         outlets: [
           { businessId: 'b-ent', name: 'Andheri', coverage: 'uncovered' },
           { businessId: 'b-grace', name: 'Bandra', coverage: 'grace' },
@@ -536,5 +560,78 @@ describe('RX-36 exits are never gated (§3.7)', () => {
     await service.removeStaff(F, VIEWER, FOUNDER).catch(() => undefined);
     await service.removeBusiness(F, 'b-pro', FOUNDER).catch(() => undefined);
     expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe('pricing v4: a same-owner company on Growth or Pro', () => {
+  it('HQ writes pass when an outlet the founder owns is on Pro (no Enterprise anywhere)', async () => {
+    const { service } = makeService({
+      outlets: [{ id: 'b-pro', name: 'Colaba', ownerId: FOUNDER }],
+      subs: [sub('b-pro', { plan: plan('pro') })],
+    });
+    await expect(service.assertHqWritable(F, FOUNDER)).resolves.toBeUndefined();
+  });
+
+  it('a Growth outlet owned by a franchisee never makes HQ writable', async () => {
+    const { service } = makeService({
+      outlets: [
+        {
+          id: 'b-fz',
+          name: 'Dadar',
+          ownerId: 'u-franchisee',
+          franchiseRelation: 'franchisee',
+        },
+      ],
+      subs: [sub('b-fz', { plan: plan('growth') })],
+    });
+    const err = await refusal(service.assertHqWritable(F, FOUNDER));
+    expect(err).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      details: { outlets: [{ businessId: 'b-fz', coverage: 'uncovered' }] },
+    });
+  });
+
+  it('a company outlet relation alone is not enough: the owner must be a brand owner', async () => {
+    const { service } = makeService({
+      outlets: [{ id: 'b-pro', name: 'Colaba', ownerId: VIEWER }],
+      subs: [sub('b-pro', { plan: plan('pro') })],
+    });
+    await expect(
+      refusal(service.assertHqWritable(F, FOUNDER)),
+    ).resolves.toMatchObject({ code: 'FEATURE_NOT_IN_PLAN' });
+  });
+
+  it('a franchise-network write (join code) needs Enterprise even with a covered company outlet', async () => {
+    const { service } = makeService({
+      outlets: [{ id: 'b-pro', name: 'Colaba', ownerId: FOUNDER }],
+      subs: [sub('b-pro', { plan: plan('pro') })],
+    });
+    const err = await refusal(
+      service.assertHqWritable(F, FOUNDER, { network: true }),
+    );
+    expect(err).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      details: { feature: 'franchise', requiredTier: 'ENTERPRISE' },
+    });
+    // An Enterprise outlet opens it.
+    const ent = makeService({
+      outlets: [{ id: 'b-ent', name: 'Andheri', ownerId: FOUNDER }],
+      subs: [sub('b-ent')],
+    });
+    await expect(
+      ent.service.assertHqWritable(F, FOUNDER, { network: true }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('a fresh brand with no outlet never passes a franchise-network write on the founding check', async () => {
+    const { service, subscriptions } = makeService({
+      outlets: [],
+      subs: [],
+      multiLocation: true,
+    });
+    await expect(
+      refusal(service.assertHqWritable(F, FOUNDER, { network: true })),
+    ).resolves.toMatchObject({ code: 'FEATURE_NOT_IN_PLAN' });
+    expect(subscriptions.checkMultiLocationAccess).not.toHaveBeenCalled();
   });
 });

@@ -95,6 +95,29 @@ const LEGACY_PLAN_FEATURES: Readonly<Record<string, string>> =
  * (`replaceLiveRow`), so the partial unique index keeps exactly one live row
  * per business, and every write is followed by `invalidateBusiness`.
  */
+/**
+ * Pricing v4: a full feature the trim drops (`inventory`) leaves its lite
+ * half (`simple-stock`, which it covered) switched on when the new tier
+ * still grants that, so a Growth business moving to Starter, or a retail
+ * one to Free, keeps its stock screens instead of losing them with the
+ * full feature. Only adds slugs the tier offers; never one already kept.
+ */
+function withLiteHalves(
+  before: readonly string[],
+  kept: string[],
+  available: ReadonlySet<string>,
+): string[] {
+  const dropped = before.filter((s) => !kept.includes(s));
+  if (!dropped.length) return kept;
+  const out = [...kept];
+  for (const slug of available) {
+    if (out.includes(slug)) continue;
+    const covers = getFeatureBySlug(slug)?.coveredBy ?? [];
+    if (covers.some((c) => dropped.includes(c))) out.push(slug);
+  }
+  return out;
+}
+
 @Injectable()
 export class SubscriptionService implements OnModuleInit {
   private readonly logger = new Logger(SubscriptionService.name);
@@ -436,7 +459,7 @@ export class SubscriptionService implements OnModuleInit {
       }
       kept.push(slug);
     }
-    return kept;
+    return withLiteHalves(biz.enabledFeatures, kept, available);
   }
 
   static exceedsTier(

@@ -130,6 +130,9 @@ describe('runCoverageGrants', () => {
         ]),
       },
       subscriptionPlan: { findUnique: jest.fn(async () => null) },
+      // Pricing v4 `companyOutletIds`: no brand owner among these owners,
+      // so only Enterprise covers them (the RX-36 rule this pins).
+      franchiseUser: { findMany: jest.fn(async () => []) },
       businessFeatureGrant: {
         findMany: jest.fn(async () => grants),
         findUnique: jest.fn(async () => null),

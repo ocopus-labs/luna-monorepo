@@ -282,7 +282,7 @@ describe('features within a tier: plans v2', () => {
     ]);
   });
 
-  it('Starter keeps QR ordering and every pick but drops Growth features', () => {
+  it('Starter keeps QR ordering, every pick and (pricing v4) KDS but drops Growth features', () => {
     const kept = SubscriptionService.featuresWithinTier(
       biz([
         'pos',
@@ -301,7 +301,33 @@ describe('features within a tier: plans v2', () => {
       'coupons',
       'expenses',
       'reservations',
+      'kds',
     ]);
+  });
+
+  it('pricing v4: a dropped full feature leaves its lite half on (Growth to Starter keeps the stock screens)', () => {
+    const kept = SubscriptionService.featuresWithinTier(
+      biz(['pos', 'inventory', 'loyalty']),
+      'STARTER',
+    );
+    // `inventory` goes, `simple-stock` (which it covered) stays on. Loyalty
+    // has no built lite half yet (PV4-7), so nothing replaces it.
+    expect(kept).toEqual(['pos', 'simple-stock']);
+    // Nothing dropped: nothing added.
+    expect(
+      SubscriptionService.featuresWithinTier(
+        biz(['pos', 'inventory']),
+        'GROWTH',
+      ),
+    ).toEqual(['pos', 'inventory']);
+  });
+
+  it('pricing v4: a retail business moving to Free keeps simple stock', () => {
+    const kept = SubscriptionService.featuresWithinTier(
+      { type: 'retail', enabledFeatures: ['pos', 'menu', 'inventory'] },
+      'FREE',
+    );
+    expect(kept).toEqual(['pos', 'menu', 'simple-stock']);
   });
 
   it('Growth keeps inventory, loyalty, KDS and the assistant taster; Pro adds campaigns', () => {
@@ -447,13 +473,22 @@ describe('feature grants (pricing v3 §2.2)', () => {
   });
 
   it('the trim keeps a granted feature and everything a tier grant reaches', () => {
-    const biz = { type: 'restaurant', enabledFeatures: ['pos', 'orders', 'kds'] };
-    expect(SubscriptionService.featuresWithinTier(biz, 'FREE')).not.toContain('kds');
-    expect(SubscriptionService.featuresWithinTier(biz, 'FREE', ['kds'])).toContain('kds');
+    const biz = {
+      type: 'restaurant',
+      enabledFeatures: ['pos', 'orders', 'kds'],
+    };
+    expect(SubscriptionService.featuresWithinTier(biz, 'FREE')).not.toContain(
+      'kds',
+    );
+    expect(
+      SubscriptionService.featuresWithinTier(biz, 'FREE', ['kds']),
+    ).toContain('kds');
     expect(
       SubscriptionService.featuresWithinTier(biz, 'FREE', ['tier:GROWTH']),
     ).toContain('kds');
-    expect(SubscriptionService.exceedsTier(biz, 'FREE', ['tier:PRO'])).toBe(false);
+    expect(SubscriptionService.exceedsTier(biz, 'FREE', ['tier:PRO'])).toBe(
+      false,
+    );
   });
 
   it('a trial lapsing to Free with a live tier:PRO comp opens no grace', async () => {
@@ -461,13 +496,21 @@ describe('feature grants (pricing v3 §2.2)', () => {
     await t.start('biz-1');
     t.db.tables.business[0].enabledFeatures = ['pos', 'orders', 'kds'];
     t.db.tables.businessFeatureGrant.push(
-      grant({ slug: 'tier:PRO', expiresAt: new Date(NOW.getTime() + 180 * DAY) }),
+      grant({
+        slug: 'tier:PRO',
+        expiresAt: new Date(NOW.getTime() + 180 * DAY),
+      }),
     );
     await t.service.handleLapses(new Date(NOW.getTime() + 15 * DAY));
-    expect(t.live('biz-1')).toEqual([expect.objectContaining({ source: 'free' })]);
+    expect(t.live('biz-1')).toEqual([
+      expect.objectContaining({ source: 'free' }),
+    ]);
     expect(t.db.tables.business[0].featureGraceExpiresAt).toBeNull();
     // ...and the business still resolves to Pro while the comp lasts.
-    const e = await t.service.getEntitlement('biz-1', new Date(NOW.getTime() + 15 * DAY));
+    const e = await t.service.getEntitlement(
+      'biz-1',
+      new Date(NOW.getTime() + 15 * DAY),
+    );
     expect(e.tier).toBe('PRO');
     expect(e.grantedTier).toBe('PRO');
   });
@@ -489,7 +532,9 @@ describe('feature grants (pricing v3 §2.2)', () => {
       }),
     );
     // Live: no grace, KDS granted.
-    expect((await t.service.getEntitlement('biz-1', NOW)).grants).toEqual(['kds']);
+    expect((await t.service.getEntitlement('biz-1', NOW)).grants).toEqual([
+      'kds',
+    ]);
     expect(await t.service.handleExpiredGrants(NOW)).toBe(0);
 
     const later = new Date(end.getTime() + 60_000);
@@ -510,35 +555,45 @@ describe('feature grants (pricing v3 §2.2)', () => {
     await t.db.$transaction((tx: any) =>
       t.service.createFreeRow(tx, 'biz-1', 'u-owner', null),
     );
-    await expect(t.service.checkBusinessFeatureAccess('biz-1', 'lanHub')).resolves.toBe(false);
+    await expect(
+      t.service.checkBusinessFeatureAccess('biz-1', 'lanHub'),
+    ).resolves.toBe(false);
     t.db.tables.businessFeatureGrant.push(
       grant({ slug: 'lan-hub', expiresAt: new Date(Date.now() + 30 * DAY) }),
     );
-    await expect(t.service.checkBusinessFeatureAccess('biz-1', 'lanHub')).resolves.toBe(true);
+    await expect(
+      t.service.checkBusinessFeatureAccess('biz-1', 'lanHub'),
+    ).resolves.toBe(true);
   });
 
-  it('RX-36: only Enterprise (plan or tier grant) founds a brand; a franchise coverage grant does not', async () => {
+  it('pricing v4: Growth or above (plan or tier grant) founds a company; a coverage grant does not', async () => {
     const t = setup();
     await t.db.$transaction((tx: any) =>
       t.service.createFreeRow(tx, 'biz-1', 'u-owner', null),
     );
-    t.db.tables.businessFeatureGrant.push(
-      grant({ slug: 'tier:PRO', expiresAt: new Date(Date.now() + 30 * DAY) }),
-    );
     await expect(
       t.service.checkMultiLocationAccess('u-owner'),
     ).resolves.toMatchObject({ allowed: false });
+    // A bare coverage grant keeps an outlet covered, never founds a brand.
     t.db.tables.businessFeatureGrant.push(
       grant({ slug: 'franchise', expiresAt: new Date(Date.now() + 30 * DAY) }),
+      grant({ slug: 'company', expiresAt: new Date(Date.now() + 30 * DAY) }),
     );
     await expect(
       t.service.checkMultiLocationAccess('u-owner'),
     ).resolves.toMatchObject({ allowed: false });
     t.db.tables.businessFeatureGrant.push(
       grant({
-        slug: 'tier:ENTERPRISE',
+        slug: 'tier:STARTER',
         expiresAt: new Date(Date.now() + 30 * DAY),
       }),
+    );
+    await expect(
+      t.service.checkMultiLocationAccess('u-owner'),
+    ).resolves.toMatchObject({ allowed: false });
+    // The design partners' tier:PRO comp is enough (Pro is above Growth).
+    t.db.tables.businessFeatureGrant.push(
+      grant({ slug: 'tier:PRO', expiresAt: new Date(Date.now() + 30 * DAY) }),
     );
     await expect(
       t.service.checkMultiLocationAccess('u-owner'),

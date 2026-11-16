@@ -256,14 +256,15 @@ describe('FeatureAccessGuard — plan grant', () => {
     ).resolves.toBe(true);
   });
 
-  it('a GROWTH feature switched on but not granted is FEATURE_NOT_IN_PLAN with the required tier', async () => {
+  it('a paid feature switched on but not granted is FEATURE_NOT_IN_PLAN with the required tier', async () => {
     const err = await guardRequiring('kds')
       .canActivate(makeCtx(req('FREE', 'GET')))
       .catch((e) => e);
     expect(err).toBeInstanceOf(ForbiddenException);
     expect(err.getResponse()).toMatchObject({
       code: 'FEATURE_NOT_IN_PLAN',
-      details: { feature: 'kds', requiredTier: 'GROWTH' },
+      // Pricing v4: the kitchen display is STARTER (one screen).
+      details: { feature: 'kds', requiredTier: 'STARTER' },
     });
   });
 
@@ -284,7 +285,7 @@ describe('FeatureAccessGuard — plan grant', () => {
       .catch((e) => e);
     expect(write.getResponse()).toMatchObject({
       code: 'FEATURE_GRACE_READONLY',
-      requiredTier: 'GROWTH',
+      requiredTier: 'STARTER',
     });
     const over = await graceOpen
       .canActivate(makeCtx(req('FREE', 'GET', inPast())))
@@ -350,17 +351,82 @@ describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
     });
   });
 
-  it('Starter grants all three picks and QR ordering, not KDS', async () => {
-    const on = ['coupons', 'expenses', 'reservations', 'qr-ordering', 'kds'];
-    for (const slug of ['coupons', 'expenses', 'reservations', 'qr-ordering']) {
+  it('Starter grants all three picks, QR ordering and (pricing v4) KDS and simple stock, not full loyalty', async () => {
+    const on = [
+      'coupons',
+      'expenses',
+      'reservations',
+      'qr-ordering',
+      'kds',
+      'simple-stock',
+      'loyalty',
+    ];
+    for (const slug of [
+      'coupons',
+      'expenses',
+      'reservations',
+      'qr-ordering',
+      'kds',
+      'simple-stock',
+    ]) {
       await expect(
         guardRequiring(slug).canActivate(makeCtx(req('STARTER', on, 'POST'))),
       ).resolves.toBe(true);
     }
-    expect(await refusal('kds', req('STARTER', on))).toMatchObject({
+    expect(await refusal('loyalty', req('STARTER', on))).toMatchObject({
       code: 'FEATURE_NOT_IN_PLAN',
       requiredTier: 'GROWTH',
     });
+  });
+
+  it('pricing v4: simple stock is on Free for retail only, read from the cached type', async () => {
+    const state = (type?: string) => ({
+      method: 'POST',
+      businessUser: {
+        business: {
+          enabledFeatures: ['pos', 'inventory'],
+          featureGraceExpiresAt: null,
+          tier: 'FREE',
+          ...(type && { type }),
+        },
+      },
+    });
+    // `inventory` covers `simple-stock`, so the old toggle opens it.
+    await expect(
+      guardRequiring('simple-stock').canActivate(makeCtx(state('retail'))),
+    ).resolves.toBe(true);
+    expect(await refusal('simple-stock', state('cafe') as never)).toMatchObject(
+      {
+        code: 'FEATURE_NOT_IN_PLAN',
+        requiredTier: 'STARTER',
+      },
+    );
+    // No type on the entry: the feature's own tier (fail closed).
+    expect(await refusal('simple-stock', state() as never)).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      requiredTier: 'STARTER',
+    });
+    // Full inventory stays Growth even for retail.
+    expect(await refusal('inventory', state('retail') as never)).toMatchObject({
+      requiredTier: 'GROWTH',
+    });
+  });
+
+  it('PD-31: the day close is on Free with no toggle', async () => {
+    await expect(
+      guardRequiring('day-close').canActivate(
+        makeCtx({
+          method: 'GET',
+          businessUser: {
+            business: {
+              enabledFeatures: [],
+              featureGraceExpiresAt: null,
+              tier: 'FREE',
+            },
+          },
+        }),
+      ),
+    ).resolves.toBe(true);
   });
 
   it('Growth grants inventory, loyalty, KDS and the assistant taster, not campaigns', async () => {

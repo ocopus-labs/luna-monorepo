@@ -24,6 +24,7 @@
     getDependents,
     getFeatureBySlug,
     getFeatureTypeConfig,
+    minimumTierFor,
     offeredBusinessTypes,
   } from '@ocopus/domain/browser';
   import { launchFlags } from '$lib/onboarding/essentials';
@@ -101,7 +102,7 @@
   const included = $derived(
     view
       ? planOnly
-          .filter((f) => featureGranted(view.tier, f.slug, undefined, view.grants))
+          .filter((f) => featureGranted(view.tier, f.slug, undefined, view.grants, ws.type))
           .map((f) => f.slug)
       : [],
   );
@@ -114,7 +115,7 @@
     // (QA HQ-5).
     const aboveThePlan = (s: string) =>
       getFeatureBySlug(s)?.backed !== false &&
-      !featureGranted(view.tier, s, undefined, view.grants);
+      !featureGranted(view.tier, s, undefined, view.grants, ws.type);
     return [
       ...getFeatureTypeConfig(ws.type, ws.businessKind).availableFeatures.filter(
         (s) => !offered.has(s) && !HIDDEN.has(s) && !core.includes(s) && aboveThePlan(s),
@@ -129,7 +130,7 @@
                 slug: s,
                 label: label(s),
                 description: featureDescription(s, f.description),
-                tier: f.minimumTier,
+                tier: minimumTierFor(f, ws.type),
               },
             ]
           : [];
