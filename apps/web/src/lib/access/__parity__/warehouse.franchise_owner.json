@@ -58,7 +58,8 @@
             "label": "Stock",
             "path": "/inventory",
             "icon": "Package",
-            "feature": "inventory",
+            "feature": "simple-stock",
+            "labelFeature": "inventory",
             "route": {
               "method": "GET",
               "path": "/api/v1/business/:businessId/inventory"
@@ -243,6 +244,7 @@
         "analytics",
         "menu",
         "inventory",
+        "simple-stock",
         "purchasing",
         "stock-transfers",
         "inventory-automation",
@@ -853,6 +855,7 @@
       "analytics",
       "menu",
       "inventory",
+      "simple-stock",
       "purchasing",
       "stock-transfers",
       "inventory-automation",
