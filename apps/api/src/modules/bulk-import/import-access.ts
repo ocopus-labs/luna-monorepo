@@ -1,6 +1,6 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import {
-  featureGranted,
+  featureGrantedFor,
   featureSwitchedOn,
   getFeatureBySlug,
   isWarehouse,
@@ -40,13 +40,11 @@ export function featureOnFor(state: BusinessFeatureState | undefined) {
   const enabled = state?.enabledFeatures ?? [];
   return (slug: string): boolean =>
     (!!getFeatureBySlug(slug)?.planOnly || featureSwitchedOn(slug, enabled)) &&
-    featureGranted(
-      state?.tier ?? 'FREE',
-      slug,
-      enabled,
-      state?.grants ?? [],
-      state?.type,
-    );
+    featureGrantedFor(state?.tier ?? 'FREE', slug, {
+      enabledFeatures: enabled,
+      grants: state?.grants ?? [],
+      businessType: state?.type,
+    });
 }
 
 /**

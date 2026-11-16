@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import {
-  featureGranted,
+  featureGrantedFor,
   featureSwitchedOn,
   getFeatureBySlug,
   isStoreOnlyRoute,
@@ -81,7 +81,11 @@ export class FeatureAccessGuard implements CanActivate {
     // entry without the type (an older cache entry) uses the feature's own
     // tier, which is never lower: fail closed.
     const granted = (slug: string) =>
-      featureGranted(tier, slug, enabledFeatures, grants, restaurant.type);
+      featureGrantedFor(tier, slug, {
+        enabledFeatures,
+        grants,
+        businessType: restaurant.type,
+      });
     // No toggle: the plan alone switches a plan-only feature on. A
     // `coveredBy` alias counts as the toggle (`inventory` → `purchasing`).
     const enabled = (slug: string) =>

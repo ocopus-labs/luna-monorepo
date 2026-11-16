@@ -7,6 +7,7 @@ import {
   TIER_ORDER,
   can,
   featureGranted,
+  featureGrantedFor,
   featureSwitchedOn,
   getAvailableFeatures,
   getFeatureBySlug,
@@ -132,9 +133,9 @@ describe('minimumTierByType', () => {
     expect(minimumTierFor(def, 'retail')).toBe('STARTER');
   });
 
-  it('featureGranted, planFeaturesForTier and getAvailableFeatures read the type', () => {
-    expect(featureGranted('FREE', 'simple-stock', [], [], 'retail')).toBe(true);
-    expect(featureGranted('FREE', 'simple-stock', [], [], 'cafe')).toBe(false);
+  it('featureGrantedFor, planFeaturesForTier and getAvailableFeatures read the type', () => {
+    expect(featureGrantedFor('FREE', 'simple-stock', { businessType: 'retail' })).toBe(true);
+    expect(featureGrantedFor('FREE', 'simple-stock', { businessType: 'cafe' })).toBe(false);
     expect(featureGranted('FREE', 'simple-stock')).toBe(false);
     expect(planFeaturesForTier('FREE', [], [], 'retail')['simple-stock']).toBe(true);
     expect(planFeaturesForTier('FREE', [], [], 'restaurant')['simple-stock']).toBe(false);

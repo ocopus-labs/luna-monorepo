@@ -4,7 +4,7 @@ import {
   type CapabilityRequirement,
   type CapabilityResult,
 } from './can';
-import { featureGranted } from './feature-registry';
+import { featureGrantedFor } from './feature-registry';
 import {
   NAV_ITEMS,
   businessRootRoute,
@@ -742,7 +742,11 @@ export function planAwareResult(
     !result.allowed &&
     result.reason === 'feature_disabled' &&
     result.feature &&
-    !featureGranted(tier, result.feature, [result.feature], grants, businessType)
+    !featureGrantedFor(tier, result.feature, {
+      enabledFeatures: [result.feature],
+      grants,
+      businessType,
+    })
   ) {
     return { allowed: false, reason: 'plan', feature: result.feature };
   }

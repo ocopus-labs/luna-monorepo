@@ -151,8 +151,7 @@ export class OutletLifecycleService {
       franchiseId,
       FRANCHISE_ROLES.OWNER,
     );
-    // RX-36 + pricing v4: a code brings in a franchisee, so it needs an
-    // Enterprise outlet (`network`), never only a Growth company outlet.
+    // RX-36 + pricing v4: a franchisee code needs Enterprise (`network`).
     const gate = { now, network: true };
     await this.franchises.assertHqWritable(franchiseId, userId, gate);
     const hqAccess = opts.hqAccess ?? 'console';

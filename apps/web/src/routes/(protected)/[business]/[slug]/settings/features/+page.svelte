@@ -19,7 +19,7 @@
     FREE_PICK_LIMIT,
     FREE_PICK_SLUGS,
     LAUNCH_CONFIG,
-    featureGranted,
+    featureGrantedFor,
     getDependencies,
     getDependents,
     getFeatureBySlug,
@@ -102,7 +102,9 @@
   const included = $derived(
     view
       ? planOnly
-          .filter((f) => featureGranted(view.tier, f.slug, undefined, view.grants, ws.type))
+          .filter((f) =>
+            featureGrantedFor(view.tier, f.slug, { grants: view.grants, businessType: ws.type }),
+          )
           .map((f) => f.slug)
       : [],
   );
@@ -115,7 +117,7 @@
     // (QA HQ-5).
     const aboveThePlan = (s: string) =>
       getFeatureBySlug(s)?.backed !== false &&
-      !featureGranted(view.tier, s, undefined, view.grants, ws.type);
+      !featureGrantedFor(view.tier, s, { grants: view.grants, businessType: ws.type });
     return [
       ...getFeatureTypeConfig(ws.type, ws.businessKind).availableFeatures.filter(
         (s) => !offered.has(s) && !HIDDEN.has(s) && !core.includes(s) && aboveThePlan(s),

@@ -34,6 +34,15 @@ async function reserveKitchenScreen(
   await assertKdsScreenLimit(tx, businessId);
 }
 
+/** `reserveKitchenScreen` only when the change adds a screen. */
+async function reserveKitchenScreenIf(
+  needed: boolean,
+  tx: Parameters<Parameters<PrismaService['$transaction']>[0]>[0],
+  businessId: string,
+): Promise<void> {
+  if (needed) await reserveKitchenScreen(tx, businessId);
+}
+
 @Injectable()
 export class KitchenStationService {
   private readonly logger = new Logger(KitchenStationService.name);
@@ -123,7 +132,7 @@ export class KitchenStationService {
 
     const addsScreen = reactivates(dto, existing);
     const station = await this.prisma.$transaction(async (tx) => {
-      if (addsScreen) await reserveKitchenScreen(tx, businessId);
+      await reserveKitchenScreenIf(addsScreen, tx, businessId);
       return tx.kitchenStation.update({
         where: { id: stationId },
         data: {

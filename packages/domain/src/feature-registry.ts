@@ -1225,22 +1225,58 @@ export function featureGranted(
   slug: string,
   enabledFeatures?: readonly string[],
   grants?: readonly string[],
-  businessType?: string | null,
+): boolean {
+  return featureGrantedFor(tier, slug, { enabledFeatures, grants });
+}
+
+/** What `featureGrantedFor` reads beside the tier. */
+export interface FeatureGrantContext {
+  /** The business's toggles, for the Free picks. */
+  readonly enabledFeatures?: readonly string[];
+  /** Live per-business grants (feature slugs and `tier:<TIER>`). */
+  readonly grants?: readonly string[];
+  /** The business type, for the per-type tiers (`minimumTierByType`). */
+  readonly businessType?: string | null;
+}
+
+/**
+ * `featureGranted` with the business type (pricing v4): the rule the API's
+ * FeatureAccessGuard, the toggles, `planFeaturesForTier` and the web all
+ * apply. Without a type the feature's own tier applies (fail closed).
+ */
+export function featureGrantedFor(
+  tier: string | null | undefined,
+  slug: string,
+  ctx: FeatureGrantContext = {},
 ): boolean {
   const def = FEATURE_REGISTRY.find((f) => f.slug === slug);
   if (!def) return false;
-  if (grants?.includes(slug)) return true;
-  // Pricing v4: a grant of the full feature grants the half it covers (an
-  // `inventory` grant keeps the stock screens, now `simple-stock`).
-  if (def.coveredBy?.some((alias) => grants?.includes(alias))) return true;
-  const effective = tierWithGrants(tier, grants);
-  if (tierAtLeast(effective, minimumTierFor(def, businessType))) return true;
-  return (
-    !!def.freePick &&
-    tierRank(effective) === 0 &&
-    !!enabledFeatures &&
-    grantedFreePicks(enabledFeatures).includes(slug)
-  );
+  if (grantedByGrant(def, ctx.grants)) return true;
+  const effective = tierWithGrants(tier, ctx.grants);
+  if (tierAtLeast(effective, minimumTierFor(def, ctx.businessType))) return true;
+  return grantedAsFreePick(def, effective, ctx.enabledFeatures);
+}
+
+/**
+ * A feature grant names the feature, or (pricing v4) the full feature that
+ * covers it: an `inventory` grant keeps the stock screens (`simple-stock`).
+ */
+function grantedByGrant(
+  def: FeatureDefinition,
+  grants: readonly string[] | undefined,
+): boolean {
+  if (!grants?.length) return false;
+  return [def.slug, ...(def.coveredBy ?? [])].some((s) => grants.includes(s));
+}
+
+/** On FREE, an enabled `freePick` feature within the first picks. */
+function grantedAsFreePick(
+  def: FeatureDefinition,
+  effective: FeatureTier,
+  enabledFeatures: readonly string[] | undefined,
+): boolean {
+  if (!def.freePick || tierRank(effective) !== 0 || !enabledFeatures) return false;
+  return grantedFreePicks(enabledFeatures).includes(def.slug);
 }
 
 /**
@@ -1259,7 +1295,7 @@ export function planFeaturesForTier(
 ): Record<string, boolean> {
   const out: Record<string, boolean> = {};
   for (const f of FEATURE_REGISTRY)
-    out[f.slug] = featureGranted(tier, f.slug, enabledFeatures, grants, businessType);
+    out[f.slug] = featureGrantedFor(tier, f.slug, { enabledFeatures, grants, businessType });
   return out;
 }
 
