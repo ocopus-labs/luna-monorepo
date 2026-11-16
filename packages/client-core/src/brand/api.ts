@@ -48,6 +48,25 @@ export async function setOutletHqAccess(
   return res.brand;
 }
 
+/**
+ * ML-1: whether the brand's HQ reads this business from its first day or only
+ * from its join (the brand owner's own business; `OUTLET_HISTORY_FIXED`
+ * otherwise).
+ */
+export async function setOutletHistory(
+  client: PolicyClient,
+  businessId: string,
+  showHistory: boolean,
+): Promise<OutletBrand> {
+  const res = await unwrap(
+    client.api.PATCH('/api/v1/business/{businessId}/brand/history', {
+      params: { path: { businessId } },
+      body: { showHistory },
+    }),
+  );
+  return res.brand;
+}
+
 /** Effective at once: HQ loses this outlet and the brand items go. */
 export async function leaveBrand(client: PolicyClient, businessId: string): Promise<void> {
   await unwrap(

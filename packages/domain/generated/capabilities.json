@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1148,
+  "routeCount": 1149,
   "routes": [
     {
       "method": "GET",
@@ -5541,6 +5541,30 @@
         "franchise_owner",
         "restaurant_owner",
         "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/brand/history",
+      "routePath": "/business/:businessId/brand/history",
+      "controller": "OutletBrandController",
+      "handler": "setHistory",
+      "file": "src/modules/franchise/outlet-lifecycle.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "franchise_owner",
+        "restaurant_owner"
       ],
       "platformRoles": null,
       "permissions": null,

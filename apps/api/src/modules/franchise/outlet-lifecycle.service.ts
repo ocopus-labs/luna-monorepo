@@ -18,6 +18,12 @@ import type { IncomingHttpHeaders } from 'http';
 import type { AuthConfig } from 'src/lib/auth/auth.config';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { outletCoverage, transferBusinessOwnership } from 'src/lib/billing';
+import {
+  historyFixed,
+  outletHistoryView,
+  saveHistoryChoiceInTx,
+  withHistoryLine,
+} from './outlet-history';
 import { invalidateBusinessAccess } from 'src/lib/common/utils';
 import { maskEmail } from 'src/lib/common/utils/pii-mask';
 import {
@@ -109,7 +115,9 @@ const TRANSFER_INVALID = () =>
  * - **Join** (the business's own owner): a consent screen that says exactly
  *   what HQ will and won't see, the owner's pick of `hq_access`
  *   (console | manager), two-step verification when the owner has it on.
- *   HQ sees nothing at the outlet from before `franchise_joined_at`.
+ *   HQ sees nothing at the outlet from before `franchise_joined_at`
+ *   (ML-1: unless the brand owner joins their own store, which HQ reads
+ *   from its first day; the owner can turn that off, `setHistory`).
  * - **HQ access / leave** (the outlet's own owner): leaving unlinks at once,
  *   drops the brand catalog (revision bump) and every cached access entry of
  *   the brand's members.
@@ -515,8 +523,16 @@ export class OutletLifecycleService {
         franchiseRelation: true,
         hqAccess: true,
         franchiseJoinedAt: true,
+        franchiseVisibleFrom: true,
+        createdAt: true,
         franchise: {
-          select: { id: true, name: true, logo: true, status: true },
+          select: {
+            id: true,
+            name: true,
+            logo: true,
+            status: true,
+            ownerId: true,
+          },
         },
       },
     });
@@ -541,6 +557,15 @@ export class OutletLifecycleService {
       : undefined;
     const sees: string[] = [...HQ_SEES];
     if (business.hqAccess === 'manager') sees.push(HQ_MANAGER_EXTRA);
+    const history = outletHistoryView({
+      franchiseId: business.franchiseId,
+      ownerId: business.ownerId,
+      franchiseOwnerId: business.franchise?.ownerId,
+      createdAt: business.createdAt,
+      joinedAt: business.franchiseJoinedAt,
+      visibleFrom: business.franchiseVisibleFrom,
+    });
+    const lists = withHistoryLine(sees, HQ_NEVER_SEES, history.showHistory);
     return {
       franchise: business.franchise
         ? {
@@ -561,8 +586,9 @@ export class OutletLifecycleService {
             expiresAt: transfer.expiresAt,
           }
         : null,
-      hqSees: business.franchiseId ? sees : [],
-      hqNeverSees: business.franchiseId ? [...HQ_NEVER_SEES] : [],
+      hqSees: business.franchiseId ? lists.hqSees : [],
+      hqNeverSees: business.franchiseId ? lists.hqNeverSees : [],
+      ...history,
       coverage: coverage
         ? { state: coverage.state, graceUntil: coverage.graceUntil }
         : null,
@@ -619,6 +645,35 @@ export class OutletLifecycleService {
       });
       // HQ members' outlet role moved (MANAGER ↔ none) at once.
       await invalidateBusinessAccess(this.cache, this.prisma, businessId);
+    }
+    return this.getOutletBrand(businessId, userId);
+  }
+
+  /**
+   * ML-1: the owner's "Show history from before this store joined". Only
+   * the brand owner's own outlet (`OUTLET_HISTORY_FIXED` otherwise); audited
+   * on both sides; HQ members' cached reads follow on their next request.
+   */
+  async setHistory(
+    businessId: string,
+    userId: string,
+    show: boolean,
+  ): Promise<OutletBrandDto> {
+    const business = await this.ownedOutlet(businessId, userId);
+    const franchiseId = business.franchiseId;
+    if (!franchiseId) throw OutletLifecycleService.notInFranchise();
+    const current = await this.getOutletBrand(businessId, userId);
+    if (!current.historyChangeable) throw historyFixed();
+    if (current.showHistory !== show) {
+      await this.prisma.$transaction((tx) =>
+        saveHistoryChoiceInTx(tx, {
+          businessId,
+          franchiseId,
+          userId,
+          show,
+          was: current.showHistory,
+        }),
+      );
     }
     return this.getOutletBrand(businessId, userId);
   }

@@ -147,6 +147,7 @@ function createSettings(
 /** The atomic franchise link (see `BusinessService.create`). */
 function franchiseLink(franchiseContext: FranchiseCreateContext | undefined) {
   if (!franchiseContext) return {};
+  const joinedAt = new Date();
   return {
     franchiseId: franchiseContext.franchiseId,
     configSource: franchiseContext.configSource ?? 'hybrid',
@@ -154,7 +155,9 @@ function franchiseLink(franchiseContext: FranchiseCreateContext | undefined) {
     // outlet with manager access, joined now.
     franchiseRelation: 'company',
     hqAccess: 'manager',
-    franchiseJoinedAt: new Date(),
+    franchiseJoinedAt: joinedAt,
+    // ML-1: born in the brand, so nothing before the join to show or hide.
+    franchiseVisibleFrom: joinedAt,
   };
 }
 

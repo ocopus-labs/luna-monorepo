@@ -11,6 +11,8 @@ const SEES: Record<string, () => string> = {
   menu: m.settings_brand_sees_menu,
   activity: m.settings_brand_sees_activity,
   day_to_day: m.settings_brand_sees_day_to_day,
+  // ML-1: the brand owner's own business, shown from its first day.
+  history_before_joining: m.settings_brand_sees_history,
 };
 const NEVER: Record<string, () => string> = {
   guests: m.settings_brand_never_guests,

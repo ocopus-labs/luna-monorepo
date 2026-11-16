@@ -4,6 +4,7 @@
     fetchOutletBrand,
     formatDate,
     leaveBrand,
+    setOutletHistory,
     setOutletHqAccess,
     toPresentedError,
     type HqAccessLevel,
@@ -13,8 +14,10 @@
   import {
     Alert,
     Button,
+    Checkbox,
     ConfirmDialog,
     ErrorState,
+    Field,
     FormSkeleton,
     Icon,
     PageEmpty,
@@ -63,6 +66,7 @@
   const isOwner = $derived(!!data?.isOwner && ws.access.sections.brand.write);
 
   let accessBusy = $state(false);
+  let historyBusy = $state(false);
   let leaveOpen = $state(false);
   let leaving = $state(false);
   let actionError = $state<string | null>(null);
@@ -85,6 +89,24 @@
       actionError = toPresentedError(e).message;
     } finally {
       accessBusy = false;
+    }
+  }
+
+  /** ML-1: the owner's own business, read by HQ from its first day or its join. */
+  async function changeHistory(show: boolean) {
+    if (!data || show === data.showHistory) return;
+    historyBusy = true;
+    actionError = null;
+    try {
+      const saved = await setOutletHistory(ws.client, ws.businessId, show);
+      ws.queryClient.setQueryData(brandKeys.outlet(ws.businessId), saved);
+      toast.success(
+        show ? m.settings_brand_history_saved_on() : m.settings_brand_history_saved_off(),
+      );
+    } catch (e) {
+      actionError = toPresentedError(e).message;
+    } finally {
+      historyBusy = false;
     }
   }
 
@@ -221,6 +243,25 @@
           <SettingRow label={m.settings_u4_brand_access_level()}>
             {#snippet control()}{@render value(hqAccessLabel(data.hqAccess))}{/snippet}
           </SettingRow>
+        {/if}
+        {#if isOwner && data.historyChangeable}
+          <div class="py-4">
+            <Field.Root orientation="horizontal" class="items-start">
+              <Checkbox
+                checked={data.showHistory}
+                disabled={historyBusy}
+                onCheckedChange={(v) => changeHistory(v === true)}
+                class="mt-0.5"
+                data-testid="brand-show-history"
+              />
+              <div class="flex flex-col gap-0.5">
+                <Field.Label
+                  >{m.settings_brand_history_label({ vertical: businessVertical() })}</Field.Label
+                >
+                <Field.Description>{m.settings_brand_history_desc()}</Field.Description>
+              </div>
+            </Field.Root>
+          </div>
         {/if}
         <SettingRow label={m.settings_brand_sees_title()} layout="stacked">
           {#snippet control()}

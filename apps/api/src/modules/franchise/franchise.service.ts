@@ -52,6 +52,7 @@ import {
   recordFranchiseAudit,
   recordFranchiseAudits,
   assertOutletEligible,
+  restampVisibleFrom,
 } from 'src/lib/franchise';
 import {
   franchiseCoverageRefusal,
@@ -66,6 +67,7 @@ const NOT_IN_FRANCHISE = {
   franchiseRelation: null,
   hqAccess: null,
   franchiseJoinedAt: null,
+  franchiseVisibleFrom: null,
 } as const;
 
 /** A catalog-moving transaction's budget (the catalog writer's). */
@@ -1097,6 +1099,9 @@ export class FranchiseService {
         message: 'Business is already part of a franchise',
       });
     }
+    // ML-1: from when HQ reads it, by ownership (the owner's own store: its
+    // first day; anyone else's: this join).
+    await restampVisibleFrom(tx, [businessId]);
     // RX-34: an outlet (re)joins with no area scope; any row left from an
     // earlier membership never comes back to life.
     await tx.franchiseUserOutlet.deleteMany({ where: { businessId } });

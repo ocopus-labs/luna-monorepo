@@ -94,6 +94,9 @@ export function activityLabel(action: string, kind?: string, status?: string): s
     case 'franchise.outlet_hq_access_changed':
     case 'franchise.hq_access_changed':
       return m.hq_act_hq_access();
+    case 'franchise.outlet_history_changed':
+    case 'franchise.history_changed':
+      return m.hq_act_history();
     case 'franchise.outlet_transfer_started':
     case 'franchise.outlet_transfer_cancelled':
     case 'franchise.outlet_transferred':
