@@ -14,6 +14,7 @@ import { InventoryController } from './inventory.controller';
 const meta = (handler?: keyof InventoryController) =>
   Reflect.getMetadata(
     BUSINESS_FEATURE_KEY,
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- read as metadata only
     handler ? InventoryController.prototype[handler] : InventoryController,
   ) as unknown;
 

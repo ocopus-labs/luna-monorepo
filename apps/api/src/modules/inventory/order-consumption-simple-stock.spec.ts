@@ -129,7 +129,7 @@ function setup(features: string[]) {
       { userId: 'u-1', name: 'Asha' },
       [],
       flags,
-      MENU.items as never,
+      MENU.items,
     );
   const ledger = () =>
     db.ledger
