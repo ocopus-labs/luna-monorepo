@@ -450,33 +450,8 @@ export class TableOrderLifecycle implements OrderLifecycleHook {
   ): Promise<void> {
     const { businessId, order } = ctx;
     const tableId = order.tableId;
-    let leaveTable: boolean;
-    if (ctx.trigger === 'status') {
-      // A cancelled QR order doesn't free a table the host seated (a reject,
-      // a spam reject, an expiry, the customer's own cancel): the party is
-      // still there (BE-OO-25). One whose accept seated the table (its
-      // session is marked `qrSeated` and names it) frees it like any other.
-      const qrCancel =
-        ctx.status === 'cancelled' &&
-        order.orderSource === 'customer_qr' &&
-        !(
-          tableId &&
-          (await TableOrderLifecycle.tableSeatedByQrAccept(
-            tx,
-            businessId,
-            tableId,
-            order.id,
-          ))
-        );
-      // Not again for a recalled order: another party may be seated there
-      // by now. CQ-23 (PD-14): a paid order that closed by itself never
-      // frees its table: staff clear it ("Paid · Clear table").
-      leaveTable = ctx.recalledBefore || qrCancel || ctx.settledClose === true;
-    } else {
-      // A cancelled QR order leaves the host's session (BE-OO-25).
-      leaveTable = order.orderSource === 'customer_qr';
-    }
-    if (!tableId || leaveTable) return;
+    if (!tableId) return;
+    if (await TableOrderLifecycle.leavesTable(tx, ctx, tableId)) return;
     // One release rule for every path (QA P1-1): not while another open
     // order holds the table, and `reserved` again when a booking still holds
     // it today. Only within this tenant (ORD-11).
@@ -499,6 +474,47 @@ export class TableOrderLifecycle implements OrderLifecycleHook {
         'session_ended',
       ),
     );
+  }
+
+  /**
+   * Whether closing or cancelling this order leaves its table as it is.
+   * Not again for a recalled order: another party may be seated there by
+   * now. CQ-23 (PD-14): a paid order that closed by itself never frees its
+   * table: staff clear it ("Paid · Clear table"). A cancelled QR order
+   * leaves the host's session (BE-OO-25).
+   */
+  private static async leavesTable(
+    tx: Prisma.TransactionClient,
+    ctx: OrderSettleContext,
+    tableId: string,
+  ): Promise<boolean> {
+    if (ctx.trigger !== 'status') {
+      return ctx.order.orderSource === 'customer_qr';
+    }
+    if (ctx.recalledBefore || ctx.settledClose === true) return true;
+    return TableOrderLifecycle.qrCancelKeepsTable(tx, ctx, tableId);
+  }
+
+  /**
+   * A cancelled QR order doesn't free a table the host seated (a reject, a
+   * spam reject, an expiry, the customer's own cancel): the party is still
+   * there (BE-OO-25). One whose accept seated the table (its session is
+   * marked `qrSeated` and names it) frees it like any other.
+   */
+  private static async qrCancelKeepsTable(
+    tx: Prisma.TransactionClient,
+    ctx: OrderSettleContext,
+    tableId: string,
+  ): Promise<boolean> {
+    if (ctx.status !== 'cancelled' || ctx.order.orderSource !== 'customer_qr') {
+      return false;
+    }
+    return !(await TableOrderLifecycle.tableSeatedByQrAccept(
+      tx,
+      ctx.businessId,
+      tableId,
+      ctx.order.id,
+    ));
   }
 
   /** The table session's QR PIN for a dine-in KOT, when PINs are on. */

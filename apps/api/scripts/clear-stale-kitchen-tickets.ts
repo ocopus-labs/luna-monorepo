@@ -90,12 +90,53 @@ async function candidates(
     ORDER BY b.slug, o.created_at`;
 }
 
+interface LockedTicket {
+  status: string;
+  orderNumber: string;
+  createdAt: Date;
+  items: unknown;
+  timestamps: unknown;
+  auditTrail: unknown;
+}
+
+/** Still a stale ticket under the lock (the kitchen may have finished it meanwhile). */
+function stillStale(order: LockedTicket | null, cutoff: Date): order is LockedTicket {
+  if (!order || !STALE_STATUSES.includes(order.status)) return false;
+  if (order.createdAt >= cutoff) return false;
+  return linesOf(order).some(onBoard);
+}
+
+const linesOf = (order: LockedTicket): Line[] =>
+  (Array.isArray(order.items) ? order.items : []) as Line[];
+
+/** What kitchen done writes, as the KDS Complete (`status-apply.ts` moveLines/stampDone). */
+function kitchenDoneData(order: LockedTicket, now: string) {
+  const served = linesOf(order).map((l) =>
+    l.status === 'cancelled' ? l : { ...l, status: 'served' },
+  );
+  const trail = Array.isArray(order.auditTrail) ? [...order.auditTrail] : [];
+  trail.push({
+    action: 'order.status_serving',
+    performedBy: 'system',
+    performedAt: now,
+    details: { reason: REASON, previousStatus: order.status, trigger: TRIGGER },
+  });
+  return {
+    status: 'serving',
+    items: served as unknown as Prisma.InputJsonValue,
+    timestamps: {
+      ...((order.timestamps ?? {}) as Record<string, unknown>),
+      servingAt: now,
+    } as Prisma.InputJsonValue,
+    auditTrail: trail as Prisma.InputJsonValue[],
+  };
+}
+
 /** Kitchen done on one order, under its row lock; false when it no longer qualifies. */
 async function clearOne(prisma: PrismaClient, c: Candidate, cutoff: Date): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
-    const locked = await tx.$queryRaw<{ id: string }[]>`
+    await tx.$queryRaw`
       SELECT id FROM orders WHERE id = ${c.id} AND business_id = ${c.business_id} FOR UPDATE`;
-    if (locked.length === 0) return false;
     const order = await tx.order.findFirst({
       where: { id: c.id, businessId: c.business_id, deletedAt: null },
       select: {
@@ -107,29 +148,10 @@ async function clearOne(prisma: PrismaClient, c: Candidate, cutoff: Date): Promi
         auditTrail: true,
       },
     });
-    if (!order || !STALE_STATUSES.includes(order.status)) return false;
-    if (order.createdAt >= cutoff) return false;
-    const items = (Array.isArray(order.items) ? order.items : []) as Line[];
-    if (!items.some(onBoard)) return false;
-    const now = new Date().toISOString();
-    // Kitchen done serves every live line, as `status-apply.ts` moveLines.
-    const served = items.map((l) => (l.status === 'cancelled' ? l : { ...l, status: 'served' }));
-    const timestamps = { ...((order.timestamps ?? {}) as Record<string, unknown>), servingAt: now };
-    const trail = Array.isArray(order.auditTrail) ? [...order.auditTrail] : [];
-    trail.push({
-      action: 'order.status_serving',
-      performedBy: 'system',
-      performedAt: now,
-      details: { reason: REASON, previousStatus: order.status, trigger: TRIGGER },
-    });
+    if (!stillStale(order, cutoff)) return false;
     await tx.order.updateMany({
       where: { id: c.id, businessId: c.business_id },
-      data: {
-        status: 'serving',
-        items: served as unknown as Prisma.InputJsonValue,
-        timestamps: timestamps as Prisma.InputJsonValue,
-        auditTrail: trail as Prisma.InputJsonValue[],
-      },
+      data: kitchenDoneData(order, new Date().toISOString()),
     });
     await tx.auditLog.create({
       data: {

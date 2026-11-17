@@ -3810,7 +3810,7 @@ describe('ORD-1: counter and service orders (no kitchen, direct flow)', () => {
     expect(s.order().status).toBe('active');
   });
 
-  it('a paid takeaway still waits for kitchen done (unchanged)', async () => {
+  it('CQ-23 (PD-14): a paid takeaway with no kitchen screen closes on its payment (with one it waits: settle-close-facts.spec)', async () => {
     const s = setup({
       orders: [seedOrder({ orderType: 'takeaway' })],
     });
@@ -3825,7 +3825,7 @@ describe('ORD-1: counter and service orders (no kitchen, direct flow)', () => {
       orderId: 'o-1',
       cause: 'payment',
     });
-    expect(s.order().status).toBe('active');
+    expect(s.order().status).toBe('completed');
   });
 });
 

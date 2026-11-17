@@ -4,7 +4,9 @@
 import type { BusinessId, OrderId, ReadinessItem } from '@ocopus/domain';
 import {
   closesItselfWhenPaid,
+  closesOnSettle,
   deliveryHoldsOrder,
+  hasBalanceDue,
   kitchenDoneWith,
   type SettleCloseFacts,
 } from '@ocopus/domain';
@@ -69,15 +71,39 @@ async function kitchenFacts(
   businessId: BusinessId,
   order: SettleCloseOrder,
 ): Promise<Pick<SettleCloseFacts, 'items' | 'kitchenDisplay'>> {
-  const items = Array.isArray(order.items)
-    ? (order.items as ReadinessItem[])
-    : null;
-  if (!items || !order.status || !closesItselfWhenPaid(order)) return {};
-  if (kitchenDoneWith({ status: order.status, items })) return { items };
+  if (!closesItselfWhenPaid(order)) return {};
+  const items = linesOf(order);
+  if (!items) return {};
+  if (kitchenDoneWith({ status: order.status ?? '', items })) return { items };
   return {
     items,
     kitchenDisplay: await kitchenDisplayInUse(db, businessId),
   };
+}
+
+/** The order's lines, when it carries them with its status. */
+function linesOf(order: SettleCloseOrder): ReadinessItem[] | null {
+  if (!order.status) return null;
+  return Array.isArray(order.items) ? (order.items as ReadinessItem[]) : null;
+}
+
+/**
+ * QA P0-1 / CQ-23: whether a settled order closes now (`closesOnSettle`
+ * with the facts above); paid in full first, so an order with money due
+ * never reads its table, delivery or kitchen screen.
+ */
+export async function closesNow(
+  db: SettleCloseDb,
+  businessId: BusinessId,
+  order: SettleCloseOrder & { status: string; balanceDue: unknown },
+): Promise<boolean> {
+  const balanceDue = Number(order.balanceDue);
+  if (hasBalanceDue(balanceDue)) return false;
+  return closesOnSettle({
+    status: order.status,
+    balanceDue,
+    ...(await settleCloseFacts(db, businessId, order)),
+  });
 }
 
 /** A table's current session, as stored. */

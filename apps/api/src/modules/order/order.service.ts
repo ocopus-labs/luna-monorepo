@@ -1,8 +1,6 @@
 // Imported from its file, not the barrel: specs stub 'src/lib/common'.
 import { type FinanceRange } from 'src/lib/common/utils/finance-range.util';
 import {
-  closesOnSettle,
-  hasBalanceDue,
   deriveOrderStatus as deriveStatusFromLines,
   STAFF_MAX_DISCOUNT_PERCENT,
   OFFLINE_SYNC_LIMITS,
@@ -196,6 +194,7 @@ import {
   deliveryUnderWay,
   settleCloseFacts,
   kitchenDisplayInUse,
+  closesNow,
 } from './status/settle-close-facts';
 import { softDeleteOrder, type SoftDeleteContext } from './status/soft-delete';
 import type {
@@ -1641,15 +1640,7 @@ export class OrderService {
           items: true,
         },
       });
-      if (
-        !order ||
-        hasBalanceDue(Number(order.balanceDue)) ||
-        !closesOnSettle({
-          status: order.status,
-          balanceDue: Number(order.balanceDue),
-          ...(await settleCloseFacts(this.prisma, event.businessId, order)),
-        })
-      ) {
+      if (!order || !(await closesNow(this.prisma, event.businessId, order))) {
         return;
       }
       await this.updateOrderStatus(

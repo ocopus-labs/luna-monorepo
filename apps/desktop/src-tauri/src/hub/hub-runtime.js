@@ -2273,12 +2273,16 @@
         flatRate: finite2(kit?.flatRate),
         ...priceInclusionOf(kit?.priceInclusion) && { priceInclusion: priceInclusionOf(kit?.priceInclusion) }
       },
-      ...kit && typeof kit.serviceChargeRate === "number" ? { serviceChargeRate: kit.serviceChargeRate } : {},
-      ...typeof kit?.kitchenDisplay === "boolean" && { kitchenDisplay: kit.kitchenDisplay },
-      ...promotionsOf(kit?.promotions) && {
-        promotions: promotionsOf(kit?.promotions),
-        promotionUtcOffsetMinutes: finite2(kit?.utcOffsetMinutes)
-      }
+      ...kitExtras(kit)
+    };
+  }
+  function kitExtras(kit) {
+    if (!kit) return {};
+    const promotions = promotionsOf(kit.promotions);
+    return {
+      ...typeof kit.serviceChargeRate === "number" && { serviceChargeRate: kit.serviceChargeRate },
+      ...typeof kit.kitchenDisplay === "boolean" && { kitchenDisplay: kit.kitchenDisplay },
+      ...promotions && { promotions, promotionUtcOffsetMinutes: finite2(kit.utcOffsetMinutes) }
     };
   }
   function hubMenuProjection(menuRaw) {

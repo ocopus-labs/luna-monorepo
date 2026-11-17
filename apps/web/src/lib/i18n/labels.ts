@@ -334,11 +334,14 @@ export function orderKindLabel(order: {
   readonly tableId?: string | null;
   readonly tableNumber?: string | null;
 }): string {
-  if (order.orderType === 'dine_in' && !order.tableId && !order.tableNumber) {
-    return m.orders_type_eat_here();
-  }
-  return orderTypeLabel(order.orderType);
+  return isEatHere(order) ? m.orders_type_eat_here() : orderTypeLabel(order.orderType);
 }
+
+const isEatHere = (order: {
+  readonly orderType: string | null | undefined;
+  readonly tableId?: string | null;
+  readonly tableNumber?: string | null;
+}): boolean => order.orderType === 'dine_in' && !(order.tableId || order.tableNumber);
 
 // ── Guest calls, as staff read them (PR 2) ─────────────────────────────
 // `SERVICE_REQUEST_COPY` keeps the English; the guest's own button words are
