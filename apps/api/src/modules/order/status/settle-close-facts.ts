@@ -46,6 +46,12 @@ export async function kitchenDisplayInUse(
   db: Pick<Prisma.TransactionClient, 'business'> & EntitlementPrisma,
   businessId: BusinessId,
 ): Promise<boolean> {
+  // Switched off: no plan read needed.
+  const toggles = await db.business.findUnique({
+    where: { id: businessId },
+    select: { enabledFeatures: true },
+  });
+  if (!toggles?.enabledFeatures?.includes('kds')) return false;
   const state = await loadGuestFeatureState(
     null,
     db as Parameters<typeof loadGuestFeatureState>[1],
