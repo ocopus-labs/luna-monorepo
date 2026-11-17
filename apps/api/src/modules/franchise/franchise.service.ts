@@ -52,6 +52,7 @@ import {
   recordFranchiseAudit,
   recordFranchiseAudits,
   assertOutletEligible,
+  restampVisibleFrom,
 } from 'src/lib/franchise';
 import {
   franchiseCoverageRefusal,
@@ -66,7 +67,22 @@ const NOT_IN_FRANCHISE = {
   franchiseRelation: null,
   hqAccess: null,
   franchiseJoinedAt: null,
+  franchiseVisibleFrom: null,
 } as const;
+
+/**
+ * What a (re)joining outlet's HQ scope starts from, in the join's
+ * transaction: RX-34 no area scope (any row left from an earlier membership
+ * never comes back to life), and ML-1 HQ's history window by ownership (the
+ * franchise owner's own business: its first day; anyone else's: this join).
+ */
+async function joinedOutletScopeInTx(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+): Promise<void> {
+  await tx.franchiseUserOutlet.deleteMany({ where: { businessId } });
+  await restampVisibleFrom(tx, [businessId]);
+}
 
 /** A catalog-moving transaction's budget (the catalog writer's). */
 const MEMBERSHIP_TX = { timeout: 30_000, maxWait: 10_000 } as const;
@@ -1097,9 +1113,7 @@ export class FranchiseService {
         message: 'Business is already part of a franchise',
       });
     }
-    // RX-34: an outlet (re)joins with no area scope; any row left from an
-    // earlier membership never comes back to life.
-    await tx.franchiseUserOutlet.deleteMany({ where: { businessId } });
+    await joinedOutletScopeInTx(tx, businessId);
     const row = await tx.business.findUniqueOrThrow({
       where: { id: businessId },
     });
@@ -1751,7 +1765,8 @@ export class FranchiseService {
    * `details`, IP, user agent or an email. Scoped to the franchise's outlets;
    * a `businessId` filter outside them returns nothing.
    *
-   * RX-34: each outlet's history only from its `franchise_joined_at`, and
+   * RX-34: each outlet's history only from its `visibleFrom` (ML-1: the join,
+   * or its first day for the franchise owner's own outlet), and
    * only the outlets in the caller's HQ scope (`hqScope`).
    */
   async getAuditTrail(
@@ -1793,7 +1808,7 @@ export class FranchiseService {
     const where: Prisma.AuditLogWhereInput = {
       OR: scope.map((o) => ({
         businessId: o.businessId,
-        createdAt: { gte: o.joinedAt },
+        createdAt: { gte: o.visibleFrom },
       })),
       resource: { in: resources },
       ...(options.action ? { action: options.action } : {}),

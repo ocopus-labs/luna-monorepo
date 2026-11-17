@@ -56,6 +56,8 @@ const OWNER = 'u-owner';
 const NEWBIE = 'u-new';
 const NOW = new Date('2026-10-25T10:00:00Z');
 const LATER = new Date('2026-10-30T10:00:00Z');
+/** When the test businesses were created: well before any join. */
+const CREATED = new Date('2026-01-01T00:00:00Z');
 const CODE = 'K7QM2XRA';
 
 type Biz = {
@@ -72,6 +74,9 @@ type Biz = {
   type: string;
   configSource: string;
   businessKind?: string;
+  createdAt?: Date;
+  ownerSince?: Date | null;
+  franchiseVisibleFrom?: Date | null;
 };
 
 function world(opts: {
@@ -98,6 +103,7 @@ function world(opts: {
       slug: 'kothrud',
       type: 'retail',
       configSource: 'local',
+      createdAt: CREATED,
       ...b,
     };
     businesses.set(row.id, row);
@@ -164,6 +170,7 @@ function world(opts: {
                 name: 'Zeta Fashion',
                 logo: null,
                 status: opts.franchiseStatus ?? 'active',
+                ownerId: HQ,
               },
               ...invite,
             }
@@ -214,6 +221,7 @@ function world(opts: {
                 name: 'Zeta Fashion',
                 logo: null,
                 status: 'active',
+                ownerId: HQ,
               }
             : null,
         };
@@ -264,6 +272,11 @@ function world(opts: {
     $queryRaw: jest.fn(async () => [
       { status: opts.franchiseStatus ?? 'active' },
     ]),
+    // ML-1: the two `franchise_visible_from` UPDATEs, on the in-memory rows
+    // (the franchise's owner is HQ).
+    $executeRaw: jest.fn(async (strings: TemplateStringsArray, ...v: any[]) =>
+      executeVisibleFrom(businesses, strings.join('?'), v),
+    ),
   };
   prisma.$transaction = jest.fn(async (fn: any) => fn(prisma));
 
@@ -301,6 +314,7 @@ function world(opts: {
   );
   return {
     svc,
+    franchises,
     prisma,
     cache,
     catalog,
@@ -316,6 +330,58 @@ function world(opts: {
       return invite;
     },
   };
+}
+
+/** ML-1: the brand owner's own business (the franchise's owner is HQ). */
+const ownBusiness = (b: Biz) => b.franchiseId === F && b.ownerId === HQ;
+const later = (a: Date | null, b: Date) => (a && a > b ? a : b);
+/** ML-1 `GREATEST(created_at, owner_since)`. */
+const floorOf = (b: Biz) => later(b.ownerSince ?? null, b.createdAt ?? CREATED);
+
+/** ML-1 `restampVisibleFrom` over the in-memory rows. */
+function restampRows(businesses: Map<string, Biz>, ids: string[]): number {
+  const rows = ids.flatMap((id) => {
+    const b = businesses.get(id);
+    return b?.franchiseId ? [b] : [];
+  });
+  for (const b of rows) {
+    if (!ownBusiness(b)) b.franchiseVisibleFrom = b.franchiseJoinedAt;
+    else if (b.franchiseRelation === 'franchisee') {
+      b.franchiseVisibleFrom = later(b.franchiseJoinedAt, floorOf(b));
+    } else b.franchiseVisibleFrom = floorOf(b);
+  }
+  return rows.length;
+}
+
+/** ML-1 `writeHistoryChoice`: only while the caller owns outlet and brand. */
+function historyChoiceRows(
+  businesses: Map<string, Biz>,
+  [show, businessId, franchiseId, ownerId]: [boolean, string, string, string],
+): number {
+  const b = businesses.get(businessId);
+  const owns = b?.franchiseId === franchiseId && b?.ownerId === ownerId;
+  if (!b || !owns || !ownBusiness(b)) return 0;
+  b.franchiseVisibleFrom = show
+    ? floorOf(b)
+    : later(b.franchiseJoinedAt, floorOf(b));
+  return 1;
+}
+
+/** A nested `Prisma.sql` fragment (no runtime class to test against). */
+const isSqlFragment = (x: unknown) =>
+  typeof x === 'object' && x !== null && 'strings' in x && 'values' in x;
+
+/** ML-1: the two `franchise_visible_from` UPDATEs, told apart by their SQL. */
+function executeVisibleFrom(
+  businesses: Map<string, Biz>,
+  sql: string,
+  v: any[],
+): number {
+  // The floor is a nested SQL fragment (`Prisma.sql`), not a value.
+  const plain = v.filter((x) => !isSqlFragment(x));
+  return sql.includes('ANY(')
+    ? restampRows(businesses, plain[0])
+    : historyChoiceRows(businesses, plain as [boolean, string, string, string]);
 }
 
 const outletInvite = (over: Record<string, unknown> = {}) => ({
@@ -960,5 +1026,275 @@ describe('RX-08 a warehouse stays in its brand', () => {
     });
     const out = await w.svc.acceptTransfer(HQ, { code: CODE }, {}, NOW);
     expect(out).toMatchObject({ relation: 'company', hqAccess: 'manager' });
+  });
+});
+
+describe('ML-1 HQ history window by ownership', () => {
+  const HISTORY = 'history_before_joining';
+  /** Bought by the brand owner between its creation and its join. */
+  const BOUGHT = new Date('2026-06-01T00:00:00Z');
+  const linkOwn = (w: ReturnType<typeof world>, ownerId: string) =>
+    w.prisma.$transaction((tx: any) =>
+      w.franchises.linkOutletInTx(tx, {
+        franchiseId: F,
+        businessId: 'b-1',
+        actorUserId: ownerId,
+        relation: 'company',
+        hqAccess: 'manager',
+        configSource: 'hybrid',
+        franchiseAction: 'franchise.outlet_linked',
+        expectedOwnerId: ownerId,
+      }),
+    );
+  const ownMember = (over: Partial<Biz> = {}): Partial<Biz> => ({
+    id: 'b-1',
+    ownerId: HQ,
+    franchiseId: F,
+    franchiseRelation: 'company',
+    hqAccess: 'manager',
+    franchiseJoinedAt: NOW,
+    franchiseVisibleFrom: CREATED,
+    businessKind: 'store',
+    ...over,
+  });
+  const show = (on: boolean, twoFactorCode?: string) => ({
+    showHistory: on,
+    ...(twoFactorCode ? { twoFactorCode } : {}),
+  });
+
+  it("the brand owner's own business joins with its full history, shown and changeable", async () => {
+    const w = world({
+      businesses: [{ id: 'b-1', ownerId: HQ, franchiseId: null }],
+    });
+    await linkOwn(w, HQ);
+    const row = w.businesses.get('b-1');
+    expect(row.franchiseJoinedAt).toBeInstanceOf(Date);
+    expect(row.franchiseVisibleFrom).toEqual(CREATED);
+    const brand = await w.svc.getOutletBrand('b-1', HQ, NOW);
+    expect(brand).toMatchObject({ showHistory: true, historyChangeable: true });
+    expect(brand.hqSees).toContain(HISTORY);
+    expect(brand.hqNeverSees).not.toContain(HISTORY);
+  });
+
+  it("another owner's business joins clipped at its join, with no choice", async () => {
+    const w = world({ invite: outletInvite(), businesses: [{ id: 'b-1' }] });
+    const consent = await w.svc.previewJoin(OWNER, CODE, NOW);
+    expect(consent.historyChoice).toBe(false);
+    await w.svc.acceptJoin(
+      OWNER,
+      { code: CODE, businessId: 'b-1', hqAccess: 'console' },
+      {},
+      NOW,
+    );
+    const row = w.businesses.get('b-1');
+    expect(row.franchiseVisibleFrom).toEqual(row.franchiseJoinedAt);
+    const brand = await w.svc.getOutletBrand('b-1', OWNER, NOW);
+    expect(brand).toMatchObject({
+      showHistory: false,
+      historyChangeable: false,
+    });
+    expect(brand.hqNeverSees).toContain(HISTORY);
+    expect(brand.hqSees).not.toContain(HISTORY);
+  });
+
+  it.each(['console', 'manager'] as const)(
+    'the brand owner joining by code (%s) gets what the consent said: history off, theirs to turn on',
+    async (hqAccess) => {
+      const w = world({
+        invite: outletInvite(),
+        businesses: [{ id: 'b-1', ownerId: HQ, franchiseId: null }],
+      });
+      const consent = await w.svc.previewJoin(HQ, CODE, NOW);
+      expect(consent.historyChoice).toBe(true);
+      expect(consent.hqNeverSees).toContain(HISTORY);
+      expect(consent.hqSees).not.toContain(HISTORY);
+      await w.svc.acceptJoin(
+        HQ,
+        { code: CODE, businessId: 'b-1', hqAccess },
+        {},
+        NOW,
+      );
+      const row = w.businesses.get('b-1');
+      expect(row.franchiseVisibleFrom).toEqual(row.franchiseJoinedAt);
+      const brand = await w.svc.getOutletBrand('b-1', HQ, NOW);
+      expect(brand).toMatchObject({
+        showHistory: false,
+        historyChangeable: true,
+      });
+      expect(brand.hqSees).not.toContain(HISTORY);
+    },
+  );
+
+  it('the owner turns the history off and on, audited on both sides with the value read in the transaction', async () => {
+    const w = world({ businesses: [ownMember()] });
+    const off = await w.svc.setHistory('b-1', HQ, show(false), {});
+    expect(off.showHistory).toBe(false);
+    expect(w.businesses.get('b-1').franchiseVisibleFrom).toEqual(NOW);
+    expect(w.audits.at(-1)).toMatchObject({
+      action: 'franchise.outlet_history_changed',
+      details: { from: true, to: false },
+    });
+    expect(w.tenantAudits.at(-1)).toMatchObject({
+      action: 'franchise.history_changed',
+      businessId: 'b-1',
+      details: { franchiseId: F, from: true, to: false },
+    });
+    const on = await w.svc.setHistory('b-1', HQ, show(true), {});
+    expect(on.showHistory).toBe(true);
+    expect(w.businesses.get('b-1').franchiseVisibleFrom).toEqual(CREATED);
+    // Same value again: nothing written, nothing audited.
+    const audits = w.audits.length;
+    await w.svc.setHistory('b-1', HQ, show(true), {});
+    expect(w.audits.length).toBe(audits);
+  });
+
+  it('widening needs a two-step code when the owner has 2FA on; narrowing never does', async () => {
+    const w = world({
+      businesses: [ownMember({ franchiseVisibleFrom: NOW })],
+      users: { [HQ]: { email: 'hq@example.in', twoFactorEnabled: true } },
+    });
+    expect(await code(w.svc.setHistory('b-1', HQ, show(true), {}))).toBe(
+      'STEP_UP_REQUIRED',
+    );
+    w.twoFactor.verifyTOTP.mockRejectedValueOnce(new Error('bad'));
+    expect(
+      await code(w.svc.setHistory('b-1', HQ, show(true, '123456'), {})),
+    ).toBe('STEP_UP_INVALID');
+    expect(w.businesses.get('b-1').franchiseVisibleFrom).toEqual(NOW);
+    expect(w.audits).toHaveLength(0);
+    await w.svc.setHistory('b-1', HQ, show(true, '654321'), {});
+    expect(w.businesses.get('b-1').franchiseVisibleFrom).toEqual(CREATED);
+    const calls = w.twoFactor.verifyTOTP.mock.calls.length;
+    await w.svc.setHistory('b-1', HQ, show(false), {});
+    expect(w.businesses.get('b-1').franchiseVisibleFrom).toEqual(NOW);
+    expect(w.twoFactor.verifyTOTP.mock.calls.length).toBe(calls);
+  });
+
+  it('a closing business cannot change it', async () => {
+    const w = world({
+      businesses: [ownMember({ closingRequestedAt: NOW })],
+    });
+    expect(await code(w.svc.setHistory('b-1', HQ, show(false), {}))).toBe(
+      'OUTLET_NOT_ELIGIBLE',
+    );
+    expect(w.audits).toHaveLength(0);
+  });
+
+  it("a franchisee owner can never open HQ's window before the join", async () => {
+    const w = world({
+      businesses: [
+        {
+          id: 'b-1',
+          franchiseId: F,
+          franchiseRelation: 'franchisee',
+          hqAccess: 'console',
+          franchiseJoinedAt: NOW,
+          franchiseVisibleFrom: NOW,
+        },
+      ],
+    });
+    expect(await code(w.svc.setHistory('b-1', OWNER, show(true), {}))).toBe(
+      'OUTLET_HISTORY_FIXED',
+    );
+    // HQ, not the outlet's owner, can't do it for them either.
+    expect(await code(w.svc.setHistory('b-1', HQ, show(true), {}))).toBe(
+      'OUTLET_OWNER_REQUIRED',
+    );
+    expect(w.businesses.get('b-1').franchiseVisibleFrom).toEqual(NOW);
+    expect(w.audits).toHaveLength(0);
+  });
+
+  it('an own business sold to someone else is clipped at its join again, in the same commit', async () => {
+    const w = world({ businesses: [ownMember()], invite: transferInvite() });
+    const consent = await w.svc.previewTransfer(NEWBIE, CODE, NOW);
+    expect(consent.relationAfter).toBe('franchisee');
+    expect(consent.hqNeverSees).toContain(HISTORY);
+    expect(consent.hqSees).not.toContain('day_to_day');
+    await w.svc.acceptTransfer(
+      NEWBIE,
+      { code: CODE, hqAccess: 'console' },
+      {},
+      NOW,
+    );
+    const row = w.businesses.get('b-1');
+    expect(row.ownerId).toBe(NEWBIE);
+    expect(row.franchiseVisibleFrom).toEqual(NOW);
+    const brand = await w.svc.getOutletBrand('b-1', NEWBIE, NOW);
+    expect(brand).toMatchObject({
+      showHistory: false,
+      historyChangeable: false,
+    });
+  });
+
+  it('a business the brand owner buys is read only from the purchase, never the seller’s time', async () => {
+    const w = world({
+      businesses: [
+        {
+          id: 'b-1',
+          ownerId: OWNER,
+          franchiseId: F,
+          franchiseRelation: 'franchisee',
+          hqAccess: 'console',
+          franchiseJoinedAt: NOW,
+          franchiseVisibleFrom: NOW,
+          businessKind: 'store',
+        },
+      ],
+      invite: transferInvite({
+        email: 'hq@example.in',
+        invitedByUserId: OWNER,
+      }),
+    });
+    const consent = await w.svc.previewTransfer(HQ, CODE, NOW);
+    expect(consent.relationAfter).toBe('company');
+    expect(consent.hqSees).toContain('day_to_day');
+    expect(consent.hqNeverSees).toContain(HISTORY);
+    await w.svc.acceptTransfer(HQ, { code: CODE }, {}, NOW);
+    const row = w.businesses.get('b-1');
+    expect(row.ownerSince).toBeInstanceOf(Date);
+    expect(row.ownerSince.getTime()).toBeGreaterThan(NOW.getTime());
+    expect(row.franchiseVisibleFrom).toEqual(row.ownerSince);
+    const brand = await w.svc.getOutletBrand('b-1', HQ, NOW);
+    expect(brand).toMatchObject({
+      showHistory: false,
+      historyChangeable: false,
+    });
+    // The tick box can't reach back to the seller's time.
+    expect(await code(w.svc.setHistory('b-1', HQ, show(true), {}))).toBe(
+      'OUTLET_HISTORY_FIXED',
+    );
+    // Leaving and coming back keeps the purchase as the floor.
+    await w.svc.leave('b-1', HQ);
+    await linkOwn(w, HQ);
+    expect(w.businesses.get('b-1').franchiseVisibleFrom).toEqual(
+      row.ownerSince,
+    );
+  });
+
+  it('bought before it joined: history from the purchase on the join and on the tick box, never from creation', async () => {
+    const w = world({
+      businesses: [
+        { id: 'b-1', ownerId: HQ, franchiseId: null, ownerSince: BOUGHT },
+      ],
+    });
+    await linkOwn(w, HQ);
+    expect(w.businesses.get('b-1').franchiseVisibleFrom).toEqual(BOUGHT);
+    const brand = await w.svc.getOutletBrand('b-1', HQ, NOW);
+    expect(brand).toMatchObject({ showHistory: true, historyChangeable: true });
+    await w.svc.setHistory('b-1', HQ, show(false), {});
+    const joined = w.businesses.get('b-1').franchiseJoinedAt;
+    expect(w.businesses.get('b-1').franchiseVisibleFrom).toEqual(joined);
+    await w.svc.setHistory('b-1', HQ, show(true), {});
+    expect(w.businesses.get('b-1').franchiseVisibleFrom).toEqual(BOUGHT);
+  });
+
+  it('leaving the brand clears the window with the other franchise columns', async () => {
+    const w = world({ businesses: [ownMember()] });
+    await w.svc.leave('b-1', HQ);
+    expect(w.businesses.get('b-1')).toMatchObject({
+      franchiseId: null,
+      franchiseJoinedAt: null,
+      franchiseVisibleFrom: null,
+    });
   });
 });

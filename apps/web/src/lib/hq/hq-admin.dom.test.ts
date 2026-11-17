@@ -10,6 +10,7 @@ vi.hoisted(() => {
 import { ApiError, type BrandOutlet } from '@ocopus/client-core';
 import { PageEmpty } from '@ocopus/ui';
 import RoleOutletFields from './RoleOutletFields.svelte';
+import { m } from '@ocopus/i18n/messages';
 import { activityLabel, hqLocked, hqWriteFailure } from './admin';
 
 /**
@@ -124,6 +125,12 @@ describe('HQ admin rules', () => {
 
   it('words known activity and never prints a raw action', () => {
     expect(activityLabel('franchise.member_added')).toBe('joined HQ');
+    expect(activityLabel('franchise.outlet_history_changed')).toBe(
+      "changed whether HQ sees an outlet's earlier history",
+    );
+    expect(activityLabel('franchise.supplier_deleted')).toBe(m.hq_act_supplier_deleted());
+    // Never an Object.prototype key.
+    expect(activityLabel('constructor')).toBe(m.hq_act_other());
     expect(activityLabel('franchise.invite_created', 'outlet')).toBe('created a join code');
     expect(activityLabel('franchise.invite_created', 'member')).toBe('invited a person to HQ');
     expect(activityLabel('franchise.something_new')).toBe('made a change');

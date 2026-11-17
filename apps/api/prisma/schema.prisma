@@ -94,6 +94,10 @@ model Business {
   hqAccess                String?                      @map("hq_access")
   /// LOC-1 (F2 subset): when the outlet joined its current franchise; NULL outside one.
   franchiseJoinedAt       DateTime?                    @map("franchise_joined_at")
+  /// ML-1: the earliest instant HQ reads at this outlet. The franchise owner's own outlet: its floor `GREATEST(created_at, owner_since)` (unless the owner turned it off, or it joined by a code); anyone else's: `franchise_joined_at`. NULL outside a franchise. `hqScope` re-checks ownership on read.
+  franchiseVisibleFrom    DateTime?                    @map("franchise_visible_from")
+  /// ML-1: when the current owner took the business over (an ownership transfer stamps it; creation = `created_at`; NULL reads as `created_at`). HQ never reads the owner's own outlet before `GREATEST(created_at, owner_since)`.
+  ownerSince              DateTime?                    @map("owner_since")
   /// RX-08 (Lane S): "store" | "warehouse" (CHECK in SQL). A warehouse holds and moves stock but has no POS, guest pages, QR or tables.
   businessKind            String                       @default("store") @map("business_kind")
   owner                   User                         @relation("RestaurantOwner", fields: [ownerId], references: [id], onDelete: Cascade)

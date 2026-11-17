@@ -86,6 +86,7 @@ export const ERROR_MESSAGES = {
   OUTLET_NOT_IN_FRANCHISE: m.err_outlet_not_in_franchise,
   OUTLET_NOT_ELIGIBLE: m.err_outlet_not_eligible,
   OUTLET_HQ_ACCESS_FIXED: m.err_outlet_hq_access_fixed,
+  OUTLET_HISTORY_FIXED: m.err_outlet_history_fixed,
   OUTLET_TRANSFER_INVALID: m.err_outlet_transfer_invalid,
   FEATURE_UNAVAILABLE: m.err_feature_unavailable,
   ALREADY_SUBSCRIBED: m.err_already_subscribed,

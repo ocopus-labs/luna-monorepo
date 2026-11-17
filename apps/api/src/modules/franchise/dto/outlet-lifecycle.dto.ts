@@ -121,6 +121,11 @@ export class JoinConsentDto {
   businesses: JoinableBusinessDto[];
   /** The accept call needs `twoFactorCode`. */
   twoFactorRequired: boolean;
+  /**
+   * ML-1: the caller owns the brand, so after joining they may show HQ the
+   * business's history from before (Settings › Brand). Off when it joins.
+   */
+  historyChoice: boolean;
 }
 
 export class JoinConsentResponseDto {
@@ -168,6 +173,14 @@ export class OutletBrandDto {
   hqSees: string[];
   hqNeverSees: string[];
   /**
+   * ML-1: HQ reads this outlet from its first day, not from its join (the
+   * brand owner's own business only; `history_before_joining` then moves
+   * from `hqNeverSees` to `hqSees`).
+   */
+  showHistory: boolean;
+  /** ML-1: the owner may change `showHistory` (their own business, with a past). */
+  historyChangeable: boolean;
+  /**
    * RX-36: this outlet's own Enterprise coverage while in a brand (null
    * otherwise). `uncovered`: HQ lists it as "Not on Enterprise" and reports
    * no figures for it; the outlet itself keeps working.
@@ -188,6 +201,18 @@ export class OutletBrandResponseDto {
 export class SetHqAccessDto {
   @IsIn(HQ_ACCESS_LEVELS)
   hqAccess: HqAccessLevel;
+}
+
+/** ML-1: "Show history from before this store joined". */
+export class SetOutletHistoryDto {
+  @IsBoolean()
+  showHistory: boolean;
+
+  /** Required to turn it on when the caller has two-step verification on. */
+  @IsOptional()
+  @IsString()
+  @Matches(TWO_FACTOR_SHAPE)
+  twoFactorCode?: string;
 }
 
 export class OutletLeftResponseDto {

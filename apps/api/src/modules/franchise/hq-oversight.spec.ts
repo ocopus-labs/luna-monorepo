@@ -46,7 +46,7 @@ function ctx(
     graceUntil: null,
     link: { type: 'retail', slug: id },
     timeZone: IST,
-    joinedAt: D('2026-01-01T00:00:00Z'),
+    visibleFrom: D('2026-01-01T00:00:00Z'),
     since: D('2026-09-25T18:30:00Z'), // 30 local days back
     ...o,
   };
@@ -241,7 +241,7 @@ describe('aggregateHqTransfers', () => {
     const a = agg({
       outlets: [
         ctx('wh', { kind: 'warehouse' }),
-        ctx('st', { joinedAt: D('2026-10-21T00:00:00Z') }),
+        ctx('st', { visibleFrom: D('2026-10-21T00:00:00Z') }),
       ],
     });
     const [wh, st] = a.outlets;

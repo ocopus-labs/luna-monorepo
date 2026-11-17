@@ -149,7 +149,7 @@ export class HqOversightService {
     const ctx: HqTransferOutletCtx[] = outlets.map((o) => ({
       ...HqOversightService.outletDto(o, links),
       timeZone: o.timeZone,
-      joinedAt: o.joinedAt,
+      visibleFrom: o.visibleFrom,
       since: addDaysInTz(startOfDayInTz(now, o.timeZone), 1 - days, o.timeZone),
     }));
     const base = {

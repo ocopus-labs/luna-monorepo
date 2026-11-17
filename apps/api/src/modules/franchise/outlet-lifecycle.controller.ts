@@ -39,6 +39,7 @@ import {
   OutletJoinedResponseDto,
   OutletLeftResponseDto,
   SetHqAccessDto,
+  SetOutletHistoryDto,
   StartTransferDto,
   TransferAcceptedResponseDto,
   TransferConsentResponseDto,
@@ -243,6 +244,29 @@ export class OutletBrandController {
         businessId,
         session.user.id,
         dto.hqAccess,
+      ),
+    };
+  }
+
+  @Patch('history')
+  @BusinessRoles(...BRAND_OWNER_ROLES)
+  @ApiOperation({
+    summary:
+      "Show HQ this outlet's history from before it joined (the brand owner's own business)",
+  })
+  @ApiOkResponse({ type: OutletBrandResponseDto })
+  async setHistory(
+    @Param('businessId') businessId: string,
+    @Body() dto: SetOutletHistoryDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<OutletBrandResponseDto> {
+    return {
+      brand: await this.lifecycle.setHistory(
+        businessId,
+        session.user.id,
+        dto,
+        req.headers,
       ),
     };
   }

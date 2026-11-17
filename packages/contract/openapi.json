@@ -35674,6 +35674,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "historyChoice": {
+            "description": "ML-1: the caller owns the brand, so after joining they may show HQ the\nbusiness's history from before (Settings › Brand). Off when it joins.",
+            "type": "boolean"
+          },
           "hqNeverSees": {
             "description": "What HQ never gets, whatever the access level.",
             "items": {
@@ -35708,7 +35712,8 @@
           "hqSees",
           "hqNeverSees",
           "businesses",
-          "twoFactorRequired"
+          "twoFactorRequired",
+          "historyChoice"
         ],
         "type": "object"
       },
@@ -43234,6 +43239,10 @@
             "nullable": true,
             "type": "object"
           },
+          "historyChangeable": {
+            "description": "ML-1: the owner may change `showHistory` (their own business, with a past).",
+            "type": "boolean"
+          },
           "hqAccess": {
             "nullable": true,
             "type": "string"
@@ -43272,6 +43281,10 @@
           "relation": {
             "nullable": true,
             "type": "string"
+          },
+          "showHistory": {
+            "description": "ML-1: HQ reads this outlet from its first day, not from its join (the\nbrand owner's own business only; `history_before_joining` then moves\nfrom `hqNeverSees` to `hqSees`).",
+            "type": "boolean"
           }
         },
         "required": [
@@ -43283,6 +43296,8 @@
           "pendingTransfer",
           "hqSees",
           "hqNeverSees",
+          "showHistory",
+          "historyChangeable",
           "coverage"
         ],
         "type": "object"
@@ -59092,6 +59107,21 @@
         },
         "required": [
           "code"
+        ],
+        "type": "object"
+      },
+      "SetOutletHistoryDto": {
+        "properties": {
+          "showHistory": {
+            "type": "boolean"
+          },
+          "twoFactorCode": {
+            "description": "Required to turn it on when the caller has two-step verification on.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "showHistory"
         ],
         "type": "object"
       },
@@ -83587,6 +83617,47 @@
           }
         },
         "summary": "The outlet's brand membership",
+        "tags": [
+          "OutletBrand"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/brand/history": {
+      "patch": {
+        "operationId": "OutletBrandController_setHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOutletHistoryDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutletBrandResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Show HQ this outlet's history from before it joined (the brand owner's own business)",
         "tags": [
           "OutletBrand"
         ]

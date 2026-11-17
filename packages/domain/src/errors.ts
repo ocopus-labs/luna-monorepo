@@ -4670,6 +4670,12 @@ export const ERROR_CODES = {
     description:
       "RX-35: a company outlet's HQ access is always manager; only a franchisee chooses console or manager.",
   },
+  OUTLET_HISTORY_FIXED: {
+    httpStatus: 409,
+    area: "franchise",
+    description:
+      "ML-1: only the brand owner's own business (with a past before it joined) can show HQ its history from before the join; a franchisee's outlet is always clipped at its join.",
+  },
   OUTLET_TRANSFER_INVALID: {
     httpStatus: 400,
     area: "franchise",

@@ -13,6 +13,8 @@ import {
   type AccessCache,
 } from 'src/lib/common/utils/access-cache.util';
 import type { PrismaService } from 'src/modules/prisma';
+// Not the `src/lib/franchise` barrel: its hq-scope imports this folder.
+import { restampVisibleFrom } from 'src/lib/franchise/visible-from';
 import { LIVE_STATUSES } from './entitlement';
 import { isDodoRow, isRazorpayRow } from './gateway-billed';
 
@@ -30,8 +32,9 @@ import { isDodoRow, isRazorpayRow } from './gateway-billed';
  *    refuses: nothing transferred).
  * 3. One transaction: `businesses.owner_id`, the new owner's member row
  *    (owner, full role), the previous owner demoted to manager or removed
- *    (`previousOwner`), the tenant audit row, and the caller's `inTx` (its
- *    own audit rows, franchise columns).
+ *    (`previousOwner`), the tenant audit row, the caller's `inTx` (its
+ *    own audit rows, franchise columns), then HQ's history window re-set by
+ *    the new ownership (ML-1 `restampVisibleFrom`).
  * 4. After commit: access caches of every member (and the franchise's)
  *    dropped, both people's devices told, and the trial/plan follow-up
  *    (`handleOwnershipTransfer`, which never calls Dodo again here).
@@ -85,6 +88,22 @@ export interface OwnershipTransferResult {
   previousOwnerId: string;
   newOwnerId: string;
   oldPayerCancelScheduled: boolean;
+}
+
+/**
+ * The caller's `inTx`, then (ML-1) HQ's history window re-set by the new
+ * ownership in the same commit: an outlet the franchise owner no longer owns
+ * is clipped at its join again; one it now owns reads from its first day. A
+ * no-op outside a franchise. After `inTx`, which may move franchise columns.
+ */
+async function callerWritesThenWindow(
+  tx: Prisma.TransactionClient,
+  input: OwnershipTransferInput,
+  previousOwnerId: string,
+  oldPayerCancelScheduled: boolean,
+): Promise<void> {
+  await input.inTx?.(tx, { previousOwnerId, oldPayerCancelScheduled });
+  await restampVisibleFrom(tx, [input.businessId]);
 }
 
 export async function transferBusinessOwnership(
@@ -186,7 +205,8 @@ export async function transferBusinessOwnership(
       // self-serve) can't be overwritten by a stale one.
       const moved = await tx.business.updateMany({
         where: { id: businessId, ownerId: previousOwnerId },
-        data: { ownerId: newOwnerId },
+        // ML-1: HQ never reads the new owner's own outlet before this.
+        data: { ownerId: newOwnerId, ownerSince: new Date() },
       });
       if (moved.count !== 1) {
         throw new ConflictException({
@@ -254,10 +274,7 @@ export async function transferBusinessOwnership(
           userAgent: input.tenantAudit.userAgent || null,
         },
       });
-      await input.inTx?.(tx, {
-        previousOwnerId,
-        oldPayerCancelScheduled: cancelOldPayer,
-      });
+      await callerWritesThenWindow(tx, input, previousOwnerId, cancelOldPayer);
       // RX-35: any other transfer the previous owner started can never be
       // accepted once the business has another owner (after `inTx`, which
       // consumes the one being accepted).

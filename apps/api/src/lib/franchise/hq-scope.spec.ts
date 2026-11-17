@@ -238,6 +238,108 @@ describe('hqScope (RX-34)', () => {
   });
 });
 
+describe('hqScope: ML-1 history window by ownership', () => {
+  const OWNER = 'u-owner';
+  const CREATED = new Date('2025-06-01T00:00:00Z');
+  const JOIN = new Date('2026-09-15T10:30:00Z');
+  const EARLY = new Date('2025-01-01T00:00:00Z');
+  const row = (id: string, ownerId: string, visibleFrom: Date | null) => ({
+    id,
+    name: id,
+    slug: id,
+    status: 'active',
+    currency: 'INR',
+    timezone: 'Asia/Kolkata',
+    franchiseRelation: ownerId === OWNER ? 'company' : 'franchisee',
+    hqAccess: ownerId === OWNER ? 'manager' : 'console',
+    franchiseJoinedAt: JOIN,
+    franchiseVisibleFrom: visibleFrom,
+    createdAt: CREATED,
+    ownerId,
+    ownerSince: null as Date | null,
+    franchiseId: F,
+  });
+  const scopeOf = (rows: ReturnType<typeof row>[]) => {
+    const prisma = makePrisma({});
+    prisma.franchise.findUnique = jest.fn(async () => ({
+      status: 'active',
+      ownerId: OWNER,
+    }));
+    prisma.business.findMany = jest.fn(async () => rows);
+    return hqScope(prisma, F, 'u-1', { now: NOW });
+  };
+
+  it("reads the franchise owner's own outlet from its first day", async () => {
+    const s = await scopeOf([row('own', OWNER, CREATED)]);
+    expect(s.byId.get('own')).toMatchObject({
+      joinedAt: JOIN,
+      visibleFrom: CREATED,
+    });
+    expect(s.clip('own', EARLY)).toEqual(CREATED);
+  });
+
+  it("keeps another owner's outlet clipped at its join, whatever the column says", async () => {
+    // A franchisee row whose column was (wrongly) set to its creation: the
+    // read side re-checks ownership and never widens the window.
+    const s = await scopeOf([
+      row('fr', 'u-franchisee', CREATED),
+      row('fr-null', 'u-franchisee', null),
+    ]);
+    expect(s.byId.get('fr')?.visibleFrom).toEqual(JOIN);
+    expect(s.clip('fr', EARLY)).toEqual(JOIN);
+    expect(s.clip('fr-null', EARLY)).toEqual(JOIN);
+  });
+
+  it('re-clips an outlet once its owner is no longer the franchise owner', async () => {
+    const before = await scopeOf([row('sold', OWNER, CREATED)]);
+    expect(before.clip('sold', EARLY)).toEqual(CREATED);
+    // Same stored column, new owner (a sale not yet re-stamped): clipped.
+    const after = await scopeOf([row('sold', 'u-buyer', CREATED)]);
+    expect(after.clip('sold', EARLY)).toEqual(JOIN);
+  });
+
+  it("never reads before the current owner's time (bought after creation)", async () => {
+    const bought = new Date('2026-04-01T00:00:00Z');
+    const s = await scopeOf([
+      { ...row('bought', OWNER, CREATED), ownerSince: bought },
+    ]);
+    expect(s.byId.get('bought')?.visibleFrom).toEqual(bought);
+    expect(s.clip('bought', EARLY)).toEqual(bought);
+    // Bought after it joined: not even back to the join (the seller's time).
+    const late = new Date('2026-10-01T00:00:00Z');
+    const t = await scopeOf([
+      { ...row('late', OWNER, CREATED), ownerSince: late },
+    ]);
+    expect(t.clip('late', EARLY)).toEqual(late);
+  });
+
+  it("the owner's choice to hide history clips at the join", async () => {
+    const s = await scopeOf([row('own', OWNER, JOIN)]);
+    expect(s.clip('own', EARLY)).toEqual(JOIN);
+  });
+
+  it('an own outlet with no window stamp falls back to the join (fail closed)', async () => {
+    const s = await scopeOf([row('own', OWNER, null)]);
+    expect(s.clip('own', EARLY)).toEqual(JOIN);
+  });
+
+  it('no counting-from note for an outlet read from its first day', async () => {
+    const s = await scopeOf([
+      row('own', OWNER, CREATED),
+      row('fr', 'u-x', null),
+    ]);
+    const notes = countingFromNotes(
+      s.outlets.map((o) => ({
+        outlet: o,
+        readFrom: EARLY,
+        firstDay: '2026-09-16',
+        clip: 'instant' as const,
+      })),
+    );
+    expect(notes.map((n) => n.businessId)).toEqual(['fr']);
+  });
+});
+
 describe('franchiseAuditDetails (RX-34)', () => {
   it('keeps ids, enums, numbers, booleans and arrays of them', () => {
     expect(
@@ -286,6 +388,7 @@ describe('countingFromNotes (CQ-25)', () => {
       name: 'Mehta Fashions Andheri',
       relation: 'company',
       joinedAt: new Date('2026-11-10T06:30:00Z'),
+      visibleFrom: new Date('2026-11-10T06:30:00Z'),
       createdAt: new Date('2026-05-01T04:00:00Z'),
       timeZone: 'Asia/Kolkata',
       ...o,

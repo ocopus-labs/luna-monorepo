@@ -19,7 +19,7 @@ import {
 } from 'src/lib/common/utils/export-audit.util';
 import { financialYearStart, fyStartMonthOf } from 'src/modules/ledger';
 import { hqOutletLinks } from './hq-outlet-access';
-import { firstBooksDay } from './hq-pnl';
+import { firstBooksDayOf } from './hq-pnl';
 import {
   aggregateHqBalanceSheet,
   type HqBsOutletCtx,
@@ -144,7 +144,7 @@ export class HqBalanceSheetService {
         ? (links.get(o.businessId) ?? null)
         : null,
       booksOn: booksOn.has(o.businessId),
-      included: firstBooksDay(o.joinedAt, o.timeZone) <= asOf,
+      included: firstBooksDayOf(o) <= asOf,
       lockedThrough: lockOf.get(o.businessId) ?? null,
     }));
     let sums: HqBsSumRow[] = [];
@@ -155,10 +155,7 @@ export class HqBalanceSheetService {
       // never reads an outlet's flows from before it joined); what came
       // before is in "profit brought forward", one position figure.
       const firstOf = new Map(
-        reportable.map((o) => [
-          o.businessId,
-          firstBooksDay(o.joinedAt, o.timeZone),
-        ]),
+        reportable.map((o) => [o.businessId, firstBooksDayOf(o)]),
       );
       const yearStartOf = new Map(
         read.map((o) => {
@@ -180,7 +177,7 @@ export class HqBalanceSheetService {
     // above). Name the outlets where that cuts into the year.
     const countingFrom = countingFromNotes(
       reportable.flatMap((o) =>
-        firstBooksDay(o.joinedAt, o.timeZone) <= asOf
+        firstBooksDayOf(o) <= asOf
           ? [
               {
                 outlet: o,
@@ -188,7 +185,7 @@ export class HqBalanceSheetService {
                   financialYearStart(asOf, fyOf.get(o.businessId) ?? 4),
                   o.timeZone,
                 ),
-                firstDay: firstBooksDay(o.joinedAt, o.timeZone),
+                firstDay: firstBooksDayOf(o),
                 clip: 'books' as const,
               },
             ]

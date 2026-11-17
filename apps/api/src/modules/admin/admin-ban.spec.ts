@@ -196,6 +196,7 @@ describe('ownership transfer resets permission lists (M2)', () => {
       banned: false,
     });
     const tx = {
+      $executeRaw: jest.fn().mockResolvedValue(0),
       business: {
         update: jest.fn(),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),

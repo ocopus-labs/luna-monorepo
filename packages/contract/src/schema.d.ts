@@ -3380,6 +3380,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/brand/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Show HQ this outlet's history from before it joined (the brand owner's own business) */
+        patch: operations["OutletBrandController_setHistory"];
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/brand/hq-access": {
         parameters: {
             query?: never;
@@ -27060,6 +27077,11 @@ export interface components {
             businesses: components["schemas"]["JoinableBusinessDto"][];
             /** Format: date-time */
             expiresAt: string;
+            /**
+             * @description ML-1: the caller owns the brand, so after joining they may show HQ the
+             *     business's history from before (Settings › Brand). Off when it joins.
+             */
+            historyChoice: boolean;
             /** @description What HQ never gets, whatever the access level. */
             hqNeverSees: string[];
             /** @description What HQ reads, from the moment of joining (never before). */
@@ -29419,6 +29441,8 @@ export interface components {
             coverage: components["schemas"]["OutletCoverageDto"] | null;
             /** @description Null when the business isn't in a brand. */
             franchise: components["schemas"]["OutletBrandFranchiseDto"] | null;
+            /** @description ML-1: the owner may change `showHistory` (their own business, with a past). */
+            historyChangeable: boolean;
             hqAccess: string | null;
             hqNeverSees: string[];
             hqSees: string[];
@@ -29429,6 +29453,12 @@ export interface components {
             /** @description Owner only. */
             pendingTransfer: components["schemas"]["PendingTransferDto"] | null;
             relation: string | null;
+            /**
+             * @description ML-1: HQ reads this outlet from its first day, not from its join (the
+             *     brand owner's own business only; `history_before_joining` then moves
+             *     from `hqNeverSees` to `hqSees`).
+             */
+            showHistory: boolean;
         };
         OutletBrandFranchiseDto: {
             id: string;
@@ -33993,6 +34023,11 @@ export interface components {
         SetOrderCouponDto: {
             code: string | null;
             expectedUpdatedAt?: string;
+        };
+        SetOutletHistoryDto: {
+            showHistory: boolean;
+            /** @description Required to turn it on when the caller has two-step verification on. */
+            twoFactorCode?: string;
         };
         SetOwnDeviceModeDto: {
             /** @enum {string} */
@@ -43760,6 +43795,31 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutletBrandResponseDto"];
+                };
+            };
+        };
+    };
+    OutletBrandController_setHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOutletHistoryDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {

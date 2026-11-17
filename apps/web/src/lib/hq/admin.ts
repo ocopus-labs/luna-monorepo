@@ -63,49 +63,50 @@ export function inviteStatusLabel(status: string): string {
   }
 }
 
+/** HQ changes worded by one fixed sentence (`activityLabel`). */
+const ACTIVITY_LABELS: Readonly<Record<string, () => string>> = {
+  'franchise.created': m.hq_act_created,
+  'franchise.updated': m.hq_act_updated,
+  'franchise.status_changed': m.hq_act_status_changed,
+  'franchise.completed': m.hq_act_completed,
+  'franchise.deleted': m.hq_act_deleted,
+  'franchise.outlet_added': m.hq_act_outlet_added,
+  'franchise.outlet_created': m.hq_act_outlet_added,
+  'franchise.outlet_linked': m.hq_act_outlet_added,
+  'franchise.outlet_joined': m.hq_act_outlet_joined,
+  'franchise.outlet_removed': m.hq_act_outlet_removed,
+  'franchise.outlet_unlinked': m.hq_act_outlet_removed,
+  'franchise.outlet_left': m.hq_act_outlet_left,
+  'franchise.outlet_hq_access_changed': m.hq_act_hq_access,
+  'franchise.hq_access_changed': m.hq_act_hq_access,
+  'franchise.outlet_history_changed': m.hq_act_history,
+  'franchise.history_changed': m.hq_act_history,
+  'franchise.outlet_transfer_started': m.hq_act_outlet_transfer,
+  'franchise.outlet_transfer_cancelled': m.hq_act_outlet_transfer,
+  'franchise.outlet_transferred': m.hq_act_outlet_transfer,
+  'franchise.member_added': m.hq_act_member_added,
+  'franchise.member_updated': m.hq_act_member_updated,
+  'franchise.member_removed': m.hq_act_member_removed,
+  'franchise.member_scope_changed': m.hq_act_member_scope,
+  'franchise.brand_linked': m.hq_act_brand_linked,
+  // RX-51: the brand supplier master.
+  'franchise.supplier_created': m.hq_act_supplier_created,
+  'franchise.supplier_updated': m.hq_act_supplier_updated,
+  'franchise.supplier_linked': m.hq_act_supplier_linked,
+  'franchise.supplier_unlinked': m.hq_act_supplier_unlinked,
+  'franchise.supplier_bank_viewed': m.hq_act_supplier_bank_viewed,
+  'franchise.supplier_deleted': m.hq_act_supplier_deleted,
+};
+
 /**
  * One sentence per HQ change (`franchise_audit_logs.action`). Unknown actions
  * fall back to a neutral line: the allowlist is on the server, this only
  * words what it lets through.
  */
 export function activityLabel(action: string, kind?: string, status?: string): string {
+  const fixed = Object.hasOwn(ACTIVITY_LABELS, action) ? ACTIVITY_LABELS[action] : undefined;
+  if (fixed) return fixed();
   switch (action) {
-    case 'franchise.created':
-      return m.hq_act_created();
-    case 'franchise.updated':
-      return m.hq_act_updated();
-    case 'franchise.status_changed':
-      return m.hq_act_status_changed();
-    case 'franchise.completed':
-      return m.hq_act_completed();
-    case 'franchise.deleted':
-      return m.hq_act_deleted();
-    case 'franchise.outlet_added':
-    case 'franchise.outlet_created':
-    case 'franchise.outlet_linked':
-      return m.hq_act_outlet_added();
-    case 'franchise.outlet_joined':
-      return m.hq_act_outlet_joined();
-    case 'franchise.outlet_removed':
-    case 'franchise.outlet_unlinked':
-      return m.hq_act_outlet_removed();
-    case 'franchise.outlet_left':
-      return m.hq_act_outlet_left();
-    case 'franchise.outlet_hq_access_changed':
-    case 'franchise.hq_access_changed':
-      return m.hq_act_hq_access();
-    case 'franchise.outlet_transfer_started':
-    case 'franchise.outlet_transfer_cancelled':
-    case 'franchise.outlet_transferred':
-      return m.hq_act_outlet_transfer();
-    case 'franchise.member_added':
-      return m.hq_act_member_added();
-    case 'franchise.member_updated':
-      return m.hq_act_member_updated();
-    case 'franchise.member_removed':
-      return m.hq_act_member_removed();
-    case 'franchise.member_scope_changed':
-      return m.hq_act_member_scope();
     case 'franchise.invite_created':
       return kind === 'outlet'
         ? m.hq_act_join_code_created()
@@ -118,25 +119,10 @@ export function activityLabel(action: string, kind?: string, status?: string): s
         : kind === 'member'
           ? m.hq_act_invite_revoked()
           : m.hq_act_outlet_transfer();
-    case 'franchise.brand_linked':
-      return m.hq_act_brand_linked();
     case 'franchise.brand_published':
       // One outlet per row since QA HQ-4 (its name is the row's detail).
       if (status === 'skipped') return m.hq_act_brand_publish_skipped();
       return status === 'published' ? m.hq_act_brand_published_one() : m.hq_act_brand_published();
-    // RX-51: the brand supplier master.
-    case 'franchise.supplier_created':
-      return m.hq_act_supplier_created();
-    case 'franchise.supplier_updated':
-      return m.hq_act_supplier_updated();
-    case 'franchise.supplier_linked':
-      return m.hq_act_supplier_linked();
-    case 'franchise.supplier_unlinked':
-      return m.hq_act_supplier_unlinked();
-    case 'franchise.supplier_bank_viewed':
-      return m.hq_act_supplier_bank_viewed();
-    case 'franchise.supplier_deleted':
-      return m.hq_act_supplier_deleted();
     default:
       return action.startsWith('franchise.brand_') ? m.hq_act_brand_catalog() : m.hq_act_other();
   }

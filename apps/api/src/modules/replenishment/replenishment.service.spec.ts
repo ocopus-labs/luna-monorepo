@@ -924,6 +924,7 @@ describe('ReplenishmentService.hqSuggestions', () => {
           coverage: 'covered',
           timeZone: 'Asia/Kolkata',
           joinedAt: new Date('2026-10-20T00:00:00.000Z'),
+          visibleFrom: new Date('2026-10-20T00:00:00.000Z'),
         },
       ],
       outlets: [

@@ -8505,6 +8505,7 @@ export const zJoinConsentDto = z.object({
     brand: zBrandSummaryDto,
     businesses: z.array(zJoinableBusinessDto),
     expiresAt: z.iso.datetime(),
+    historyChoice: z.boolean(),
     hqNeverSees: z.array(z.string()),
     hqSees: z.array(z.string()),
     relation: z.string(),
@@ -11294,13 +11295,15 @@ export const zPendingTransferDto = z.object({
 export const zOutletBrandDto = z.object({
     coverage: zOutletCoverageDto.nullable(),
     franchise: zOutletBrandFranchiseDto.nullable(),
+    historyChangeable: z.boolean(),
     hqAccess: z.string().nullable(),
     hqNeverSees: z.array(z.string()),
     hqSees: z.array(z.string()),
     isOwner: z.boolean(),
     joinedAt: z.iso.datetime().nullable(),
     pendingTransfer: zPendingTransferDto.nullable(),
-    relation: z.string().nullable()
+    relation: z.string().nullable(),
+    showHistory: z.boolean()
 });
 
 export const zOutletBrandResponseDto = z.object({
@@ -15625,6 +15628,11 @@ export const zSetManagerPinDto = z.object({
 export const zSetOrderCouponDto = z.object({
     code: z.string().max(40).regex(/^[A-Za-z0-9_-]+$/).nullable(),
     expectedUpdatedAt: z.string().optional()
+});
+
+export const zSetOutletHistoryDto = z.object({
+    showHistory: z.boolean(),
+    twoFactorCode: z.string().optional()
 });
 
 export const zSetOwnDeviceModeDto = z.object({
@@ -21995,6 +22003,14 @@ export const zOutletBrandControllerGetPath = z.object({
 });
 
 export const zOutletBrandControllerGetResponse = zOutletBrandResponseDto;
+
+export const zOutletBrandControllerSetHistoryBody = zSetOutletHistoryDto;
+
+export const zOutletBrandControllerSetHistoryPath = z.object({
+    businessId: z.string()
+});
+
+export const zOutletBrandControllerSetHistoryResponse = zOutletBrandResponseDto;
 
 export const zOutletBrandControllerSetHqAccessBody = zSetHqAccessDto;
 

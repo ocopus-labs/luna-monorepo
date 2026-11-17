@@ -15,6 +15,8 @@ export type TransferStarted = Schema<'TransferStartedDto'>;
 export type TransferConsent = Schema<'TransferConsentDto'>;
 export type TransferAccepted = Schema<'TransferAcceptedDto'>;
 export type HqAccessLevel = Schema<'SetHqAccessDto'>['hqAccess'];
+/** ML-1: the owner's "Show history from before this store joined". */
+export type OutletHistoryBody = Schema<'SetOutletHistoryDto'>;
 export type AcceptJoinBody = Schema<'AcceptJoinCodeDto'>;
 export type AcceptTransferBody = Schema<'AcceptTransferDto'>;
 
@@ -34,18 +36,42 @@ export async function fetchOutletBrand(
   return res.brand;
 }
 
-export async function setOutletHqAccess(
+/** The membership a Settings › Brand change answers with. */
+async function brandOf(
+  call: Promise<{ data?: { brand: OutletBrand }; error?: unknown; response: Response }>,
+): Promise<OutletBrand> {
+  return (await unwrap(call)).brand;
+}
+
+export function setOutletHqAccess(
   client: PolicyClient,
   businessId: string,
   hqAccess: HqAccessLevel,
 ): Promise<OutletBrand> {
-  const res = await unwrap(
+  return brandOf(
     client.api.PATCH('/api/v1/business/{businessId}/brand/hq-access', {
       params: { path: { businessId } },
       body: { hqAccess },
     }),
   );
-  return res.brand;
+}
+
+/**
+ * ML-1: whether the brand's HQ reads this business from its first day or only
+ * from its join (the brand owner's own business; `OUTLET_HISTORY_FIXED`
+ * otherwise).
+ */
+export function setOutletHistory(
+  client: PolicyClient,
+  businessId: string,
+  body: OutletHistoryBody,
+): Promise<OutletBrand> {
+  return brandOf(
+    client.api.PATCH('/api/v1/business/{businessId}/brand/history', {
+      params: { path: { businessId } },
+      body,
+    }),
+  );
 }
 
 /** Effective at once: HQ loses this outlet and the brand items go. */
