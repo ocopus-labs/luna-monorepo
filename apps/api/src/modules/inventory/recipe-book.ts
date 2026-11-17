@@ -87,6 +87,22 @@ export function effectiveYield(line: {
   return dec(line.yieldPctOverride ?? line.inventoryItem.yieldPct);
 }
 
+/**
+ * Pricing v4 simple stock: a product's (or variant's) **own stock** link:
+ * one line, 1 pc of a piece-counted `retail` item (sold as it is bought).
+ * The variant generator, the items import and brand variants write exactly
+ * this; anything else is a recipe, which only full inventory consumes.
+ */
+export function isOwnStockRecipe(r: StockRecipe): boolean {
+  if (r.lines.length !== 1) return false;
+  const [line] = r.lines;
+  return (
+    line.inventoryItem.kind === 'retail' &&
+    line.inventoryItem.baseUnit === 'pc' &&
+    dec(line.qtyBase).equals(1)
+  );
+}
+
 export function toRecipeInput(r: StockRecipe): RecipeInput {
   return {
     id: r.id,

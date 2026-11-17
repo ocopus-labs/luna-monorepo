@@ -511,6 +511,7 @@ describe('OrderConsumptionService.reconcile: a variant sale', () => {
       [],
       {
         enabled: true,
+        full: true,
         settings: inventorySettingsOf({
           inventory: { deductFromSales: true, lowPortionThreshold: LOW },
         }),

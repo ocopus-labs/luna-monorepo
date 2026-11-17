@@ -19,6 +19,7 @@ import { isCatalogRead } from '../../../test/helpers/fake-catalog-raw';
 
 const FLAGS = {
   enabled: true,
+  full: true,
   settings: inventorySettingsOf({ inventory: { deductFromSales: true } }),
   consumes: true,
 };

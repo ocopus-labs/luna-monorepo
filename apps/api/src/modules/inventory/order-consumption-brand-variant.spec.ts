@@ -20,6 +20,7 @@ const ensure = ensureBrandVariantStockInTx as jest.Mock;
 
 const FLAGS = {
   enabled: true,
+  full: true,
   settings: inventorySettingsOf({ inventory: { deductFromSales: true } }),
   consumes: true,
 };

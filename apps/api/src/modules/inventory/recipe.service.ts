@@ -913,7 +913,8 @@ export class RecipeService {
     // Recipes are an inventory feature (BE-INV-32): with it off, the legacy
     // field is ignored rather than writing recipes nobody can see.
     const flags = await loadInventoryFlags(this.prisma, businessId);
-    if (!flags.enabled) return;
+    // Recipes are full inventory (pricing v4), not simple stock.
+    if (!flags.full) return;
     const changes = await this.prisma.$transaction(async (tx) => {
       const where = {
         businessId,
