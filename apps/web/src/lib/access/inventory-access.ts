@@ -34,6 +34,8 @@ export function inventoryAccess(context: BusinessContext, set: UiCapabilitySet):
     manage: allowed('inventory.create'),
     archive: allowed('inventory.archive'),
     move: move.allowed,
+    logWaste: allowed('inventory.waste'),
+    usedIn: allowed('inventory.usedIn'),
     adjust: move.allowed && canManageInventory(context.role),
     seeCost: canSeeStockCost(context.role),
     exportCsv: allowed('inventory.export'),

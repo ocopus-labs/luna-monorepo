@@ -389,6 +389,10 @@ export const UI_CAPABILITIES = {
   'inventory.create': op('inventory', 'POST'),
   'inventory.archive': op('inventory/:id', 'DELETE'),
   'inventory.move': op('inventory/:id/movements', 'POST'),
+  // Pricing v4: logging waste and the recipe "used in" list are full
+  // inventory (Growth); simple stock adds, removes and adjusts.
+  'inventory.waste': op('inventory/:id/movements', 'POST', ['inventory']),
+  'inventory.usedIn': op('inventory/:id/used-in'),
   /**
    * RX-70: estimates / quotations (Orders › Estimates). Reading, the editor's
    * pricing and moving one on: the counter roles (STAFF only their own, and

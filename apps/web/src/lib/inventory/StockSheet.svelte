@@ -90,7 +90,7 @@
   const usedIn = createQuery(() => ({
     queryKey: inventoryKeys.usedIn(p.businessId, itemId ?? ''),
     queryFn: () => fetchUsedIn(client, p.businessId, itemId!),
-    enabled: !!itemId,
+    enabled: !!itemId && access.usedIn,
   }));
   const moves = createQuery(() => ({
     queryKey: inventoryKeys.movements(p.businessId, itemId ?? '', movesOffset),
@@ -151,12 +151,18 @@
       if (cover) out.push({ id: 'days', label: m.inv_ui_days_of_cover(), value: cover });
     }
     if (access.seeCost && it.value)
-      out.push({ id: 'value', label: m.inv_value_on_hand(), value: signedMoneyLabel(it.value, p.currency) });
+      out.push({
+        id: 'value',
+        label: m.inv_value_on_hand(),
+        value: signedMoneyLabel(it.value, p.currency),
+      });
     else
       out.push({
         id: 'counted',
         label: m.inv_last_counted(),
-        value: it.lastCountedAt ? formatDate(it.lastCountedAt, { timeZone: p.timezone }) : m.inv_never(),
+        value: it.lastCountedAt
+          ? formatDate(it.lastCountedAt, { timeZone: p.timezone })
+          : m.inv_never(),
       });
     return out;
   });
@@ -265,9 +271,11 @@
               <Button variant="outline" onclick={() => act('add')}
                 ><Icon name="plus" size={16} />{m.inv_add_stock()}</Button
               >
-              <Button variant="outline" onclick={() => act('waste')}
-                ><Icon name="trash" size={16} />{m.inv_ui_write_off_action({ vertical })}</Button
-              >
+              {#if access.logWaste}
+                <Button variant="outline" onclick={() => act('waste')}
+                  ><Icon name="trash" size={16} />{m.inv_ui_write_off_action({ vertical })}</Button
+                >
+              {/if}
             {/if}
             {#if access.adjust}
               <Button variant="outline" onclick={() => act('adjust')}
@@ -338,7 +346,7 @@
               m.inv_last_cost(),
               unitCostLabel(it.lastCostBase, it.displayUnit, it.baseUnit, p.currency),
             )}
-            {/if}
+          {/if}
           {#if access.seeCost && it.value}
             {@render row(
               m.inv_last_counted(),
@@ -349,66 +357,68 @@
           {/if}
         </dl>
 
-        <section class="flex flex-col gap-2 border-t px-6 py-5" aria-labelledby="used-h">
-          <h3 id="used-h" class="text-sm font-semibold text-foreground">
-            {m.inv_ui_used_in({ vertical })}
-          </h3>
-          <SectionView
-            state={usedInSection}
-            noun={m.inv_noun_recipes()}
-            level={3}
-            onRetry={() => usedIn.refetch()}
-            retrying={usedIn.isFetching}
-          >
-            {#snippet loading()}<ListSkeleton rows={2} plain />{/snippet}
-            {#snippet empty()}
-              <p class="text-sm text-muted-foreground">
-                {m.inv_ui_used_in_empty({ vertical })}
-              </p>
-            {/snippet}
-            {#snippet data(rows)}
-              <ul class="divide-y" aria-label={m.inv_sheet_recipes_using({ name: it.name })}>
-                {#each rows as u (u.recipeId)}
-                  <li class="flex items-center justify-between gap-3 py-1">
-                    {#if u.prepItemId}
-                      <Button
-                        variant="link"
-                        href="{p.tenant}/inventory?item={u.prepItemId}"
-                        class="h-auto min-h-11 justify-start px-0 text-left font-medium"
-                      >
-                        {u.prepItemName ?? m.inv_sheet_a_prep_item()}<span
-                          class="font-normal text-muted-foreground"
-                          >&nbsp;· {m.inv_sheet_prep_per_batch()}</span
+        {#if access.usedIn}
+          <section class="flex flex-col gap-2 border-t px-6 py-5" aria-labelledby="used-h">
+            <h3 id="used-h" class="text-sm font-semibold text-foreground">
+              {m.inv_ui_used_in({ vertical })}
+            </h3>
+            <SectionView
+              state={usedInSection}
+              noun={m.inv_noun_recipes()}
+              level={3}
+              onRetry={() => usedIn.refetch()}
+              retrying={usedIn.isFetching}
+            >
+              {#snippet loading()}<ListSkeleton rows={2} plain />{/snippet}
+              {#snippet empty()}
+                <p class="text-sm text-muted-foreground">
+                  {m.inv_ui_used_in_empty({ vertical })}
+                </p>
+              {/snippet}
+              {#snippet data(rows)}
+                <ul class="divide-y" aria-label={m.inv_sheet_recipes_using({ name: it.name })}>
+                  {#each rows as u (u.recipeId)}
+                    <li class="flex items-center justify-between gap-3 py-1">
+                      {#if u.prepItemId}
+                        <Button
+                          variant="link"
+                          href="{p.tenant}/inventory?item={u.prepItemId}"
+                          class="h-auto min-h-11 justify-start px-0 text-left font-medium"
                         >
-                      </Button>
-                    {:else if u.menuItemId}
-                      <Button
-                        variant="link"
-                        href="{p.tenant}/menu/items/{u.menuItemId}"
-                        class="h-auto min-h-11 justify-start px-0 text-left font-medium"
+                          {u.prepItemName ?? m.inv_sheet_a_prep_item()}<span
+                            class="font-normal text-muted-foreground"
+                            >&nbsp;· {m.inv_sheet_prep_per_batch()}</span
+                          >
+                        </Button>
+                      {:else if u.menuItemId}
+                        <Button
+                          variant="link"
+                          href="{p.tenant}/menu/items/{u.menuItemId}"
+                          class="h-auto min-h-11 justify-start px-0 text-left font-medium"
+                        >
+                          {u.menuItemName}{#if u.optionName}<span
+                              class="font-normal text-muted-foreground">&nbsp;· {u.optionName}</span
+                            >{/if}
+                        </Button>
+                      {:else}
+                        <span class="py-3 text-sm text-foreground"
+                          >{u.optionName ?? m.inv_sheet_shared_option()}</span
+                        >
+                      {/if}
+                      <span class="shrink-0 text-sm text-muted-foreground tabular-nums"
+                        >{u.mode === 'add'
+                          ? m.inv_sheet_qty_extra({
+                              qty: formatQuantity(u.qtyBase, it.baseUnit, u.unit),
+                            })
+                          : formatQuantity(u.qtyBase, it.baseUnit, u.unit)}</span
                       >
-                        {u.menuItemName}{#if u.optionName}<span
-                            class="font-normal text-muted-foreground">&nbsp;· {u.optionName}</span
-                          >{/if}
-                      </Button>
-                    {:else}
-                      <span class="py-3 text-sm text-foreground"
-                        >{u.optionName ?? m.inv_sheet_shared_option()}</span
-                      >
-                    {/if}
-                    <span class="shrink-0 text-sm text-muted-foreground tabular-nums"
-                      >{u.mode === 'add'
-                        ? m.inv_sheet_qty_extra({
-                            qty: formatQuantity(u.qtyBase, it.baseUnit, u.unit),
-                          })
-                        : formatQuantity(u.qtyBase, it.baseUnit, u.unit)}</span
-                    >
-                  </li>
-                {/each}
-              </ul>
-            {/snippet}
-          </SectionView>
-        </section>
+                    </li>
+                  {/each}
+                </ul>
+              {/snippet}
+            </SectionView>
+          </section>
+        {/if}
 
         <section class="flex flex-col gap-2 border-t px-6 py-5" aria-labelledby="moves-h">
           <h3 id="moves-h" class="text-sm font-semibold text-foreground">{m.inv_movements()}</h3>
