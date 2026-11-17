@@ -103,6 +103,17 @@ export function isOwnStockRecipe(r: StockRecipe): boolean {
   );
 }
 
+/**
+ * The recipes a sale consumes: every one with full inventory (`full`);
+ * with simple stock only, only own-stock links (1 per unit sold).
+ */
+export function consumingRecipes<R extends StockRecipe>(
+  flags: { full: boolean },
+  recipes: readonly R[],
+): readonly R[] {
+  return flags.full ? recipes : recipes.filter(isOwnStockRecipe);
+}
+
 export function toRecipeInput(r: StockRecipe): RecipeInput {
   return {
     id: r.id,

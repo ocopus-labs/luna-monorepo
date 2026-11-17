@@ -57,6 +57,19 @@ jest.mock('src/lib/billing', () => {
 
 type FU = { userId: string; role: string; status: string };
 
+/** Pricing v4: the brand and its founder (`companyOutletIds`). */
+const brandOf = (ownerId = 'u-1') => ({ id: 'f-1', ownerId });
+
+/** Pricing v4: the founder's own (company) outlet. */
+const ownOutlet = (ownerId = 'u-1') => ({
+  id: 'b-1',
+  name: 'Loc 1',
+  status: 'active',
+  ownerId,
+  franchiseId: 'f-1',
+  franchiseRelation: 'company',
+});
+
 const makeService = (
   members: FU[],
   franchise: { ownerId?: string; status?: string } = {},
@@ -82,11 +95,7 @@ const makeService = (
         status: franchise.status ?? 'active',
       }),
       update: jest.fn().mockResolvedValue({ id: 'f-1', name: 'Acme' }),
-      findMany: jest
-        .fn()
-        .mockResolvedValue([
-          { id: 'f-1', ownerId: franchise.ownerId ?? 'u-1' },
-        ]),
+      findMany: jest.fn().mockResolvedValue([brandOf(franchise.ownerId)]),
     },
     franchiseUser: {
       // validateFranchiseAccess: the caller's own active membership.
@@ -112,19 +121,7 @@ const makeService = (
     business: {
       findMany: jest.fn(({ select }: { select: Record<string, boolean> }) =>
         Promise.resolve(
-          select.slug
-            ? [{ slug: 'loc-1' }]
-            : [
-                // Pricing v4: the founder's own (company) outlet.
-                {
-                  id: 'b-1',
-                  name: 'Loc 1',
-                  status: 'active',
-                  ownerId: franchise.ownerId ?? 'u-1',
-                  franchiseId: 'f-1',
-                  franchiseRelation: 'company',
-                },
-              ],
+          select.slug ? [{ slug: 'loc-1' }] : [ownOutlet(franchise.ownerId)],
         ),
       ),
       findUnique: jest

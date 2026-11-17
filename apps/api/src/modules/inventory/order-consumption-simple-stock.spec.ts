@@ -11,7 +11,7 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
 import { Prisma } from '@prisma/client';
 import { OrderConsumptionService } from './order-consumption.service';
 import { StockAvailabilityService } from './stock-availability.service';
-import { inventoryFlagsOf, ownStockOnly } from './inventory-flags';
+import { inventoryFlagsOf } from './inventory-flags';
 import { RefundRestockService } from './refund-restock.service';
 import {
   createFakeStockDb,
@@ -153,10 +153,8 @@ describe('inventory flags (pricing v4)', () => {
       full: false,
       consumes: true,
     });
-    expect(ownStockOnly(simple)).toBe(true);
     const full = inventoryFlagsOf({ enabledFeatures: ['inventory'] });
     expect(full).toMatchObject({ enabled: true, full: true, consumes: true });
-    expect(ownStockOnly(full)).toBe(false);
     expect(inventoryFlagsOf({ enabledFeatures: ['pos'] })).toMatchObject({
       enabled: false,
       full: false,

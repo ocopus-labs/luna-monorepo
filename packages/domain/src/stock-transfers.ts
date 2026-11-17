@@ -141,14 +141,13 @@ export function transferPartnerRefusal(
   const relA = a.franchiseId ? (a.franchiseRelation ?? 'company') : null;
   const relB = b.franchiseId ? (b.franchiseRelation ?? 'company') : null;
   // Pricing v4 M1: company outlets are one entity only when one person (the
-  // founder, ML-1) owns both; a co-owner's "company" outlet is a sale.
-  const companyPair =
-    sameBrand && sameOwner && relA === 'company' && relB === 'company';
+  // founder, ML-1) owns both, so a company pair is an owner pair; a
+  // co-owner's "company" outlet is a sale.
   const ownerPair =
     sameOwner &&
     ((relA !== 'franchisee' && relB !== 'franchisee') ||
       (relA === 'franchisee' && relB === 'franchisee' && a.franchiseId === b.franchiseId));
-  if (!companyPair && !ownerPair) return 'needs_sale';
+  if (!ownerPair) return 'needs_sale';
 
   if (!a.gstin !== !b.gstin) return 'needs_gstin';
   return null;

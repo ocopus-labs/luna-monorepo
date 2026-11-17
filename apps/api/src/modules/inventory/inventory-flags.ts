@@ -45,11 +45,6 @@ export function inventoryFlagsOf(
   };
 }
 
-/** Simple stock only: a sale takes only own-stock links (`isOwnStockRecipe`). */
-export function ownStockOnly(flags: Pick<InventoryFlags, 'full'>): boolean {
-  return !flags.full;
-}
-
 export async function loadInventoryFlags(
   db: Pick<Prisma.TransactionClient, 'business'>,
   businessId: string,

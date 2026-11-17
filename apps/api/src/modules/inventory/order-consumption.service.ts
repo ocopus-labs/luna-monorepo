@@ -15,13 +15,9 @@ import {
 } from 'src/lib/inventory';
 import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
 import { PRICING_COMBO_DEPTH, readPricingMenu } from 'src/modules/catalog';
+import { loadInventoryFlags, type InventoryFlags } from './inventory-flags';
 import {
-  loadInventoryFlags,
-  ownStockOnly,
-  type InventoryFlags,
-} from './inventory-flags';
-import {
-  isOwnStockRecipe,
+  consumingRecipes,
   loadStockRecipes,
   recipeBookOf,
 } from './recipe-book';
@@ -317,11 +313,7 @@ export class OrderConsumptionService {
         }
         // Pricing v4: with simple stock only, a sale takes only own-stock
         // links (1 per unit); with full inventory every recipe consumes.
-        const book = recipeBookOf(
-          ownStockOnly(flags)
-            ? pinned.recipes.filter(isOwnStockRecipe)
-            : pinned.recipes,
-        );
+        const book = recipeBookOf(consumingRecipes(flags, pinned.recipes));
         const now = new Date();
         for (const l of toPin) {
           l.stock = snapshotOf(

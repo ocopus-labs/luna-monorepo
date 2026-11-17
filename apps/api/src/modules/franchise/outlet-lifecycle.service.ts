@@ -394,7 +394,7 @@ export class OutletLifecycleService {
     headers: IncomingHttpHeaders,
     now = new Date(),
   ): Promise<OutletJoinedDto> {
-    const invite = await this.lookUpJoinCode(dto.code, now);
+    const invite = await this.lookUpJoinableCode(dto.code, userId, now);
     const business = await this.prisma.business.findUnique({
       where: { id: dto.businessId },
       select: {
@@ -423,9 +423,6 @@ export class OutletLifecycleService {
     await this.assertStepUp(userId, dto.twoFactorCode, headers, 'join_brand');
 
     const franchiseId = invite.franchiseId;
-    // Pricing v4 L1: a join brings in a franchisee; the brand must still be
-    // on Enterprise now, not only when the code was made.
-    await this.franchises.assertNetworkWritable(franchiseId, userId, now);
     const { row, revision } = await this.prisma.$transaction(
       async (tx) => {
         const used = await tx.franchiseInvite.updateMany({
@@ -903,6 +900,41 @@ export class OutletLifecycleService {
     await this.franchises.assertNetworkWritable(franchiseId, '', now);
   }
 
+  /**
+   * Pricing v4 L1: a join code, looked up for accepting. A join brings in a
+   * franchisee, so the brand must still be on Enterprise now (`network`
+   * gate), not only when the code was made.
+   */
+  private async lookUpJoinableCode(rawCode: string, userId: string, now: Date) {
+    const invite = await this.lookUpJoinCode(rawCode, now);
+    await this.franchises.assertNetworkWritable(
+      invite.franchiseId,
+      userId,
+      now,
+    );
+    return invite;
+  }
+
+  /**
+   * Pricing v4 H1: re-checked at accept (coverage may have lapsed since the
+   * start): a company outlet becoming a franchisee needs an Enterprise brand.
+   */
+  private async assertTransferRelation(
+    franchiseId: string,
+    userId: string,
+    business: { franchiseRelation: string | null },
+    relation: 'company' | 'franchisee',
+    now: Date,
+  ): Promise<void> {
+    if (
+      relation !== 'franchisee' ||
+      business.franchiseRelation === 'franchisee'
+    ) {
+      return;
+    }
+    await this.franchises.assertNetworkWritable(franchiseId, userId, now);
+  }
+
   /** `company` when the new owner owns the brand, else `franchisee`. */
   private async relationFor(
     franchiseId: string,
@@ -966,13 +998,13 @@ export class OutletLifecycleService {
     );
     const franchiseId = invite.franchiseId;
     const relation = await this.relationFor(franchiseId, userId);
-    // Pricing v4 H1: re-checked at accept (coverage may have lapsed since).
-    if (
-      relation === 'franchisee' &&
-      business.franchiseRelation !== 'franchisee'
-    ) {
-      await this.franchises.assertNetworkWritable(franchiseId, userId, now);
-    }
+    await this.assertTransferRelation(
+      franchiseId,
+      userId,
+      business,
+      relation,
+      now,
+    );
     // RX-08: franchisee <-> company is a sale; a warehouse stays the brand's.
     if (isWarehouse(business.businessKind) && relation !== 'company') {
       throw warehouseStaysInBrand();

@@ -26,21 +26,37 @@ export function assertFeatureOpen(
   slug: string,
 ): void {
   const enabled = [...(state?.enabledFeatures ?? [])];
-  if (!featureSwitchedOn(slug, enabled)) {
-    throw new ForbiddenException({
-      code: 'FEATURE_DISABLED',
-      feature: slug,
-      message: `Feature "${slug}" is not enabled for this business. Enable it in Settings > Features.`,
-    });
+  if (!featureSwitchedOn(slug, enabled)) throw featureDisabled(slug);
+  if (!grantedFor(state, slug, enabled)) {
+    throw featureNotInPlan(slug, minimumTierFor(slug, state?.type));
   }
-  const granted = featureGrantedFor(state?.tier ?? 'FREE', slug, {
+}
+
+function grantedFor(
+  state: FeatureOpenState | null | undefined,
+  slug: string,
+  enabled: string[],
+): boolean {
+  return featureGrantedFor(state?.tier ?? 'FREE', slug, {
     enabledFeatures: enabled,
     grants: [...(state?.grants ?? [])],
     businessType: state?.type,
   });
-  if (granted) return;
-  const requiredTier = minimumTierFor(slug, state?.type);
-  throw new ForbiddenException({
+}
+
+function featureDisabled(slug: string): ForbiddenException {
+  return new ForbiddenException({
+    code: 'FEATURE_DISABLED',
+    feature: slug,
+    message: `Feature "${slug}" is not enabled for this business. Enable it in Settings > Features.`,
+  });
+}
+
+function featureNotInPlan(
+  slug: string,
+  requiredTier: FeatureTier,
+): ForbiddenException {
+  return new ForbiddenException({
     code: 'FEATURE_NOT_IN_PLAN',
     feature: slug,
     requiredTier,

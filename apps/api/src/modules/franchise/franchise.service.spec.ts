@@ -67,6 +67,9 @@ type Role = 'franchise_owner' | 'manager' | 'viewer';
 /** `tx.user.updateMany` in franchise creation (cancels a pending deletion). */
 const userUpdateMany = jest.fn().mockResolvedValue({ count: 0 });
 
+/** The brand's one active location. */
+const LOCATION = { id: 'b-1', name: 'Location 1', status: 'active' };
+
 /** `membership` = the FranchiseUser row findFirst resolves to, or null. */
 const makeService = (membership: { role: Role } | null) => {
   const prisma = {
@@ -85,11 +88,7 @@ const makeService = (membership: { role: Role } | null) => {
       findMany: jest.fn().mockResolvedValue([]),
     },
     business: {
-      findMany: jest
-        .fn()
-        .mockResolvedValue([
-          { id: 'b-1', name: 'Location 1', status: 'active' },
-        ]),
+      findMany: jest.fn().mockResolvedValue([LOCATION]),
       // QA ONB-4: the brand's oldest store (none by default).
       findFirst: jest.fn().mockResolvedValue(null),
       // Present so the delegation tests can assert it is never called --
