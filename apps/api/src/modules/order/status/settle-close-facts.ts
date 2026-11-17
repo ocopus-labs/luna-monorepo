@@ -54,11 +54,7 @@ export async function kitchenDisplayInUse(
     select: { enabledFeatures: true },
   });
   if (!toggles?.enabledFeatures?.includes('kds')) return false;
-  const state = await loadGuestFeatureState(
-    null,
-    db as Parameters<typeof loadGuestFeatureState>[1],
-    businessId,
-  );
+  const state = await loadGuestFeatureState(null, db, businessId);
   return businessFeatureGranted(state, 'kds');
 }
 
