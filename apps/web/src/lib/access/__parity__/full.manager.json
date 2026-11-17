@@ -834,6 +834,8 @@
     "manage": true,
     "archive": false,
     "move": true,
+    "logWaste": true,
+    "usedIn": true,
     "adjust": true,
     "seeCost": true,
     "exportCsv": true,

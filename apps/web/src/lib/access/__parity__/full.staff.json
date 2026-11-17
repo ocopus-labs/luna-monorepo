@@ -653,6 +653,8 @@
     "manage": false,
     "archive": false,
     "move": true,
+    "logWaste": true,
+    "usedIn": true,
     "adjust": false,
     "seeCost": false,
     "exportCsv": false,
