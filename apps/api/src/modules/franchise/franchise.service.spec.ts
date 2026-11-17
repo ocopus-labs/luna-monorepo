@@ -37,7 +37,13 @@ jest.mock('src/lib/billing', () => {
         new Map(
           ids.map((id) => [
             id,
-            { businessId: id, state: 'covered', via: 'plan', graceUntil: null },
+            {
+              businessId: id,
+              state: 'covered',
+              via: 'plan',
+              scope: 'franchise',
+              graceUntil: null,
+            },
           ]),
         ),
       ),
@@ -76,11 +82,14 @@ const makeService = (membership: { role: Role } | null) => {
         name: 'Acme',
         menuTemplate: { categories: ['mains'] },
       }),
+      findMany: jest.fn().mockResolvedValue([]),
     },
     business: {
       findMany: jest
         .fn()
-        .mockResolvedValue([{ id: 'b-1', name: 'Location 1' }]),
+        .mockResolvedValue([
+          { id: 'b-1', name: 'Location 1', status: 'active' },
+        ]),
       // QA ONB-4: the brand's oldest store (none by default).
       findFirst: jest.fn().mockResolvedValue(null),
       // Present so the delegation tests can assert it is never called --

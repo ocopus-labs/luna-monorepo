@@ -457,7 +457,9 @@ export async function companyOutletIds(
   });
   const founder = new Map(brands.map((b) => [b.id, b.ownerId]));
   for (const c of candidates) {
-    if (founder.get(c.franchiseId) === c.ownerId) out.add(c.id);
+    // Never on a missing founder or owner (undefined === undefined).
+    const f = founder.get(c.franchiseId);
+    if (f && c.ownerId && f === c.ownerId) out.add(c.id);
   }
   return out;
 }

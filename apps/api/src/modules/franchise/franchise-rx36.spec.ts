@@ -181,6 +181,10 @@ function makeService(
         ownerId: FOUNDER,
         status: 'active',
       })),
+      // Pricing v4 `companyOutletIds`: the founder of each brand asked.
+      findMany: jest.fn(async ({ where }: any) =>
+        where.id.in.includes(F) ? [{ id: F, ownerId: FOUNDER }] : [],
+      ),
       update: jest.fn(async ({ data }: any) => ({ id: F, ...data })),
     },
     franchiseUser: {
@@ -393,9 +397,10 @@ describe('RX-36 HQ writes need a covered outlet', () => {
     expect(body).toMatchObject({
       code: 'FEATURE_NOT_IN_PLAN',
       details: {
-        // Pricing v4: the lowest way in is a company outlet on Growth.
-        feature: 'company',
-        requiredTier: 'GROWTH',
+        // Pricing v4 H1: these outlets aren't the founder's own, so the
+        // brand is a franchise network: Enterprise.
+        feature: 'franchise',
+        requiredTier: 'ENTERPRISE',
         outlets: [
           { businessId: 'b-ent', name: 'Andheri', coverage: 'uncovered' },
           { businessId: 'b-grace', name: 'Bandra', coverage: 'grace' },
@@ -633,5 +638,99 @@ describe('pricing v4: a same-owner company on Growth or Pro', () => {
       refusal(service.assertHqWritable(F, FOUNDER, { network: true })),
     ).resolves.toMatchObject({ code: 'FEATURE_NOT_IN_PLAN' });
     expect(subscriptions.checkMultiLocationAccess).not.toHaveBeenCalled();
+  });
+});
+
+describe('pricing v4 H1: a Growth brand can never run a franchise network', () => {
+  // The exploit: the founder's own outlet on Growth makes a company brand
+  // writable; an outlet that isn't the founder's (a franchisee, or a company
+  // outlet transferred away / a co-owner's) turns every brand-wide write
+  // (catalog, shares, promotions, suppliers, team) into a network write.
+  const founders = { id: 'b-own', name: 'Andheri', ownerId: FOUNDER };
+
+  it('founder-only brand on Growth: HQ writes pass', async () => {
+    const { service } = makeService({
+      outlets: [founders],
+      subs: [sub('b-own', { plan: plan('growth') })],
+    });
+    await expect(service.assertHqWritable(F, FOUNDER)).resolves.toBeUndefined();
+  });
+
+  it('the same brand with a franchisee outlet: refused, Enterprise named', async () => {
+    const { service } = makeService({
+      outlets: [
+        founders,
+        {
+          id: 'b-fz',
+          name: 'Bandra',
+          ownerId: 'u-franchisee',
+          franchiseRelation: 'franchisee',
+        },
+      ],
+      subs: [sub('b-own', { plan: plan('growth') })],
+    });
+    expect(await refusal(service.assertHqWritable(F, FOUNDER))).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      details: { feature: 'franchise', requiredTier: 'ENTERPRISE' },
+    });
+    // The header says so too.
+    await expect(
+      service.getCoverageSummary(F, FOUNDER, 'franchise_owner'),
+    ).resolves.toMatchObject({ writable: false });
+  });
+
+  it('a company-relation outlet owned by someone else (transferred away / co-owner) counts the same', async () => {
+    const { service } = makeService({
+      outlets: [founders, { id: 'b-co', name: 'Colaba', ownerId: 'u-coowner' }],
+      subs: [
+        sub('b-own', { plan: plan('pro') }),
+        sub('b-co', { plan: plan('pro') }),
+      ],
+    });
+    expect(await refusal(service.assertHqWritable(F, FOUNDER))).toMatchObject({
+      details: { requiredTier: 'ENTERPRISE' },
+    });
+  });
+
+  it('Enterprise, then downgraded to Growth: writable, then refused', async () => {
+    const outlets = [
+      founders,
+      {
+        id: 'b-fz',
+        name: 'Bandra',
+        ownerId: 'u-franchisee',
+        franchiseRelation: 'franchisee',
+      },
+    ];
+    const ent = makeService({ outlets, subs: [sub('b-own')] });
+    await expect(
+      ent.service.assertHqWritable(F, FOUNDER),
+    ).resolves.toBeUndefined();
+    const downgraded = makeService({
+      outlets,
+      subs: [sub('b-own', { plan: plan('growth') })],
+    });
+    expect(
+      await refusal(downgraded.service.assertHqWritable(F, FOUNDER)),
+    ).toMatchObject({ code: 'FEATURE_NOT_IN_PLAN' });
+  });
+
+  it('a suspended franchisee still counts (the brand catalog still reaches it)', async () => {
+    const { service } = makeService({
+      outlets: [
+        founders,
+        {
+          id: 'b-fz',
+          name: 'Bandra',
+          status: 'suspended',
+          ownerId: 'u-franchisee',
+          franchiseRelation: 'franchisee',
+        },
+      ],
+      subs: [sub('b-own', { plan: plan('growth') })],
+    });
+    expect(await refusal(service.assertHqWritable(F, FOUNDER))).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+    });
   });
 });

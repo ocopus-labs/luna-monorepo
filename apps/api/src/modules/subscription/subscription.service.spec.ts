@@ -322,6 +322,16 @@ describe('features within a tier: plans v2', () => {
     ).toEqual(['pos', 'inventory']);
   });
 
+  it('pricing v4 L2: exceedsTier compares sets (a swapped lite half is still over the tier)', () => {
+    // inventory → simple-stock keeps the count at 2, but inventory is lost.
+    expect(
+      SubscriptionService.exceedsTier(biz(['pos', 'inventory']), 'STARTER'),
+    ).toBe(true);
+    expect(
+      SubscriptionService.exceedsTier(biz(['pos', 'simple-stock']), 'STARTER'),
+    ).toBe(false);
+  });
+
   it('pricing v4: a retail business moving to Free keeps simple stock', () => {
     const kept = SubscriptionService.featuresWithinTier(
       { type: 'retail', enabledFeatures: ['pos', 'menu', 'inventory'] },

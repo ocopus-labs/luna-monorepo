@@ -512,7 +512,13 @@ function mockNumberingAndCoverage() {
       new Map(
         ids.map((i) => [
           i,
-          { businessId: i, state: 'covered', via: 'grant', graceUntil: null },
+          {
+            businessId: i,
+            state: 'covered',
+            via: 'grant',
+            scope: 'franchise',
+            graceUntil: null,
+          },
         ]),
       ),
   );

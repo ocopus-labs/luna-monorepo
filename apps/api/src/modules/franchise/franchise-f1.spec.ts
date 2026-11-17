@@ -70,7 +70,13 @@ jest.mock('src/lib/billing', () => {
         new Map(
           ids.map((id) => [
             id,
-            { businessId: id, state: 'covered', via: 'plan', graceUntil: null },
+            {
+              businessId: id,
+              state: 'covered',
+              via: 'plan',
+              scope: 'franchise',
+              graceUntil: null,
+            },
           ]),
         ),
       ),

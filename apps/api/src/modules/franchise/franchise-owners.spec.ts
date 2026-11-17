@@ -33,7 +33,13 @@ jest.mock('src/lib/billing', () => {
         new Map(
           ids.map((id) => [
             id,
-            { businessId: id, state: 'covered', via: 'plan', graceUntil: null },
+            {
+              businessId: id,
+              state: 'covered',
+              via: 'plan',
+              scope: 'franchise',
+              graceUntil: null,
+            },
           ]),
         ),
       ),
@@ -76,6 +82,11 @@ const makeService = (
         status: franchise.status ?? 'active',
       }),
       update: jest.fn().mockResolvedValue({ id: 'f-1', name: 'Acme' }),
+      findMany: jest
+        .fn()
+        .mockResolvedValue([
+          { id: 'f-1', ownerId: franchise.ownerId ?? 'u-1' },
+        ]),
     },
     franchiseUser: {
       // validateFranchiseAccess: the caller's own active membership.
@@ -100,7 +111,21 @@ const makeService = (
     },
     business: {
       findMany: jest.fn(({ select }: { select: Record<string, boolean> }) =>
-        Promise.resolve(select.slug ? [{ slug: 'loc-1' }] : [{ id: 'b-1' }]),
+        Promise.resolve(
+          select.slug
+            ? [{ slug: 'loc-1' }]
+            : [
+                // Pricing v4: the founder's own (company) outlet.
+                {
+                  id: 'b-1',
+                  name: 'Loc 1',
+                  status: 'active',
+                  ownerId: franchise.ownerId ?? 'u-1',
+                  franchiseId: 'f-1',
+                  franchiseRelation: 'company',
+                },
+              ],
+        ),
       ),
       findUnique: jest
         .fn()
