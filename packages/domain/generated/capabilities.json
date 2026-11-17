@@ -10075,9 +10075,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "simple-stock"
+        "inventory"
       ],
-      "plan": "simple-stock",
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10552,9 +10552,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "simple-stock"
+        "inventory"
       ],
-      "plan": "simple-stock",
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,

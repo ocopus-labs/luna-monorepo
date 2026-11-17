@@ -43225,7 +43225,7 @@
                 "$ref": "#/components/schemas/OutletCoverageDto"
               }
             ],
-            "description": "RX-36: this outlet's own Enterprise coverage while in a brand (null\notherwise). `uncovered`: HQ lists it as \"Not on Enterprise\" and reports\nno figures for it; the outlet itself keeps working.",
+            "description": "RX-36: this outlet's own HQ coverage (pricing v4: Enterprise, or Growth+ for\na founder's outlet) while in a brand (null\notherwise). `uncovered`: HQ lists it as \"Not on Enterprise\" and reports\nno figures for it; the outlet itself keeps working.",
             "nullable": true,
             "type": "object"
           },
@@ -62676,7 +62676,7 @@
             "type": "string"
           },
           "brandManaged": {
-            "description": "RX-51: head office manages it right now (the link is live: same brand,\nfranchise active, HQ may write here, Enterprise coverage). False = the\noutlet edits every field itself.",
+            "description": "RX-51: head office manages it right now (the link is live: same brand,\nfranchise active, HQ may write here, HQ coverage). False = the\noutlet edits every field itself.",
             "type": "boolean"
           },
           "brandSupplierId": {
