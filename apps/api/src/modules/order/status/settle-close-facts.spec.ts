@@ -42,9 +42,13 @@ describe('kitchenDisplayInUse', () => {
   });
   it('switched on, the plan decides', async () => {
     granted.mockReturnValue(true);
-    expect(await kitchenDisplayInUse(dbWith(['kds']) as never, 'b-1' as never)).toBe(true);
+    expect(
+      await kitchenDisplayInUse(dbWith(['kds']) as never, 'b-1' as never),
+    ).toBe(true);
     granted.mockReturnValue(false);
-    expect(await kitchenDisplayInUse(dbWith(['kds']) as never, 'b-1' as never)).toBe(false);
+    expect(
+      await kitchenDisplayInUse(dbWith(['kds']) as never, 'b-1' as never),
+    ).toBe(false);
   });
 });
 
@@ -52,21 +56,48 @@ describe('settleCloseFacts for a paid takeaway', () => {
   const pending = [{ status: 'pending' }];
   it('with a granted kitchen screen and a line cooking, it waits', async () => {
     granted.mockReturnValue(true);
-    const order = { ...base, orderType: 'takeaway', status: 'active', items: pending };
-    const facts = await settleCloseFacts(dbWith(['kds']) as never, 'b-1' as never, order);
+    const order = {
+      ...base,
+      orderType: 'takeaway',
+      status: 'active',
+      items: pending,
+    };
+    const facts = await settleCloseFacts(
+      dbWith(['kds']) as never,
+      'b-1' as never,
+      order,
+    );
     expect(facts).toMatchObject({ items: pending, kitchenDisplay: true });
-    expect(closesOnSettle({ status: 'active', balanceDue: 0, ...facts })).toBe(false);
+    expect(closesOnSettle({ status: 'active', balanceDue: 0, ...facts })).toBe(
+      false,
+    );
   });
   it('with the KDS on but not on the plan, it closes at once', async () => {
     granted.mockReturnValue(false);
-    const order = { ...base, orderType: 'takeaway', status: 'active', items: pending };
-    const facts = await settleCloseFacts(dbWith(['kds']) as never, 'b-1' as never, order);
+    const order = {
+      ...base,
+      orderType: 'takeaway',
+      status: 'active',
+      items: pending,
+    };
+    const facts = await settleCloseFacts(
+      dbWith(['kds']) as never,
+      'b-1' as never,
+      order,
+    );
     expect(facts.kitchenDisplay).toBe(false);
-    expect(closesOnSettle({ status: 'active', balanceDue: 0, ...facts })).toBe(true);
+    expect(closesOnSettle({ status: 'active', balanceDue: 0, ...facts })).toBe(
+      true,
+    );
   });
   it('kitchen done: no kitchen-screen read at all', async () => {
     const db = dbWith(['kds']);
-    const order = { ...base, orderType: 'online', status: 'ready', items: pending };
+    const order = {
+      ...base,
+      orderType: 'online',
+      status: 'ready',
+      items: pending,
+    };
     const facts = await settleCloseFacts(db as never, 'b-1' as never, order);
     expect(facts).not.toHaveProperty('kitchenDisplay');
     expect(db.business.findUnique).not.toHaveBeenCalled();

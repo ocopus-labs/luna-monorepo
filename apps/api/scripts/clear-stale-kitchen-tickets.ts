@@ -53,11 +53,13 @@ function cutoffOf(now: Date): Date {
   const before = arg('before');
   if (before) {
     const at = new Date(before);
-    if (!Number.isFinite(at.getTime())) throw new Error('--before must be an ISO time');
+    if (!Number.isFinite(at.getTime()))
+      throw new Error('--before must be an ISO time');
     return at;
   }
   const hours = Number(arg('hours') ?? 12);
-  if (!Number.isFinite(hours) || hours < 1) throw new Error('--hours must be 1 or more');
+  if (!Number.isFinite(hours) || hours < 1)
+    throw new Error('--hours must be 1 or more');
   return new Date(now.getTime() - hours * 3_600_000);
 }
 
@@ -100,7 +102,10 @@ interface LockedTicket {
 }
 
 /** Still a stale ticket under the lock (the kitchen may have finished it meanwhile). */
-function stillStale(order: LockedTicket | null, cutoff: Date): order is LockedTicket {
+function stillStale(
+  order: LockedTicket | null,
+  cutoff: Date,
+): order is LockedTicket {
   if (!order || !STALE_STATUSES.includes(order.status)) return false;
   if (order.createdAt >= cutoff) return false;
   return linesOf(order).some(onBoard);
@@ -114,7 +119,9 @@ function kitchenDoneData(order: LockedTicket, now: string) {
   const served = linesOf(order).map((l) =>
     l.status === 'cancelled' ? l : { ...l, status: 'served' },
   );
-  const trail = Array.isArray(order.auditTrail) ? [...order.auditTrail] : [];
+  const trail: unknown[] = Array.isArray(order.auditTrail)
+    ? [...(order.auditTrail as unknown[])]
+    : [];
   trail.push({
     action: 'order.status_serving',
     performedBy: 'system',
@@ -133,7 +140,11 @@ function kitchenDoneData(order: LockedTicket, now: string) {
 }
 
 /** Kitchen done on one order, under its row lock; false when it no longer qualifies. */
-async function clearOne(prisma: PrismaClient, c: Candidate, cutoff: Date): Promise<boolean> {
+async function clearOne(
+  prisma: PrismaClient,
+  c: Candidate,
+  cutoff: Date,
+): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`
       SELECT id FROM orders WHERE id = ${c.id} AND business_id = ${c.business_id} FOR UPDATE`;
@@ -165,14 +176,17 @@ async function clearOne(prisma: PrismaClient, c: Candidate, cutoff: Date): Promi
           reason: REASON,
           trigger: TRIGGER,
           previousStatus: order.status,
-        } as Prisma.InputJsonValue,
+        },
       },
     });
     return true;
   });
 }
 
-function tally(rows: Candidate[], key: (r: Candidate) => string): Record<string, number> {
+function tally(
+  rows: Candidate[],
+  key: (r: Candidate) => string,
+): Record<string, number> {
   const out: Record<string, number> = {};
   for (const r of rows) out[key(r)] = (out[key(r)] ?? 0) + 1;
   return out;
@@ -193,9 +207,13 @@ async function main() {
     );
     const bySlug = tally(rows, (r) => r.slug);
     for (const [s, n] of Object.entries(bySlug)) console.log(`  ${s}: ${n}`);
-    const byKind = tally(rows, (r) => `${r.order_type ?? '-'}/${r.payment_status}`);
+    const byKind = tally(
+      rows,
+      (r) => `${r.order_type ?? '-'}/${r.payment_status}`,
+    );
     console.log('by type/payment:');
-    for (const [k, n] of Object.entries(byKind).sort()) console.log(`  ${k}: ${n}`);
+    for (const [k, n] of Object.entries(byKind).sort())
+      console.log(`  ${k}: ${n}`);
     let cleared = 0;
     let skipped = 0;
     if (apply) {
@@ -203,7 +221,9 @@ async function main() {
         if (await clearOne(prisma, r, cutoff)) cleared += 1;
         else skipped += 1;
       }
-      console.log(`cleared: ${cleared}, skipped (changed meanwhile): ${skipped}`);
+      console.log(
+        `cleared: ${cleared}, skipped (changed meanwhile): ${skipped}`,
+      );
     } else {
       console.log('Nothing written. Run again with --apply to clear these.');
     }
@@ -223,6 +243,9 @@ async function main() {
 }
 
 main().catch((error: unknown) => {
-  console.error('failed:', error instanceof Error ? error.message : 'unknown error');
+  console.error(
+    'failed:',
+    error instanceof Error ? error.message : 'unknown error',
+  );
   process.exit(1);
 });

@@ -873,8 +873,16 @@ describe('CQ-23 (CE-4): a café bakery category starts off the kitchen', () => {
   it('a new café "Bakery" category is ready to serve; "Hot drinks" goes to the kitchen', async () => {
     const s = makeService();
     asCafe(s);
-    const bakery = await s.service.createCategory(BIZ, { name: 'Bakery' } as never, 'u-1');
-    const hot = await s.service.createCategory(BIZ, { name: 'Hot drinks' } as never, 'u-1');
+    const bakery = await s.service.createCategory(
+      BIZ,
+      { name: 'Bakery' },
+      'u-1',
+    );
+    const hot = await s.service.createCategory(
+      BIZ,
+      { name: 'Hot drinks' },
+      'u-1',
+    );
     expect(bakery.requiresKitchen).toBe(false);
     expect(hot.requiresKitchen).toBe(true);
   });
@@ -884,7 +892,7 @@ describe('CQ-23 (CE-4): a café bakery category starts off the kitchen', () => {
     asCafe(s);
     const c = await s.service.createCategory(
       BIZ,
-      { name: 'Desserts', requiresKitchen: true } as never,
+      { name: 'Desserts', requiresKitchen: true },
       'u-1',
     );
     expect(c.requiresKitchen).toBe(true);
@@ -892,7 +900,7 @@ describe('CQ-23 (CE-4): a café bakery category starts off the kitchen', () => {
 
   it('a restaurant dessert category still goes to the kitchen', async () => {
     const s = makeService();
-    const c = await s.service.createCategory(BIZ, { name: 'Desserts' } as never, 'u-1');
+    const c = await s.service.createCategory(BIZ, { name: 'Desserts' }, 'u-1');
     expect(c.requiresKitchen).toBe(true);
   });
 
@@ -903,8 +911,8 @@ describe('CQ-23 (CE-4): a café bakery category starts off the kitchen', () => {
       BIZ,
       'u-1',
       [
-        { category: { name: 'Bakery and desserts' } as never, items: [] },
-        { category: { name: 'Snacks' } as never, items: [] },
+        { category: { name: 'Bakery and desserts' }, items: [] },
+        { category: { name: 'Snacks' }, items: [] },
       ],
       { reuseByName: false },
     );
