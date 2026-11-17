@@ -47,6 +47,11 @@ export class OfflinePricingKitDto {
       'OFF-05a: the public tracking URL prefix; the provisional bill prints it with the tracking token of the order. Null when no public origin is configured.',
   })
   trackingBase: string | null;
+  @ApiProperty({
+    description:
+      'CQ-23 (PD-14): the business runs a kitchen screen (KDS on and on its plan). False: a paid takeaway, online or tableless dine-in order closes as it is paid; true: once the kitchen is done with it.',
+  })
+  kitchenDisplay: boolean;
   @ApiPropertyOptional({
     type: 'object',
     additionalProperties: { type: 'boolean' },

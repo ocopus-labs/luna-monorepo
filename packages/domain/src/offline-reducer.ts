@@ -235,6 +235,13 @@ export interface ReducerContext {
   promotions?: readonly ScheduledPromotionRule[];
   /** RX-21: the business's UTC offset (minutes) the windows are read in. */
   promotionUtcOffsetMinutes?: number;
+  /**
+   * CQ-23 (PD-14): the business runs a kitchen screen (the pricing kit's
+   * `kitchenDisplay`). False: a paid takeaway closes as it is paid, as the
+   * server closes it. Absent (a kit from an older server) = there is one:
+   * the order waits for the kitchen, never closed early.
+   */
+  kitchenDisplay?: boolean;
 }
 
 /** The projection: orders by id. */
@@ -703,7 +710,7 @@ function orderStatus(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
   };
 }
 
-function itemStatus(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
+function itemStatus(order: LocalOrder, cmd: OfflineCommand, ctx: ReducerContext): LocalOrder {
   const p = cmd.payload as Payload;
   const next = str(p.status);
   if (!next || OFFLINE_ITEM_STATUS_RANK[next] === undefined || !Array.isArray(p.itemIds)) {
@@ -711,7 +718,7 @@ function itemStatus(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
   }
   if (isClosed(order.status)) return order;
   const ids = new Set((p.itemIds as string[]).map((i) => i.toLowerCase()));
-  return {
+  const moved: LocalOrder = {
     ...order,
     items: order.items.map((i) => {
       if (!ids.has(i.id) || i.status === 'cancelled') return i;
@@ -720,9 +727,31 @@ function itemStatus(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
       return OFFLINE_ITEM_STATUS_RANK[next] > have ? { ...i, status: next } : i;
     }),
   };
+  // CQ-23 (PD-14), as the server's item move: the kitchen done with a paid
+  // takeaway (every line ready or served) closes it.
+  return closeIfSettled(moved, ctx, false);
 }
 
-function payment(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
+/**
+ * QA P0-1 / CQ-23: the order closes when `closesOnSettle` says so (paid AND
+ * kitchen done, or no kitchen screen), as the server's settle-close. A close
+ * serves only what was ready (never a line the kitchen didn't make, QA P2-4).
+ */
+function closeIfSettled(order: LocalOrder, ctx: ReducerContext, paidAfterKitchenDone: boolean): LocalOrder {
+  const facts = {
+    ...order,
+    paidAfterKitchenDone,
+    ...(ctx.kitchenDisplay !== undefined && { kitchenDisplay: ctx.kitchenDisplay }),
+  };
+  if (!closesOnSettle(facts)) return order;
+  return {
+    ...order,
+    status: 'completed',
+    items: order.items.map((i) => (i.status === 'ready' ? { ...i, status: 'served' } : i)),
+  };
+}
+
+function payment(order: LocalOrder, cmd: OfflineCommand, ctx: ReducerContext): LocalOrder {
   const amount = num((cmd.payload as Payload).amount);
   if (amount <= 0) return order;
   const offline = ((cmd.payload as Payload).offline ?? {}) as OfflineCommandFields;
@@ -735,11 +764,10 @@ function payment(order: LocalOrder, cmd: OfflineCommand): LocalOrder {
     amountPaid: round2(order.amountPaid + amount),
     paymentIds: [...order.paymentIds, id],
   });
-  // QA P0-1: paying a kitchen-done order in full closes it (its table frees):
-  // the money lands now, after the kitchen was done.
-  return closesOnSettle({ ...settled, paidAfterKitchenDone: true })
-    ? { ...settled, status: 'completed' }
-    : settled;
+  // QA P0-1: paying a kitchen-done order in full closes it: the money lands
+  // now, after the kitchen was done. CQ-23: a paid takeaway closes once the
+  // kitchen is done with it, or at once with no kitchen screen.
+  return closeIfSettled(settled, ctx, true);
 }
 
 
@@ -847,10 +875,10 @@ export function applyCommand(
           next = orderStatus(order, command);
           break;
         case 'kds.itemStatus':
-          next = itemStatus(order, command);
+          next = itemStatus(order, command, ctx);
           break;
         case 'payment.record':
-          next = payment(order, command);
+          next = payment(order, command, ctx);
           break;
         case 'order.transfer':
           next = transfer(order, command);

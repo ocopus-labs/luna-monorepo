@@ -24723,5 +24723,10 @@
   "ui_ticket_priority_urgent": "अर्जेंट",
   "ui_ticket_round": "राउंड {round}",
   "ui_toast_dismiss": "बंद करें",
-  "ui_toaster_label": "सूचनाएँ"
+  "ui_toaster_label": "सूचनाएँ",
+  "orders_type_eat_here": "यहीं खाएँ",
+  "tables_paid_clear": "भुगतान हो गया · टेबल खाली करें",
+  "tables_paid": "भुगतान हो गया",
+  "tables_clear_table": "टेबल खाली करें",
+  "tables_desc_paid": "भुगतान हो गया, खाली करने के लिए तैयार"
 }

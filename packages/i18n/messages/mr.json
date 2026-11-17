@@ -24723,5 +24723,10 @@
   "ui_ticket_priority_urgent": "तातडीचे",
   "ui_ticket_round": "फेरी {round}",
   "ui_toast_dismiss": "बंद करा",
-  "ui_toaster_label": "सूचना"
+  "ui_toaster_label": "सूचना",
+  "orders_type_eat_here": "इथेच खा",
+  "tables_paid_clear": "पैसे दिले · टेबल रिकामे करा",
+  "tables_paid": "पैसे दिले",
+  "tables_clear_table": "टेबल रिकामे करा",
+  "tables_desc_paid": "पैसे दिले, रिकामे करायला तयार"
 }

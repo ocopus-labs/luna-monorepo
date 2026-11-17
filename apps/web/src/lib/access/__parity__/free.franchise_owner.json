@@ -315,6 +315,7 @@
       "counter"
     ],
     "tables": true,
+    "eatHere": false,
     "customers": true,
     "loyalty": false,
     "coupons": false,

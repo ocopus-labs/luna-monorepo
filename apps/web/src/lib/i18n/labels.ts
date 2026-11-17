@@ -325,6 +325,24 @@ export function orderTypeLabel(type: string | null | undefined): string {
   return pick(english, ORDER_TYPES[type]);
 }
 
+/**
+ * CQ-23 (PD-15): an order's type as staff read it: a dine-in order with no
+ * table is a café's "Eat here".
+ */
+export function orderKindLabel(order: {
+  readonly orderType: string | null | undefined;
+  readonly tableId?: string | null;
+  readonly tableNumber?: string | null;
+}): string {
+  return isEatHere(order) ? m.orders_type_eat_here() : orderTypeLabel(order.orderType);
+}
+
+const isEatHere = (order: {
+  readonly orderType: string | null | undefined;
+  readonly tableId?: string | null;
+  readonly tableNumber?: string | null;
+}): boolean => order.orderType === 'dine_in' && !(order.tableId || order.tableNumber);
+
 // ── Guest calls, as staff read them (PR 2) ─────────────────────────────
 // `SERVICE_REQUEST_COPY` keeps the English; the guest's own button words are
 // the storefront's (PR 4).

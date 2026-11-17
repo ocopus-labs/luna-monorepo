@@ -17,6 +17,7 @@ describe('SettledOrderSweepService', () => {
     rows: { id: string; businessId: string }[],
     seated: { id: string; businessId: string }[] = [],
     direct: { id: string; businessId: string }[] = [],
+    takeaway: { id: string; businessId: string }[] = [],
   ) {
     const prisma = {
       order: {
@@ -24,11 +25,13 @@ describe('SettledOrderSweepService', () => {
           .fn()
           .mockImplementation(({ where }: { where: Record<string, unknown> }) =>
             Promise.resolve(
-              where.orderType === 'dine_in'
-                ? seated
-                : where.status === 'active'
-                  ? direct
-                  : rows,
+              where.createdAt
+                ? takeaway
+                : where.orderType === 'dine_in'
+                  ? seated
+                  : where.status === 'active'
+                    ? direct
+                    : rows,
             ),
           ),
       },
@@ -97,6 +100,45 @@ describe('SettledOrderSweepService', () => {
     expect(orders.closeWhenSettled).toHaveBeenNthCalledWith(2, {
       businessId: 'r-2',
       orderId: 'o-2',
+      cause: 'settlement',
+    });
+  });
+
+  it('CQ-23 (PD-14): looks for paid takeaways the kitchen is done with, or at a business with no KDS, from the last day only', async () => {
+    const { sweep, prisma, orders } = setup(
+      [],
+      [],
+      [],
+      [{ id: 't-1', businessId: 'r-1' }],
+    );
+    expect(await sweep.closeSettled(NOW)).toEqual(['t-1']);
+    const call = prisma.order.findMany.mock.calls.find(
+      ([a]: any) => a.where.createdAt,
+    )[0];
+    expect(call.where).toMatchObject({
+      status: { in: ['active', 'preparing', 'ready'] },
+      balanceDue: { lte: 0 },
+      paymentStatus: { in: ['paid', 'partially_refunded'] },
+      deletedAt: null,
+      createdAt: { gte: new Date(NOW.getTime() - 24 * 3_600_000) },
+    });
+    expect(call.where.AND).toEqual([
+      {
+        OR: [
+          { orderType: { in: ['takeaway', 'online'] } },
+          { orderType: 'dine_in', tableId: null },
+        ],
+      },
+      {
+        OR: [
+          { status: 'ready' },
+          { business: { NOT: { enabledFeatures: { has: 'kds' } } } },
+        ],
+      },
+    ]);
+    expect(orders.closeWhenSettled).toHaveBeenCalledWith({
+      businessId: 'r-1',
+      orderId: 't-1',
       cause: 'settlement',
     });
   });

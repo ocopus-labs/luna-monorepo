@@ -1,7 +1,6 @@
 // Imported from its file, not the barrel: specs stub 'src/lib/common'.
 import { type FinanceRange } from 'src/lib/common/utils/finance-range.util';
 import {
-  closesOnSettle,
   deriveOrderStatus as deriveStatusFromLines,
   STAFF_MAX_DISCOUNT_PERCENT,
   OFFLINE_SYNC_LIMITS,
@@ -194,6 +193,8 @@ import { assertLineDiscountShareKept } from './items/line-discount-share';
 import {
   deliveryUnderWay,
   settleCloseFacts,
+  kitchenDisplayInUse,
+  closesNow,
 } from './status/settle-close-facts';
 import { softDeleteOrder, type SoftDeleteContext } from './status/soft-delete';
 import type {
@@ -691,6 +692,7 @@ export class OrderService {
     serviceChargeRate: number | null;
     taxVersion: number;
     trackingBase: string | null;
+    kitchenDisplay: boolean;
     priceInclusion?: Record<string, boolean>;
     promotions?: ScheduledPromotionRule[];
     utcOffsetMinutes?: number;
@@ -728,6 +730,11 @@ export class OrderService {
       trackingBase: process.env.FRONTEND_URL
         ? `${primaryFrontendUrl()}/order/track/`
         : null,
+      // CQ-23 (PD-14): with no kitchen screen a paid takeaway closes as it is
+      // paid; the device closes it the same way.
+      kitchenDisplay:
+        !!outlet?.enabledFeatures?.includes('kds') &&
+        (await kitchenDisplayInUse(this.prisma, businessId)),
       // TAX-2: per-item tax-inclusive exceptions (the business-wide setting
       // rides on `tax.pricesIncludeTax`).
       ...(tax.priceInclusion &&
@@ -1630,16 +1637,10 @@ export class OrderService {
           invoicedAt: true,
           suppliedAt: true,
           createdAt: true,
+          items: true,
         },
       });
-      if (
-        !order ||
-        !closesOnSettle({
-          status: order.status,
-          balanceDue: Number(order.balanceDue),
-          ...(await settleCloseFacts(this.prisma, event.businessId, order)),
-        })
-      ) {
+      if (!order || !(await closesNow(this.prisma, event.businessId, order))) {
         return;
       }
       await this.updateOrderStatus(

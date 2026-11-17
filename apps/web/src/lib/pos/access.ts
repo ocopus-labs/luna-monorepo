@@ -21,6 +21,11 @@ export interface PosAccess {
   readonly orderTypes: readonly OrderType[];
   /** Dine-in table picker and session start (`tables` feature). */
   readonly tables: boolean;
+  /**
+   * CQ-23 (PD-15): a café without tables offers dine-in as "Eat here":
+   * no table, charged at once like a takeaway, made by the kitchen.
+   */
+  readonly eatHere: boolean;
   /** Find and quick-add a customer. */
   readonly customers: boolean;
   /**

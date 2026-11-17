@@ -1878,6 +1878,8 @@ describe('OFF-04: the offline pricing kit', () => {
       trackingBase: process.env.FRONTEND_URL
         ? expect.stringMatching(/\/order\/track\/$/)
         : null,
+      // CQ-23 (PD-14): no kitchen screen switched on.
+      kitchenDisplay: false,
     });
   });
 });
@@ -2659,7 +2661,7 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
     expect(order().paymentStatus).toBe('pending');
   });
 
-  it('paying a kitchen-done order in full closes it and frees the table', async () => {
+  it('paying a kitchen-done order in full closes it; the table waits for staff to clear it (CQ-23, PD-14)', async () => {
     const { service, payments, db, order } = setup({
       orders: [dineIn({ status: 'serving' })],
       tables: [seated()],
@@ -2682,10 +2684,9 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
       performedBy: 'system',
       details: { trigger: 'settled' },
     });
-    expect(db.tables[0].status).toBe('available');
-    expect(sessionEnded()).toEqual([
-      [expect.anything(), 'r-1', 't-1', 'available', 'session_ended'],
-    ]);
+    // PD-14: never freed by itself; the floor shows "Paid · Clear table".
+    expect(db.tables[0].status).toBe('occupied');
+    expect(sessionEnded()).toEqual([]);
   });
 
   it('a part payment, or a paid order still cooking, stays open', async () => {
@@ -3187,7 +3188,8 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
       paymentId: 'p-full',
     });
     expect(order().status).toBe('completed');
-    expect(db.tables[0].status).toBe('available');
+    // CQ-23 (PD-14): staff clear the table.
+    expect(db.tables[0].status).toBe('occupied');
   });
 
   it('the settle-close re-checks under the lock: a round added meanwhile wins', async () => {
@@ -3808,7 +3810,7 @@ describe('ORD-1: counter and service orders (no kitchen, direct flow)', () => {
     expect(s.order().status).toBe('active');
   });
 
-  it('a paid takeaway still waits for kitchen done (unchanged)', async () => {
+  it('CQ-23 (PD-14): a paid takeaway with no kitchen screen closes on its payment (with one it waits: settle-close-facts.spec)', async () => {
     const s = setup({
       orders: [seedOrder({ orderType: 'takeaway' })],
     });
@@ -3823,6 +3825,83 @@ describe('ORD-1: counter and service orders (no kitchen, direct flow)', () => {
       orderId: 'o-1',
       cause: 'payment',
     });
-    expect(s.order().status).toBe('active');
+    expect(s.order().status).toBe('completed');
+  });
+});
+
+describe('CQ-23 (PD-14): a paid takeaway closes once the kitchen is done', () => {
+  const takeaway = (overrides: Record<string, unknown> = {}) =>
+    seedOrder({ orderType: 'takeaway', tableId: null, ...overrides });
+  const payAll = async (t: ReturnType<typeof setup>, key = 'pay-all') => {
+    await t.payments.createPayment('r-1', 'u-1', {
+      orderId: 'o-1',
+      amount: 100,
+      method: 'cash',
+      idempotencyKey: key,
+    } as never);
+    await t.service.closeWhenSettled({
+      businessId: 'r-1',
+      orderId: 'o-1',
+      cause: 'payment',
+    });
+  };
+
+  it('with no kitchen screen it closes as it is paid, audited as the settle-close', async () => {
+    const t = setup({ orders: [takeaway()] });
+    await payAll(t);
+    expect(t.order()).toMatchObject({ paymentStatus: 'paid', status: 'completed' });
+    expect(t.order().auditTrail.at(-1)).toMatchObject({
+      performedBy: 'system',
+      details: { trigger: 'settled' },
+    });
+  });
+
+  it('is idempotent: a second settle-close (the sweep, a late event) changes nothing', async () => {
+    const t = setup({ orders: [takeaway()] });
+    await payAll(t);
+    const trail = t.order().auditTrail.length;
+    await t.service.closeWhenSettled({ businessId: 'r-1', orderId: 'o-1', cause: 'settlement' });
+    expect(t.order().status).toBe('completed');
+    expect(t.order().auditTrail).toHaveLength(trail);
+  });
+
+  it('earns loyalty once, on the close, for a customer order', async () => {
+    const t = setup({ orders: [takeaway({ customerId: 'c-1' })] });
+    await payAll(t);
+    await t.service.closeWhenSettled({ businessId: 'r-1', orderId: 'o-1', cause: 'settlement' });
+    expect(t.loyalty.earnOnCompletionTx).toHaveBeenCalledTimes(1);
+  });
+
+  it('a kitchen-done (`ready`) paid takeaway closes even with a kitchen screen', async () => {
+    const t = setup({
+      orders: [takeaway({ status: 'ready', items: [item('i-1', 50, 'ready'), item('i-2', 50, 'ready')] })],
+    });
+    t.db.restaurants[0].enabledFeatures = ['kds'];
+    await payAll(t);
+    expect(t.order().status).toBe('completed');
+  });
+
+  it('never closes with money due (#234: paid AND kitchen done)', async () => {
+    const t = setup({ orders: [takeaway({ status: 'ready', items: [item('i-1', 50, 'ready')] })] });
+    await t.service.closeWhenSettled({ businessId: 'r-1', orderId: 'o-1', cause: 'payment' });
+    expect(t.order().status).toBe('ready');
+  });
+
+  it('a paid table order is not closed by the payment while the kitchen cooks', async () => {
+    const t = setup({
+      orders: [seedOrder({ orderType: 'dine_in', tableId: 't-1', tableNumber: 'T1' })],
+      tables: [
+        {
+          id: 't-1',
+          businessId: 'r-1',
+          tableNumber: 'T1',
+          status: 'occupied',
+          currentSession: { orderId: 'o-1', startedAt: 'x' },
+        },
+      ],
+    });
+    await payAll(t);
+    expect(t.order().status).toBe('active');
+    expect(t.db.tables[0].status).toBe('occupied');
   });
 });

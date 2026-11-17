@@ -138,12 +138,32 @@ export const KITCHEN_BUSINESS_TYPES: ReadonlySet<BusinessType> = new Set([
 ]);
 
 /**
+ * CQ-23 (CE-4): a café's counter-display food, sold as it is: baked goods
+ * and desserts. Matched on whole words of the category's name (English,
+ * plus the Hindi/Marathi word for bakery).
+ */
+const READY_TO_SERVE_CATEGORY =
+  /\b(bakery|bakes?|baked|pastry|pastries|patisserie|cakes?|cupcakes?|cookies?|biscuits?|desserts?|muffins?|brownies?|donuts?|doughnuts?|croissants?|confectionery|sweets)\b|बेकरी/i;
+
+/** CQ-23 (CE-4): a café category whose items need no making (bakery, desserts). */
+export function isReadyToServeCategoryName(name: string | null | undefined): boolean {
+  return READY_TO_SERVE_CATEGORY.test(name ?? '');
+}
+
+/**
  * CAT-3: the default `requiresKitchen` of a new category. True for food
  * businesses, false for every other type (a salon's services never go to a
  * kitchen). An unknown or missing type keeps the old default, true.
+ * CQ-23 (CE-4): a café's bakery or dessert category (by its name) starts off
+ * the kitchen too: those are handed over from the counter. The owner can
+ * still switch it on.
  */
-export function requiresKitchenByDefault(type: string | null | undefined): boolean {
+export function requiresKitchenByDefault(
+  type: string | null | undefined,
+  categoryName?: string | null,
+): boolean {
   const t = (type ?? '').toLowerCase();
   if (!isValidBusinessType(t)) return true;
+  if (t === BUSINESS_TYPES.CAFE && isReadyToServeCategoryName(categoryName)) return false;
   return KITCHEN_BUSINESS_TYPES.has(t);
 }

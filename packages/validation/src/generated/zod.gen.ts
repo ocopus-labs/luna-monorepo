@@ -15273,6 +15273,7 @@ export const zScheduledPromotionRuleDto = z.object({
 
 export const zOfflinePricingKitDto = z.object({
     flatRate: z.number(),
+    kitchenDisplay: z.boolean(),
     priceInclusion: z.record(z.string(), z.boolean()).optional(),
     promotions: z.array(zScheduledPromotionRuleDto).optional(),
     regimeDefaultRate: z.number(),
@@ -17257,6 +17258,7 @@ export const zTableSessionResponseDto = z.object({
     openOrderCount: z.number().optional(),
     orderId: z.string().optional(),
     orderNumber: z.string().optional(),
+    paid: z.boolean().optional(),
     partySize: z.number().optional(),
     qrSeated: z.boolean().optional(),
     reservationId: z.string().optional(),

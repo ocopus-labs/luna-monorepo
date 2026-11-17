@@ -90,7 +90,8 @@ export interface LiveOrders {
 
 /**
  * M27: open orders now, and kitchen tickets (accepted open orders with a line
- * still pending or preparing) with the oldest one's time. One statement.
+ * still pending or preparing, not refunded in full: CQ-23, as the KDS) with
+ * the oldest one's time. One statement.
  */
 export async function liveOrders(
   prisma: ReportingClient,
@@ -105,6 +106,7 @@ export async function liveOrders(
     FROM orders o
     CROSS JOIN LATERAL (
       SELECT o.status IN (${Prisma.join([...KITCHEN_ORDER_STATUSES])})
+         AND o.payment_status <> 'refunded'
          AND EXISTS (
            SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(o.items) = 'array' THEN o.items ELSE '[]'::jsonb END) li
            WHERE li->>'status' IN ('pending', 'preparing')
@@ -337,6 +339,7 @@ export async function homeFigures(
       FROM orders o
       CROSS JOIN LATERAL (
         SELECT o.status IN (${kitchen})
+           AND o.payment_status <> 'refunded'
            AND EXISTS (
              SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(o.items) = 'array' THEN o.items ELSE '[]'::jsonb END) li
              WHERE li->>'status' IN ('pending', 'preparing')

@@ -48,7 +48,7 @@
   } from '@ocopus/domain/browser';
   import AppOrderChip from '$lib/orders/AppOrderChip.svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { orderTypeLabel } from '$lib/i18n/labels';
+  import { orderTypeLabel as typeLabel } from '$lib/i18n/labels';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
   import { money, type QuoteView } from './money';
@@ -64,6 +64,8 @@
     menu: PosMenu;
     currency: string;
     orderTypes: readonly OrderType[];
+    /** CQ-23 (PD-15): dine-in here is a café's "Eat here": no table, charged at once. */
+    eatHere?: boolean;
     table: PosTable | null;
     customer: PosCustomer | null;
     customerLoading: boolean;
@@ -169,6 +171,7 @@
     menu,
     currency,
     orderTypes,
+    eatHere = false,
     table,
     customer,
     customerLoading,
@@ -238,7 +241,11 @@
   const views = $derived(cart.lines.map((l) => lineView(l, menu)));
   const count = $derived(cart.lines.reduce((n, l) => n + l.quantity, 0));
   const round = $derived(cart.appendTo ?? null);
-  const mode = $derived(round ? 'round' : cart.orderType === 'dine_in' ? 'dine_in' : 'takeaway');
+  const mode = $derived(
+    round ? 'round' : cart.orderType === 'dine_in' && !eatHere ? 'dine_in' : 'takeaway',
+  );
+  const orderTypeLabel = (t: string) =>
+    t === 'dine_in' && eatHere ? m.orders_type_eat_here() : typeLabel(t);
   const readOnly = $derived(locked || !!payingLabel);
   const pricing = $derived<PosPricing | null>(
     quote.status === 'ready' ? quote.pricing : quote.status === 'updating' ? quote.previous : null,
@@ -598,7 +605,7 @@
             <Icon name="edit" size={16} class="ml-auto shrink-0 text-muted-foreground" />
           </Button>
         {/if}
-        {#if cart.orderType === 'dine_in'}
+        {#if cart.orderType === 'dine_in' && !eatHere}
           {@render chip(
             m.pos_ticket_table(),
             table ? table.name : null,

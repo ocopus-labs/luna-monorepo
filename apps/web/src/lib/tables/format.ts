@@ -59,6 +59,45 @@ export function tileFacts(t: TableView, now: number, timeZone: string): TileFact
   };
 }
 
+/** The words on a bill line of a seated tile: no order, paid (CQ-23), or the running bill. */
+function seatedBill(t: TableView, f: TileFacts, currency: string): string {
+  if (f.noOrder) return m.tables_desc_no_order();
+  if (t.session?.paid === true) return m.tables_desc_paid();
+  return m.tables_desc_running({ amount: tileMoney(t.session?.totalMinor ?? null, currency) });
+}
+
+/** A seated table's tile: time and guests, "Paid · Clear table" (CQ-23), the screen-reader facts. */
+function seatedTile(
+  t: TableView,
+  f: TileFacts,
+  currency: string,
+): { tone: CanvasTone; lines: string[]; description: string } {
+  const guests = t.session?.guests ?? null;
+  const time = f.minutes !== null ? compactMinutes(f.minutes) : m.tables_status_occupied();
+  const lines = [guests ? `${time} · ${guests}/${t.capacity}` : time];
+  // CQ-23 (PD-14): paid, waiting for staff to clear it (never freed by itself).
+  if (t.session?.paid === true) lines.push(m.tables_paid_clear());
+  // Well past the turn: needs attention (brief §4.2).
+  const tone: CanvasTone = f.turn !== null && f.turn >= 1.5 ? 'attention' : 'seated';
+  return { tone, lines, description: seatedDescription(t, f, currency) };
+}
+
+/** A seated tile's facts for the screen reader, one message per fact. */
+function seatedDescription(t: TableView, f: TileFacts, currency: string): string {
+  const guests = t.session?.guests ?? null;
+  return [
+    t.name,
+    f.minutes !== null
+      ? m.tables_desc_seated_for({ minutes: String(f.minutes) })
+      : m.tables_desc_seated(),
+    ...(guests
+      ? [m.tables_desc_seats_of({ guests: String(guests), capacity: String(t.capacity) })]
+      : []),
+    seatedBill(t, f, currency),
+    ...(f.over ? [m.tables_desc_past_turn()] : []),
+  ].join(', ');
+}
+
 /** What the plan draws for a table (brief §4.2). */
 export function floorTable(
   t: TableView,
@@ -73,25 +112,7 @@ export function floorTable(
   let description: string;
   const guests = t.session?.guests ?? null;
   if (tone === 'seated') {
-    const time = f.minutes !== null ? compactMinutes(f.minutes) : m.tables_status_occupied();
-    const bill = f.noOrder
-      ? m.tables_desc_no_order()
-      : m.tables_desc_running({ amount: tileMoney(t.session?.totalMinor ?? null, currency) });
-    lines = [guests ? `${time} · ${guests}/${t.capacity}` : time];
-    // Well past the turn: needs attention (brief §4.2).
-    if (f.turn !== null && f.turn >= 1.5) tone = 'attention';
-    // A list of facts for the screen reader, one message per fact.
-    description = [
-      t.name,
-      f.minutes !== null
-        ? m.tables_desc_seated_for({ minutes: String(f.minutes) })
-        : m.tables_desc_seated(),
-      ...(guests
-        ? [m.tables_desc_seats_of({ guests: String(guests), capacity: String(t.capacity) })]
-        : []),
-      bill,
-      ...(f.over ? [m.tables_desc_past_turn()] : []),
-    ].join(', ');
+    ({ tone, lines, description } = seatedTile(t, f, currency));
   } else if (tone === 'booked') {
     const late = f.next
       ? lateMinutes(f.next.status, reservationStartMs(f.next, timeZone), now)

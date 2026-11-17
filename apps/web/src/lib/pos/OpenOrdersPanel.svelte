@@ -14,7 +14,7 @@
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { m } from '@ocopus/i18n/messages';
-  import { orderStatusLabel, orderTypeLabel } from '$lib/i18n/labels';
+  import { orderKindLabel, orderStatusLabel, orderTypeLabel } from '$lib/i18n/labels';
   import { money } from './money';
   import { businessVertical } from '$lib/i18n/vertical';
   import TodaysBills from './TodaysBills.svelte';
@@ -209,7 +209,7 @@
             >
             <span class="flex min-w-0 flex-1 flex-col">
               <span class="truncate text-[0.9375rem] text-foreground">
-                {orderTypeLabel(o.orderType)}{o.tableNumber ? ` · ${o.tableNumber}` : ''}
+                {orderKindLabel(o)}{o.tableNumber ? ` · ${o.tableNumber}` : ''}
               </span>
               <span class="text-[0.8125rem] text-muted-foreground">
                 {m.pos_items_age({ count: o.itemCount, age: age(o.createdAt) })}

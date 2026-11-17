@@ -172,6 +172,59 @@ describe('TableService — live session totals', () => {
     expect(where.deletedAt).toBeNull();
   });
 
+  it('CQ-23 (PD-14): every open bill settled reads as paid ("Paid · Clear table")', async () => {
+    prisma.table.findMany.mockResolvedValue([
+      table({ status: 'occupied', currentSession: session() }),
+    ]);
+    prisma.order.findMany.mockResolvedValue([
+      { id: 'o-1', createdAt: AFTER, tableId: 't-1', balanceDue: '0.00', items: [{}] },
+    ]);
+    const [result] = await service.findAll('r-1');
+    expect(sessionOf(result)).toMatchObject({ currentTotal: 0, paid: true });
+  });
+
+  it('CQ-23 (PD-14): money still due is not paid', async () => {
+    prisma.table.findMany.mockResolvedValue([
+      table({ status: 'occupied', currentSession: session() }),
+    ]);
+    prisma.order.findMany.mockResolvedValue([
+      { id: 'o-1', createdAt: AFTER, tableId: 't-1', balanceDue: '10.00', items: [{}] },
+    ]);
+    const [result] = await service.findAll('r-1');
+    expect(sessionOf(result)).toMatchObject({ paid: false });
+  });
+
+  it('CQ-23 (PD-14): the named bill closed paid (it closed by itself): paid, table kept', async () => {
+    prisma.table.findMany.mockResolvedValue([
+      table({ status: 'occupied', currentSession: session() }),
+    ]);
+    prisma.order.findMany
+      .mockResolvedValueOnce([]) // no open bill
+      .mockResolvedValueOnce([{ id: 'o-1' }]); // closed paid
+    const [result] = await service.findAll('r-1');
+    expect(sessionOf(result)).toMatchObject({
+      currentTotal: 0,
+      openOrderCount: 0,
+      paid: true,
+    });
+    const closedWhere = prisma.order.findMany.mock.calls[1][0].where;
+    expect(closedWhere).toMatchObject({
+      businessId: 'r-1',
+      id: { in: ['o-1'] },
+      status: 'completed',
+      paymentStatus: { in: ['paid', 'partially_refunded'] },
+    });
+  });
+
+  it('CQ-23: a named bill that did not close paid stays unknown (null), not paid', async () => {
+    prisma.table.findMany.mockResolvedValue([
+      table({ status: 'occupied', currentSession: session() }),
+    ]);
+    prisma.order.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    const [result] = await service.findAll('r-1');
+    expect(sessionOf(result)).toMatchObject({ currentTotal: null, paid: false });
+  });
+
   it('leaves available tables untouched and skips the order query entirely', async () => {
     prisma.table.findMany.mockResolvedValue([table(), table({ id: 't-2' })]);
 

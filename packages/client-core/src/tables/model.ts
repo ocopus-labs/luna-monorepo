@@ -54,6 +54,11 @@ export interface TableSessionView {
   readonly itemCount: number;
   /** Open bills on the table (a second round paid apart, a QR order). */
   readonly openOrderCount: number;
+  /**
+   * CQ-23 (PD-14): the party has paid (every open bill settled, or the bill
+   * closed paid). The table is never freed by itself: "Paid · Clear table".
+   */
+  readonly paid: boolean;
 }
 
 export interface TableView {
@@ -152,6 +157,7 @@ export function parseTable(t: unknown, currency = 'INR'): TableView | null {
               : null,
           itemCount: n(session.itemCount, 0),
           openOrderCount: n(session.openOrderCount, 0),
+          paid: session.paid === true,
         }
       : null,
     bookings: (Array.isArray(t.reservations) ? t.reservations : [])

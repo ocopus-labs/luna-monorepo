@@ -383,6 +383,24 @@ describe('BE-ORD-05 kitchen view of GET /orders/active', () => {
     await service.getActiveOrders('r-1', 'st-1');
     expect(statusesQueried(findMany)).not.toContain('pending_approval');
   });
+
+  it('CQ-23 (CE-4): kitchen views leave out a bill refunded in full; the till keeps it', async () => {
+    const kitchen = stub();
+    await kitchen.service.getActiveOrders('r-1', undefined, {
+      excludePendingApproval: true,
+    });
+    expect(kitchen.findMany.mock.calls[0][0].where.paymentStatus).toEqual({
+      not: 'refunded',
+    });
+    const station = stub();
+    await station.service.getActiveOrders('r-1', 'st-1');
+    expect(station.findMany.mock.calls[0][0].where.paymentStatus).toEqual({
+      not: 'refunded',
+    });
+    const till = stub();
+    await till.service.getActiveOrders('r-1');
+    expect(till.findMany.mock.calls[0][0].where.paymentStatus).toBeUndefined();
+  });
 });
 
 describe('order reads carry only the table display fields', () => {

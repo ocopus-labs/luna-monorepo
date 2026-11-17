@@ -753,7 +753,11 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       // `alterations` stays retail-only (tailoring).
       ...FOOD_BACK_OFFICE,
     ],
-    defaultExtras: ['menu', 'online-ordering', 'reviews'],
+    // CQ-23 (PD-16): a café starts with the kitchen screen, loyalty and
+    // expenses on. Still plan-gated: KDS and loyalty need GROWTH, expenses
+    // STARTER (or one of FREE's two picks); below the tier the guard refuses
+    // them and the expiry trim takes them off, as for any toggle.
+    defaultExtras: ['menu', 'online-ordering', 'reviews', 'kds', 'loyalty', 'expenses'],
     freeExtraSlots: 2,
   },
   bar: {

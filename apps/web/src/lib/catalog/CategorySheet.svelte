@@ -94,6 +94,18 @@
         )
       : null,
   );
+  /**
+   * CQ-23 (CE-4): a new café category named like a bakery or desserts starts
+   * ready to serve (off the kitchen), until staff set the switch themselves.
+   */
+  let kitchenTouched = $state(false);
+  $effect(() => {
+    if (open) kitchenTouched = false;
+  });
+  $effect(() => {
+    if (!form || category || kitchenTouched) return;
+    form.draft.requiresKitchen = requiresKitchenByDefault(catalog.businessType, form.draft.name);
+  });
   // The picker's choice; `null` = untouched (follows the server).
   let pickedStation = $state<string | null>(null);
   $effect(() => {
@@ -262,7 +274,11 @@
               >
                 <Switch
                   bind:checked={
-                    () => !form.draft.requiresKitchen, (v) => (form.draft.requiresKitchen = !v)
+                    () => !form.draft.requiresKitchen,
+                    (v) => {
+                      kitchenTouched = true;
+                      form.draft.requiresKitchen = !v;
+                    }
                   }
                 />
                 <div class="flex min-w-0 flex-1 flex-col gap-0.5">

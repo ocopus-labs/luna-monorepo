@@ -54,8 +54,9 @@ interface StatusCaller {
 
 /**
  * After commit, when the lines moved the order: the status event, the order's
- * socket event and, for the last line served, the settled close (QA P0-1: a
- * paid order whose kitchen is done closes, as the KDS Complete would).
+ * socket event and, for the last line served (or, CQ-23, ready), the settled
+ * close (QA P0-1: a paid order whose kitchen is done closes, as the KDS
+ * Complete would; `closesOnSettle` decides under the order lock).
  */
 export async function announceItemStatus(
   deps: Pick<OrderItemsDeps, 'events' | 'gateway' | 'closeWhenSettled'>,
@@ -79,6 +80,7 @@ export async function announceItemStatus(
   );
   deps.gateway.emitOrderUpdated(businessId, result.order);
   if (!opts.closeOnServing) return;
-  if (derived.status !== 'serving') return;
+  // CQ-23 (PD-14): every line ready closes a paid takeaway too.
+  if (derived.status !== 'serving' && derived.status !== 'ready') return;
   await deps.closeWhenSettled({ businessId, orderId, cause: 'settlement' });
 }

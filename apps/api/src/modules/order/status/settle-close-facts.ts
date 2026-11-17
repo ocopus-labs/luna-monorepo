@@ -1,8 +1,21 @@
 // CH-10: what `closesOnSettle` needs beyond status and balance
-// (OrderService.settleCloseFacts / deliveryUnderWay, unchanged).
-import type { BusinessId, OrderId } from '@ocopus/domain';
-import { deliveryHoldsOrder, type SettleCloseFacts } from '@ocopus/domain';
+// (OrderService.settleCloseFacts / deliveryUnderWay). CQ-23: plus the lines
+// and the kitchen screen for a takeaway-like order.
+import type { BusinessId, OrderId, ReadinessItem } from '@ocopus/domain';
+import {
+  closesItselfWhenPaid,
+  closesOnSettle,
+  deliveryHoldsOrder,
+  hasBalanceDue,
+  kitchenDoneWith,
+  type SettleCloseFacts,
+} from '@ocopus/domain';
 import type { Prisma } from '@prisma/client';
+import {
+  businessFeatureGranted,
+  loadGuestFeatureState,
+} from 'src/lib/billing/guest-feature';
+import type { EntitlementPrisma } from 'src/lib/billing/entitlement';
 import type { OrderTimestamps } from '../interfaces';
 
 /** The order fields the close facts read. */
@@ -14,9 +27,80 @@ export interface SettleCloseOrder {
   invoicedAt: Date | null;
   suppliedAt: Date | null;
   createdAt: Date;
+  /** CQ-23: the status and lines tell whether the kitchen is done with it. */
+  status?: string;
+  items?: unknown;
 }
 
-type SettleCloseDb = Pick<Prisma.TransactionClient, 'table' | 'delivery'>;
+type SettleCloseDb = Pick<
+  Prisma.TransactionClient,
+  'table' | 'delivery' | 'business'
+> &
+  EntitlementPrisma;
+
+/**
+ * CQ-23 (PD-14): the business runs a kitchen screen: the KDS is switched on
+ * AND its plan grants it (the rule `FeatureAccessGuard` applies). Read from
+ * the database (no cache): only a paid order still waiting on its kitchen
+ * asks.
+ */
+export async function kitchenDisplayInUse(
+  db: Pick<Prisma.TransactionClient, 'business'> & EntitlementPrisma,
+  businessId: BusinessId,
+): Promise<boolean> {
+  // Switched off: no plan read needed.
+  const toggles = await db.business.findUnique({
+    where: { id: businessId },
+    select: { enabledFeatures: true },
+  });
+  if (!toggles?.enabledFeatures?.includes('kds')) return false;
+  const state = await loadGuestFeatureState(null, db, businessId);
+  return businessFeatureGranted(state, 'kds');
+}
+
+/**
+ * CQ-23: the lines and, for a takeaway-like order the kitchen isn't done
+ * with yet, whether a kitchen screen will ever be (`closesOnSettle`).
+ */
+async function kitchenFacts(
+  db: SettleCloseDb,
+  businessId: BusinessId,
+  order: SettleCloseOrder,
+): Promise<Pick<SettleCloseFacts, 'items' | 'kitchenDisplay'>> {
+  if (!closesItselfWhenPaid(order)) return {};
+  const items = linesOf(order);
+  if (!items) return {};
+  if (kitchenDoneWith({ status: order.status ?? '', items })) return { items };
+  return {
+    items,
+    kitchenDisplay: await kitchenDisplayInUse(db, businessId),
+  };
+}
+
+/** The order's lines, when it carries them with its status. */
+function linesOf(order: SettleCloseOrder): ReadinessItem[] | null {
+  if (!order.status) return null;
+  return Array.isArray(order.items) ? (order.items as ReadinessItem[]) : null;
+}
+
+/**
+ * QA P0-1 / CQ-23: whether a settled order closes now (`closesOnSettle`
+ * with the facts above); paid in full first, so an order with money due
+ * never reads its table, delivery or kitchen screen.
+ */
+export async function closesNow(
+  db: SettleCloseDb,
+  businessId: BusinessId,
+  order: SettleCloseOrder & { status: string; balanceDue: unknown },
+): Promise<boolean> {
+  const balanceDue = Number(order.balanceDue);
+  if (hasBalanceDue(balanceDue)) return false;
+  return closesOnSettle({
+    status: order.status,
+    balanceDue,
+    ...(await settleCloseFacts(db, businessId, order)),
+  });
+}
 
 /** A table's current session, as stored. */
 interface TableSession {
@@ -106,7 +190,9 @@ export async function settleCloseFacts(
       deliveryUnderWay: await deliveryUnderWay(db, businessId, order.id),
     };
   }
-  if (!seatedAtTable(order)) return facts;
+  if (!seatedAtTable(order)) {
+    return { ...facts, ...(await kitchenFacts(db, businessId, order)) };
+  }
   return (await partyLeft(db, businessId, order))
     ? { ...facts, partyLeft: true }
     : facts;

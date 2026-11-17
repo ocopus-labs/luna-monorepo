@@ -174,6 +174,8 @@
               totalMinor: seat.totalMinor,
               itemCount: seat.itemCount,
               openOrderCount: 1,
+              // An unsynced offline sale: the server says when it is paid.
+              paid: false,
             },
           }
         : x;

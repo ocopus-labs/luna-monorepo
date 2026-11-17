@@ -28,6 +28,12 @@ export class TableSessionResponseDto {
   itemCount?: number;
   /** Accepted open orders (bills) on the table. */
   openOrderCount?: number;
+  /**
+   * CQ-23 (PD-14): the party has paid: every open bill is settled, or the
+   * bill the session names closed paid. The floor shows "Paid · Clear table";
+   * the table is never freed by itself.
+   */
+  paid?: boolean;
 }
 
 /** The QR link on a table (MANAGER+ only). */

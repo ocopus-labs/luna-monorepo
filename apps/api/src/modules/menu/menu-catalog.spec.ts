@@ -865,3 +865,60 @@ describe('MenuService.getItems: search runs in the database (GAPS-17, CAT-4)', (
     });
   });
 });
+
+describe('CQ-23 (CE-4): a café bakery category starts off the kitchen', () => {
+  const asCafe = (s: ReturnType<typeof makeService>) =>
+    s.prisma.business.findUnique.mockResolvedValue({ type: 'cafe' });
+
+  it('a new café "Bakery" category is ready to serve; "Hot drinks" goes to the kitchen', async () => {
+    const s = makeService();
+    asCafe(s);
+    const bakery = await s.service.createCategory(
+      BIZ,
+      { name: 'Bakery' },
+      'u-1',
+    );
+    const hot = await s.service.createCategory(
+      BIZ,
+      { name: 'Hot drinks' },
+      'u-1',
+    );
+    expect(bakery.requiresKitchen).toBe(false);
+    expect(hot.requiresKitchen).toBe(true);
+  });
+
+  it('what the owner sends wins', async () => {
+    const s = makeService();
+    asCafe(s);
+    const c = await s.service.createCategory(
+      BIZ,
+      { name: 'Desserts', requiresKitchen: true },
+      'u-1',
+    );
+    expect(c.requiresKitchen).toBe(true);
+  });
+
+  it('a restaurant dessert category still goes to the kitchen', async () => {
+    const s = makeService();
+    const c = await s.service.createCategory(BIZ, { name: 'Desserts' }, 'u-1');
+    expect(c.requiresKitchen).toBe(true);
+  });
+
+  it('the starter library write (one write, many groups) defaults per category', async () => {
+    const s = makeService();
+    asCafe(s);
+    const res = await s.service.createInOneWrite(
+      BIZ,
+      'u-1',
+      [
+        { category: { name: 'Bakery and desserts' }, items: [] },
+        { category: { name: 'Snacks' }, items: [] },
+      ],
+      { reuseByName: false },
+    );
+    expect(res.categories.map((c) => [c.name, c.requiresKitchen])).toEqual([
+      ['Bakery and desserts', false],
+      ['Snacks', true],
+    ]);
+  });
+});

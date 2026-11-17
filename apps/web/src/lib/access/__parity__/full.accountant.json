@@ -393,6 +393,7 @@
       "takeaway"
     ],
     "tables": false,
+    "eatHere": false,
     "customers": false,
     "loyalty": false,
     "coupons": false,

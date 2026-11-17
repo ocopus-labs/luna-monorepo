@@ -15,6 +15,7 @@ import {
   AddMaintenanceLogDto,
 } from './dto';
 import { Table, TableStatus, TABLE_STATUSES, TableSession } from './interfaces';
+import { closedPaidOrderIds, openBillsPaid } from './table-session-paid';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
@@ -330,6 +331,17 @@ export class TableService {
       byTable.set(order.tableId, acc);
     }
 
+    // CQ-23 (PD-14): a session whose named order closed paid (it closed by
+    // itself; the table stays until staff clear it).
+    const closedPaid = await closedPaidOrderIds(
+      this.prisma,
+      businessId,
+      tables.flatMap((t) => {
+        const s = t.currentSession as TableSession | null;
+        return s?.orderId && !byTable.has(t.id) ? [s.orderId] : [];
+      }),
+    );
+
     return tables.map((table) => {
       const session = table.currentSession as TableSession | null;
       if (!session) return table;
@@ -338,17 +350,18 @@ export class TableService {
         // Seated with no open bill. A session that names an order we can't
         // resolve keeps an explicit null (not 0): "we don't know" is a
         // different claim from "nothing owed".
-        return session.orderId
-          ? {
-              ...table,
-              currentSession: {
-                ...session,
-                currentTotal: null,
-                itemCount: 0,
-                openOrderCount: 0,
-              },
-            }
-          : table;
+        if (!session.orderId) return table;
+        const paid = closedPaid.has(session.orderId);
+        return {
+          ...table,
+          currentSession: {
+            ...session,
+            currentTotal: paid ? 0 : null,
+            itemCount: 0,
+            openOrderCount: 0,
+            paid,
+          },
+        };
       }
       return {
         ...table,
@@ -357,6 +370,7 @@ export class TableService {
           currentTotal: Math.round(live.due * 100) / 100,
           itemCount: live.items,
           openOrderCount: live.orders,
+          paid: openBillsPaid(live),
         },
       };
     });
