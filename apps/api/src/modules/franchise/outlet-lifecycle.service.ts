@@ -919,7 +919,7 @@ export class OutletLifecycleService {
    * Pricing v4 H1: re-checked at accept (coverage may have lapsed since the
    * start): a company outlet becoming a franchisee needs an Enterprise brand.
    */
-  private async assertTransferRelation(
+  private async gateRelation(
     franchiseId: string,
     userId: string,
     business: { franchiseRelation: string | null },
@@ -998,13 +998,7 @@ export class OutletLifecycleService {
     );
     const franchiseId = invite.franchiseId;
     const relation = await this.relationFor(franchiseId, userId);
-    await this.assertTransferRelation(
-      franchiseId,
-      userId,
-      business,
-      relation,
-      now,
-    );
+    await this.gateRelation(franchiseId, userId, business, relation, now);
     // RX-08: franchisee <-> company is a sale; a warehouse stays the brand's.
     if (isWarehouse(business.businessKind) && relation !== 'company') {
       throw warehouseStaysInBrand();

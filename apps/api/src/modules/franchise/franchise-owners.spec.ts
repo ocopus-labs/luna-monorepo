@@ -60,6 +60,12 @@ type FU = { userId: string; role: string; status: string };
 /** Pricing v4: the brand and its founder (`companyOutletIds`). */
 const brandOf = (ownerId = 'u-1') => ({ id: 'f-1', ownerId });
 
+/** `business.findMany`: the slug read, else the brand's outlets. */
+const businessRows =
+  (ownerId?: string) =>
+  ({ select }: { select: Record<string, boolean> }) =>
+    Promise.resolve(select.slug ? [{ slug: 'loc-1' }] : [ownOutlet(ownerId)]);
+
 /** Pricing v4: the founder's own (company) outlet. */
 const ownOutlet = (ownerId = 'u-1') => ({
   id: 'b-1',
@@ -119,11 +125,7 @@ const makeService = (
       findMany: jest.fn().mockResolvedValue([]),
     },
     business: {
-      findMany: jest.fn(({ select }: { select: Record<string, boolean> }) =>
-        Promise.resolve(
-          select.slug ? [{ slug: 'loc-1' }] : [ownOutlet(franchise.ownerId)],
-        ),
-      ),
+      findMany: jest.fn(businessRows(franchise.ownerId)),
       findUnique: jest
         .fn()
         .mockResolvedValue({ slug: 'loc-1', franchiseId: 'f-1' }),
