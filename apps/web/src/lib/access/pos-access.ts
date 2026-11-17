@@ -36,11 +36,15 @@ export function posAccess(context: BusinessContext, set: UiCapabilitySet): PosAc
   // ORD-3b: a counter sale is paid as it is rung up (one instant sale), so
   // it is offered only to someone who records payments.
   const layout = posLayoutFor(context.business.type);
+  // CQ-23 (PD-15): a café without tables eats in with no table ("Eat here"),
+  // beside Counter (grab-and-go).
+  const eatHere = !tables && !layout.fixedOrderType && context.business.type === 'cafe';
   const orderTypes: OrderType[] = layout.fixedOrderType
     ? [layout.fixedOrderType]
     : [
         ...(tables ? (['dine_in'] as const) : []),
         'takeaway',
+        ...(eatHere ? (['dine_in'] as const) : []),
         ...(pay ? (['counter'] as const) : []),
       ];
   const ret = returnsAccess(context, allowed('orders.returns.create'));
@@ -51,6 +55,7 @@ export function posAccess(context: BusinessContext, set: UiCapabilitySet): PosAc
     pay,
     orderTypes,
     tables,
+    eatHere,
     customers: allowed('pos.customers.lookup') && allowed('pos.customers.create'),
     loyalty: POS_API.loyaltyRedemption && allowed('pos.customers.lookup') && allowed('pos.loyalty'),
     coupons: POS_API.couponCode && allowed('pos.coupons'),

@@ -327,18 +327,31 @@ export class MenuService {
     return out;
   }
 
-  /** CAT-3 default for a new category: food businesses send it to the kitchen. */
-  private async defaultRequiresKitchen(
+  /** CAT-3: the business type the category defaults read (null for a brand). */
+  private async businessTypeOf(
     target: CatalogWriteOwner,
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     // CAT-8: a brand has no business type; unknown = kitchen (food default).
-    if (isBrandOwner(target)) return requiresKitchenByDefault(undefined);
-    const businessId = target;
+    if (isBrandOwner(target)) return null;
     const business = await this.prisma.business.findUnique({
-      where: { id: businessId },
+      where: { id: target },
       select: { type: true },
     });
-    return requiresKitchenByDefault(business?.type);
+    return business?.type ?? null;
+  }
+
+  /**
+   * CAT-3 default for a new category: food businesses send it to the
+   * kitchen; CQ-23 (CE-4): a café's bakery or dessert category doesn't.
+   */
+  private async defaultRequiresKitchen(
+    target: CatalogWriteOwner,
+    categoryName?: string,
+  ): Promise<boolean> {
+    return requiresKitchenByDefault(
+      await this.businessTypeOf(target),
+      categoryName,
+    );
   }
 
   // ==================== CATEGORY OPERATIONS ====================
@@ -403,7 +416,8 @@ export class MenuService {
   ): Promise<MenuCategory> {
     const imageUrl = await this.processImage(dto.image);
     const requiresKitchen =
-      dto.requiresKitchen ?? (await this.defaultRequiresKitchen(target));
+      dto.requiresKitchen ??
+      (await this.defaultRequiresKitchen(target, dto.name));
 
     const { result: id, menu } = await this.writeCatalog(
       target,
@@ -1672,7 +1686,7 @@ export class MenuService {
     reused: number;
     skipped: number;
   }> {
-    const requiresKitchen = await this.defaultRequiresKitchen(businessId);
+    const businessType = await this.businessTypeOf(businessId);
     const prepared = new Map<object, PreparedItemFields>();
     for (const g of groups) {
       for (const item of g.items) {
@@ -1720,7 +1734,7 @@ export class MenuService {
               draft,
               g.category,
               g.category.image,
-              requiresKitchen,
+              requiresKitchenByDefault(businessType, g.category.name),
             );
             byName.set(category.name.toLowerCase(), category);
             categoryIds.push(category.id);

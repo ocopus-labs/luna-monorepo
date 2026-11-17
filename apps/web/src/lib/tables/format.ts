@@ -74,10 +74,15 @@ export function floorTable(
   const guests = t.session?.guests ?? null;
   if (tone === 'seated') {
     const time = f.minutes !== null ? compactMinutes(f.minutes) : m.tables_status_occupied();
+    const paid = t.session?.paid === true;
     const bill = f.noOrder
       ? m.tables_desc_no_order()
-      : m.tables_desc_running({ amount: tileMoney(t.session?.totalMinor ?? null, currency) });
+      : paid
+        ? m.tables_desc_paid()
+        : m.tables_desc_running({ amount: tileMoney(t.session?.totalMinor ?? null, currency) });
     lines = [guests ? `${time} · ${guests}/${t.capacity}` : time];
+    // CQ-23 (PD-14): paid, waiting for staff to clear it (never freed by itself).
+    if (paid) lines.push(m.tables_paid_clear());
     // Well past the turn: needs attention (brief §4.2).
     if (f.turn !== null && f.turn >= 1.5) tone = 'attention';
     // A list of facts for the screen reader, one message per fact.

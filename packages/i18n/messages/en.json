@@ -24821,5 +24821,10 @@
   "ui_ticket_priority_urgent": "urgent",
   "ui_ticket_round": "Round {round}",
   "ui_toast_dismiss": "Dismiss",
-  "ui_toaster_label": "Notifications"
+  "ui_toaster_label": "Notifications",
+  "orders_type_eat_here": "Eat here",
+  "tables_paid_clear": "Paid · Clear table",
+  "tables_paid": "Paid",
+  "tables_clear_table": "Clear table",
+  "tables_desc_paid": "paid, ready to clear"
 }

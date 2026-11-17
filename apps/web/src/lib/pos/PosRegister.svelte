@@ -1170,7 +1170,7 @@
   const mode = $derived(
     register.cart.appendTo
       ? 'round'
-      : register.cart.orderType === 'dine_in'
+      : register.cart.orderType === 'dine_in' && !access.eatHere
         ? 'dine_in'
         : 'takeaway',
   );
@@ -3147,6 +3147,7 @@
       {menu}
       {currency}
       orderTypes={access.orderTypes}
+      eatHere={access.eatHere}
       {table}
       {customer}
       customerLoading={customerQuery.isFetching && !customer}
@@ -3345,7 +3346,7 @@
       timezone={page.timezone}
       canSend={access.sendReceipt}
       canPrintKot={access.printKot &&
-        paying.orderType !== 'dine_in' &&
+        (paying.orderType !== 'dine_in' || access.eatHere) &&
         orderUsesKitchen(paying.orderType)}
       kotPrinted={kotPrinted.includes(paying.id)}
       {printingKot}

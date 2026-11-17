@@ -105,8 +105,12 @@
   const masked = (name: string | null) =>
     !name ? null : a.maskNames ? name.replace(/(\S)\S*/g, '$1•••') : name;
 
+  /** CQ-23 (PD-14): the party paid; staff clear the table. */
+  const paid = $derived(table.status === 'occupied' && table.session?.paid === true);
   const headline = $derived(
-    table.status === 'occupied'
+    paid
+      ? m.tables_paid()
+      : table.status === 'occupied'
       ? facts.minutes !== null
         ? m.tables_details_seated_for({ time: formatSeated(facts.minutes) })
         : m.tables_status_occupied()
@@ -437,7 +441,7 @@
               aria-busy={busy === table.id}
               onclick={() => onEnd(table, due, o ? shortOrderNumber(o.orderNumber) : null)}
             >
-              {m.tables_details_free_table()}
+              {paid ? m.tables_clear_table() : m.tables_details_free_table()}
             </Button>
           {/if}
         {/if}
