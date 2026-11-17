@@ -2659,7 +2659,7 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
     expect(order().paymentStatus).toBe('pending');
   });
 
-  it('paying a kitchen-done order in full closes it and frees the table', async () => {
+  it('paying a kitchen-done order in full closes it; the table waits for staff to clear it (CQ-23, PD-14)', async () => {
     const { service, payments, db, order } = setup({
       orders: [dineIn({ status: 'serving' })],
       tables: [seated()],
@@ -2682,10 +2682,9 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
       performedBy: 'system',
       details: { trigger: 'settled' },
     });
-    expect(db.tables[0].status).toBe('available');
-    expect(sessionEnded()).toEqual([
-      [expect.anything(), 'r-1', 't-1', 'available', 'session_ended'],
-    ]);
+    // PD-14: never freed by itself; the floor shows "Paid · Clear table".
+    expect(db.tables[0].status).toBe('occupied');
+    expect(sessionEnded()).toEqual([]);
   });
 
   it('a part payment, or a paid order still cooking, stays open', async () => {
@@ -3187,7 +3186,8 @@ describe('QA fix PR 1: kitchen done is not closed (P0-1, P1-1, P1-2, P1-5, P2-4,
       paymentId: 'p-full',
     });
     expect(order().status).toBe('completed');
-    expect(db.tables[0].status).toBe('available');
+    // CQ-23 (PD-14): staff clear the table.
+    expect(db.tables[0].status).toBe('occupied');
   });
 
   it('the settle-close re-checks under the lock: a round added meanwhile wins', async () => {

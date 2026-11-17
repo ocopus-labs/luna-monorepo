@@ -143,7 +143,7 @@ export const KITCHEN_BUSINESS_TYPES: ReadonlySet<BusinessType> = new Set([
  * plus the Hindi/Marathi word for bakery).
  */
 const READY_TO_SERVE_CATEGORY =
-  /(bakery|bakes?|baked|pastry|pastries|patisserie|cakes?|cupcakes?|cookies?|biscuits?|desserts?|muffins?|brownies?|donuts?|doughnuts?|croissants?|confectionery|sweets)|बेकरी/i;
+  /\b(bakery|bakes?|baked|pastry|pastries|patisserie|cakes?|cupcakes?|cookies?|biscuits?|desserts?|muffins?|brownies?|donuts?|doughnuts?|croissants?|confectionery|sweets)\b|बेकरी/i;
 
 /** CQ-23 (CE-4): a café category whose items need no making (bakery, desserts). */
 export function isReadyToServeCategoryName(name: string | null | undefined): boolean {

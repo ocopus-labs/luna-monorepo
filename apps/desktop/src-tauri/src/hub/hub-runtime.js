@@ -321,6 +321,14 @@
     if (orderFlowOf(order.orderType) === "direct") return "unpaid";
     return order.status === "serving" ? "unpaid" : "kitchen_done";
   }
+  function closesItselfWhenPaid(order) {
+    if (order.orderType === "takeaway" || order.orderType === "online") return true;
+    return order.orderType === "dine_in" && !order.tableId;
+  }
+  function kitchenDoneWith(order) {
+    if (order.status === "ready" || order.status === "serving") return true;
+    return !!order.items && deriveReadiness(order.items).allReady;
+  }
   var timeOf = (v) => {
     if (v === null || v === void 0) return null;
     const t = (v instanceof Date ? v : new Date(v)).getTime();
@@ -337,10 +345,12 @@
     return settled <= done;
   }
   function closesOnSettle(order) {
-    if (orderFlowOf(order.orderType) === "direct") {
-      return OPEN_ORDER_STATUSES.includes(order.status) && !hasBalanceDue(order.balanceDue);
-    }
-    return order.status === "serving" && !hasBalanceDue(order.balanceDue) && !staysOpenWhenSettled(order);
+    const open = OPEN_ORDER_STATUSES.includes(order.status);
+    if (!open || hasBalanceDue(order.balanceDue)) return false;
+    if (orderFlowOf(order.orderType) === "direct") return true;
+    if (order.status === "serving") return !staysOpenWhenSettled(order);
+    if (!closesItselfWhenPaid(order)) return false;
+    return order.kitchenDisplay === false || kitchenDoneWith(order);
   }
   function resolveReadyToServe(item, category) {
     const own = item?.requiresKitchen;
@@ -361,6 +371,29 @@
     let round = 0;
     for (const line of lines) round = Math.max(round, lineKotRound(line));
     return round;
+  }
+  function deriveReadiness(items) {
+    const live = items.filter((i) => i.status !== "cancelled");
+    const count = (s) => live.filter((i) => i.status === s).length;
+    const pending = count("pending");
+    const preparing = count("preparing");
+    const ready = count("ready");
+    const served = count("served");
+    const total = live.length;
+    const kitchenLines = live.filter((i) => i.readyToServe !== true);
+    return {
+      total,
+      pending,
+      preparing,
+      ready,
+      served,
+      allReady: total > 0 && ready + served === total,
+      allServed: total > 0 && served === total,
+      // A ready-to-serve line is `ready` from the start; it says nothing about
+      // whether the kitchen began, so a mixed order waits on its prep lines.
+      anyStarted: kitchenLines.some((i) => i.status !== "pending"),
+      kitchen: kitchenLines.length
+    };
   }
 
   // src/pricing-tax-types.ts
@@ -1831,7 +1864,7 @@
       )
     };
   }
-  function itemStatus(order, cmd) {
+  function itemStatus(order, cmd, ctx) {
     const p = cmd.payload;
     const next = str2(p.status);
     if (!next || OFFLINE_ITEM_STATUS_RANK[next] === void 0 || !Array.isArray(p.itemIds)) {
@@ -1839,7 +1872,7 @@
     }
     if (isClosed(order.status)) return order;
     const ids = new Set(p.itemIds.map((i) => i.toLowerCase()));
-    return {
+    const moved = {
       ...order,
       items: order.items.map((i) => {
         if (!ids.has(i.id) || i.status === "cancelled") return i;
@@ -1847,8 +1880,22 @@
         return OFFLINE_ITEM_STATUS_RANK[next] > have ? { ...i, status: next } : i;
       })
     };
+    return closeIfSettled(moved, ctx, false);
   }
-  function payment(order, cmd) {
+  function closeIfSettled(order, ctx, paidAfterKitchenDone) {
+    const facts = {
+      ...order,
+      paidAfterKitchenDone,
+      ...ctx.kitchenDisplay !== void 0 && { kitchenDisplay: ctx.kitchenDisplay }
+    };
+    if (!closesOnSettle(facts)) return order;
+    return {
+      ...order,
+      status: "completed",
+      items: order.items.map((i) => i.status === "ready" ? { ...i, status: "served" } : i)
+    };
+  }
+  function payment(order, cmd, ctx) {
     const amount = num2(cmd.payload.amount);
     if (amount <= 0) return order;
     const offline = cmd.payload.offline ?? {};
@@ -1859,7 +1906,7 @@
       amountPaid: round26(order.amountPaid + amount),
       paymentIds: [...order.paymentIds, id]
     });
-    return closesOnSettle({ ...settled, paidAfterKitchenDone: true }) ? { ...settled, status: "completed" } : settled;
+    return closeIfSettled(settled, ctx, true);
   }
   function transfer(order, cmd) {
     if (isClosed(order.status)) return order;
@@ -1933,10 +1980,10 @@
             next = orderStatus(order, command);
             break;
           case "kds.itemStatus":
-            next = itemStatus(order, command);
+            next = itemStatus(order, command, ctx);
             break;
           case "payment.record":
-            next = payment(order, command);
+            next = payment(order, command, ctx);
             break;
           case "order.transfer":
             next = transfer(order, command);
@@ -2227,6 +2274,7 @@
         ...priceInclusionOf(kit?.priceInclusion) && { priceInclusion: priceInclusionOf(kit?.priceInclusion) }
       },
       ...kit && typeof kit.serviceChargeRate === "number" ? { serviceChargeRate: kit.serviceChargeRate } : {},
+      ...typeof kit?.kitchenDisplay === "boolean" && { kitchenDisplay: kit.kitchenDisplay },
       ...promotionsOf(kit?.promotions) && {
         promotions: promotionsOf(kit?.promotions),
         promotionUtcOffsetMinutes: finite2(kit?.utcOffsetMinutes)

@@ -733,7 +733,9 @@ export class OrderService {
         : null,
       // CQ-23 (PD-14): with no kitchen screen a paid takeaway closes as it is
       // paid; the device closes it the same way.
-      kitchenDisplay: await kitchenDisplayInUse(this.prisma, businessId),
+      kitchenDisplay:
+        !!outlet?.enabledFeatures?.includes('kds') &&
+        (await kitchenDisplayInUse(this.prisma, businessId)),
       // TAX-2: per-item tax-inclusive exceptions (the business-wide setting
       // rides on `tax.pricesIncludeTax`).
       ...(tax.priceInclusion &&

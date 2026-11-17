@@ -131,7 +131,13 @@ describe('KDS All ready (bulk ready)', () => {
     const { t, close } = await allReady();
     expect(t.order().status).toBe('ready');
     expect(t.statusEvents()).toEqual([['preparing', 'ready']]);
-    expect(close).not.toHaveBeenCalled();
+    // CQ-23: every line ready asks the settle-close, which leaves an unpaid
+    // order open (`closesOnSettle`: paid AND kitchen done).
+    expect(close).toHaveBeenCalledWith({
+      businessId: 'r-1',
+      orderId: 'o-1',
+      cause: 'settlement',
+    });
     expect(t.order().paymentStatus).toBe('pending');
     expect(t.gateway.emitItemStatusChanged).toHaveBeenCalledWith(
       'r-1',
