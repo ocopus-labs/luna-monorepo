@@ -43225,7 +43225,7 @@
                 "$ref": "#/components/schemas/OutletCoverageDto"
               }
             ],
-            "description": "RX-36: this outlet's own HQ coverage (pricing v4: Enterprise, or Growth+ for\na founder's outlet) while in a brand (null\notherwise). `uncovered`: HQ lists it as \"Not on Enterprise\" and reports\nno figures for it; the outlet itself keeps working.",
+            "description": "RX-36: this outlet's own HQ coverage (pricing v4: Enterprise, or Growth+\nfor a founder's outlet) while in a brand (null\notherwise). `uncovered`: HQ lists it as \"Not on Enterprise\" and reports\nno figures for it; the outlet itself keeps working.",
             "nullable": true,
             "type": "object"
           },

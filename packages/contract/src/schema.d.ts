@@ -29435,8 +29435,8 @@ export interface components {
         };
         OutletBrandDto: {
             /**
-             * @description RX-36: this outlet's own HQ coverage (pricing v4: Enterprise, or Growth+ for
-             *     a founder's outlet) while in a brand (null
+             * @description RX-36: this outlet's own HQ coverage (pricing v4: Enterprise, or Growth+
+             *     for a founder's outlet) while in a brand (null
              *     otherwise). `uncovered`: HQ lists it as "Not on Enterprise" and reports
              *     no figures for it; the outlet itself keeps working.
              */
