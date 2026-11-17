@@ -175,6 +175,44 @@ export interface SettleCloseFacts {
    * settled order stays open until the delivery ends (`deliveryHoldsOrder`).
    */
   readonly deliveryUnderWay?: boolean;
+  /** CQ-23: the order's lines, to tell whether the kitchen is done ({@link kitchenDoneWith}). */
+  readonly items?: readonly ReadinessItem[] | null;
+  /**
+   * CQ-23 (PD-14): the business runs a kitchen screen (the KDS is on and on
+   * its plan). Without one nothing marks lines ready, so a paid order that
+   * closes by itself ({@link closesItselfWhenPaid}) closes at once. Absent =
+   * there is one (wait for the kitchen: never closed early).
+   */
+  readonly kitchenDisplay?: boolean;
+}
+
+/**
+ * CQ-23 (PD-14): the orders that close by themselves once paid and the
+ * kitchen is done with them: takeaway (pickup included), online, and dine-in
+ * without a table (a café's "Eat here"). Not a table's order (staff clear
+ * the table: "Paid · Clear table") and not a delivery (it closes when it is
+ * delivered, QA-5). `direct` types (counter, service) close on payment
+ * anyway ({@link closesOnSettle}).
+ */
+export function closesItselfWhenPaid(order: {
+  readonly orderType?: string | null;
+  readonly tableId?: string | null;
+}): boolean {
+  if (order.orderType === 'takeaway' || order.orderType === 'online') return true;
+  return order.orderType === 'dine_in' && !order.tableId;
+}
+
+/**
+ * CQ-23 (PD-14): the kitchen is done with an order: it is `ready` or
+ * `serving`, or every live line is ready or served (a ready-to-serve line is
+ * ready from the start, so an order of only those is done at once).
+ */
+export function kitchenDoneWith(order: {
+  readonly status: string;
+  readonly items?: readonly ReadinessItem[] | null;
+}): boolean {
+  if (order.status === 'ready' || order.status === 'serving') return true;
+  return !!order.items && deriveReadiness(order.items).allReady;
 }
 
 const timeOf = (v: string | Date | null | undefined): number | null => {
@@ -204,6 +242,12 @@ export function staysOpenWhenSettled(order: SettleCloseFacts): boolean {
  * A kitchen-done order that is settled closes by itself (paid in full),
  * except a prepaid dine-in order whose party is still at the table
  * ({@link staysOpenWhenSettled}).
+ *
+ * CQ-23 (PD-14): a paid takeaway, online or tableless dine-in order also
+ * closes as soon as the kitchen is done with it (every line ready or served,
+ * {@link kitchenDoneWith}), or at once when the business runs no kitchen
+ * screen. Both conditions, paid AND kitchen done, as #234's rule: the
+ * kitchen being done never closes an unpaid bill.
  */
 export function closesOnSettle(
   order: {
@@ -211,17 +255,14 @@ export function closesOnSettle(
     readonly balanceDue: number | string | null | undefined;
   } & SettleCloseFacts,
 ): boolean {
+  const open = OPEN_ORDER_STATUSES.includes(order.status as OrderStatus);
+  if (!open || hasBalanceDue(order.balanceDue)) return false;
   // ORD-1: a `direct` order has no kitchen to wait for: paid in full, it
   // closes from any open status.
-  if (orderFlowOf(order.orderType) === 'direct') {
-    return (
-      OPEN_ORDER_STATUSES.includes(order.status as OrderStatus) &&
-      !hasBalanceDue(order.balanceDue)
-    );
-  }
-  return (
-    order.status === 'serving' && !hasBalanceDue(order.balanceDue) && !staysOpenWhenSettled(order)
-  );
+  if (orderFlowOf(order.orderType) === 'direct') return true;
+  if (order.status === 'serving') return !staysOpenWhenSettled(order);
+  if (!closesItselfWhenPaid(order)) return false;
+  return order.kitchenDisplay === false || kitchenDoneWith(order);
 }
 
 /** `orderType` picks the flow (ORD-1); absent = the kitchen flow, as before. */

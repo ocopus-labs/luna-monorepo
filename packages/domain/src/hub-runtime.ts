@@ -66,6 +66,8 @@ export interface ReducerPricingKit {
   promotions?: ReadonlyArray<ScheduledPromotionRule> | null;
   /** RX-21: the business's UTC offset in minutes (windows are local time). */
   utcOffsetMinutes?: number | null;
+  /** CQ-23 (PD-14): the business runs a kitchen screen (KDS on and on its plan). */
+  kitchenDisplay?: boolean | null;
 }
 
 /** RX-21: the kit's schemes, well-formed ones only; null when there are none. */
@@ -129,6 +131,7 @@ export function reducerContextFrom(menuRaw: unknown, kit: ReducerPricingKit | nu
       ...(priceInclusionOf(kit?.priceInclusion) && { priceInclusion: priceInclusionOf(kit?.priceInclusion)! }),
     },
     ...(kit && typeof kit.serviceChargeRate === 'number' ? { serviceChargeRate: kit.serviceChargeRate } : {}),
+    ...(typeof kit?.kitchenDisplay === 'boolean' && { kitchenDisplay: kit.kitchenDisplay }),
     ...(promotionsOf(kit?.promotions) && {
       promotions: promotionsOf(kit?.promotions)!,
       promotionUtcOffsetMinutes: finite(kit?.utcOffsetMinutes),

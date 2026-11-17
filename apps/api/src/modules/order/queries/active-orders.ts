@@ -97,7 +97,8 @@ async function stationView<T extends { items: unknown }>(
 /**
  * Open orders, newest first. `pending_approval` orders are included for the
  * POS and the approval prompt, and left out for kitchen screens (BE-ORD-05):
- * when `excludePendingApproval` is set or a `stationId` is given.
+ * when `excludePendingApproval` is set or a `stationId` is given. Kitchen
+ * screens also leave out an order refunded in full (CQ-23, CE-4).
  */
 export async function activeOrders(
   prisma: PrismaService,
@@ -111,6 +112,9 @@ export async function activeOrders(
       businessId,
       status: { in: kitchenView ? KITCHEN_STATUSES : TILL_STATUSES },
       deletedAt: null,
+      // CQ-23 (CE-4): a bill refunded in full was undone: the kitchen
+      // doesn't make it (the till still shows it, to cancel or close).
+      ...(kitchenView && { paymentStatus: { not: 'refunded' } }),
     },
     orderBy: { createdAt: 'desc' },
     omit: ORDER_LIST_OMIT,

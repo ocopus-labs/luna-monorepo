@@ -206,6 +206,12 @@ export interface OrderSettleContext {
   readonly trigger: 'status' | 'lines_cancelled';
   /** The order was recalled after a close (its table stays as it is). */
   readonly recalledBefore: boolean;
+  /**
+   * CQ-23 (PD-14): the order closed by itself because it was paid (the
+   * settle-close), not by staff: a table is never freed by it (the floor
+   * shows "Paid · Clear table" and staff free it).
+   */
+  readonly settledClose?: boolean;
   readonly afterCommit: AfterCommit;
   table?: { released: boolean; status: TableStatus | null };
 }

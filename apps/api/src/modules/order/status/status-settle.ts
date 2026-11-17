@@ -58,6 +58,7 @@ export async function settleTable(
     status: target,
     trigger: 'status',
     recalledBefore: recalledBefore(existing),
+    settledClose: req.settledClose === true,
     afterCommit: ctx.effects.add,
   };
   await ctx.deps.lifecycle.onSettle(tx, settle);

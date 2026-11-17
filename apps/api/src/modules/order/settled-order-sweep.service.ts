@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { DIRECT_FLOW_ORDER_TYPES } from '@ocopus/domain';
+import type { Prisma } from '@prisma/client';
 import { CronLock } from 'src/lib/locks';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { OrderService } from './order.service';
@@ -16,12 +17,20 @@ import { OrderService } from './order.service';
  * dine-in order whose party is still at the table is looked at and left
  * open (`closesOnSettle`). ORD-1: a `direct` order (counter, service) has
  * no kitchen-done step, so a settled one is looked for while `active`.
+ * CQ-23 (PD-14): a paid takeaway closes once the kitchen is done (`ready`)
+ * or at once with no kitchen screen (`paidTakeaways`).
  */
 
 /** Rows looked at per sweep; the next sweep picks up the rest. */
 const BATCH = 200;
 /** Leave the event-driven close its moment first. */
 const GRACE_MS = 30_000;
+/**
+ * CQ-23: the PD-14 pass looks back this far only. Older paid tickets are the
+ * one-time clear's (`scripts/clear-stale-kitchen-tickets.ts`, dry run first),
+ * never closed in bulk by a deploy.
+ */
+const PAID_TAKEAWAY_WINDOW_MS = 24 * 3_600_000;
 
 @Injectable()
 export class SettledOrderSweepService {
@@ -104,7 +113,8 @@ export class SettledOrderSweepService {
       take: BATCH,
       select,
     });
-    const rows = [...unseated, ...seated, ...direct];
+    const takeaway = await this.paidTakeaways(due, select, now);
+    const rows = [...unseated, ...seated, ...direct, ...takeaway];
     for (const row of rows) {
       // Never throws: it logs and leaves the order for the next sweep.
       await this.orderService.closeWhenSettled({
@@ -117,5 +127,44 @@ export class SettledOrderSweepService {
       this.logger.log(`Settled-order sweep looked at ${rows.length} order(s)`);
     }
     return rows.map((r) => r.id);
+  }
+
+  /**
+   * CQ-23 (PD-14): a paid takeaway, online or tableless dine-in order the
+   * kitchen is done with (`ready`), or one at a business that has no kitchen
+   * screen switched on, still open. The payment's or the last line's event
+   * closes it; this catches a missed one (`closeWhenSettled` decides,
+   * reading the plan too).
+   */
+  private paidTakeaways(
+    due: Prisma.OrderWhereInput,
+    select: { id: true; businessId: true },
+    now: Date,
+  ) {
+    const recent = new Date(now.getTime() - PAID_TAKEAWAY_WINDOW_MS);
+    return this.prisma.order.findMany({
+      where: {
+        ...due,
+        status: { in: ['active', 'preparing', 'ready'] },
+        createdAt: { gte: recent },
+        AND: [
+          {
+            OR: [
+              { orderType: { in: ['takeaway', 'online'] } },
+              { orderType: 'dine_in', tableId: null },
+            ],
+          },
+          {
+            OR: [
+              { status: 'ready' },
+              { business: { NOT: { enabledFeatures: { has: 'kds' } } } },
+            ],
+          },
+        ],
+      },
+      orderBy: { updatedAt: 'asc' },
+      take: BATCH,
+      select,
+    });
   }
 }

@@ -46,6 +46,12 @@ export interface TableSession {
   itemCount?: number;
   /** Accepted open orders on the table (QA P1-3). */
   openOrderCount?: number;
+  /**
+   * CQ-23 (PD-14): the party has paid: every open bill is settled, or the
+   * bill the session names closed paid. The floor shows "Paid · Clear table";
+   * the table is never freed by itself.
+   */
+  paid?: boolean;
 }
 
 export interface TableReservation {

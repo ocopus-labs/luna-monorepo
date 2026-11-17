@@ -78,7 +78,8 @@ async function findSplitTarget(
  *  - recall: a free table is seated again for the recalled order (QA P1-5).
  *  - settle: completing or cancelling frees the table under the one release
  *    rule (QA P1-1), except a recalled order's and a cancelled QR order's
- *    that the host seated (BE-OO-25).
+ *    that the host seated (BE-OO-25), and (CQ-23, PD-14) a paid order that
+ *    closed by itself: staff clear the table.
  *  - KOT: the table session's QR PIN, when PINs are on (BE-OO-26).
  */
 @Injectable()
@@ -468,8 +469,9 @@ export class TableOrderLifecycle implements OrderLifecycleHook {
           ))
         );
       // Not again for a recalled order: another party may be seated there
-      // by now.
-      leaveTable = ctx.recalledBefore || qrCancel;
+      // by now. CQ-23 (PD-14): a paid order that closed by itself never
+      // frees its table: staff clear it ("Paid · Clear table").
+      leaveTable = ctx.recalledBefore || qrCancel || ctx.settledClose === true;
     } else {
       // A cancelled QR order leaves the host's session (BE-OO-25).
       leaveTable = order.orderSource === 'customer_qr';
