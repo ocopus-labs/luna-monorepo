@@ -66,7 +66,8 @@ type AuditContext = { ipAddress?: string; userAgent?: string };
  * delete) and fans out to every member outlet in its transaction.
  *
  * Plan gate (RX-36, franchise-plan F4): every brand write and adopt needs an
- * outlet covered by Enterprise (`FranchiseService.assertHqWritable`, in
+ * covered outlet (`FranchiseService.assertHqWritable`, pricing v4: Growth+
+ * for a founder-only brand, Enterprise once it has franchisees; in
  * `owner()` and `adopt`). Reads and the adopt preview stay open.
  */
 @Injectable()

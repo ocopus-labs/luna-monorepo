@@ -41,12 +41,34 @@ export type Outlet = {
   joinedAt: Date;
   money: boolean;
   coverage: 'covered' | 'grace' | 'uncovered';
+  /** Pricing v4: what covers it (`company` = a founder's outlet on Growth+). */
+  coverageScope: 'franchise' | 'company' | null;
+  /** Pricing v4: a founder-owned company outlet. */
+  companyOutlet: boolean;
   graceUntil: Date | null;
 };
 
 type Row = Record<string, any>;
 
-export const outlet = (id: string, over: Partial<Outlet> = {}): Outlet => ({
+export const outlet = (id: string, over: Partial<Outlet> = {}): Outlet => {
+  const relation = over.relation ?? 'company';
+  const coverage = over.coverage ?? 'covered';
+  return {
+    // A covered franchisee outlet is on Enterprise; a covered company one may
+    // be on Growth (pricing v4).
+    coverageScope:
+      coverage !== 'covered'
+        ? null
+        : relation === 'franchisee'
+          ? 'franchise'
+          : 'company',
+    companyOutlet: relation === 'company',
+    ...base(id),
+    ...over,
+  };
+};
+
+const base = (id: string) => ({
   businessId: id,
   name: `Outlet ${id}`,
   slug: id,
@@ -54,13 +76,12 @@ export const outlet = (id: string, over: Partial<Outlet> = {}): Outlet => ({
   kind: 'store',
   currency: 'INR',
   timeZone: 'Asia/Kolkata',
-  relation: 'company',
-  hqAccess: 'manager',
+  relation: 'company' as Outlet['relation'],
+  hqAccess: 'manager' as Outlet['hqAccess'],
   joinedAt: new Date('2026-01-01T00:00:00Z'),
   money: true,
-  coverage: 'covered',
+  coverage: 'covered' as const,
   graceUntil: null,
-  ...over,
 });
 
 const scopeOf = (outlets: Outlet[], role: string) => ({
@@ -70,7 +91,15 @@ const scopeOf = (outlets: Outlet[], role: string) => ({
   outlets,
   ids: outlets.map((o) => o.businessId),
   byId: new Map(outlets.map((o) => [o.businessId, o])),
-  coverage: { writable: outlets.some((o) => o.coverage === 'covered') },
+  // Pricing v4 H1: with franchisees, only an Enterprise outlet writes.
+  coverage: {
+    writable: outlets.some(
+      (o) =>
+        o.coverage === 'covered' &&
+        (outlets.every((x) => x.companyOutlet) ||
+          o.coverageScope === 'franchise'),
+    ),
+  },
   reportable: outlets,
   uncovered: [],
   clip: () => null,

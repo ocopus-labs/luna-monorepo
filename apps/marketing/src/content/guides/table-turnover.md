@@ -43,4 +43,4 @@ Count parties seated per service, and note the tables that sit seated longest. W
 
 ## In the app
 
-The floor plan shows each table's status live: free, seated, ordered, booked. Waiters can take orders on a phone at the table, guests can order by QR (Starter and above), and the kitchen display flags late tickets at 10 and 15 minutes (Growth and above). The waitlist gives waiting guests a tracker link, so the host isn't holding a table for a missing party.
+The floor plan shows each table's status live: free, seated, ordered, booked. Waiters can take orders on a phone at the table, guests can order by QR (Starter and above), and the kitchen display flags late tickets at 10 and 15 minutes (Starter and above). The waitlist gives waiting guests a tracker link, so the host isn't holding a table for a missing party.

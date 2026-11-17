@@ -28,7 +28,7 @@ import {
  * routes carry no business id, so the business guards don't apply: the
  * service checks HQ access first (`validateFranchiseAccess`: any member
  * reads, the franchise owner writes) and every write passes the RX-36
- * Enterprise coverage gate (`assertHqWritable`).
+ * HQ coverage gate (`assertHqWritable`; pricing v4: Growth+ company, Enterprise network).
  */
 @Controller('franchise/:franchiseId/promotions')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))

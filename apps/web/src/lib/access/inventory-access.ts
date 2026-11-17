@@ -13,7 +13,8 @@ import type { InventoryAccess } from '$lib/inventory/access';
 /**
  * Inventory capabilities (inventory-brief §3), read from the caller's
  * evaluated capability set (`inventory.*`): every flag matches the API's own
- * guards (`@BusinessRoles`, `@RequireBusinessFeature('inventory')`, grace).
+ * guards (`@BusinessRoles`, `@RequireBusinessFeature('simple-stock')` for the stock
+ * screens and `'inventory'` for recipes, counts and purchasing, grace).
  * Movement kinds and costs are role rules the API also enforces (STAFF: add
  * without a cost and waste; MANAGER+: remove/adjust; D19 costs).
  */
@@ -33,6 +34,8 @@ export function inventoryAccess(context: BusinessContext, set: UiCapabilitySet):
     manage: allowed('inventory.create'),
     archive: allowed('inventory.archive'),
     move: move.allowed,
+    logWaste: allowed('inventory.waste'),
+    usedIn: allowed('inventory.usedIn'),
     adjust: move.allowed && canManageInventory(context.role),
     seeCost: canSeeStockCost(context.role),
     exportCsv: allowed('inventory.export'),

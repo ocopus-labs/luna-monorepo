@@ -39,7 +39,13 @@ jest.mock('src/lib/billing', () => {
         new Map(
           ids.map((id) => [
             id,
-            { businessId: id, state: 'covered', via: 'plan', graceUntil: null },
+            {
+              businessId: id,
+              state: 'covered',
+              via: 'plan',
+              scope: 'franchise',
+              graceUntil: null,
+            },
           ]),
         ),
       ),
@@ -81,6 +87,8 @@ function makeService(opts: {
     franchiseJoinedAt: JOINED,
     franchiseRelation: 'company',
     hqAccess: 'manager',
+    // Pricing v4: the founder's own outlets (company outlets).
+    ownerId: FOUNDER,
     ...o,
   }));
   let area = [...(opts.area ?? [])];
@@ -109,6 +117,7 @@ function makeService(opts: {
         ownerId: FOUNDER,
         status: 'active',
       })),
+      findMany: jest.fn(async () => [{ id: F, ownerId: FOUNDER }]),
     },
     franchiseUser: {
       findFirst: jest.fn(

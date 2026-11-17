@@ -67,6 +67,7 @@ import {
   clampPagination,
   generateCsv,
   RequireBusinessFeature,
+  assertFeatureOpen,
   Sanitize,
   UserSession,
 } from 'src/lib/common';
@@ -90,6 +91,8 @@ const MANAGERS = [
 const roleOf = (req: InventoryRequest): string | undefined =>
   req?.businessUser?.role;
 
+const stateOf = (req: InventoryRequest) => req?.businessUser?.business;
+
 const actorOf = (
   session: UserSession,
   req: InventoryRequest,
@@ -104,11 +107,15 @@ const actorOf = (
  * Stock items, movements, settings (inventory-brief §3, §5.1). Every read is
  * uncached (BE-INV-11: a movement must show on the next read). Cost and
  * value fields are left out of every response for STAFF (D19).
+ *
+ * Pricing v4: gated on `simple-stock` (STARTER; FREE for retail), which
+ * `inventory` covers, so every business with inventory on keeps it. Recipes,
+ * counts, production and purchase orders stay on `inventory` (GROWTH).
  */
 @Controller('business/:businessId/inventory')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @Sanitize()
-@RequireBusinessFeature('inventory')
+@RequireBusinessFeature('simple-stock')
 export class InventoryController {
   constructor(
     private readonly inventoryService: InventoryService,
@@ -382,7 +389,9 @@ export class InventoryController {
     };
   }
 
+  // Pricing v4: receiving by scan is full inventory (Growth), not simple stock.
   @Post('scan-receive')
+  @RequireBusinessFeature('inventory')
   @ApiCreatedResponse({ type: ScanReceiveResponseDto })
   @BusinessRoles(...MANAGERS, USER_ROLES.STAFF)
   async scanReceive(
@@ -456,6 +465,8 @@ export class InventoryController {
 
   /** "Used in": the recipe lines naming this item (read-only, links to the catalog). */
   @Get(':id/used-in')
+  // Pricing v4: recipes are full inventory (Growth), not simple stock.
+  @RequireBusinessFeature('inventory')
   @ApiOkResponse({ type: UsedInResponseDto })
   async usedIn(
     @Param('businessId') businessId: string,
@@ -510,6 +521,8 @@ export class InventoryController {
     @Session() session: UserSession,
     @Req() req: InventoryRequest,
   ) {
+    // Pricing v4: simple stock adds, removes and adjusts; waste is Growth.
+    if (dto.kind === 'waste') assertFeatureOpen(stateOf(req), 'inventory');
     const result = await this.inventoryService.postMovement(
       businessId,
       id,
@@ -533,6 +546,7 @@ export class InventoryController {
     @Session() session: UserSession,
     @Req() req: InventoryRequest,
   ) {
+    if (dto.type === 'waste') assertFeatureOpen(stateOf(req), 'inventory');
     const result = await this.inventoryService.processStockTransaction(
       businessId,
       id,

@@ -499,6 +499,8 @@
     "manage": false,
     "archive": false,
     "move": false,
+    "logWaste": false,
+    "usedIn": false,
     "adjust": false,
     "seeCost": false,
     "exportCsv": false,

@@ -43,8 +43,13 @@ const FEATURES: Readonly<Record<string, { default: Message } & Partial<Record<st
     reservations: { default: m.settings_feature_reservations },
     'qr-ordering': { default: m.settings_feature_qr_ordering },
     inventory: { default: m.settings_feature_inventory },
+    'simple-stock': {
+      default: m.settings_feature_simple_stock,
+      retail: m.settings_feature_stock_levels,
+    },
     expenses: { default: m.settings_feature_expenses },
     loyalty: { default: m.settings_feature_loyalty },
+    'loyalty-lite': { default: m.settings_feature_loyalty_lite },
     coupons: { default: m.settings_feature_coupons },
     campaigns: { default: m.settings_feature_campaigns },
     team: { default: m.settings_feature_team },
@@ -67,6 +72,11 @@ const FEATURES: Readonly<Record<string, { default: Message } & Partial<Record<st
     'inventory-automation': { default: m.settings_feature_inventory_automation },
     'priority-support': { default: m.settings_feature_priority_support },
     franchise: { default: m.settings_feature_franchise },
+    company: {
+      default: m.settings_feature_company,
+      retail: m.settings_feature_company_retail,
+    },
+    'day-close': { default: m.settings_feature_day_close },
     'custom-domain': { default: m.settings_feature_custom_domain },
     'accounting-ledgers': { default: m.settings_feature_books },
   };
@@ -105,6 +115,10 @@ const DESCRIPTIONS: Readonly<Record<string, Message>> = {
   'inventory-automation': m.settings_feature_desc_inventory_automation,
   'priority-support': m.settings_feature_desc_priority_support,
   franchise: m.settings_feature_desc_franchise,
+  company: m.settings_feature_desc_company,
+  'simple-stock': m.settings_feature_desc_simple_stock,
+  'loyalty-lite': m.settings_feature_desc_loyalty_lite,
+  'day-close': m.settings_feature_desc_day_close,
   'custom-domain': m.settings_feature_desc_custom_domain,
 };
 

@@ -48,12 +48,12 @@ describe('food types get the back office', () => {
     }
   });
 
-  it('tiers are unchanged: Pro offers books and e-invoice, Growth purchasing and promotions, Enterprise transfers', () => {
+  it('tiers: Pro offers books and e-invoice, Growth purchasing, promotions and (pricing v4) transfers', () => {
     expect(getFeatureBySlug('accounting-ledgers')?.minimumTier).toBe('PRO');
     expect(getFeatureBySlug('einvoice')?.minimumTier).toBe('PRO');
     expect(getFeatureBySlug('purchasing')?.minimumTier).toBe('GROWTH');
     expect(getFeatureBySlug('promotions')?.minimumTier).toBe('GROWTH');
-    expect(getFeatureBySlug('stock-transfers')?.minimumTier).toBe('ENTERPRISE');
+    expect(getFeatureBySlug('stock-transfers')?.minimumTier).toBe('GROWTH');
     expect(getFeatureBySlug('estimates')?.minimumTier).toBe('STARTER');
     const slugs = (tier: string) =>
       getAvailableFeatures(tier, 'restaurant').map((f) => f.slug);
@@ -64,8 +64,8 @@ describe('food types get the back office', () => {
     expect(slugs('PRO')).toEqual(
       expect.arrayContaining(['accounting-ledgers', 'einvoice']),
     );
-    expect(slugs('PRO')).not.toContain('stock-transfers');
-    expect(slugs('ENTERPRISE')).toContain('stock-transfers');
+    expect(slugs('STARTER')).not.toContain('stock-transfers');
+    expect(slugs('GROWTH')).toContain('stock-transfers');
   });
 
   it('a restaurant central kitchen (warehouse) keeps transfers, purchasing and books, sells nothing', () => {

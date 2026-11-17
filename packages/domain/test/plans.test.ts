@@ -42,8 +42,15 @@ const EXPECTED_TIER: Record<string, FeatureTier> = {
   'qr-ordering': 'STARTER',
   scheduling: 'STARTER',
   inventory: 'GROWTH',
-  kds: 'GROWTH',
+  // Pricing v4 (pricing-v4/DECISIONS.md #5): one kitchen screen on Starter.
+  kds: 'STARTER',
   loyalty: 'GROWTH',
+  // Pricing v4 splits: the lite halves on Starter (simple stock is FREE for
+  // retail through `minimumTierByType`, pinned in pricing-v4.test.ts).
+  'simple-stock': 'STARTER',
+  'loyalty-lite': 'STARTER',
+  // PD-31: the day close (Z report) on every plan.
+  'day-close': 'FREE',
   delivery: 'GROWTH',
   'full-analytics': 'GROWTH',
   'daily-summary': 'STARTER',
@@ -63,10 +70,13 @@ const EXPECTED_TIER: Record<string, FeatureTier> = {
   'priority-support': 'PRO',
   api: 'ENTERPRISE',
   franchise: 'ENTERPRISE',
+  // Pricing v4 (DECISIONS #7): company tools for one owner on Growth.
+  company: 'GROWTH',
   'custom-domain': 'ENTERPRISE',
   // RX-01 retail-ERP slugs (retail-erp-plan §8 Q8).
   purchasing: 'GROWTH',
-  'stock-transfers': 'ENTERPRISE',
+  // Pricing v4 (DECISIONS #7): was ENTERPRISE.
+  'stock-transfers': 'GROWTH',
   'accounting-ledgers': 'PRO',
   einvoice: 'PRO',
   promotions: 'GROWTH',
@@ -208,6 +218,9 @@ describe('pricing v3 registry (P1)', () => {
     'priority-support',
     'franchise',
     'custom-domain',
+    // Pricing v4.
+    'company',
+    'day-close',
   ];
   const PLAN_DECIDES = ['online-ordering', 'online-bookings', 'reviews'];
   const FOOD = ['restaurant', 'cafe', 'bar', 'food_truck'];
@@ -259,6 +272,8 @@ describe('pricing v3 registry (P1)', () => {
 
   it('only custom-domain is unbacked (every RX-01 retail-ERP slug has shipped)', () => {
     expect(FEATURE_REGISTRY.filter((f) => f.backed === false).map((f) => f.slug)).toEqual([
+      // Pricing v4: reserved for PV4-7 (the stamp card engine).
+      'loyalty-lite',
       'custom-domain',
       // RX-04 shipped `purchasing` (goods receipts), RX-10 `stock-transfers`,
       // RX-30 `accounting-ledgers` (Finance › Books), RX-24 `einvoice`,

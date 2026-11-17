@@ -7,10 +7,11 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import {
-  featureGranted,
+  featureGrantedFor,
   featureSwitchedOn,
   getFeatureBySlug,
   isStoreOnlyRoute,
+  minimumTierFor,
   isWarehouse,
   type FeatureTier,
 } from '@ocopus/domain';
@@ -76,8 +77,9 @@ export class FeatureAccessGuard implements CanActivate {
     const tier: FeatureTier = restaurant.tier ?? 'FREE';
     // Pricing v3 §2.2: per-business grants (grandfather / comp / add-on).
     const grants: string[] = restaurant.grants ?? [];
-    const granted = (slug: string) =>
-      featureGranted(tier, slug, enabledFeatures, grants);
+    // Pricing v4: per-type tiers; no type on the entry = fail closed.
+    const grantCtx = { enabledFeatures, grants, businessType: restaurant.type };
+    const granted = (slug: string) => featureGrantedFor(tier, slug, grantCtx);
     // No toggle: the plan alone switches a plan-only feature on. A
     // `coveredBy` alias counts as the toggle (`inventory` → `purchasing`).
     const enabled = (slug: string) =>
@@ -107,8 +109,7 @@ export class FeatureAccessGuard implements CanActivate {
     >(ALLOW_GRACE_WRITES_KEY, [context.getHandler(), context.getClass()]);
 
     if (!granted(requiredFeature)) {
-      const requiredTier =
-        getFeatureBySlug(requiredFeature)?.minimumTier ?? 'ENTERPRISE';
+      const requiredTier = minimumTierFor(requiredFeature, restaurant.type);
       // Pricing v3 §3.7: a write marked `afterLapse` (clock-out) finishes
       // while the grace window is open, even for a plan-only feature.
       if (inGrace && graceWrites === 'after-lapse') return true;

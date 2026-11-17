@@ -544,8 +544,11 @@ describe('plans v2: tier feature lists from the registry', () => {
         'Online table bookings',
         'Guest reviews and a public reviews page',
         'Guest page themes, banner and featured items',
+        // Pricing v4: simple stock and one kitchen screen move to Starter.
+        'Simple stock',
         'Daily summary on WhatsApp',
         'Staff scheduling',
+        'Kitchen display',
         // Catering quotes (2026-11-05: the back office is offered to food types).
         'Estimates',
       ],
@@ -556,9 +559,11 @@ describe('plans v2: tier feature lists from the registry', () => {
       'Full analytics, reports and exports',
       'Your own delivery: zones, riders and live tracking',
       'Staff attendance and overtime',
-      'Kitchen display',
       'The assistant',
+      // Pricing v4: company tools and transfers for one owner on Growth.
+      'Company tools',
       'Purchasing',
+      'Stock transfers',
       'Promotions',
     ]);
     expect(tierFeatures('PRO', 'restaurant')).toEqual({
@@ -575,13 +580,17 @@ describe('plans v2: tier feature lists from the registry', () => {
       ],
     });
     // Franchise comes from the registry now; the custom domain isn't built
-    // yet (`backed: false`), so no card lists it. Stock transfers are backed
-    // since RX-10 (every Enterprise feature is listed on its card).
+    // yet (`backed: false`), so no card lists it. Pricing v4: Enterprise is
+    // for franchise networks; transfers moved to Growth.
     expect(tierFeatures('ENTERPRISE', 'restaurant').lines).toEqual([
       'API keys and MCP',
-      'Franchise and multi-outlet tools',
-      'Stock transfers',
+      'Franchise networks: outlets owned by other people',
     ]);
+  });
+
+  it('pricing v4: a retail Free card is not offered simple stock again on Starter', () => {
+    expect(tierFeatures('STARTER', 'retail').lines).not.toContain('Stock levels');
+    expect(tierFeatures('STARTER', 'cafe').lines).toContain('Simple stock');
   });
 
   it('lists delivery on Growth again (pricing v3: D5 is over)', () => {
@@ -909,7 +918,8 @@ describe('CQ-28: the plan and billing page tells the truth', () => {
     expect(restaurant.lines).toEqual(
       expect.arrayContaining(['Kitchen display', 'QR ordering at the table', 'Inventory']),
     );
-    expect(retail.lines).toEqual(expect.arrayContaining(['Stock', 'Stock transfers']));
+    // Pricing v4: transfers read "Branch transfers" for a shop.
+    expect(retail.lines).toEqual(expect.arrayContaining(['Stock', 'Branch transfers']));
     expect(retail.lines).not.toContain('Kitchen display');
     expect(retail.lines).not.toContain('QR ordering at the table');
     expect(restaurant.lines).toContain(`Only 2 of: ${pickList('restaurant')}`);

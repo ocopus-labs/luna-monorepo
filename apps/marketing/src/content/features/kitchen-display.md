@@ -3,7 +3,7 @@ title: KOT and kitchen display system (KDS) for restaurants
 description: "KOTs on every plan, plus a kitchen display: tickets by station, late tickets flagged, ready-to-serve items that skip the kitchen."
 h1: Kitchen tickets and a kitchen display, by station
 label: KOT and kitchen display
-summary: "Every order prints a kitchen order ticket (KOT) on every plan. On Growth and above, the kitchen display shows each order on a screen by station, flags late tickets, and keeps ready-to-serve items like bottled drinks off the kitchen's list."
+summary: "Every order prints a kitchen order ticket (KOT) on every plan. On Starter and above, the kitchen display shows each order on a screen (one screen on Starter, a screen per station from Growth), flags late tickets, and keeps ready-to-serve items like bottled drinks off the kitchen's list."
 updated: 2026-10-11
 author: "The {name} team"
 reviewer: "Reviewed against the app on 11 October 2026"
@@ -14,7 +14,7 @@ shotAlt: "The kitchen display in dark mode: order tickets in columns with their 
 order: 2
 faqs:
   - q: "What is the difference between a KOT and a kitchen display?"
-    a: "A KOT is the printed ticket that tells the kitchen what to cook. A kitchen display shows the same orders on a screen instead, with timers, and lets cooks mark items as they go. KOT printing is on every plan; the kitchen display is on Growth and above."
+    a: "A KOT is the printed ticket that tells the kitchen what to cook. A kitchen display shows the same orders on a screen instead, with timers, and lets cooks mark items as they go. KOT printing is on every plan; the kitchen display is on Starter and above."
   - q: "What screen do I need for the kitchen display?"
     a: "Any TV, tablet or computer with a browser. Open the kitchen display page on it and leave it running."
   - q: "Can the bar or the dosa counter get only their own items?"
@@ -33,7 +33,7 @@ related:
 
 When an order is sent, the app prints a kitchen order ticket (KOT) from the browser, sized for 80 mm thermal rolls. It lists the table or order type, the items, quantities and notes ("less spicy"). Reprints are logged. This is part of billing, so it is on every plan, including Free.
 
-## The kitchen display (Growth and above)
+## The kitchen display (Starter and above)
 
 The kitchen display shows open orders as tickets on a screen. Cooks mark lines as preparing and ready, then complete the ticket.
 

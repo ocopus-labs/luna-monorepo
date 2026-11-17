@@ -20,7 +20,7 @@ import {
 import { TenantContext } from 'src/lib/tenant';
 import { isUniqueViolation } from 'src/lib/common';
 import { PrismaService } from 'src/modules/prisma';
-import { franchiseCoverageRefusal } from 'src/lib/billing';
+import { franchiseCoverageRefusal, hqWritable } from 'src/lib/billing';
 import {
   SupplierService,
   openSupplierBank,
@@ -337,7 +337,8 @@ export class BrandSupplierService {
 
   /**
    * The franchise owner, and HQ writable (RX-36: at least one active outlet
-   * covered by Enterprise; grace is read-only), as `assertHqWritable`.
+   * covered; with franchisees, covered by Enterprise; grace is read-only), as
+   * `assertHqWritable`.
    */
   private async assertOwnerWritable(by: {
     franchiseId: string;
@@ -347,7 +348,15 @@ export class BrandSupplierService {
       roles: FRANCHISE_ROLES.OWNER,
       activeOnly: true,
     });
-    if (!scope.outlets.some((o) => o.coverage === 'covered')) {
+    // Pricing v4 H1: a brand with franchisees writes for them too, so it
+    // needs an Enterprise (franchise-scope) outlet; else a covered company
+    // outlet (Growth+) is enough.
+    const network = scope.outlets.some((o) => !o.companyOutlet);
+    const coverage = scope.outlets.map((o) => ({
+      state: o.coverage,
+      scope: o.coverageScope,
+    }));
+    if (!hqWritable(coverage, network)) {
       throw franchiseCoverageRefusal(
         scope.outlets.map((o) => ({
           businessId: o.businessId,
@@ -355,6 +364,7 @@ export class BrandSupplierService {
           state: o.coverage,
           graceUntil: o.graceUntil,
         })),
+        { network },
       );
     }
   }

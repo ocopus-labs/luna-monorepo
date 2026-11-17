@@ -7,8 +7,17 @@ jest.mock('src/modules/menu/menu.service', () => ({
 jest.mock('src/lib/common', () => ({
   AuditLogService: class AuditLogService {},
 }));
+// Pricing v4: the kitchen screen limit (its rules: kds-screen-limit.spec).
+jest.mock('src/lib/billing', () => ({
+  lockBusinessKitchenScreens: jest.fn(),
+  assertKdsScreenLimit: jest.fn(),
+}));
 
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  assertKdsScreenLimit,
+  lockBusinessKitchenScreens,
+} from 'src/lib/billing';
 import { KitchenStationService } from './kitchen-station.service';
 
 interface Station {
@@ -55,6 +64,13 @@ function setup(stations: Station[]) {
         for (const s of hit) s.categoryIds = [...data.categoryIds];
         return Promise.resolve({ count: hit.length });
       },
+    ),
+    create: jest.fn(({ data }: { data: Station & { name: string } }) =>
+      Promise.resolve({ id: 's-new', ...data }),
+    ),
+    update: jest.fn(
+      ({ where, data }: { where: { id: string }; data: object }) =>
+        Promise.resolve({ id: where.id, name: 'x', ...data }),
     ),
   };
   const $queryRaw = jest.fn().mockResolvedValue([]);
@@ -171,5 +187,45 @@ describe('KitchenStationService.getUnassignedCategories', () => {
     });
     const { categories } = await t.service.getUnassignedCategories('r-1');
     expect(categories).toEqual([{ id: 'c-dessert', name: 'Desserts' }]);
+  });
+});
+
+describe('KitchenStationService: the kitchen screen limit (pricing v4)', () => {
+  const lock = lockBusinessKitchenScreens as jest.Mock;
+  const limit = assertKdsScreenLimit as jest.Mock;
+  beforeEach(() => {
+    lock.mockReset();
+    limit.mockReset();
+  });
+
+  it('creating a station locks the business, checks the limit, then inserts', async () => {
+    const t = setup([]);
+    await t.service.create('r-1', 'u-1', { name: 'Grill', categoryIds: [] });
+    expect(lock).toHaveBeenCalledWith(expect.anything(), 'r-1');
+    expect(limit).toHaveBeenCalledWith(expect.anything(), 'r-1');
+    expect(lock.mock.invocationCallOrder[0]).toBeLessThan(
+      limit.mock.invocationCallOrder[0],
+    );
+    expect(t.kitchenStation.create).toHaveBeenCalled();
+  });
+
+  it('a refusal inserts nothing', async () => {
+    limit.mockRejectedValue(
+      new ConflictException({ code: 'KDS_SCREEN_LIMIT' }),
+    );
+    const t = setup([]);
+    await expect(
+      t.service.create('r-1', 'u-1', { name: 'Grill', categoryIds: [] }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(t.kitchenStation.create).not.toHaveBeenCalled();
+  });
+
+  it('switching an inactive station back on is checked; renaming an active one is not', async () => {
+    const t = setup([{ ...tea(), isActive: false }, kitchen()]);
+    await t.service.update('r-1', 's-tea', 'u-1', { isActive: true });
+    expect(limit).toHaveBeenCalledTimes(1);
+    await t.service.update('r-1', 's-kitchen', 'u-1', { name: 'Hot line' });
+    await t.service.update('r-1', 's-kitchen', 'u-1', { isActive: true });
+    expect(limit).toHaveBeenCalledTimes(1);
   });
 });

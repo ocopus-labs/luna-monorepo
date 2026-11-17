@@ -181,7 +181,8 @@ export class OutletBrandDto {
   /** ML-1: the owner may change `showHistory` (their own business, with a past). */
   historyChangeable: boolean;
   /**
-   * RX-36: this outlet's own Enterprise coverage while in a brand (null
+   * RX-36: this outlet's own HQ coverage (pricing v4: Enterprise, or Growth+
+   * for a founder's outlet) while in a brand (null
    * otherwise). `uncovered`: HQ lists it as "Not on Enterprise" and reports
    * no figures for it; the outlet itself keeps working.
    */

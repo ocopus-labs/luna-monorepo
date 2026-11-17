@@ -75,7 +75,8 @@ const RETAIL_TYPES = new Set(
  *   and the auto-86 state of those items is recomputed;
  * - one tenant audit row per outlet and one franchise audit row per call.
  *
- * Skipped with a reason: outlets not covered by Enterprise (or in grace,
+ * Skipped with a reason: outlets not covered (pricing v4: Enterprise, or Growth+ for a founder's
+ * outlet; or in grace,
  * read only), in another currency, or not active. A franchisee that gave
  * HQ only console access gets the revision bump but no stock rows: HQ never
  * writes into its inventory.

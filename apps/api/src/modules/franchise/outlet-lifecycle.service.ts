@@ -151,8 +151,8 @@ export class OutletLifecycleService {
       franchiseId,
       FRANCHISE_ROLES.OWNER,
     );
-    // RX-36: a new code is an HQ write (needs an outlet on Enterprise).
-    await this.franchises.assertHqWritable(franchiseId, userId, { now });
+    // RX-36 + pricing v4: a franchisee code needs an Enterprise outlet.
+    await this.franchises.assertNetworkWritable(franchiseId, userId, now);
     const hqAccess = opts.hqAccess ?? 'console';
     const open = await this.prisma.franchiseInvite.count({
       where: {
@@ -394,7 +394,7 @@ export class OutletLifecycleService {
     headers: IncomingHttpHeaders,
     now = new Date(),
   ): Promise<OutletJoinedDto> {
-    const invite = await this.lookUpJoinCode(dto.code, now);
+    const invite = await this.lookUpJoinableCode(dto.code, userId, now);
     const business = await this.prisma.business.findUnique({
       where: { id: dto.businessId },
       select: {
@@ -694,6 +694,9 @@ export class OutletLifecycleService {
     if (!franchiseId) throw OutletLifecycleService.notInFranchise();
     assertOutletEligible(business);
     const address = email.trim().toLowerCase();
+    // Pricing v4 H1: handing a company outlet to someone who isn't a brand
+    // owner makes it a franchisee, which only an Enterprise brand may have.
+    await this.assertTransferKeepsCompany(business, address, now);
     const expiresAt = new Date(now.getTime() + JOIN_CODE_TTL_MS);
     for (let attempt = 0; ; attempt++) {
       const code = generateJoinCode();
@@ -871,6 +874,67 @@ export class OutletLifecycleService {
     };
   }
 
+  /**
+   * Pricing v4 H1: a company outlet transferred to an address that isn't an
+   * active owner of the brand becomes a franchisee: refuse unless the brand
+   * is covered for a franchise network (Enterprise). A franchisee outlet
+   * changing hands stays a franchisee (the network doesn't grow).
+   */
+  private async assertTransferKeepsCompany(
+    business: { franchiseId: string | null; franchiseRelation: string | null },
+    email: string,
+    now: Date,
+  ): Promise<void> {
+    const franchiseId = business.franchiseId;
+    if (!franchiseId || business.franchiseRelation === 'franchisee') return;
+    const owner = await this.prisma.franchiseUser.findFirst({
+      where: {
+        franchiseId,
+        status: 'active',
+        role: USER_ROLES.FRANCHISE_OWNER,
+        user: { email },
+      },
+      select: { userId: true },
+    });
+    if (owner) return;
+    await this.franchises.assertNetworkWritable(franchiseId, '', now);
+  }
+
+  /**
+   * Pricing v4 L1: a join code, looked up for accepting. A join brings in a
+   * franchisee, so the brand must still be on Enterprise now (`network`
+   * gate), not only when the code was made.
+   */
+  private async lookUpJoinableCode(rawCode: string, userId: string, now: Date) {
+    const invite = await this.lookUpJoinCode(rawCode, now);
+    await this.franchises.assertNetworkWritable(
+      invite.franchiseId,
+      userId,
+      now,
+    );
+    return invite;
+  }
+
+  /**
+   * Pricing v4 H1: re-checked at accept (coverage may have lapsed since the
+   * start): a company outlet becoming a franchisee needs an Enterprise brand.
+   */
+  private async gateRelation(
+    franchiseId: string,
+    userId: string,
+    business: { franchiseRelation: string | null },
+    relation: 'company' | 'franchisee',
+    now: Date,
+  ): Promise<void> {
+    if (
+      relation !== 'franchisee' ||
+      business.franchiseRelation === 'franchisee'
+    ) {
+      return;
+    }
+    await this.franchises.assertNetworkWritable(franchiseId, userId, now);
+  }
+
   /** `company` when the new owner owns the brand, else `franchisee`. */
   private async relationFor(
     franchiseId: string,
@@ -934,6 +998,7 @@ export class OutletLifecycleService {
     );
     const franchiseId = invite.franchiseId;
     const relation = await this.relationFor(franchiseId, userId);
+    await this.gateRelation(franchiseId, userId, business, relation, now);
     // RX-08: franchisee <-> company is a sale; a warehouse stays the brand's.
     if (isWarehouse(business.businessKind) && relation !== 'company') {
       throw warehouseStaysInBrand();

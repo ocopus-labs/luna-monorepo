@@ -19,6 +19,10 @@ export interface InventoryAccess {
   readonly archive: boolean;
   /** Post a movement at all (STAFF+: add, waste). */
   readonly move: boolean;
+  /** Log waste (pricing v4: full inventory, not simple stock). */
+  readonly logWaste: boolean;
+  /** The recipe "used in" list (pricing v4: full inventory). */
+  readonly usedIn: boolean;
   /** Remove / adjust, and enter a cost on add (MANAGER+). */
   readonly adjust: boolean;
   /** Costs, values, food cost (OWN/FO/MGR/ACCT). */

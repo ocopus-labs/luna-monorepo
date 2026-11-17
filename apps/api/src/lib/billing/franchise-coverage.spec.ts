@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/require-await, @typescript-eslint/no-unsafe-return -- hand-built Prisma mock */
 import { featureGranted } from '@ocopus/domain';
 import {
+  companyOutletIds,
   coverageOf,
   franchiseCoverageRefusal,
   grantLapsedAt,
@@ -221,7 +222,12 @@ const CASES: Case[] = [
 
 describe('coverageOf: every way an outlet is (not) covered', () => {
   it.each(CASES)('%s', (_name, subs, grants, state, via) => {
-    const c = coverageOf('b-1', subs, grants, FREE, NOW, GRACE_MS);
+    const c = coverageOf(
+      { businessId: 'b-1' },
+      { subscriptions: subs, grantRows: grants },
+      FREE,
+      { now: NOW, graceMs: GRACE_MS },
+    );
     expect(c.state).toBe(state);
     expect(c.via).toBe(via);
     if (state === 'grace') {
@@ -233,42 +239,45 @@ describe('coverageOf: every way an outlet is (not) covered', () => {
 
   it('grace runs exactly BILLING_FEATURE_GRACE_DAYS from the lapse', () => {
     const c = coverageOf(
-      'b-1',
-      [
-        sub({
-          source: 'comp',
-          compUntil: days(-3),
-          razorpaySubscriptionId: null,
-        }),
-      ],
-      [],
+      { businessId: 'b-1' },
+      {
+        subscriptions: [
+          sub({
+            source: 'comp',
+            compUntil: days(-3),
+            razorpaySubscriptionId: null,
+          }),
+        ],
+        grantRows: [],
+      },
       FREE,
-      NOW,
-      GRACE_MS,
+      { now: NOW, graceMs: GRACE_MS },
     );
     expect(c.graceUntil).toEqual(days(4));
   });
 
   it('a zero-day grace means a lapse is uncovered at once', () => {
     const c = coverageOf(
-      'b-1',
-      [],
-      [grant('franchise', { expiresAt: days(-0.01) })],
+      { businessId: 'b-1' },
+      {
+        subscriptions: [],
+        grantRows: [grant('franchise', { expiresAt: days(-0.01) })],
+      },
       FREE,
-      NOW,
-      0,
+      { now: NOW, graceMs: 0 },
     );
     expect(c.state).toBe('uncovered');
   });
 
   it('a lapse in the future is not a lapse (covered rows win anyway)', () => {
     const c = coverageOf(
-      'b-1',
-      [],
-      [grant('franchise', { expiresAt: days(1) })],
+      { businessId: 'b-1' },
+      {
+        subscriptions: [],
+        grantRows: [grant('franchise', { expiresAt: days(1) })],
+      },
       FREE,
-      NOW,
-      GRACE_MS,
+      { now: NOW, graceMs: GRACE_MS },
     );
     expect(c.state).toBe('covered');
   });
@@ -313,7 +322,12 @@ describe('coverage agrees with resolveEntitlement', () => {
       'b-1',
       NOW,
     );
-    const c = coverageOf('b-1', subs, grants, FREE, NOW, GRACE_MS);
+    const c = coverageOf(
+      { businessId: 'b-1' },
+      { subscriptions: subs, grantRows: grants },
+      FREE,
+      { now: NOW, graceMs: GRACE_MS },
+    );
     expect(c.state === 'covered').toBe(
       featureGranted(ent.tier, 'franchise', undefined, ent.grants),
     );
@@ -339,11 +353,44 @@ describe('lapse instants', () => {
   });
 });
 
+/** Business rows and brand owners for `companyOutletIds`. */
+interface OutletRow {
+  id: string;
+  ownerId: string;
+  franchiseId: string | null;
+  franchiseRelation: string | null;
+}
+/** A brand and its founder (`franchises.owner_id`, the ML-1 rule). */
+interface BrandRow {
+  id: string;
+  ownerId: string;
+}
+
+/** A Prisma stub that honours the `where` of the two ownership reads. */
+const ownershipDb = (outlets: OutletRow[] = [], brands: BrandRow[] = []) => ({
+  business: {
+    findMany: jest.fn(async ({ where }: any) =>
+      outlets.filter((o) => where.id.in.includes(o.id)),
+    ),
+  },
+  franchise: {
+    findMany: jest.fn(async ({ where }: any) =>
+      brands.filter((b) => where.id.in.includes(b.id)),
+    ),
+  },
+});
+
 describe('outletCoverage (batched reads)', () => {
-  const db = (subs: any[], grants: CoverageGrantRow[]) => ({
+  const db = (
+    subs: any[],
+    grants: CoverageGrantRow[],
+    outlets: OutletRow[] = [],
+    brands: BrandRow[] = [],
+  ) => ({
     subscription: { findMany: jest.fn(async () => subs) },
     subscriptionPlan: { findUnique: jest.fn(async () => FREE) },
     businessFeatureGrant: { findMany: jest.fn(async () => grants) },
+    ...ownershipDb(outlets, brands),
   });
 
   it('answers every id from three reads, each scoped to those ids', async () => {
@@ -385,6 +432,272 @@ describe('outletCoverage (batched reads)', () => {
     const prisma = db([], []);
     expect((await outletCoverage(prisma as any, [], NOW, 7)).size).toBe(0);
     expect(prisma.subscription.findMany).not.toHaveBeenCalled();
+    expect(prisma.business.findMany).not.toHaveBeenCalled();
+  });
+
+  // Pricing v4 (DECISIONS #7): one owner's company on Growth, a franchisee
+  // on Growth beside it, and a company outlet whose owner left the brand.
+  const growth = (businessId: string) =>
+    sub({ businessId, plan: plan('growth') });
+  const brandOutlets: OutletRow[] = [
+    {
+      id: 'own-1',
+      ownerId: 'u-owner',
+      franchiseId: 'f-1',
+      franchiseRelation: 'company',
+    },
+    {
+      id: 'legacy',
+      ownerId: 'u-owner',
+      franchiseId: 'f-1',
+      franchiseRelation: null,
+    },
+    {
+      id: 'fz-1',
+      ownerId: 'u-franchisee',
+      franchiseId: 'f-1',
+      franchiseRelation: 'franchisee',
+    },
+    {
+      id: 'gone',
+      ownerId: 'u-left',
+      franchiseId: 'f-1',
+      franchiseRelation: 'company',
+    },
+  ];
+  const brandOwners: BrandRow[] = [
+    { id: 'f-1', ownerId: 'u-owner' },
+    // The franchisee founded another brand: that never makes its outlet in
+    // f-1 a company outlet.
+    { id: 'f-2', ownerId: 'u-franchisee' },
+  ];
+
+  it('a same-owner company outlet on Growth is covered (scope company)', async () => {
+    const ids = ['own-1', 'legacy'];
+    const prisma = db(ids.map(growth), [], brandOutlets, brandOwners);
+    const out = await outletCoverage(prisma as any, ids, NOW, 7);
+    for (const id of ids) {
+      expect(out.get(id)).toMatchObject({
+        state: 'covered',
+        via: 'plan',
+        scope: 'company',
+      });
+    }
+  });
+
+  it('a franchisee outlet on Growth or Pro is NOT covered: franchise networks stay Enterprise', async () => {
+    const prisma = db(
+      [growth('fz-1'), sub({ businessId: 'fz-2', plan: plan('pro') })],
+      [],
+      [
+        ...brandOutlets,
+        {
+          id: 'fz-2',
+          ownerId: 'u-franchisee',
+          franchiseId: 'f-1',
+          franchiseRelation: 'franchisee',
+        },
+      ],
+      brandOwners,
+    );
+    const out = await outletCoverage(prisma as any, ['fz-1', 'fz-2'], NOW, 7);
+    expect(out.get('fz-1')?.state).toBe('uncovered');
+    expect(out.get('fz-2')?.state).toBe('uncovered');
+  });
+
+  it('a franchisee outlet on Enterprise is covered (scope franchise)', async () => {
+    const prisma = db(
+      [sub({ businessId: 'fz-1' })],
+      [],
+      brandOutlets,
+      brandOwners,
+    );
+    const out = await outletCoverage(prisma as any, ['fz-1'], NOW, 7);
+    expect(out.get('fz-1')).toMatchObject({
+      state: 'covered',
+      scope: 'franchise',
+    });
+  });
+
+  it('M1: a co-owner (not the founder) with a company-relation outlet is priced as a franchise outlet', async () => {
+    const prisma = db(
+      [growth('co')],
+      [],
+      [
+        {
+          id: 'co',
+          ownerId: 'u-coowner',
+          franchiseId: 'f-1',
+          franchiseRelation: 'company',
+        },
+      ],
+      brandOwners,
+    );
+    const out = await outletCoverage(prisma as any, ['co'], NOW, 7);
+    expect(out.get('co')).toMatchObject({ state: 'uncovered', company: false });
+  });
+
+  it('a company-relation outlet owned by someone other than the founder is not a company outlet', async () => {
+    const prisma = db([growth('gone')], [], brandOutlets, brandOwners);
+    const out = await outletCoverage(prisma as any, ['gone'], NOW, 7);
+    expect(out.get('gone')?.state).toBe('uncovered');
+  });
+
+  it("L5: a business in no brand is its owner's own: Growth covers it (transfers between one owner's outlets)", async () => {
+    const prisma = db(
+      [growth('solo')],
+      [],
+      [
+        {
+          id: 'solo',
+          ownerId: 'u-owner',
+          franchiseId: null,
+          franchiseRelation: null,
+        },
+      ],
+      brandOwners,
+    );
+    const out = await outletCoverage(prisma as any, ['solo'], NOW, 7);
+    expect(out.get('solo')).toMatchObject({
+      state: 'covered',
+      scope: 'company',
+    });
+  });
+
+  it('a Free company outlet with a tier:PRO comp (a design partner) is covered', async () => {
+    const prisma = db(
+      [],
+      [grant('tier:PRO', { businessId: 'own-1' })],
+      brandOutlets,
+      brandOwners,
+    );
+    const out = await outletCoverage(prisma as any, ['own-1'], NOW, 7);
+    expect(out.get('own-1')).toMatchObject({
+      state: 'covered',
+      via: 'grant',
+      scope: 'company',
+    });
+  });
+
+  it('an outlet joining as company is checked against the brand it joins', async () => {
+    const solo: OutletRow = {
+      id: 'solo',
+      ownerId: 'u-owner',
+      franchiseId: null,
+      franchiseRelation: null,
+    };
+    const prisma = db([growth('solo')], [], [solo], brandOwners);
+    const joined = await outletCoverage(prisma as any, ['solo'], NOW, 7, {
+      joining: { businessId: 'solo', franchiseId: 'f-1' },
+    });
+    expect(joined.get('solo')).toMatchObject({
+      state: 'covered',
+      scope: 'company',
+    });
+    // Joining a brand its owner does not own: not a company outlet.
+    const other = await outletCoverage(prisma as any, ['solo'], NOW, 7, {
+      joining: { businessId: 'solo', franchiseId: 'f-2' },
+    });
+    expect(other.get('solo')?.state).toBe('uncovered');
+  });
+});
+
+describe('company coverage grace (pure)', () => {
+  it('a company outlet whose Growth comp ended 2 days ago is in read-only grace; a franchisee one is not', () => {
+    const lapsed = sub({
+      businessId: 'own-1',
+      plan: plan('growth'),
+      status: 'canceled',
+      source: 'comp',
+      compUntil: days(-2),
+      endedAt: days(-2),
+      razorpaySubscriptionId: null,
+    });
+    expect(
+      coverageOf(
+        { businessId: 'own-1', company: true },
+        { subscriptions: [lapsed], grantRows: [] },
+        FREE,
+        { now: NOW, graceMs: GRACE_MS },
+      ).state,
+    ).toBe('grace');
+    expect(
+      coverageOf(
+        { businessId: 'own-1', company: false },
+        { subscriptions: [lapsed], grantRows: [] },
+        FREE,
+        { now: NOW, graceMs: GRACE_MS },
+      ).state,
+    ).toBe('uncovered');
+  });
+
+  it('an ended company grant opens grace only for a company outlet', () => {
+    const ended = grant('company', { endedAt: days(-1) });
+    expect(
+      coverageOf(
+        { businessId: 'b-1', company: true },
+        { subscriptions: [], grantRows: [ended] },
+        FREE,
+        { now: NOW, graceMs: GRACE_MS },
+      ).state,
+    ).toBe('grace');
+    expect(
+      coverageOf(
+        { businessId: 'b-1', company: false },
+        { subscriptions: [], grantRows: [ended] },
+        FREE,
+        { now: NOW, graceMs: GRACE_MS },
+      ).state,
+    ).toBe('uncovered');
+  });
+});
+
+describe('companyOutletIds', () => {
+  it('reads relation and ownership from the database, scoped to the ids passed', async () => {
+    const prisma = ownershipDb(
+      [
+        {
+          id: 'a',
+          ownerId: 'u-1',
+          franchiseId: 'f-1',
+          franchiseRelation: 'company',
+        },
+        {
+          id: 'b',
+          ownerId: 'u-2',
+          franchiseId: 'f-1',
+          franchiseRelation: 'franchisee',
+        },
+      ],
+      [{ id: 'f-1', ownerId: 'u-1' }],
+    );
+    expect([...(await companyOutletIds(prisma as any, ['a', 'b']))]).toEqual([
+      'a',
+    ]);
+    const where = (prisma.business.findMany.mock.calls[0] as any)[0].where;
+    expect(where).toEqual({ id: { in: ['a', 'b'] } });
+  });
+
+  it('only the founder: a co-owner or anyone else with a company outlet is not one', async () => {
+    const prisma = ownershipDb(
+      [
+        {
+          id: 'a',
+          ownerId: 'u-coowner',
+          franchiseId: 'f-1',
+          franchiseRelation: 'company',
+        },
+        {
+          id: 'f',
+          ownerId: 'u-founder',
+          franchiseId: 'f-1',
+          franchiseRelation: 'franchisee',
+        },
+      ],
+      [{ id: 'f-1', ownerId: 'u-founder' }],
+    );
+    // Even the founder's franchisee-relation outlet stays a franchisee.
+    expect((await companyOutletIds(prisma as any, ['a', 'f'])).size).toBe(0);
   });
 });
 
@@ -415,9 +728,10 @@ describe('summary and refusal', () => {
     expect(err.getStatus()).toBe(403);
     expect(err.getResponse()).toMatchObject({
       code: 'FEATURE_NOT_IN_PLAN',
+      // Pricing v4: an HQ write needs a company outlet on Growth or above.
       details: {
-        feature: 'franchise',
-        requiredTier: 'ENTERPRISE',
+        feature: 'company',
+        requiredTier: 'GROWTH',
         outlets: [
           {
             businessId: 'b-1',
@@ -433,6 +747,19 @@ describe('summary and refusal', () => {
           },
         ],
       },
+    });
+  });
+});
+
+describe('franchise-network refusal', () => {
+  it('names the franchise feature and Enterprise', () => {
+    const err = franchiseCoverageRefusal(
+      [{ businessId: 'b-1', state: 'uncovered' }],
+      { network: true },
+    );
+    expect(err.getResponse()).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      details: { feature: 'franchise', requiredTier: 'ENTERPRISE' },
     });
   });
 });

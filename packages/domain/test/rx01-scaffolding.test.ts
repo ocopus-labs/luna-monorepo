@@ -142,7 +142,8 @@ describe('RX-01 error-code lane blocks', () => {
 describe('RX-01 registry slugs', () => {
   const RX01 = {
     purchasing: 'GROWTH',
-    'stock-transfers': 'ENTERPRISE',
+    // Pricing v4 (DECISIONS #7): was ENTERPRISE.
+    'stock-transfers': 'GROWTH',
     'accounting-ledgers': 'PRO',
     einvoice: 'PRO',
     promotions: 'GROWTH',
@@ -180,8 +181,10 @@ describe('RX-01 registry slugs', () => {
     expect(offered).toContain('inventory');
   });
 
-  it('only purchasing has an alias, and inventory covers it', () => {
+  it('the aliases: inventory covers purchasing and simple stock, loyalty covers loyalty-lite', () => {
     expect(FEATURE_REGISTRY.filter((f) => f.coveredBy).map((f) => [f.slug, f.coveredBy])).toEqual([
+      ['simple-stock', ['inventory']],
+      ['loyalty-lite', ['loyalty']],
       ['purchasing', ['inventory']],
     ]);
     expect(featureSwitchedOn('purchasing', ['inventory'])).toBe(true);

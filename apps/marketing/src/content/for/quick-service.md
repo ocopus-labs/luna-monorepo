@@ -29,7 +29,7 @@ related:
 Quick service runs on the restaurant setup: choose "Quick service (QSR)" when you set up, and leave tables off if every order is at the counter.
 
 1. **Bill at the counter** and take payment first, by UPI, card or cash.
-2. **The kitchen display** shows the order by station (Growth and above), with late tickets flagged at 10 and 15 minutes.
+2. **The kitchen display** shows the order on a screen (Starter and above), with late tickets flagged at 10 and 15 minutes.
 3. **Ready-to-serve items** (bottled drinks, packaged desserts) skip the kitchen and never hold the order.
 4. **The order board** shows the day's call number when it's ready, for guests to collect.
 

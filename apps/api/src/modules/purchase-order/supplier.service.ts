@@ -468,7 +468,8 @@ export class SupplierService {
    * RX-51: whether head office still manages this outlet's linked supplier.
    * Only while the outlet is in the brand supplier's franchise, the
    * franchise is active, HQ may write to the outlet (not a console-only
-   * franchisee) and the outlet is covered by Enterprise: otherwise HQ can't
+   * franchisee) and the outlet is covered (Growth+ for a founder's outlet, Enterprise
+   * otherwise): otherwise HQ can't
    * push to it, so the outlet edits its own supplier again.
    */
   async brandLinkLive(

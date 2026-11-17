@@ -31065,8 +31065,8 @@
           },
           "relation": {
             "enum": [
-              "franchisee",
-              "company"
+              "company",
+              "franchisee"
             ],
             "type": "string"
           },
@@ -43225,7 +43225,7 @@
                 "$ref": "#/components/schemas/OutletCoverageDto"
               }
             ],
-            "description": "RX-36: this outlet's own Enterprise coverage while in a brand (null\notherwise). `uncovered`: HQ lists it as \"Not on Enterprise\" and reports\nno figures for it; the outlet itself keeps working.",
+            "description": "RX-36: this outlet's own HQ coverage (pricing v4: Enterprise, or Growth+\nfor a founder's outlet) while in a brand (null\notherwise). `uncovered`: HQ lists it as \"Not on Enterprise\" and reports\nno figures for it; the outlet itself keeps working.",
             "nullable": true,
             "type": "object"
           },
@@ -62676,7 +62676,7 @@
             "type": "string"
           },
           "brandManaged": {
-            "description": "RX-51: head office manages it right now (the link is live: same brand,\nfranchise active, HQ may write here, Enterprise coverage). False = the\noutlet edits every field itself.",
+            "description": "RX-51: head office manages it right now (the link is live: same brand,\nfranchise active, HQ may write here, HQ coverage). False = the\noutlet edits every field itself.",
             "type": "boolean"
           },
           "brandSupplierId": {
@@ -80003,7 +80003,7 @@
             "description": ""
           }
         },
-        "summary": "CQ-21 (R-19): the printable day close (\"Z report\") for one business day\n(`date`, default today on the business clock): sales, tenders, drawers\nand tax by rate, all existing aggregates. MANAGER and above only: STAFF\nnever see totals and ACCOUNTANT has the reports summary instead. Core\n`analytics`, so every plan can close its day. Uncached.",
+        "summary": "CQ-21 (R-19): the printable day close (\"Z report\") for one business day\n(`date`, default today on the business clock): sales, tenders, drawers\nand tax by rate, all existing aggregates. MANAGER and above only: STAFF\nnever see totals and ACCOUNTANT has the reports summary instead. Its own\nplan-only FREE feature (`day-close`, PD-31), so every plan, Free\nincluded, can close its day. Uncached.",
         "tags": [
           "Analytics"
         ]
@@ -88888,8 +88888,10 @@
                       "online-bookings",
                       "reviews",
                       "inventory",
+                      "simple-stock",
                       "expenses",
                       "loyalty",
+                      "loyalty-lite",
                       "coupons",
                       "campaigns",
                       "team",
@@ -88965,8 +88967,10 @@
                       "online-bookings",
                       "reviews",
                       "inventory",
+                      "simple-stock",
                       "expenses",
                       "loyalty",
+                      "loyalty-lite",
                       "coupons",
                       "campaigns",
                       "team",

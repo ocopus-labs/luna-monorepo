@@ -36,6 +36,12 @@ export interface NavItem {
   readonly icon: string;
   /** Feature slug whose per-type label names the item and which must be enabled. */
   readonly feature?: string;
+  /**
+   * Take the per-type label from this feature instead of the gating one
+   * (pricing v4: Inventory is gated on `simple-stock` but keeps the
+   * `inventory` names, "Stock" for retail).
+   */
+  readonly labelFeature?: string;
   /** Keep `label` even though a feature gates the item (the waitlist rides on `reservations`). */
   readonly ownLabel?: boolean;
   readonly route: RouteRef;
@@ -196,7 +202,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Inventory',
     path: '/inventory',
     icon: 'Package',
-    feature: 'inventory',
+    // Pricing v4: the stock screens are `simple-stock` (STARTER; FREE for
+    // retail), which `inventory` covers; recipes, counts and purchase
+    // orders inside the area keep their own `inventory` gates.
+    feature: 'simple-stock',
+    labelFeature: 'inventory',
     route: biz('inventory'),
   },
 
@@ -417,8 +427,9 @@ export function navVisibilityFor(
 }
 
 export function navItemLabel(item: NavItem, businessType: string): string {
-  return item.feature && !item.ownLabel
-    ? getFeatureLabel(item.feature, businessType)
+  const feature = item.labelFeature ?? item.feature;
+  return feature && !item.ownLabel
+    ? getFeatureLabel(feature, businessType)
     : item.label;
 }
 

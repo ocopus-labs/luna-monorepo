@@ -32,7 +32,13 @@ jest.mock('src/lib/billing', () => {
         new Map(
           ids.map((id) => [
             id,
-            { businessId: id, state: 'covered', via: 'plan', graceUntil: null },
+            {
+              businessId: id,
+              state: 'covered',
+              via: 'plan',
+              scope: 'franchise',
+              graceUntil: null,
+            },
           ]),
         ),
     ),
@@ -417,6 +423,17 @@ const code = (c: Promise<unknown>) =>
   );
 
 describe('RX-35 join codes (HQ)', () => {
+  it('pricing v4: a join code is a franchise-network write (needs Enterprise, not just a Growth company)', async () => {
+    const w = world({});
+    const spy = jest.mocked(
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- the spied prototype method
+      FranchiseService.prototype.assertHqWritable,
+    );
+    spy.mockClear();
+    await w.svc.createJoinCode(F, HQ, {}, NOW);
+    expect(spy).toHaveBeenCalledWith(F, HQ, { now: NOW, network: true });
+  });
+
   it('stores only the keyed hash, always as a franchisee code, and audits it', async () => {
     const w = world({});
     const created = await w.svc.createJoinCode(F, HQ, {}, NOW);
@@ -512,6 +529,26 @@ describe('RX-35 franchisee join (consent)', () => {
     expect(consent.businesses.map((b) => b.id)).toEqual(['b-1']);
     expect(JSON.stringify(consent)).not.toContain(F);
     expect(w.invite.attempts).toBe(1);
+  });
+
+  it('pricing v4 L1: a join re-checks the Enterprise (network) gate at accept time', async () => {
+    const gate = jest.mocked(
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- the spied prototype method
+      FranchiseService.prototype.assertHqWritable,
+    );
+    gate.mockClear();
+    gate.mockRejectedValueOnce(new Error('needs Enterprise'));
+    const w = world({ invite: outletInvite(), businesses: [{ id: 'b-1' }] });
+    await expect(
+      w.svc.acceptJoin(
+        OWNER,
+        { code: CODE, businessId: 'b-1', hqAccess: 'manager' },
+        {},
+        NOW,
+      ),
+    ).rejects.toThrow('needs Enterprise');
+    expect(gate).toHaveBeenCalledWith(F, OWNER, { now: NOW, network: true });
+    expect(w.invite.status).not.toBe('accepted');
   });
 
   it('joins as a franchisee with the access the owner chose, consumes the code, audits both sides and drops HQ members’ cached access', async () => {
@@ -969,6 +1006,67 @@ describe('RX-35 ownership transfer', () => {
     expect(
       await code(w.svc.acceptTransfer(NEWBIE, { code: CODE }, {}, NOW)),
     ).toBe('OUTLET_TRANSFER_INVALID');
+  });
+
+  // Pricing v4 H1: a Growth brand must not turn company outlets into
+  // franchisees by transferring them (the "company, then transfer away"
+  // route to a franchise network on Growth).
+  describe('pricing v4 H1: company → franchisee needs an Enterprise brand', () => {
+    const gate = () =>
+      jest.mocked(
+        // eslint-disable-next-line @typescript-eslint/unbound-method -- the spied prototype method
+        FranchiseService.prototype.assertHqWritable,
+      );
+    const network = { now: NOW, network: true };
+
+    it('starting a transfer of a company outlet to an outsider runs the network gate', async () => {
+      gate().mockClear();
+      const w = world({ businesses: [member()] });
+      await w.svc.startTransfer('b-1', HQ, 'outsider@example.in', NOW);
+      expect(gate()).toHaveBeenCalledWith(F, '', network);
+    });
+
+    it('a refused gate stops the start: nothing is written', async () => {
+      gate().mockRejectedValueOnce(new Error('needs Enterprise'));
+      const w = world({ businesses: [member()] });
+      await expect(
+        w.svc.startTransfer('b-1', HQ, 'outsider@example.in', NOW),
+      ).rejects.toThrow('needs Enterprise');
+      expect(w.prisma.franchiseInvite.create).not.toHaveBeenCalled();
+    });
+
+    it('to an active owner of the brand it stays a company outlet: no network gate', async () => {
+      gate().mockClear();
+      const w = world({ businesses: [member()] });
+      w.prisma.franchiseUser.findFirst.mockResolvedValueOnce({
+        userId: 'u-coowner',
+      });
+      await w.svc.startTransfer('b-1', HQ, 'coowner@example.in', NOW);
+      expect(gate()).not.toHaveBeenCalledWith(F, '', network);
+    });
+
+    it('a franchisee outlet changing hands does not grow the network: no gate', async () => {
+      gate().mockClear();
+      const w = world({
+        businesses: [member({ franchiseRelation: 'franchisee' })],
+      });
+      await w.svc.startTransfer('b-1', HQ, 'outsider@example.in', NOW);
+      expect(gate()).not.toHaveBeenCalled();
+    });
+
+    it('accepting re-checks at accept time; refused, the outlet stays the company’s', async () => {
+      const w = world({ businesses: [member()], invite: transferInvite() });
+      gate().mockClear();
+      gate().mockRejectedValueOnce(new Error('needs Enterprise'));
+      await expect(
+        w.svc.acceptTransfer(NEWBIE, { code: CODE }, {}, NOW),
+      ).rejects.toThrow('needs Enterprise');
+      expect(gate()).toHaveBeenCalledWith(F, NEWBIE, network);
+      expect(w.businesses.get('b-1')).toMatchObject({
+        ownerId: HQ,
+        franchiseRelation: 'company',
+      });
+    });
   });
 });
 

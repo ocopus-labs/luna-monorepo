@@ -1,5 +1,11 @@
 import { ForbiddenException } from '@nestjs/common';
-import { featureGranted, grantSlugTier, planSlugToTier } from '@ocopus/domain';
+import {
+  featureGranted,
+  grantSlugTier,
+  planSlugToTier,
+  tierAtLeast,
+  type FeatureTier,
+} from '@ocopus/domain';
 import type { Prisma } from '@prisma/client';
 import { billingConfig, DAY_MS } from './billing-config';
 import {
@@ -16,14 +22,22 @@ import { liveGrantsOf } from './feature-grants';
 import { isGatewayBilled } from './gateway-billed';
 
 /**
- * RX-36 / franchise-plan §3 "Billing and gating": Enterprise coverage per
- * outlet. An outlet is covered when its **own** entitlement grants the
- * plan-only `franchise` feature: an Enterprise subscription (paid, comp,
- * admin, trial or past-due grace), a `tier:ENTERPRISE` grant, or a
- * `franchise` grant (grandfather / comp / add-on). The answer is exactly
- * `featureGranted(tier, 'franchise', undefined, grants)` over the same
- * entitlement `resolveEntitlement` gives, built from batched reads so an HQ
- * page with 50 outlets costs three queries, not 150.
+ * RX-36 / franchise-plan §3 "Billing and gating": HQ coverage per outlet.
+ * An outlet is covered when its **own** entitlement grants:
+ *
+ * - the plan-only `franchise` feature (any outlet): an Enterprise
+ *   subscription (paid, comp, admin, trial or past-due grace), a
+ *   `tier:ENTERPRISE` grant, or a `franchise` grant (grandfather / comp /
+ *   add-on); or
+ * - pricing v4 (DECISIONS #7): the plan-only `company` feature (GROWTH and
+ *   up, a `tier:GROWTH`+ grant or a `company` grant), **only** for a
+ *   same-owner company outlet (`companyOutletIds`): linked to the brand as
+ *   `company` and owned by an active franchise owner of that brand. A
+ *   franchisee outlet (someone else's business) still needs `franchise`.
+ *
+ * The answer is exactly `featureGranted(tier, slug, undefined, grants)` over
+ * the same entitlement `resolveEntitlement` gives, built from batched reads
+ * so an HQ page with 50 outlets costs five queries, not 250.
  *
  * - `covered`: HQ reports include it; it counts towards HQ writes.
  * - `grace`: its coverage ended less than `BILLING_FEATURE_GRACE_DAYS` ago
@@ -44,9 +58,26 @@ import { isGatewayBilled } from './gateway-billed';
  */
 
 export const FRANCHISE_FEATURE = 'franchise';
+/** Pricing v4: HQ for a same-owner company (GROWTH). */
+export const COMPANY_FEATURE = 'company';
 
-/** Grants that can cover an outlet (a feature grant, or the whole tier). */
-export const COVERAGE_GRANT_SLUGS = [FRANCHISE_FEATURE, 'tier:ENTERPRISE'];
+/** The lowest tier that covers a company outlet (`company`'s tier). */
+const COMPANY_TIER: FeatureTier = 'GROWTH';
+
+/**
+ * Grants that can cover an outlet (a feature grant, or a whole tier): the
+ * franchise ones for any outlet, the company ones for a company outlet.
+ */
+export const COVERAGE_GRANT_SLUGS = [
+  FRANCHISE_FEATURE,
+  'tier:ENTERPRISE',
+  COMPANY_FEATURE,
+  'tier:GROWTH',
+  'tier:PRO',
+];
+
+/** What covers an outlet: the franchise network, or the owner's company. */
+export type CoverageScope = 'franchise' | 'company';
 
 export type CoverageState = 'covered' | 'grace' | 'uncovered';
 
@@ -55,6 +86,18 @@ export interface OutletCoverage {
   state: CoverageState;
   /** What covers it now: its plan, or a grant. Null unless covered. */
   via: 'plan' | 'grant' | null;
+  /**
+   * Pricing v4: covered as a franchise outlet (`franchise`, ENTERPRISE) or
+   * as a same-owner company outlet (`company`, GROWTH+). Null unless covered.
+   * Franchise-network actions (join codes) need a `franchise` one.
+   */
+  scope?: CoverageScope | null;
+  /**
+   * Pricing v4: a founder-owned company outlet (`companyOutletIds`). Any
+   * other outlet in a brand (franchisee, co-owner, transferred away) makes
+   * the brand a franchise network for HQ writes (`hqWritable` `network`).
+   */
+  company?: boolean;
   /** While in grace: when HQ stops reading it. Null otherwise. */
   graceUntil: Date | null;
 }
@@ -157,67 +200,155 @@ function grantIsLive(g: CoverageGrantRow, now: Date): boolean {
   return !g.endedAt && (!g.expiresAt || g.expiresAt > now);
 }
 
+/** The tier and the feature slug that cover an outlet of this kind. */
+function coverageRule(company: boolean): {
+  tier: FeatureTier;
+  slug: string;
+} {
+  return company
+    ? { tier: COMPANY_TIER, slug: COMPANY_FEATURE }
+    : { tier: 'ENTERPRISE', slug: FRANCHISE_FEATURE };
+}
+
+/** Whether a (lapsed) grant would have covered an outlet of this kind. */
+function grantCovers(slug: string, company: boolean): boolean {
+  if (slug === FRANCHISE_FEATURE) return true;
+  const rule = coverageRule(company);
+  if (slug === rule.slug) return true;
+  const tier = grantSlugTier(slug);
+  return !!tier && tierAtLeast(tier, rule.tier);
+}
+
+/** What covers an outlet with this entitlement now, or null. */
+function coverageScope(
+  tier: FeatureTier,
+  grants: readonly string[],
+  company: boolean,
+): CoverageScope | null {
+  if (featureGranted(tier, FRANCHISE_FEATURE, undefined, grants)) {
+    return 'franchise';
+  }
+  if (company && featureGranted(tier, COMPANY_FEATURE, undefined, grants)) {
+    return 'company';
+  }
+  return null;
+}
+
+/** The rows one outlet's coverage is read from. */
+export interface CoverageRows {
+  /** Rows that decide the entitlement, plus coverage-tier rows that may have lapsed recently. */
+  subscriptions: readonly CoverageSubscriptionRow[];
+  /** All live grants, plus recently ended coverage grants. */
+  grantRows: readonly CoverageGrantRow[];
+}
+
+/** The moment coverage is read at and the read-only grace after a lapse. */
+export interface CoverageWindow {
+  now: Date;
+  graceMs: number;
+}
+
 /**
- * Pure: one outlet's coverage from its subscription rows (any that decide
- * the entitlement, plus Enterprise rows that may have lapsed recently), its
- * grant rows (all live ones, plus recently ended coverage grants), the Free
- * plan and the grace length.
+ * The outlet being read. `company`: it is a same-owner company outlet of
+ * its brand (`companyOutletIds`), so `company` (GROWTH+) covers it too;
+ * otherwise only `franchise` (ENTERPRISE) does.
  */
+export interface CoverageOutlet {
+  businessId: string;
+  company?: boolean;
+}
+
+/** Pure: one outlet's coverage from its rows, the Free plan and the window. */
 export function coverageOf(
-  businessId: string,
-  subscriptions: readonly CoverageSubscriptionRow[],
-  grantRows: readonly CoverageGrantRow[],
+  outlet: CoverageOutlet,
+  rows: CoverageRows,
   freePlan: PlanRef,
-  now: Date,
-  graceMs: number,
+  window: CoverageWindow,
 ): OutletCoverage {
+  const { businessId } = outlet;
+  const company = !!outlet.company;
+  const { now } = window;
   const deciding = pickEntitlementRow(
-    subscriptions.filter((r) => decidesEntitlement(r, now)),
+    rows.subscriptions.filter((r) => decidesEntitlement(r, now)),
   );
-  const live = grantRows.filter((g) => grantIsLive(g, now));
+  const live = rows.grantRows.filter((g) => grantIsLive(g, now));
   const grants = liveGrantsOf(live);
   const ent = entitlementOf(businessId, deciding, freePlan, grants, null, now);
-  if (featureGranted(ent.tier, FRANCHISE_FEATURE, undefined, ent.grants)) {
+  const scope = coverageScope(ent.tier, ent.grants, company);
+  if (scope) {
     // The plan alone would do it: say so (a grant on top changes nothing).
     const byPlan =
       ent.grantedTier === null &&
-      planSlugToTier(ent.plan.slug) === 'ENTERPRISE';
+      tierAtLeast(
+        planSlugToTier(ent.plan.slug),
+        coverageRule(scope === 'company').tier,
+      );
     return {
       businessId,
       state: 'covered',
       via: byPlan ? 'plan' : 'grant',
+      scope,
+      company,
       graceUntil: null,
     };
   }
 
   // Not covered: is it inside the read-only grace of a coverage that ended?
-  let lapsed: Date | null = null;
-  const later = (d: Date | null) => {
-    if (d && d <= now && (!lapsed || d > lapsed)) lapsed = d;
+  const until = coverageGraceUntil(rows, window, company);
+  const state: CoverageState = until ? 'grace' : 'uncovered';
+  return {
+    businessId,
+    state,
+    via: null,
+    scope: null,
+    company,
+    graceUntil: until,
   };
-  for (const g of grantRows) {
-    if (grantIsLive(g, now)) continue;
-    if (
-      g.slug === FRANCHISE_FEATURE ||
-      grantSlugTier(g.slug) === 'ENTERPRISE'
-    ) {
-      later(grantLapsedAt(g));
-    }
-  }
-  for (const r of subscriptions) {
-    if (planSlugToTier(r.plan.slug) !== 'ENTERPRISE') continue;
-    // It no longer grants (or the outlet would be covered): an end still
-    // ahead means it stopped early, at its last change.
-    const at = subscriptionLapsedAt(r);
-    later(at > now ? (r.canceledAt ?? r.updatedAt) : at);
-  }
-  const until: Date | null = lapsed
-    ? new Date(lapsed.getTime() + graceMs)
-    : null;
-  if (until && until > now) {
-    return { businessId, state: 'grace', via: null, graceUntil: until };
-  }
-  return { businessId, state: 'uncovered', via: null, graceUntil: null };
+}
+
+/** When each lapsed grant that would have covered the outlet stopped. */
+function lapsedGrantTimes(
+  grantRows: readonly CoverageGrantRow[],
+  now: Date,
+  company: boolean,
+): Array<Date | null> {
+  return grantRows
+    .filter((g) => !grantIsLive(g, now) && grantCovers(g.slug, company))
+    .map(grantLapsedAt);
+}
+
+/** When each coverage-tier subscription row stopped granting. */
+function lapsedSubscriptionTimes(
+  subscriptions: readonly CoverageSubscriptionRow[],
+  now: Date,
+  company: boolean,
+): Date[] {
+  const rule = coverageRule(company);
+  return subscriptions
+    .filter((r) => tierAtLeast(planSlugToTier(r.plan.slug), rule.tier))
+    .map((r) => {
+      // It no longer grants (or the outlet would be covered): an end still
+      // ahead means it stopped early, at its last change.
+      const at = subscriptionLapsedAt(r);
+      return at > now ? (r.canceledAt ?? r.updatedAt) : at;
+    });
+}
+
+/** When the read-only grace of a coverage that ended runs out, if still ahead. */
+function coverageGraceUntil(
+  rows: CoverageRows,
+  window: CoverageWindow,
+  company: boolean,
+): Date | null {
+  const { now, graceMs } = window;
+  const times = [
+    ...lapsedGrantTimes(rows.grantRows, now, company),
+    ...lapsedSubscriptionTimes(rows.subscriptions, now, company),
+  ].filter((d): d is Date => !!d && d <= now);
+  if (!times.length) return null;
+  const lapsed = Math.max(...times.map((d) => d.getTime()));
+  const until = new Date(lapsed + graceMs);
+  return until > now ? until : null;
 }
 
 export type CoveragePrisma = Pick<
@@ -228,11 +359,110 @@ export type CoveragePrisma = Pick<
     Prisma.TransactionClient['businessFeatureGrant'],
     'findMany'
   >;
+  business: Pick<Prisma.TransactionClient['business'], 'findMany'>;
+  franchise: Pick<Prisma.TransactionClient['franchise'], 'findMany'>;
 };
 
-const ENTERPRISE_PLAN_WHERE: Prisma.SubscriptionPlanWhereInput = {
-  OR: [{ slug: 'enterprise' }, { slug: { startsWith: 'enterprise-v' } }],
+/** Plans whose lapse can open a coverage grace (GROWTH and up). */
+const COVERAGE_PLAN_WHERE: Prisma.SubscriptionPlanWhereInput = {
+  OR: ['growth', 'pro', 'enterprise'].flatMap((family) => [
+    { slug: family },
+    { slug: { startsWith: `${family}-v` } },
+  ]),
 };
+
+/** An outlet about to join a brand as a company outlet (`addBusiness`). */
+export interface JoiningOutlet {
+  businessId: string;
+  franchiseId: string;
+}
+
+interface CompanyCandidate {
+  id: string;
+  ownerId: string;
+  franchiseId: string;
+}
+
+/** The outlets that may be company outlets, with the brand to check. */
+function companyCandidates(
+  rows: ReadonlyArray<{
+    id: string;
+    ownerId: string;
+    franchiseId: string | null;
+    franchiseRelation: string | null;
+  }>,
+  joining?: JoiningOutlet,
+): CompanyCandidate[] {
+  return rows.flatMap((r): CompanyCandidate[] => {
+    const franchiseId =
+      r.franchiseId ??
+      (joining?.businessId === r.id ? joining.franchiseId : null);
+    // A franchisee outlet is never a company one, whoever owns it.
+    if (!franchiseId || r.franchiseRelation === 'franchisee') return [];
+    return [{ id: r.id, ownerId: r.ownerId, franchiseId }];
+  });
+}
+
+/**
+ * Pricing v4 L5: a business in no brand is its owner's own location, so the
+ * company tools (Growth+) cover it, e.g. stock transfers between one
+ * owner's outlets outside any brand (the partner rule already requires one
+ * owner there). Never one joining a brand (that is checked as company).
+ */
+function soloOutletIds(
+  rows: ReadonlyArray<{ id: string; franchiseId: string | null }>,
+  joining?: JoiningOutlet,
+): string[] {
+  return rows
+    .filter((r) => !r.franchiseId && joining?.businessId !== r.id)
+    .map((r) => r.id);
+}
+
+/**
+ * Pricing v4: which of `businessIds` are **same-owner company outlets**:
+ * linked to a brand with `franchise_relation` company (NULL reads as
+ * company, pre-LOC-1 rows) **and** owned by the brand's founder
+ * (`businesses.owner_id = franchises.owner_id`, the ML-1 rule). A co-owner's
+ * outlet, a franchisee outlet, or an outlet whose ownership moved away is
+ * never a company outlet: it is priced as a franchise outlet (Enterprise).
+ * Both facts are read from the database, never from the request. `joining`
+ * is an outlet the caller has checked it owns and is adding to
+ * `franchiseId` as company (it has no brand yet); it gets the same founder
+ * check against that brand. An outlet in no brand is its owner's own
+ * (`soloOutletIds`). Two queries; cross-tenant callers run it inside their
+ * own `runCrossTenant`.
+ */
+export async function companyOutletIds(
+  prisma: Pick<CoveragePrisma, 'business' | 'franchise'>,
+  businessIds: readonly string[],
+  joining?: JoiningOutlet,
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!businessIds.length) return out;
+  const rows = await prisma.business.findMany({
+    where: { id: { in: [...businessIds] } },
+    select: {
+      id: true,
+      ownerId: true,
+      franchiseId: true,
+      franchiseRelation: true,
+    },
+  });
+  for (const id of soloOutletIds(rows, joining)) out.add(id);
+  const candidates = companyCandidates(rows, joining);
+  if (!candidates.length) return out;
+  const brands = await prisma.franchise.findMany({
+    where: { id: { in: [...new Set(candidates.map((c) => c.franchiseId))] } },
+    select: { id: true, ownerId: true },
+  });
+  const founder = new Map(brands.map((b) => [b.id, b.ownerId]));
+  for (const c of candidates) {
+    // Never on a missing founder (undefined === undefined).
+    const f = founder.get(c.franchiseId);
+    if (f && f === c.ownerId) out.add(c.id);
+  }
+  return out;
+}
 
 /**
  * Coverage of each outlet (batched: one subscription read, one grant read,
@@ -244,6 +474,7 @@ export async function outletCoverage(
   businessIds: readonly string[],
   now: Date = new Date(),
   graceDays: number = billingConfig().featureGraceDays,
+  opts: { joining?: JoiningOutlet } = {},
 ): Promise<Map<string, OutletCoverage>> {
   const ids = [...new Set(businessIds)];
   const out = new Map<string, OutletCoverage>();
@@ -252,16 +483,16 @@ export async function outletCoverage(
   const since = new Date(now.getTime() - graceMs);
   const window = { gt: since, lte: now };
 
-  const [subs, grantRows, freePlan] = await Promise.all([
+  const [subs, grantRows, freePlan, company] = await Promise.all([
     prisma.subscription.findMany({
       where: {
         businessId: { in: ids },
         OR: [
           ...(entitlementRowWhere(now).OR ?? []),
-          // Enterprise rows that may have stopped granting inside the grace
-          // window (the ones `subscriptionLapsedAt` can place there).
+          // Coverage-tier rows that may have stopped granting inside the
+          // grace window (the ones `subscriptionLapsedAt` can place there).
           {
-            plan: ENTERPRISE_PLAN_WHERE,
+            plan: COVERAGE_PLAN_WHERE,
             OR: [
               { endedAt: window },
               { compUntil: window },
@@ -294,6 +525,7 @@ export async function outletCoverage(
       select: { businessId: true, slug: true, expiresAt: true, endedAt: true },
     }),
     loadFreePlanRef(prisma),
+    companyOutletIds(prisma, ids, opts.joining),
   ]);
 
   const subsBy = new Map<string, CoverageSubscriptionRow[]>();
@@ -312,16 +544,34 @@ export async function outletCoverage(
     out.set(
       id,
       coverageOf(
-        id,
-        subsBy.get(id) ?? [],
-        grantsBy.get(id) ?? [],
+        { businessId: id, company: company.has(id) },
+        {
+          subscriptions: subsBy.get(id) ?? [],
+          grantRows: grantsBy.get(id) ?? [],
+        },
         freePlan,
-        now,
-        graceMs,
+        { now, graceMs },
       ),
     );
   }
   return out;
+}
+
+/**
+ * HQ may write (RX-36, pricing v4): an outlet is covered, and when the write
+ * reaches franchisee outlets (`network`: a join code, or any brand-wide
+ * write in a brand that has franchisees) it is covered by `franchise`
+ * (Enterprise). A Growth company can't run a franchise network.
+ */
+export function hqWritable(
+  coverage: Iterable<Pick<OutletCoverage, 'state' | 'scope'>>,
+  network: boolean,
+): boolean {
+  for (const c of coverage) {
+    if (c.state !== 'covered') continue;
+    if (!network || c.scope === 'franchise') return true;
+  }
+  return false;
 }
 
 /** An outlet named in a coverage refusal (ids and names only). */
@@ -335,18 +585,24 @@ export interface CoverageRefusalOutlet {
 /**
  * 403 `FEATURE_NOT_IN_PLAN` for an HQ write without a covered outlet
  * (franchise-plan F4: `details.outlets`). The web maps the code to its
- * en/hi/mr copy and lists the outlets.
+ * en/hi/mr copy and lists the outlets. `network`: the write is a
+ * franchise-network one (join codes for franchisees), which only
+ * `franchise` (ENTERPRISE) covers; otherwise a company outlet on Growth or
+ * above is enough (pricing v4), so the refusal names Growth.
  */
 export function franchiseCoverageRefusal(
   outlets: readonly CoverageRefusalOutlet[],
+  opts: { network?: boolean } = {},
 ): ForbiddenException {
+  const network = !!opts.network;
   return new ForbiddenException({
     code: 'FEATURE_NOT_IN_PLAN',
-    message:
-      'HQ changes need at least one outlet on the Enterprise plan. Outlets in their grace period stay read-only.',
+    message: network
+      ? 'Inviting franchisees needs an outlet on the Enterprise plan. Outlets in their grace period stay read-only.'
+      : 'HQ changes need at least one of your own outlets on Growth or above (franchisee outlets on Enterprise). Outlets in their grace period stay read-only.',
     details: {
-      feature: FRANCHISE_FEATURE,
-      requiredTier: 'ENTERPRISE',
+      feature: network ? FRANCHISE_FEATURE : COMPANY_FEATURE,
+      requiredTier: network ? 'ENTERPRISE' : COMPANY_TIER,
       outlets: outlets.map((o) => ({
         businessId: o.businessId,
         ...(o.name !== undefined ? { name: o.name } : {}),

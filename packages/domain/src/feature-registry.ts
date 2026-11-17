@@ -51,6 +51,15 @@ export interface FeatureDefinition {
    * `can()` alike. The plan check still uses this feature's own tier.
    */
   coveredBy?: string[];
+  /**
+   * Pricing v4 (`tmp-inv/pricing-v4/DECISIONS.md` #6): a lower tier for some
+   * business types. `simple-stock` is FREE for retail (stock is the product
+   * for a shop) and STARTER for everyone else. Only ever **lowers** the
+   * tier: a value above `minimumTier` is ignored (`minimumTierFor`), so an
+   * override can never take a feature away. Read through `minimumTierFor`;
+   * callers that don't know the type fall back to `minimumTier` (fail closed).
+   */
+  minimumTierByType?: Partial<Record<string, FeatureTier>>;
 }
 
 export const FEATURE_REGISTRY: FeatureDefinition[] = [
@@ -231,13 +240,32 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     planOnly: true,
   },
   {
+    // Full inventory (pricing v4): recipes, counts, wastage, prep and
+    // purchase orders on GROWTH. Stock levels and low-stock alerts on their
+    // own are `simple-stock` (STARTER; FREE for retail), which this covers.
     slug: 'inventory',
     labels: { default: 'Inventory', retail: 'Stock' },
-    description: 'Stock tracking and management',
+    description: 'Recipes, stock counts, wastage, prep and purchase orders',
     icon: 'Package',
     routes: ['/inventory', '/inventory/stock', '/inventory/suppliers', '/settings/inventory'],
     sidebarGroup: 'management',
     minimumTier: 'GROWTH',
+  },
+  {
+    // Pricing v4 (OPTIONS §1 Q2/Q3, DECISIONS #5/#6): stock levels, stock
+    // movements and low-stock alerts, without recipes, counts, prep or
+    // purchase orders (those stay `inventory`, GROWTH). The Inventory › Stock
+    // API is gated on this slug; `inventory` covers it, so every business
+    // with inventory on keeps its stock screens without a second toggle.
+    slug: 'simple-stock',
+    labels: { default: 'Simple stock', retail: 'Stock levels' },
+    description: 'Stock levels, stock in and out, and low-stock alerts',
+    icon: 'Package',
+    routes: ['/inventory', '/inventory/stock'],
+    sidebarGroup: 'management',
+    minimumTier: 'STARTER',
+    minimumTierByType: { retail: 'FREE' },
+    coveredBy: ['inventory'],
   },
   {
     slug: 'expenses',
@@ -260,6 +288,8 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     freePick: true,
   },
   {
+    // Full loyalty (pricing v4): tiers, referrals and the whole programme on
+    // GROWTH. The stamp card + points preset is `loyalty-lite` (STARTER).
     slug: 'loyalty',
     labels: { default: 'Loyalty' },
     description: 'Customer loyalty program',
@@ -267,6 +297,21 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     routes: ['/loyalty', '/settings/loyalty'],
     sidebarGroup: 'management',
     minimumTier: 'GROWTH',
+  },
+  {
+    // Pricing v4 (DECISIONS #5): a stamp card and points, no tiers or
+    // referrals. Reserved for PV4-7, which builds the stamp engine and the
+    // preset, gates the points endpoints on this slug and flips `backed`.
+    // `loyalty` covers it, so a business running loyalty today keeps it.
+    slug: 'loyalty-lite',
+    labels: { default: 'Stamp card and points', retail: 'Points and stamp card' },
+    description: 'A stamp card and points for your regulars',
+    icon: 'Heart',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'STARTER',
+    coveredBy: ['loyalty'],
+    backed: false,
   },
   {
     slug: 'coupons',
@@ -306,6 +351,20 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     routes: ['/dashboard/analytics', '/dashboard/reports'],
     sidebarGroup: 'management',
     minimumTier: 'FREE',
+  },
+  {
+    // The day close (Z report, CQ-21): sales, tenders, drawers and tax for
+    // one business day. Basic cash control, so every plan has it, Free
+    // included (owner decision PD-31, pricing v4). Plan-only with no toggle,
+    // so it never depends on another switch or a higher plan.
+    slug: 'day-close',
+    labels: { default: 'Day close (Z report)' },
+    description: 'Sales, payments, cash drawers and tax for the day, ready to print',
+    icon: 'Receipt',
+    routes: ['/dashboard/reports/day-close'],
+    sidebarGroup: 'management',
+    minimumTier: 'FREE',
+    planOnly: true,
   },
   {
     // Full analytics (plans v2): trends, breakdowns, heatmap, staff and item
@@ -377,8 +436,10 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     planOnly: true,
   },
 
-  // GROWTH tier. KOT (kitchen tickets) is part of the POS and stays on Free;
-  // only the screen-based kitchen display is GROWTH.
+  // KOT (kitchen tickets) is part of the POS and stays on Free. The
+  // screen-based kitchen display is STARTER since pricing v4 (DECISIONS #5),
+  // with one kitchen screen (station) there and unlimited from GROWTH
+  // (`KDS_SCREEN_LIMITS`).
   {
     slug: 'kds',
     labels: { default: 'Kitchen Display' },
@@ -390,7 +451,7 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
       '/kitchen-display/status',
     ],
     sidebarGroup: 'operations',
-    minimumTier: 'GROWTH',
+    minimumTier: 'STARTER',
   },
 
   {
@@ -488,15 +549,34 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     minimumTier: 'ENTERPRISE',
   },
   {
-    // Franchise / HQ: create a franchise, add locations, sync menus and
-    // settings across outlets.
+    // Franchise networks (pricing v4, DECISIONS #7/#13): HQ over outlets
+    // owned by other people (franchisees), join codes, cross-owner reports.
+    // A same-owner company gets HQ from `company` (GROWTH) instead; outlet
+    // coverage (`franchise-coverage.ts`) decides which one an outlet needs.
     slug: 'franchise',
-    labels: { default: 'Franchise and HQ' },
-    description: 'Central menu push, settings sync and outlet comparison across a chain',
+    labels: { default: 'Franchise network' },
+    description: 'HQ over franchisee outlets owned by other people, with join codes',
     icon: 'Building2',
     routes: [],
     sidebarGroup: 'management',
     minimumTier: 'ENTERPRISE',
+    planOnly: true,
+  },
+  {
+    // Pricing v4 (DECISIONS #7): the company tools for locations one owner
+    // runs: HQ, stock transfers, the warehouse, central purchasing and the
+    // brand catalogue. Plan-only; an outlet is covered by it only when it is
+    // a company outlet of its brand (`franchise_relation` company and its
+    // owner a franchise owner of that brand). Franchisee outlets still need
+    // `franchise` (ENTERPRISE).
+    slug: 'company',
+    labels: { default: 'Company tools', retail: 'Head office and branches' },
+    description:
+      'HQ, stock transfers, warehouse, central purchasing and one catalogue for the locations you own',
+    icon: 'Building2',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'GROWTH',
     planOnly: true,
   },
   {
@@ -544,17 +624,18 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     backed: true,
   },
   {
-    // Lane S (RX-08..12): branch and warehouse transfers, challans. Same tier
-    // as `franchise`; the lane also requires the outlet to be covered by the
-    // franchise plan (RX-36 `franchiseCoverage`), checked in the service,
-    // since `franchise` is plan-only and can't be a toggle dependency.
+    // Lane S (RX-08..12): branch and warehouse transfers, challans. GROWTH
+    // since pricing v4 (DECISIONS #7), with `company`; the service also
+    // requires both outlets to be covered (RX-36 `outletCoverage`: a company
+    // outlet on GROWTH+, a franchisee outlet on ENTERPRISE), since the
+    // coverage features are plan-only and can't be a toggle dependency.
     slug: 'stock-transfers',
-    labels: { default: 'Stock transfers' },
+    labels: { default: 'Stock transfers', retail: 'Branch transfers' },
     description: 'Move stock between branches and the warehouse, with challans',
     icon: 'ArrowLeftRight',
     routes: ['/inventory/transfers'],
     sidebarGroup: 'management',
-    minimumTier: 'ENTERPRISE',
+    minimumTier: 'GROWTH',
     dependsOn: ['inventory'],
     // RX-09 shipped the API, RX-10 the screens (Inventory › Transfers and
     // the "Other branches" stock popover).
@@ -696,8 +777,10 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'kds',
       'reservations',
       'inventory',
+      'simple-stock',
       'expenses',
       'loyalty',
+      'loyalty-lite',
       'qr-ordering',
       'team',
       'delivery',
@@ -734,8 +817,10 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       // kitchen display is offered to all of them, not only restaurants.
       'kds',
       'inventory',
+      'simple-stock',
       'expenses',
       'loyalty',
+      'loyalty-lite',
       'team',
       'delivery',
       'scheduling',
@@ -767,8 +852,10 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'menu',
       'kds',
       'inventory',
+      'simple-stock',
       'expenses',
       'loyalty',
+      'loyalty-lite',
       'team',
       'scheduling',
       'ai-assistant',
@@ -794,7 +881,9 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'appointments',
       'services',
       'inventory',
+      'simple-stock',
       'loyalty',
+      'loyalty-lite',
       'expenses',
       'team',
       'scheduling',
@@ -813,7 +902,9 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'appointments',
       'services',
       'inventory',
+      'simple-stock',
       'loyalty',
+      'loyalty-lite',
       'expenses',
       'team',
       'scheduling',
@@ -838,7 +929,9 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       // primary sale, so it keeps the default slots.
       'menu',
       'inventory',
+      'simple-stock',
       'loyalty',
+      'loyalty-lite',
       'expenses',
       'team',
       'scheduling',
@@ -855,6 +948,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'appointments',
       'services',
       'inventory',
+      'simple-stock',
       'expenses',
       'team',
       'scheduling',
@@ -878,6 +972,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'menu',
       'kds',
       'inventory',
+      'simple-stock',
       'expenses',
       'delivery',
       'ai-assistant',
@@ -909,7 +1004,9 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
     availableFeatures: [
       'menu',
       'inventory',
+      'simple-stock',
       'loyalty',
+      'loyalty-lite',
       'expenses',
       'team',
       'scheduling',
@@ -941,8 +1038,10 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       // POS has nothing to ring up. Defaults stay empty on purpose.
       'menu',
       'inventory',
+      'simple-stock',
       'expenses',
       'loyalty',
+      'loyalty-lite',
       'team',
       'scheduling',
       'ai-assistant',
@@ -967,6 +1066,7 @@ const DEFAULT_CONFIG: BusinessTypeConfig = {
   coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
   availableFeatures: [
     'inventory',
+    'simple-stock',
     'expenses',
     'team',
     'ai-assistant',
@@ -1126,17 +1226,58 @@ export function featureGranted(
   enabledFeatures?: readonly string[],
   grants?: readonly string[],
 ): boolean {
+  return featureGrantedFor(tier, slug, { enabledFeatures, grants });
+}
+
+/** What `featureGrantedFor` reads beside the tier. */
+export interface FeatureGrantContext {
+  /** The business's toggles, for the Free picks. */
+  readonly enabledFeatures?: readonly string[];
+  /** Live per-business grants (feature slugs and `tier:<TIER>`). */
+  readonly grants?: readonly string[];
+  /** The business type, for the per-type tiers (`minimumTierByType`). */
+  readonly businessType?: string | null;
+}
+
+/**
+ * `featureGranted` with the business type (pricing v4): the rule the API's
+ * FeatureAccessGuard, the toggles, `planFeaturesForTier` and the web all
+ * apply. Without a type the feature's own tier applies (fail closed).
+ */
+export function featureGrantedFor(
+  tier: string | null | undefined,
+  slug: string,
+  ctx: FeatureGrantContext = {},
+): boolean {
   const def = FEATURE_REGISTRY.find((f) => f.slug === slug);
   if (!def) return false;
-  if (grants?.includes(slug)) return true;
-  const effective = tierWithGrants(tier, grants);
-  if (tierAtLeast(effective, def.minimumTier)) return true;
-  return (
-    !!def.freePick &&
-    tierRank(effective) === 0 &&
-    !!enabledFeatures &&
-    grantedFreePicks(enabledFeatures).includes(slug)
-  );
+  if (grantedByGrant(def, ctx.grants)) return true;
+  const effective = tierWithGrants(tier, ctx.grants);
+  if (tierAtLeast(effective, minimumTierFor(def, ctx.businessType))) return true;
+  return grantedAsFreePick(def, effective, ctx.enabledFeatures);
+}
+
+/**
+ * A feature grant names the feature, or (pricing v4) the full feature that
+ * covers it: an `inventory` grant keeps the stock screens (`simple-stock`).
+ */
+function grantedByGrant(
+  def: FeatureDefinition,
+  grants: readonly string[] | undefined,
+): boolean {
+  if (!grants?.length) return false;
+  return [def.slug, ...(def.coveredBy ?? [])].some((s) => grants.includes(s));
+}
+
+/** On FREE, an enabled `freePick` feature within the first picks. */
+function grantedAsFreePick(
+  def: FeatureDefinition,
+  effective: FeatureTier,
+  enabledFeatures: readonly string[] | undefined,
+): boolean {
+  if (!def.freePick || !enabledFeatures) return false;
+  if (tierRank(effective) !== 0) return false;
+  return grantedFreePicks(enabledFeatures).includes(def.slug);
 }
 
 /**
@@ -1145,16 +1286,63 @@ export function featureGranted(
  * (`featureGranted`, the rule the API's FeatureAccessGuard applies). This is
  * `CapabilityContext.planFeatures`, so the web's business context and the
  * API's capability endpoint build the same context from the same inputs.
+ * `businessType` applies the registry's per-type tiers (`minimumTierByType`).
  */
 export function planFeaturesForTier(
   tier: FeatureTier,
   enabledFeatures: readonly string[] = [],
   grants: readonly string[] = [],
+  businessType?: string | null,
 ): Record<string, boolean> {
   const out: Record<string, boolean> = {};
   for (const f of FEATURE_REGISTRY)
-    out[f.slug] = featureGranted(tier, f.slug, enabledFeatures, grants);
+    out[f.slug] = featureGrantedFor(tier, f.slug, { enabledFeatures, grants, businessType });
   return out;
+}
+
+/**
+ * The tier a feature needs for a business type (pricing v4,
+ * `minimumTierByType`): the per-type override when it is **lower** than the
+ * feature's own `minimumTier`, else `minimumTier`. Without a type (a caller
+ * that doesn't know it) the feature's own tier: fail closed.
+ */
+export function minimumTierFor(
+  feature: Pick<FeatureDefinition, 'minimumTier' | 'minimumTierByType'> | string,
+  businessType?: string | null,
+): FeatureTier {
+  const def = typeof feature === 'string' ? getFeatureBySlug(feature) : feature;
+  if (!def) return 'ENTERPRISE';
+  const override = businessType ? def.minimumTierByType?.[businessType] : undefined;
+  return override && TIER_ORDER[override] < TIER_ORDER[def.minimumTier]
+    ? override
+    : def.minimumTier;
+}
+
+/**
+ * Kitchen screens (kitchen stations) a tier may run (pricing v4,
+ * DECISIONS #5: one kitchen screen on Starter, unlimited from Growth).
+ * -1 = unlimited; 0 = the kitchen display isn't on the plan at all.
+ */
+export const KDS_SCREEN_LIMITS: Readonly<Record<FeatureTier, number>> = {
+  FREE: 0,
+  STARTER: 1,
+  GROWTH: -1,
+  PRO: -1,
+  ENTERPRISE: -1,
+};
+
+/**
+ * Kitchen screens a (grant-raised) tier may run; -1 unlimited. A `kds`
+ * feature grant on a tier with none lends Starter's one screen (L3), so a
+ * granted kitchen display is never a display with no screen.
+ */
+export function kdsScreenLimit(
+  tier: string | null | undefined,
+  grants?: readonly string[] | null,
+): number {
+  const limit = KDS_SCREEN_LIMITS[tierWithGrants(tier, grants)];
+  if (limit === 0 && grants?.includes('kds')) return KDS_SCREEN_LIMITS.STARTER;
+  return limit;
 }
 
 /**
@@ -1305,9 +1493,10 @@ export function getAvailableFeatures(
     (f) =>
       allSlugs.has(f.slug) &&
       f.backed !== false &&
-      (tierAtLeast(effective, f.minimumTier) ||
+      (tierAtLeast(effective, minimumTierFor(f, businessType)) ||
         (free && !!f.freePick) ||
-        grants.includes(f.slug)),
+        grants.includes(f.slug) ||
+        !!f.coveredBy?.some((alias) => grants.includes(alias))),
   );
 }
 

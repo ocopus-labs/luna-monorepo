@@ -2377,8 +2377,9 @@ export interface paths {
          * CQ-21 (R-19): the printable day close ("Z report") for one business day
          *     (`date`, default today on the business clock): sales, tenders, drawers
          *     and tax by rate, all existing aggregates. MANAGER and above only: STAFF
-         *     never see totals and ACCOUNTANT has the reports summary instead. Core
-         *     `analytics`, so every plan can close its day. Uncached.
+         *     never see totals and ACCOUNTANT has the reports summary instead. Its own
+         *     plan-only FREE feature (`day-close`, PD-31), so every plan, Free
+         *     included, can close its day. Uncached.
          */
         get: operations["AnalyticsController_getDayClose"];
         put?: never;
@@ -25723,7 +25724,7 @@ export interface components {
             joinedAt: string;
             name: string;
             /** @enum {string} */
-            relation: "franchisee" | "company";
+            relation: "company" | "franchisee";
             /** @description The outlet's clock (IANA). */
             timeZone: string;
         };
@@ -29434,7 +29435,8 @@ export interface components {
         };
         OutletBrandDto: {
             /**
-             * @description RX-36: this outlet's own Enterprise coverage while in a brand (null
+             * @description RX-36: this outlet's own HQ coverage (pricing v4: Enterprise, or Growth+
+             *     for a founder's outlet) while in a brand (null
              *     otherwise). `uncovered`: HQ lists it as "Not on Enterprise" and reports
              *     no figures for it; the outlet itself keeps working.
              */
@@ -35072,7 +35074,7 @@ export interface components {
             bankAccountLast4: string | null;
             /**
              * @description RX-51: head office manages it right now (the link is live: same brand,
-             *     franchise active, HQ may write here, Enterprise coverage). False = the
+             *     franchise active, HQ may write here, HQ coverage). False = the
              *     outlet edits every field itself.
              */
             brandManaged: boolean;
@@ -46829,7 +46831,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "purchasing" | "stock-transfers" | "accounting-ledgers" | "einvoice" | "promotions" | "alterations" | "estimates";
+                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "simple-stock" | "expenses" | "loyalty" | "loyalty-lite" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "purchasing" | "stock-transfers" | "accounting-ledgers" | "einvoice" | "promotions" | "alterations" | "estimates";
                 };
             };
         };
@@ -46855,7 +46857,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "purchasing" | "stock-transfers" | "accounting-ledgers" | "einvoice" | "promotions" | "alterations" | "estimates";
+                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "online-ordering" | "online-bookings" | "reviews" | "inventory" | "simple-stock" | "expenses" | "loyalty" | "loyalty-lite" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "purchasing" | "stock-transfers" | "accounting-ledgers" | "einvoice" | "promotions" | "alterations" | "estimates";
                 };
             };
         };

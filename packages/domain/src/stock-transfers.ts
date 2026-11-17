@@ -120,7 +120,8 @@ export interface TransferPartyFacts {
 /**
  * Whether stock may move by delivery challan between `a` and `b`, and if not,
  * why. The same entity rule as RX-23's `sameGstinBusinesses`: company
- * outlets of one brand (warehouses are company outlets), or one owner's
+ * outlets of one brand with one owner (warehouses are company outlets;
+ * pricing v4 M1: a co-owner's outlet is another entity), or one owner's
  * outlets on the same side of a franchise (a franchisee's own outlets
  * together; outlets outside any franchise together).
  *
@@ -139,12 +140,14 @@ export function transferPartnerRefusal(
 
   const relA = a.franchiseId ? (a.franchiseRelation ?? 'company') : null;
   const relB = b.franchiseId ? (b.franchiseRelation ?? 'company') : null;
-  const companyPair = sameBrand && relA === 'company' && relB === 'company';
+  // Pricing v4 M1: company outlets are one entity only when one person (the
+  // founder, ML-1) owns both, so a company pair is an owner pair; a
+  // co-owner's "company" outlet is a sale.
   const ownerPair =
     sameOwner &&
     ((relA !== 'franchisee' && relB !== 'franchisee') ||
       (relA === 'franchisee' && relB === 'franchisee' && a.franchiseId === b.franchiseId));
-  if (!companyPair && !ownerPair) return 'needs_sale';
+  if (!ownerPair) return 'needs_sale';
 
   if (!a.gstin !== !b.gstin) return 'needs_gstin';
   return null;

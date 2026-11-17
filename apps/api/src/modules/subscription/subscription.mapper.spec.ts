@@ -216,7 +216,8 @@ describe('toPlanDto: plans v2 ladder', () => {
       franchise: false,
     });
     expect(toPlanDto(row({ slug: 'starter' })).features).toMatchObject({
-      kitchenDisplay: false,
+      // Pricing v4: one kitchen screen on Starter.
+      kitchenDisplay: true,
       analytics: 'basic',
       inventory: false,
       expenses: true,

@@ -7346,7 +7346,7 @@ export const zHqCountingFromDto = z.object({
     from: z.string(),
     joinedAt: z.string(),
     name: z.string(),
-    relation: z.enum(['franchisee', 'company']),
+    relation: z.enum(['company', 'franchisee']),
     timeZone: z.string()
 });
 
@@ -23053,8 +23053,10 @@ export const zBusinessControllerDisableFeatureBody = z.object({
         'online-bookings',
         'reviews',
         'inventory',
+        'simple-stock',
         'expenses',
         'loyalty',
+        'loyalty-lite',
         'coupons',
         'campaigns',
         'team',
@@ -23095,8 +23097,10 @@ export const zBusinessControllerEnableFeatureBody = z.object({
         'online-bookings',
         'reviews',
         'inventory',
+        'simple-stock',
         'expenses',
         'loyalty',
+        'loyalty-lite',
         'coupons',
         'campaigns',
         'team',

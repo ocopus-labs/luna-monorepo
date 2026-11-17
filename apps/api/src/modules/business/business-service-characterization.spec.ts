@@ -1093,13 +1093,24 @@ describe('CH-3 planEnable rules', () => {
     expect(body.details).toEqual({ needed: 3, available: 2 });
   });
 
-  it('a paid tier below the minimum is refused (kds needs GROWTH on Starter)', async () => {
+  it('a paid tier below the minimum is refused (loyalty needs GROWTH on Starter)', async () => {
     const m = makeFeatures(CORE, { plan: 'starter' });
     const { body } = await refusal(
-      m.service.enableFeature('biz-1', 'u-1', 'kds'),
+      m.service.enableFeature('biz-1', 'u-1', 'loyalty'),
     );
     expect(body.code).toBe('PLAN_FEATURE_REQUIRED');
-    expect(body.message).toBe('Feature "Kitchen Display" requires GROWTH plan');
+    expect(body.message).toBe('Feature "Loyalty" requires GROWTH plan');
+  });
+
+  it('pricing v4: simple stock is refused on Free for a cafe, with STARTER named', async () => {
+    const m = makeFeatures(CORE, { type: 'cafe' });
+    const { body } = await refusal(
+      m.service.enableFeature('biz-1', 'u-1', 'simple-stock'),
+    );
+    expect(body).toMatchObject({
+      code: 'PLAN_FEATURE_REQUIRED',
+      details: { feature: 'simple-stock', minimumTier: 'STARTER' },
+    });
   });
 
   it('the type refusal names the type', async () => {

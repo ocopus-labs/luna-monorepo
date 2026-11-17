@@ -37,7 +37,13 @@ jest.mock('src/lib/billing', () => {
         new Map(
           ids.map((id) => [
             id,
-            { businessId: id, state: 'covered', via: 'plan', graceUntil: null },
+            {
+              businessId: id,
+              state: 'covered',
+              via: 'plan',
+              scope: 'franchise',
+              graceUntil: null,
+            },
           ]),
         ),
       ),
@@ -61,6 +67,9 @@ type Role = 'franchise_owner' | 'manager' | 'viewer';
 /** `tx.user.updateMany` in franchise creation (cancels a pending deletion). */
 const userUpdateMany = jest.fn().mockResolvedValue({ count: 0 });
 
+/** The brand's one active location. */
+const LOCATION = { id: 'b-1', name: 'Location 1', status: 'active' };
+
 /** `membership` = the FranchiseUser row findFirst resolves to, or null. */
 const makeService = (membership: { role: Role } | null) => {
   const prisma = {
@@ -76,11 +85,10 @@ const makeService = (membership: { role: Role } | null) => {
         name: 'Acme',
         menuTemplate: { categories: ['mains'] },
       }),
+      findMany: jest.fn().mockResolvedValue([]),
     },
     business: {
-      findMany: jest
-        .fn()
-        .mockResolvedValue([{ id: 'b-1', name: 'Location 1' }]),
+      findMany: jest.fn().mockResolvedValue([LOCATION]),
       // QA ONB-4: the brand's oldest store (none by default).
       findFirst: jest.fn().mockResolvedValue(null),
       // Present so the delegation tests can assert it is never called --
@@ -456,7 +464,8 @@ describe('FranchiseService.create — plan gate', () => {
     await expect(service.create(DTO, 'u-free')).rejects.toMatchObject({
       response: {
         code: 'FEATURE_NOT_IN_PLAN',
-        details: { feature: 'franchise', requiredTier: 'ENTERPRISE' },
+        // Pricing v4: a new brand is a same-owner company (Growth+).
+        details: { feature: 'company', requiredTier: 'GROWTH' },
       },
     });
   });

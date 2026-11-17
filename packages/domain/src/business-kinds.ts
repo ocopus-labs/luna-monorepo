@@ -49,6 +49,8 @@ export const WAREHOUSE_FEATURES: readonly string[] = [
   'analytics',
   'menu',
   'inventory',
+  // Pricing v4: the stock screens on their own (`inventory` covers it).
+  'simple-stock',
   'purchasing',
   'stock-transfers',
   'inventory-automation',

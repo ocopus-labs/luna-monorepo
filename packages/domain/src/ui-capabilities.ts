@@ -4,7 +4,7 @@ import {
   type CapabilityRequirement,
   type CapabilityResult,
 } from './can';
-import { featureGranted } from './feature-registry';
+import { featureGrantedFor } from './feature-registry';
 import {
   NAV_ITEMS,
   businessRootRoute,
@@ -389,6 +389,10 @@ export const UI_CAPABILITIES = {
   'inventory.create': op('inventory', 'POST'),
   'inventory.archive': op('inventory/:id', 'DELETE'),
   'inventory.move': op('inventory/:id/movements', 'POST'),
+  // Pricing v4: logging waste and the recipe "used in" list are full
+  // inventory (Growth); simple stock adds, removes and adjusts.
+  'inventory.waste': op('inventory/:id/movements', 'POST', ['inventory']),
+  'inventory.usedIn': op('inventory/:id/used-in'),
   /**
    * RX-70: estimates / quotations (Orders › Estimates). Reading, the editor's
    * pricing and moving one on: the counter roles (STAFF only their own, and
@@ -430,7 +434,7 @@ export const UI_CAPABILITIES = {
   'inventory.goodsReceipts.create': op('goods-receipts', 'POST'),
   'inventory.goodsReceipts.lookup': op('goods-receipts/lookup'),
   /**
-   * RX-10: stock transfers (`stock-transfers`, ENTERPRISE). The list and
+   * RX-10: stock transfers (`stock-transfers`, GROWTH since pricing v4). The list and
    * detail (MGR+ and ACCOUNTANT), create / approve / dispatch / receive
    * (MGR+; the API also checks the side), and "Other branches" quantities
    * (MGR+, ACCOUNTANT and STAFF).
@@ -736,12 +740,17 @@ export function planAwareResult(
   tier: string,
   result: CapabilityResult,
   grants?: readonly string[],
+  businessType?: string | null,
 ): CapabilityResult {
   if (
     !result.allowed &&
     result.reason === 'feature_disabled' &&
     result.feature &&
-    !featureGranted(tier, result.feature, [result.feature], grants)
+    !featureGrantedFor(tier, result.feature, {
+      enabledFeatures: [result.feature],
+      grants,
+      businessType,
+    })
   ) {
     return { allowed: false, reason: 'plan', feature: result.feature };
   }
@@ -763,7 +772,7 @@ export function evaluateUiCapabilities(
   for (const [id, def] of uiCapabilityDefinitions()) {
     const raw = can(ctx, def);
     const result = def.explainPlan
-      ? planAwareResult(options.tier, raw, options.grants)
+      ? planAwareResult(options.tier, raw, options.grants, ctx.businessType)
       : raw;
     if (result.allowed) allowed.push(id);
     else if (result.reason !== 'role') denied[id] = result.reason;

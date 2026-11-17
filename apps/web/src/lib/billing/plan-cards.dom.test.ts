@@ -150,7 +150,8 @@ describe('plan page on an Enterprise comp (CQ-28)', () => {
     const section = document.querySelector('[data-testid="plan-end-changes"]')!;
     expect(section.querySelector('h2')?.textContent?.trim()).toBe('What changes on 13 May 2027');
     const items = [...section.querySelectorAll('li')].map((li) => li.textContent?.trim());
-    expect(items).toContain('Stock transfers');
+    // Pricing v4: the retail label.
+    expect(items).toContain('Branch transfers');
     expect(items).not.toContain('Kitchen display');
     expect(items).toContain('Limited to 100 bills a month');
     await axeClean();
