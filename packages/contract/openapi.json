@@ -40062,6 +40062,10 @@
             "description": "The business flat tax rate, percent.",
             "type": "number"
           },
+          "kitchenDisplay": {
+            "description": "CQ-23 (PD-14): the business runs a kitchen screen (KDS on and on its plan). False: a paid takeaway, online or tableless dine-in order closes as it is paid; true: once the kitchen is done with it.",
+            "type": "boolean"
+          },
           "priceInclusion": {
             "additionalProperties": {
               "type": "boolean"
@@ -40106,7 +40110,8 @@
           "tax",
           "regimeDefaultRate",
           "flatRate",
-          "taxVersion"
+          "taxVersion",
+          "kitchenDisplay"
         ],
         "type": "object"
       },
@@ -64059,6 +64064,10 @@
           },
           "orderNumber": {
             "type": "string"
+          },
+          "paid": {
+            "description": "CQ-23 (PD-14): the party has paid: every open bill is settled, or the\nbill the session names closed paid. The floor shows \"Paid · Clear table\";\nthe table is never freed by itself.",
+            "type": "boolean"
           },
           "partySize": {
             "type": "number"

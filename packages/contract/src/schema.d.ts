@@ -28359,6 +28359,8 @@ export interface components {
         OfflinePricingKitDto: {
             /** @description The business flat tax rate, percent. */
             flatRate: number;
+            /** @description CQ-23 (PD-14): the business runs a kitchen screen (KDS on and on its plan). False: a paid takeaway, online or tableless dine-in order closes as it is paid; true: once the kitchen is done with it. */
+            kitchenDisplay: boolean;
             /** @description TAX-2: per-item exceptions to `tax.pricesIncludeTax`, by menu item id (`true` = the price includes the tax). Absent = none. */
             priceInclusion?: {
                 [key: string]: boolean;
@@ -35489,6 +35491,12 @@ export interface components {
             openOrderCount?: number;
             orderId?: string;
             orderNumber?: string;
+            /**
+             * @description CQ-23 (PD-14): the party has paid: every open bill is settled, or the
+             *     bill the session names closed paid. The floor shows "Paid · Clear table";
+             *     the table is never freed by itself.
+             */
+            paid?: boolean;
             partySize?: number;
             qrSeated?: boolean;
             reservationId?: string;
