@@ -126,9 +126,9 @@ async function clearOne(prisma: PrismaClient, c: Candidate, cutoff: Date): Promi
       where: { id: c.id, businessId: c.business_id },
       data: {
         status: 'serving',
-        items: served as Prisma.InputJsonValue,
+        items: served as unknown as Prisma.InputJsonValue,
         timestamps: timestamps as Prisma.InputJsonValue,
-        auditTrail: trail as Prisma.InputJsonValue,
+        auditTrail: trail as Prisma.InputJsonValue[],
       },
     });
     await tx.auditLog.create({
