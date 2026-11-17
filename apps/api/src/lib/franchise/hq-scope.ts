@@ -3,8 +3,10 @@ import type { PrismaService } from 'src/modules/prisma';
 import { TenantContext } from 'src/lib/tenant';
 import { isValidTimeZone } from 'src/lib/common/utils/date.util';
 import {
+  hqWritable,
   outletCoverage,
   summarizeCoverage,
+  type CoverageScope,
   type CoverageState,
   type CoverageSummary,
 } from 'src/lib/billing';
@@ -44,11 +46,18 @@ export interface HqOutlet {
   /** Whether money fields may be shown for this outlet to this caller. */
   money: boolean;
   /**
-   * RX-36 Enterprise coverage (`outletCoverage`): `covered` and `grace`
+   * RX-36 HQ coverage (`outletCoverage`; pricing v4: Enterprise, or Growth+ for a founder's outlet): `covered` and `grace`
    * outlets are reported, `uncovered` ones are listed as "Not on Enterprise"
    * with no figures. Only `covered` ones make HQ writable.
    */
   coverage: CoverageState;
+  /**
+   * Pricing v4: what covers it (`franchise` = Enterprise, `company` = a
+   * founder's outlet on Growth+); null unless covered.
+   */
+  coverageScope: CoverageScope | null;
+  /** Pricing v4: a founder-owned company outlet (`companyOutletIds`). */
+  companyOutlet: boolean;
   /** While in grace: when HQ stops reading it. */
   graceUntil: Date | null;
 }
@@ -148,7 +157,7 @@ function asHqAccess(
  * (sales, menu, audit from the join on) is exactly what its owner agreed HQ
  * sees; the console never grants outlet access (`franchiseRoleAtOutlet`).
  *
- * Coverage (RX-36): each outlet carries its own Enterprise coverage
+ * Coverage (RX-36): each outlet carries its own HQ coverage (pricing v4: Enterprise, or Growth+ for a founder's outlet)
  * (`outletCoverage`, batched). Reads report `scope.reportable` and list
  * `scope.uncovered`; writes check `scope.coverage.writable`.
  */
@@ -257,7 +266,14 @@ function toHqOutlet(
     franchiseOwnerId?: string | null;
     createdAt?: Date | null;
   },
-  c: { state: CoverageState; graceUntil: Date | null } | undefined,
+  c:
+    | {
+        state: CoverageState;
+        scope?: CoverageScope | null;
+        company?: boolean;
+        graceUntil: Date | null;
+      }
+    | undefined,
   money: boolean,
   now: Date,
 ): HqOutlet {
@@ -291,6 +307,8 @@ function toHqOutlet(
     createdAt,
     money,
     coverage: c?.state ?? 'uncovered',
+    coverageScope: c?.scope ?? null,
+    companyOutlet: c?.company === true,
     graceUntil: c?.graceUntil ?? null,
   };
 }
@@ -309,7 +327,15 @@ function build(
     outlets,
     ids: outlets.map((o) => o.businessId),
     byId,
-    coverage: summarizeCoverage(outlets.map((o) => ({ state: o.coverage }))),
+    coverage: {
+      ...summarizeCoverage(outlets.map((o) => ({ state: o.coverage }))),
+      // Pricing v4 H1: with franchisees in the brand, only an Enterprise
+      // (franchise-scope) outlet makes HQ writable.
+      writable: hqWritable(
+        outlets.map((o) => ({ state: o.coverage, scope: o.coverageScope })),
+        outlets.some((o) => !o.companyOutlet),
+      ),
+    },
     reportable: outlets.filter((o) => o.coverage !== 'uncovered'),
     uncovered: outlets.filter((o) => o.coverage === 'uncovered'),
     clip(businessId: string, from: Date): Date | null {

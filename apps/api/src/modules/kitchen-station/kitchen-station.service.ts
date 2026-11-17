@@ -14,14 +14,6 @@ import {
 import { CreateStationDto, UpdateStationDto } from './dto';
 import type { CategoryRouteResponseDto } from './dto';
 
-/** Switching an inactive station back on adds a kitchen screen. */
-function reactivates(
-  dto: UpdateStationDto,
-  existing: { isActive: boolean },
-): boolean {
-  return dto.isActive === true && !existing.isActive;
-}
-
 /**
  * Pricing v4: room for one more kitchen screen (`KDS_SCREEN_LIMITS`),
  * counted under the business's station lock in this transaction.
@@ -34,13 +26,24 @@ async function reserveKitchenScreen(
   await assertKdsScreenLimit(tx, businessId);
 }
 
-/** `reserveKitchenScreen` only when the change adds a screen. */
-async function reserveKitchenScreenIf(
-  needed: boolean,
+/**
+ * Switching an inactive station back on adds a kitchen screen. Pricing v4
+ * L3: whether it is inactive is read again under the lock, in the same
+ * transaction as the update, so two reactivations can't both slip in.
+ */
+async function reserveIfReactivating(
   tx: Parameters<Parameters<PrismaService['$transaction']>[0]>[0],
   businessId: string,
+  stationId: string,
+  dto: UpdateStationDto,
 ): Promise<void> {
-  if (needed) await reserveKitchenScreen(tx, businessId);
+  if (dto.isActive !== true) return;
+  await lockBusinessKitchenScreens(tx, businessId);
+  const current = await tx.kitchenStation.findFirst({
+    where: { id: stationId, businessId },
+    select: { isActive: true },
+  });
+  if (current && !current.isActive) await assertKdsScreenLimit(tx, businessId);
 }
 
 @Injectable()
@@ -130,9 +133,8 @@ export class KitchenStationService {
       );
     }
 
-    const addsScreen = reactivates(dto, existing);
     const station = await this.prisma.$transaction(async (tx) => {
-      await reserveKitchenScreenIf(addsScreen, tx, businessId);
+      await reserveIfReactivating(tx, businessId, stationId, dto);
       return tx.kitchenStation.update({
         where: { id: stationId },
         data: {

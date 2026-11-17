@@ -190,6 +190,9 @@ describe('lite splits', () => {
     expect(kdsScreenLimit('STARTER')).toBe(1);
     expect(kdsScreenLimit('STARTER', ['tier:PRO'])).toBe(-1);
     expect(kdsScreenLimit('nonsense')).toBe(0);
+    // A kds feature grant on Free gets Starter's one screen, not none.
+    expect(kdsScreenLimit('FREE', ['kds'])).toBe(1);
+    expect(kdsScreenLimit('GROWTH', ['kds'])).toBe(-1);
   });
 });
 

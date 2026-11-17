@@ -56,6 +56,7 @@ import {
 } from 'src/lib/franchise';
 import {
   franchiseCoverageRefusal,
+  hqWritable,
   outletCoverage,
   summarizeCoverage,
   type CoverageSummary,
@@ -173,21 +174,6 @@ export function warehouseStaysInBrand(): ConflictException {
     message:
       "A warehouse stays in the brand it supplies. It can't leave the franchise, and it can only be handed to an owner of the brand.",
   });
-}
-
-/**
- * An HQ write may go ahead: an outlet is covered, and for a
- * franchise-network write (`network`) covered by `franchise` (Enterprise).
- */
-function anyWritable(
-  coverage: Iterable<OutletCoverage>,
-  network: boolean,
-): boolean {
-  for (const c of coverage) {
-    if (c.state !== 'covered') continue;
-    if (!network || c.scope === 'franchise') return true;
-  }
-  return false;
 }
 
 /** Each outlet as a coverage refusal names it (ids and names only). */
@@ -384,13 +370,15 @@ export class FranchiseService {
     opts: { adding?: string; now?: Date; network?: boolean } = {},
   ): Promise<void> {
     const now = opts.now ?? new Date();
-    const { outlets, coverage } = await this.brandCoverage(
+    const { outlets, coverage, hasFranchisees } = await this.brandCoverage(
       franchiseId,
       now,
       opts.adding,
     );
-    const network = !!opts.network;
-    if (anyWritable(coverage.values(), network)) return;
+    // H1: a write in a brand with franchisees reaches them (the brand
+    // catalog, shares, promotions, team), so it needs Enterprise coverage.
+    const network = !!opts.network || hasFranchisees;
+    if (hqWritable(coverage.values(), network)) return;
     // A fresh brand founds on the owner's plan; never a franchise-network
     // write, which always needs an Enterprise outlet.
     if (!outlets.length && !network) {
@@ -423,22 +411,33 @@ export class FranchiseService {
    */
   private brandCoverage(franchiseId: string, now: Date, adding?: string) {
     return TenantContext.runCrossTenant(async () => {
-      const outlets = await this.prisma.business.findMany({
-        // Active outlets only, as HQ reports: a suspended or closing outlet
-        // keeps its plan but never makes HQ writable (RX-36 review M2).
-        where: { franchiseId, status: 'active' },
-        select: { id: true, name: true },
+      // Every outlet still in the brand: the brand catalog reaches suspended
+      // ones too, so they count for the network rule (H1).
+      const rows = await this.prisma.business.findMany({
+        where: { franchiseId, status: { not: 'deleted' } },
+        select: { id: true, name: true, status: true },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       });
-      const ids = outlets.map((r) => r.id);
+      const ids = rows.map((r) => r.id);
       if (adding && !ids.includes(adding)) ids.push(adding);
       const joining = adding ? { businessId: adding, franchiseId } : undefined;
-      return {
-        outlets,
-        coverage: await outletCoverage(this.prisma, ids, now, undefined, {
-          joining,
-        }),
-      };
+      const all = await outletCoverage(this.prisma, ids, now, undefined, {
+        joining,
+      });
+      // Active outlets only make HQ writable, as HQ reports: a suspended or
+      // closing outlet keeps its plan but never opens HQ (RX-36 review M2).
+      const outlets = rows
+        .filter((r) => r.status === 'active')
+        .map(({ id, name }) => ({ id, name }));
+      const live = new Set([
+        ...outlets.map((o) => o.id),
+        ...(adding ? [adding] : []),
+      ]);
+      const coverage = new Map([...all].filter(([id]) => live.has(id)));
+      // Pricing v4 H1: any outlet that isn't the founder's own (a franchisee,
+      // a co-owner's, one transferred away) makes this a franchise network.
+      const hasFranchisees = rows.some((r) => all.get(r.id)?.company !== true);
+      return { outlets, coverage, hasFranchisees };
     });
   }
 
@@ -463,15 +462,19 @@ export class FranchiseService {
       ]);
       return {
         ...scope.coverage,
-        writable: [...brand.coverage.values()].some(
-          (c) => c.state === 'covered',
-        ),
+        writable: hqWritable(brand.coverage.values(), brand.hasFranchisees),
       };
     }
-    const { outlets, coverage } = await this.brandCoverage(franchiseId, now);
-    return summarizeCoverage(
-      outlets.map((o) => ({ state: coverage.get(o.id)?.state ?? 'uncovered' })),
-    );
+    const brand = await this.brandCoverage(franchiseId, now);
+    return {
+      ...summarizeCoverage(
+        brand.outlets.map((o) => ({
+          state: brand.coverage.get(o.id)?.state ?? 'uncovered',
+        })),
+      ),
+      // Pricing v4 H1: the same rule `assertHqWritable` applies.
+      writable: hqWritable(brand.coverage.values(), brand.hasFranchisees),
+    };
   }
 
   async create(dto: CreateFranchiseDto, ownerId: string) {

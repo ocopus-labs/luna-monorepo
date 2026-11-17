@@ -4,7 +4,6 @@ import {
   grantSlugTier,
   planSlugToTier,
   tierAtLeast,
-  USER_ROLES,
   type FeatureTier,
 } from '@ocopus/domain';
 import type { Prisma } from '@prisma/client';
@@ -93,6 +92,12 @@ export interface OutletCoverage {
    * Franchise-network actions (join codes) need a `franchise` one.
    */
   scope?: CoverageScope | null;
+  /**
+   * Pricing v4: a founder-owned company outlet (`companyOutletIds`). Any
+   * other outlet in a brand (franchisee, co-owner, transferred away) makes
+   * the brand a franchise network for HQ writes (`hqWritable` `network`).
+   */
+  company?: boolean;
   /** While in grace: when HQ stops reading it. Null otherwise. */
   graceUntil: Date | null;
 }
@@ -283,6 +288,7 @@ export function coverageOf(
       state: 'covered',
       via: byPlan ? 'plan' : 'grant',
       scope,
+      company,
       graceUntil: null,
     };
   }
@@ -290,7 +296,14 @@ export function coverageOf(
   // Not covered: is it inside the read-only grace of a coverage that ended?
   const until = coverageGraceUntil(rows, window, company);
   const state: CoverageState = until ? 'grace' : 'uncovered';
-  return { businessId, state, via: null, scope: null, graceUntil: until };
+  return {
+    businessId,
+    state,
+    via: null,
+    scope: null,
+    company,
+    graceUntil: until,
+  };
 }
 
 /** When each lapsed grant that would have covered the outlet stopped. */
@@ -347,7 +360,7 @@ export type CoveragePrisma = Pick<
     'findMany'
   >;
   business: Pick<Prisma.TransactionClient['business'], 'findMany'>;
-  franchiseUser: Pick<Prisma.TransactionClient['franchiseUser'], 'findMany'>;
+  franchise: Pick<Prisma.TransactionClient['franchise'], 'findMany'>;
 };
 
 /** Plans whose lapse can open a coverage grace (GROWTH and up). */
@@ -391,19 +404,36 @@ function companyCandidates(
 }
 
 /**
+ * Pricing v4 L5: a business in no brand is its owner's own location, so the
+ * company tools (Growth+) cover it, e.g. stock transfers between one
+ * owner's outlets outside any brand (the partner rule already requires one
+ * owner there). Never one joining a brand (that is checked as company).
+ */
+function soloOutletIds(
+  rows: ReadonlyArray<{ id: string; franchiseId: string | null }>,
+  joining?: JoiningOutlet,
+): string[] {
+  return rows
+    .filter((r) => !r.franchiseId && joining?.businessId !== r.id)
+    .map((r) => r.id);
+}
+
+/**
  * Pricing v4: which of `businessIds` are **same-owner company outlets**:
  * linked to a brand with `franchise_relation` company (NULL reads as
- * company, pre-LOC-1 rows) **and** owned by a user who is an active
- * `franchise_owner` of that same brand. Both are read from the database,
- * never from the request: a franchisee outlet (relation `franchisee`, or an
- * owner who isn't a brand owner, e.g. after an ownership transfer) is never
- * a company outlet. `joining` is an outlet the caller has checked it owns
- * and is adding to `franchiseId` as company (it has no brand yet); it gets
- * the same owner check against that brand. Two queries; cross-tenant
- * callers run it inside their own `runCrossTenant`.
+ * company, pre-LOC-1 rows) **and** owned by the brand's founder
+ * (`businesses.owner_id = franchises.owner_id`, the ML-1 rule). A co-owner's
+ * outlet, a franchisee outlet, or an outlet whose ownership moved away is
+ * never a company outlet: it is priced as a franchise outlet (Enterprise).
+ * Both facts are read from the database, never from the request. `joining`
+ * is an outlet the caller has checked it owns and is adding to
+ * `franchiseId` as company (it has no brand yet); it gets the same founder
+ * check against that brand. An outlet in no brand is its owner's own
+ * (`soloOutletIds`). Two queries; cross-tenant callers run it inside their
+ * own `runCrossTenant`.
  */
 export async function companyOutletIds(
-  prisma: Pick<CoveragePrisma, 'business' | 'franchiseUser'>,
+  prisma: Pick<CoveragePrisma, 'business' | 'franchise'>,
   businessIds: readonly string[],
   joining?: JoiningOutlet,
 ): Promise<Set<string>> {
@@ -418,20 +448,16 @@ export async function companyOutletIds(
       franchiseRelation: true,
     },
   });
+  for (const id of soloOutletIds(rows, joining)) out.add(id);
   const candidates = companyCandidates(rows, joining);
   if (!candidates.length) return out;
-  const owners = await prisma.franchiseUser.findMany({
-    where: {
-      franchiseId: { in: [...new Set(candidates.map((c) => c.franchiseId))] },
-      userId: { in: [...new Set(candidates.map((c) => c.ownerId))] },
-      status: 'active',
-      role: USER_ROLES.FRANCHISE_OWNER,
-    },
-    select: { franchiseId: true, userId: true },
+  const brands = await prisma.franchise.findMany({
+    where: { id: { in: [...new Set(candidates.map((c) => c.franchiseId))] } },
+    select: { id: true, ownerId: true },
   });
-  const owns = new Set(owners.map((o) => `${o.franchiseId}:${o.userId}`));
+  const founder = new Map(brands.map((b) => [b.id, b.ownerId]));
   for (const c of candidates) {
-    if (owns.has(`${c.franchiseId}:${c.ownerId}`)) out.add(c.id);
+    if (founder.get(c.franchiseId) === c.ownerId) out.add(c.id);
   }
   return out;
 }
@@ -527,6 +553,23 @@ export async function outletCoverage(
     );
   }
   return out;
+}
+
+/**
+ * HQ may write (RX-36, pricing v4): an outlet is covered, and when the write
+ * reaches franchisee outlets (`network`: a join code, or any brand-wide
+ * write in a brand that has franchisees) it is covered by `franchise`
+ * (Enterprise). A Growth company can't run a franchise network.
+ */
+export function hqWritable(
+  coverage: Iterable<Pick<OutletCoverage, 'state' | 'scope'>>,
+  network: boolean,
+): boolean {
+  for (const c of coverage) {
+    if (c.state !== 'covered') continue;
+    if (!network || c.scope === 'franchise') return true;
+  }
+  return false;
 }
 
 /** An outlet named in a coverage refusal (ids and names only). */

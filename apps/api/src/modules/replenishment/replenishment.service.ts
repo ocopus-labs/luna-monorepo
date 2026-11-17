@@ -165,7 +165,7 @@ interface Outlet {
  * for warehouse-sourced rules, the warehouse's on hand of the same product:
  * a cross-tenant read of only the warehouses the server picks (the transfer
  * partner rule, `TransferService.partnersOf`, kind `warehouse`, on
- * Enterprise coverage or in grace), quantities only.
+ * HQ coverage, Growth+ or Enterprise, or in grace), quantities only.
  *
  * `createDrafts` turns confirmed lines into documents through the owning
  * services, never directly: a transfer request per warehouse

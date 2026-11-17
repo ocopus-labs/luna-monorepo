@@ -745,9 +745,9 @@ export class TransferService {
 
   /**
    * "Other branches" (RX-10): one product's on-hand at this outlet's
-   * siblings (`elsewhereOutlets`: the same entity, active, on Enterprise
-   * coverage or in grace), quantities only. The product is resolved here
-   * first (a catalog variant's stock link and SKU, or this outlet's stock
+   * siblings (`elsewhereOutlets`: the same entity, active, covered (Growth+
+   * for one owner, Enterprise for a franchisee) or in grace), quantities
+   * only. The product is resolved here first (a catalog variant's stock link and SKU, or this outlet's stock
    * item), then placed at each sibling the way a transfer receive would
    * (its own variant link, else the same SKU). The sibling set is the
    * server's; the caller names only its own product.
@@ -3290,7 +3290,7 @@ function partnerBlocked(
     message:
       reason === 'feature_off'
         ? `${outlet} has stock transfers switched off, so it couldn’t open this transfer. Turn them on in its Settings › Features.`
-        : `${outlet} isn’t on Enterprise coverage, so it can’t move stock. Add it to the plan in its Settings › Billing.`,
+        : `${outlet} isn’t on a plan that moves stock (Growth for your own outlets, Enterprise for a franchisee), so it can’t move stock. Choose a plan in its Settings › Billing.`,
     details: { outlet, reason },
   });
 }

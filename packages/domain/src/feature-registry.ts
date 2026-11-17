@@ -1331,12 +1331,18 @@ export const KDS_SCREEN_LIMITS: Readonly<Record<FeatureTier, number>> = {
   ENTERPRISE: -1,
 };
 
-/** Kitchen screens a (grant-raised) tier may run; -1 unlimited. */
+/**
+ * Kitchen screens a (grant-raised) tier may run; -1 unlimited. A `kds`
+ * feature grant on a tier with none lends Starter's one screen (L3), so a
+ * granted kitchen display is never a display with no screen.
+ */
 export function kdsScreenLimit(
   tier: string | null | undefined,
   grants?: readonly string[] | null,
 ): number {
-  return KDS_SCREEN_LIMITS[tierWithGrants(tier, grants)];
+  const limit = KDS_SCREEN_LIMITS[tierWithGrants(tier, grants)];
+  if (limit === 0 && grants?.includes('kds')) return KDS_SCREEN_LIMITS.STARTER;
+  return limit;
 }
 
 /**

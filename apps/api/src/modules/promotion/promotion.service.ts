@@ -92,7 +92,8 @@ const notFound = () =>
  * (`businessPromotionsWhere`), HQ's by `franchise_id` after
  * `validateFranchiseAccess`. An outlet can read its brand's schemes but
  * never change them (403 `PROMOTION_BRAND_OWNED`); HQ writes need the
- * RX-36 Enterprise coverage gate (`assertHqWritable`).
+ * RX-36 HQ coverage gate (`assertHqWritable`; pricing v4: Growth+ company,
+ * Enterprise network).
  *
  * The order pricing reads schemes through `src/lib/promotions` (the till
  * prices them live; devices get them in the offline pricing kit), never
@@ -410,7 +411,7 @@ export class PromotionService {
     await this.hqAudit(franchiseId, userId, 'promotion.archived', id, {});
   }
 
-  /** HQ write access, then the RX-36 Enterprise coverage gate. */
+  /** HQ write access, then the RX-36 HQ coverage gate. */
   private async hqWriter(franchiseId: string, userId: string): Promise<void> {
     await this.franchises.validateFranchiseAccess(
       userId,

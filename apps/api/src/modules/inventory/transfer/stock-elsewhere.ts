@@ -18,7 +18,8 @@ import {
  * The outlet set is decided here, never by the caller (the hqScope rule):
  * the same entity as the transfer partner rule (company outlets of one
  * brand, warehouses included, or one owner's outlets on the same side of a
- * franchise), active and not closing, and on Enterprise coverage or in its
+ * franchise), active and not closing, and covered for HQ (Growth+ for one owner, Enterprise for a
+ * franchisee) or in its
  * grace (what HQ reads report). A sibling on another GSTIN moves stock on
  * a transfer invoice (RX-11, `byInvoice`); one unregistered beside a
  * registered outlet is listed but not transferable. Quantities only: no

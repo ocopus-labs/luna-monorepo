@@ -6,7 +6,7 @@
  */
 
 /**
- * RX-36 Enterprise coverage of the brand's outlets in the caller's scope
+ * RX-36 HQ coverage (pricing v4: Enterprise, or Growth+ for a founder's outlet) of the brand's outlets in the caller's scope
  * (franchise-plan §3.2): HQ reports covered outlets and those in their
  * read-only grace; HQ writes need at least one covered outlet.
  */

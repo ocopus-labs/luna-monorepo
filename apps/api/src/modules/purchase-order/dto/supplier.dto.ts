@@ -308,7 +308,7 @@ export class SupplierDto {
   brandSupplierId: string | null;
   /**
    * RX-51: head office manages it right now (the link is live: same brand,
-   * franchise active, HQ may write here, Enterprise coverage). False = the
+   * franchise active, HQ may write here, HQ coverage). False = the
    * outlet edits every field itself.
    */
   brandManaged: boolean;

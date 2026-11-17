@@ -59,7 +59,9 @@ describe('stock transfers (RX-09)', () => {
 
   // retail-plan §3.10 matrix.
   it.each([
-    ['company ↔ company (warehouse) same GSTIN', outlet({ id: 'a' }), outlet({ id: 'b', ownerId: 'o2' }), null],
+    ['company ↔ company (warehouse) same GSTIN, one owner', outlet({ id: 'a' }), outlet({ id: 'b' }), null],
+    // Pricing v4 M1: a co-owner's company outlet is another entity: a sale.
+    ['company ↔ company, two owners (co-owner)', outlet({ id: 'a' }), outlet({ id: 'b', ownerId: 'o2' }), 'needs_sale'],
     ['same owner, no franchise', outlet({ id: 'a', franchiseId: null, franchiseRelation: null }), outlet({ id: 'b', franchiseId: null, franchiseRelation: null }), null],
     ['same owner, both franchisee in one brand', outlet({ id: 'a', franchiseRelation: 'franchisee' }), outlet({ id: 'b', franchiseRelation: 'franchisee' }), null],
     ['both unregistered', outlet({ id: 'a', gstin: null }), outlet({ id: 'b', gstin: null }), null],

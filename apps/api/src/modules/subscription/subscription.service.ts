@@ -467,10 +467,13 @@ export class SubscriptionService implements OnModuleInit {
     tier: FeatureTier,
     grants: readonly string[] = [],
   ): boolean {
-    return (
-      SubscriptionService.featuresWithinTier(biz, tier, grants).length <
-      biz.enabledFeatures.length
+    // Pricing v4 L2: compare sets, not lengths. The trim may add a lite half
+    // (`simple-stock` for a dropped `inventory`), so the same count can hide
+    // a dropped feature.
+    const kept = new Set(
+      SubscriptionService.featuresWithinTier(biz, tier, grants),
     );
+    return biz.enabledFeatures.some((slug) => !kept.has(slug));
   }
 
   // ── Jobs ───────────────────────────────────────────────────────────────
