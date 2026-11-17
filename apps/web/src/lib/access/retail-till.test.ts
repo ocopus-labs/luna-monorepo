@@ -17,6 +17,7 @@ function persona(
   type: string,
   role: string,
   settings: Record<string, unknown> = {},
+  enabledFeatures: readonly string[] = ALL,
 ): BusinessContext {
   return parseBusinessContext(
     {
@@ -28,7 +29,7 @@ function persona(
         status: 'active',
         timezone: 'Asia/Kolkata',
         currency: 'INR',
-        enabledFeatures: ALL,
+        enabledFeatures,
         featureGraceExpiresAt: null,
         settings: { tax: { enabled: true, regime: 'gst_india' }, ...settings },
       },
@@ -131,5 +132,21 @@ describe('scan to add: an unknown code on the till', () => {
 
   it('reads an older saved access object (no flag) as no offer', () => {
     expect(offersAddProduct({}, true)).toBe(false);
+  });
+});
+
+describe('CQ-23 (PD-15): a café without tables eats in ("Eat here")', () => {
+  const noTables = ALL.filter((s) => s !== 'tables');
+  it('offers dine-in with no table beside Counter', () => {
+    const a = pos(persona('cafe', USER_ROLES.RESTAURANT_OWNER, {}, noTables));
+    expect(a.eatHere).toBe(true);
+    expect(a.tables).toBe(false);
+    expect(a.orderTypes).toEqual(['takeaway', 'dine_in', 'counter']);
+  });
+  it('a café with tables keeps table dine-in; a restaurant never gets Eat here', () => {
+    expect(pos(persona('cafe', USER_ROLES.RESTAURANT_OWNER)).eatHere).toBe(false);
+    const r = pos(persona('restaurant', USER_ROLES.RESTAURANT_OWNER, {}, noTables));
+    expect(r.eatHere).toBe(false);
+    expect(r.orderTypes).not.toContain('dine_in');
   });
 });
